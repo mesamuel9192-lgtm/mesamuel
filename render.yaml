@@ -1,0 +1,90 @@
+# Render Blueprint for Care Job Board: two web services from this one repository.
+#   care-site   -> the public site and API   (your domain, e.g. https://example.com)
+#   care-admin  -> the admin app            (its own subdomain, e.g. https://admin.example.com)
+# The databases are the four Supabase projects; nothing is stored on Render's disk.
+# Every "sync: false" value is a secret or depends on your accounts: Render asks for it when you apply
+# this Blueprint, and it is never stored in Git. See docs/DEPLOY.md for what to enter.
+
+services:
+  - type: web
+    name: care-site
+    runtime: node
+    region: oregon            # pick the region closest to your Supabase projects
+    plan: free                # free sleeps when idle (slow first visit); "starter" stays on
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "24" }
+      - { key: SERVE, value: site }
+      - { key: TRUST_PROXY, value: "1" }   # check after deploy: docs/DEPLOY.md, step 7
+      - { key: APP_URL, sync: false }       # https://example.com
+      - { key: ADMIN_APP_URL, sync: false } # https://admin.example.com
+      - { key: DB_SSL, value: require }
+      - { key: DB_POOL_MAX, value: "4" }
+      - { key: SESSION_TTL_HOURS, value: "336" }
+      - { key: ADMIN_SESSION_TTL_HOURS, value: "8" }
+      - { key: JOBSEEKER_DB_URL, sync: false }
+      - { key: EMPLOYER_DB_URL, sync: false }
+      - { key: WEBSITE_DB_URL, sync: false }
+      - { key: ADMIN_DB_URL, sync: false }
+      - { key: JOBSEEKER_SUPABASE_URL, sync: false }
+      - { key: JOBSEEKER_SERVICE_ROLE_KEY, sync: false }
+      - { key: EMPLOYER_SUPABASE_URL, sync: false }
+      - { key: EMPLOYER_SERVICE_ROLE_KEY, sync: false }
+      - { key: STORAGE_DRIVER, value: supabase }
+      - { key: STORAGE_BUCKET, value: private-files }
+      - { key: UPLOAD_MAX_MB, value: "8" }
+      - { key: MFA_ENCRYPTION_KEY, sync: false }
+      - { key: MAIL_DRIVER, value: smtp }
+      - { key: SMTP_URL, sync: false }
+      - { key: MAIL_FROM, sync: false }     # Care Job Board <no-reply@example.com>
+      - { key: SMS_DRIVER, value: twilio }
+      - { key: TWILIO_ACCOUNT_SID, sync: false }
+      - { key: TWILIO_AUTH_TOKEN, sync: false }
+      - { key: TWILIO_VERIFY_SERVICE_SID, sync: false }
+      - { key: IPINTEL_DRIVER, value: none }
+      - { key: IPINTEL_API_KEY, sync: false }
+
+  - type: web
+    name: care-admin
+    runtime: node
+    region: oregon            # same region as care-site
+    plan: free
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && npm start
+    healthCheckPath: /healthz # the only path open outside the approved networks
+    autoDeploy: true
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: NODE_VERSION, value: "24" }
+      - { key: SERVE, value: admin }
+      - { key: TRUST_PROXY, value: "1" }   # must be right, or the network allowlist sees the wrong address
+      - { key: APP_URL, sync: false }
+      - { key: ADMIN_APP_URL, sync: false }
+      - { key: DB_SSL, value: require }
+      - { key: DB_POOL_MAX, value: "4" }
+      - { key: SESSION_TTL_HOURS, value: "336" }
+      - { key: ADMIN_SESSION_TTL_HOURS, value: "8" }
+      - { key: JOBSEEKER_DB_URL, sync: false }
+      - { key: EMPLOYER_DB_URL, sync: false }
+      - { key: WEBSITE_DB_URL, sync: false }
+      - { key: ADMIN_DB_URL, sync: false }
+      - { key: JOBSEEKER_SUPABASE_URL, sync: false }
+      - { key: JOBSEEKER_SERVICE_ROLE_KEY, sync: false }
+      - { key: EMPLOYER_SUPABASE_URL, sync: false }
+      - { key: EMPLOYER_SERVICE_ROLE_KEY, sync: false }
+      - { key: STORAGE_DRIVER, value: supabase }
+      - { key: STORAGE_BUCKET, value: private-files }
+      - { key: MFA_ENCRYPTION_KEY, sync: false } # the same value as care-site
+      - { key: MAIL_DRIVER, value: smtp }
+      - { key: SMTP_URL, sync: false }
+      - { key: MAIL_FROM, sync: false }
+      - { key: SMS_DRIVER, value: twilio }
+      - { key: TWILIO_ACCOUNT_SID, sync: false }
+      - { key: TWILIO_AUTH_TOKEN, sync: false }
+      - { key: TWILIO_VERIFY_SERVICE_SID, sync: false }
+      - { key: IPINTEL_DRIVER, value: none }
+      - { key: IPINTEL_API_KEY, sync: false }

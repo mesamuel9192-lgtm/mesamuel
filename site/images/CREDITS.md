@@ -1,0 +1,120 @@
+# Photo credits
+
+All 111 photos are from Burst, Shopify's free stock photo library.
+
+- **Burst license:** free commercial use, including changes such as cropping. Credit is not required, but Burst asks for it where possible. Selling the photo files themselves is not allowed. https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved
+- **CC0:** no restrictions. https://www.shopify.com/stock-photos/licenses/creative-commons
+
+| File | Photo | Photographer | License |
+| --- | --- | --- | --- |
+| `about-careers.jpg` | [team hands in](https://www.shopify.com/stock-photos/photos/team-hands-in) | Shopify Photos | Burst license |
+| `about-how.jpg` | [holding toddlers hand](https://www.shopify.com/stock-photos/photos/holding-toddlers-hand) | Matthew Henry | CC0 |
+| `about-m1.jpg` | [couple hug and smile in their garden](https://www.shopify.com/stock-photos/photos/couple-hug-and-smile-in-their-garden) | THERESE REYES | Burst license |
+| `about-m10.jpg` | [mother helping her son with drawing](https://www.shopify.com/stock-photos/photos/mother-helping-her-son-with-drawing) | Matthew Henry | Burst license |
+| `about-m11.jpg` | [elderly couples hands](https://www.shopify.com/stock-photos/photos/elderly-couples-hands) | Shopify Photos | Burst license |
+| `about-m12.jpg` | [father plays with son and daughter](https://www.shopify.com/stock-photos/photos/father-plays-with-son-and-daughter) | Matthew Henry | Burst license |
+| `about-m13.jpg` | [woman in grey kneels on a bed with a puppy on it](https://www.shopify.com/stock-photos/photos/woman-in-grey-kneels-on-a-bed-with-a-puppy-on-it) | Farah | Burst license |
+| `about-m14.jpg` | [mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes) | Shopify Photos | Burst license |
+| `about-m15.jpg` | [two people make cookies in there home kitchen](https://www.shopify.com/stock-photos/photos/two-people-make-cookies-in-there-home-kitchen) | THERESE REYES | Burst license |
+| `about-m16.jpg` | [girl holiding womans hand in wonder](https://www.shopify.com/stock-photos/photos/girl-holiding-womans-hand-in-wonder) | Shopify Photos | Burst license |
+| `about-m2.jpg` | [toddler having a snack](https://www.shopify.com/stock-photos/photos/toddler-having-a-snack) | Samantha Hurley | Burst license |
+| `about-m3.jpg` | [mother serving daughter hot cocoa](https://www.shopify.com/stock-photos/photos/mother-serving-daughter-hot-cocoa) | Shopify Photos | Burst license |
+| `about-m4.jpg` | [a couple relax on a white couch in their living room](https://www.shopify.com/stock-photos/photos/a-couple-relax-on-a-white-couch-in-their-living-room) | THERESE REYES | Burst license |
+| `about-m5.jpg` | [two women laugh together while sitting around tall grass](https://www.shopify.com/stock-photos/photos/two-women-laugh-together-while-sitting-around-tall-grass) | Avelino Calvar Martinez | Burst license |
+| `about-m6.jpg` | [person sits on their couch next to their dog](https://www.shopify.com/stock-photos/photos/person-sits-on-their-couch-next-to-their-dog) | Farah | Burst license |
+| `about-m7.jpg` | [freshly baked bread in hands](https://www.shopify.com/stock-photos/photos/freshly-baked-bread-in-hands) | Matthew Henry | Burst license |
+| `about-m8.jpg` | [hand holds a shopping basket with fresh vegetables](https://www.shopify.com/stock-photos/photos/hand-holds-a-shopping-basket-with-fresh-vegetables) | Tara Clark | Burst license |
+| `about-m9.jpg` | [friends in sweaters chat under large trees in a forest](https://www.shopify.com/stock-photos/photos/friends-in-sweaters-chat-under-large-trees-in-a-forest) | Avelino Calvar Martinez | Burst license |
+| `about-mission.jpg` | [family holding hands](https://www.shopify.com/stock-photos/photos/family-holding-hands) | Shopify Photos | Burst license |
+| `about-newsroom.jpg` | [business newspaper coffee time](https://www.shopify.com/stock-photos/photos/business-newspaper-coffee-time) | Sarah Pflug | Burst license |
+| `about-values.jpg` | [rainbow hands heart](https://www.shopify.com/stock-photos/photos/rainbow-hands-heart) | Shopify Partners | Burst license |
+| `auth-login.jpg` | [a woman sat with coffee at the foot of a sofa](https://www.shopify.com/stock-photos/photos/a-woman-sat-with-coffee-at-the-foot-of-a-sofa) | Sarah Pflug | Burst license |
+| `auth-reset.jpg` | [person laying on a duvet and looking at their cell phone](https://www.shopify.com/stock-photos/photos/person-laying-on-a-duvet-and-looking-at-their-cell-phone) | Laura BC | Burst license |
+| `auth-signup.jpg` | [mom enjoying family time](https://www.shopify.com/stock-photos/photos/mom-enjoying-family-time) | Samantha Hurley | Burst license |
+| `auth-verify.jpg` | [man smiles with phone](https://www.shopify.com/stock-photos/photos/man-smiles-with-phone) | Shopify Photos | Burst license |
+| `biz-affiliate.jpg` | [business women talking](https://www.shopify.com/stock-photos/photos/business-women-talking) | Sarah Pflug | Burst license |
+| `biz-camps.jpg` | [children lined up](https://www.shopify.com/stock-photos/photos/children-lined-up) | Matthew Henry | Burst license |
+| `biz-early-learning.jpg` | [kids playing with block toys](https://www.shopify.com/stock-photos/photos/kids-playing-with-block-toys) | Sarah Pflug | Burst license |
+| `biz-employers.jpg` | [woman runs board meeting](https://www.shopify.com/stock-photos/photos/woman-runs-board-meeting) | Matthew Henry | Burst license |
+| `biz-list.jpg` | [laptop book and plant](https://www.shopify.com/stock-photos/photos/laptop-book-and-plant) | Sarah Pflug | Burst license |
+| `biz-senior-living.jpg` | [seniors enjoying retirement](https://www.shopify.com/stock-photos/photos/seniors-enjoying-retirement) | Shopify Photos | Burst license |
+| `care-adult.jpg` | [nurse helping patient](https://www.shopify.com/stock-photos/photos/nurse-helping-patient) | Shopify Photos | Burst license |
+| `care-child.jpg` | [early childhood educator with toys and child](https://www.shopify.com/stock-photos/photos/early-childhood-educator-with-toys-and-child) | Samantha Hurley | Burst license |
+| `care-housekeeping.jpg` | [wiping a sudsy countertop](https://www.shopify.com/stock-photos/photos/wiping-a-sudsy-countertop) | Shopify Partners | Burst license |
+| `care-pet.jpg` | [pet and owner on fall walk](https://www.shopify.com/stock-photos/photos/pet-and-owner-on-fall-walk) | Matthew Henry | Burst license |
+| `care-senior.jpg` | [young old using technology](https://www.shopify.com/stock-photos/photos/young-old-using-technology) | Shopify Photos | Burst license |
+| `care-tutoring.jpg` | [mother and son reading](https://www.shopify.com/stock-photos/photos/mother-and-son-reading) | Shopify Photos | Burst license |
+| `flow-care-adult-care.jpg` | [a male patient smiles while holding the hand of a friend](https://www.shopify.com/stock-photos/photos/a-male-patient-smiles-while-holding-the-hand-of-a-friend) | Shopify Partners | Burst license |
+| `flow-care-child-care.jpg` | [mother and son back to school](https://www.shopify.com/stock-photos/photos/mother-and-son-back-to-school) | Matthew Henry | Burst license |
+| `flow-care-housekeeping.jpg` | [folded towels placed on couch](https://www.shopify.com/stock-photos/photos/folded-towels-placed-on-couch) | Farah | Burst license |
+| `flow-care-pet-care.jpg` | [woman dog in the morning](https://www.shopify.com/stock-photos/photos/woman-dog-in-the-morning) | Matthew Henry | CC0 |
+| `flow-care-senior-care.jpg` | [holding hands in retirement](https://www.shopify.com/stock-photos/photos/holding-hands-in-retirement) | Shopify Photos | Burst license |
+| `flow-care-tutoring.jpg` | [happy little boy holding blank chalkboard](https://www.shopify.com/stock-photos/photos/happy-little-boy-holding-blank-chalkboard) | Matthew Henry | Burst license |
+| `flow-jobs-adult-senior-care.jpg` | [elderly hand holding](https://www.shopify.com/stock-photos/photos/elderly-hand-holding) | Shopify Photos | Burst license |
+| `flow-jobs-child-care.jpg` | [kids coloring with mom](https://www.shopify.com/stock-photos/photos/kids-coloring-with-mom) | Samantha Hurley | Burst license |
+| `flow-jobs-housekeeping.jpg` | [yellow glove and blue sudsy sponge](https://www.shopify.com/stock-photos/photos/yellow-glove-and-blue-sudsy-sponge) | Shopify Partners | Burst license |
+| `flow-jobs-pet-care.jpg` | [two people and their dog walk a hiking trail](https://www.shopify.com/stock-photos/photos/two-people-and-their-dog-walk-a-hiking-trail) | Avelino Calvar Martinez | Burst license |
+| `flow-jobs-tutoring.jpg` | [four students study flatlay](https://www.shopify.com/stock-photos/photos/four-students-study-flatlay) | Matthew Henry | Burst license |
+| `guide-babysitting-rates.jpg` | [kids coloring at table](https://www.shopify.com/stock-photos/photos/kids-coloring-at-table) | Samantha Hurley | Burst license |
+| `guide-caregiver-success.jpg` | [happy woman at work](https://www.shopify.com/stock-photos/photos/happy-woman-at-work) | Matthew Henry | Burst license |
+| `guide-choosing-senior-care.jpg` | [senior woman in glasses hugs a woman from behind](https://www.shopify.com/stock-photos/photos/senior-woman-in-glasses-hugs-a-woman-from-behind) | Avelino Calvar Martinez | Burst license |
+| `guide-cleaning-checklist.jpg` | [spaying cleaner on wood](https://www.shopify.com/stock-photos/photos/spaying-cleaner-on-wood) | Shopify Partners | Burst license |
+| `guide-cost.jpg` | [making a budget tracking finances](https://www.shopify.com/stock-photos/photos/making-a-budget-tracking-finances) | Shopify Partners | Burst license |
+| `guide-hire-a-nanny.jpg` | [woman plays with child on swing set](https://www.shopify.com/stock-photos/photos/woman-plays-with-child-on-swing-set) | Tenille K Campbell | Burst license |
+| `guide-interview-questions.jpg` | [job interview handshake](https://www.shopify.com/stock-photos/photos/job-interview-handshake) | Sarah Pflug | Burst license |
+| `guide-intro-adult-care.jpg` | [patient in wheelchair](https://www.shopify.com/stock-photos/photos/patient-in-wheelchair) | Shopify Partners | Burst license |
+| `guide-intro-child-care.jpg` | [teacher and student painting](https://www.shopify.com/stock-photos/photos/teacher-and-student-painting) | Samantha Hurley | Burst license |
+| `guide-intro-housekeeping.jpg` | [neatly folded towels placed on a bed](https://www.shopify.com/stock-photos/photos/neatly-folded-towels-placed-on-a-bed) | Farah | Burst license |
+| `guide-intro-pet-care.jpg` | [dog looks at owner who is working from home](https://www.shopify.com/stock-photos/photos/dog-looks-at-owner-who-is-working-from-home) | Farah | Burst license |
+| `guide-intro-senior-care.jpg` | [holding grandmas hands](https://www.shopify.com/stock-photos/photos/holding-grandmas-hands) | Shopify Photos | Burst license |
+| `guide-intro-tutoring.jpg` | [student writing on paper](https://www.shopify.com/stock-photos/photos/student-writing-on-paper) | Thought Catalog | Burst license |
+| `guide-job-post.jpg` | [write notes from laptop](https://www.shopify.com/stock-photos/photos/write-notes-from-laptop) | Matthew Henry | Burst license |
+| `guide-nanny.jpg` | [little boy holding moms hand](https://www.shopify.com/stock-photos/photos/little-boy-holding-moms-hand) | Matthew Henry | Burst license |
+| `guide-pet-sitter.jpg` | [child says hello to a puppy held up by an adult](https://www.shopify.com/stock-photos/photos/child-says-hello-to-a-puppy-held-up-by-an-adult) | Farah | Burst license |
+| `guide-resume.jpg` | [woman at work taking notes](https://www.shopify.com/stock-photos/photos/woman-at-work-taking-notes) | Matthew Henry | Burst license |
+| `guide-resume-tips.jpg` | [thinking on laptop](https://www.shopify.com/stock-photos/photos/thinking-on-laptop) | Matthew Henry | Burst license |
+| `guide-senior.jpg` | [senior couple walking](https://www.shopify.com/stock-photos/photos/senior-couple-walking) | Shopify Photos | Burst license |
+| `help-account.jpg` | [woman holds ipad](https://www.shopify.com/stock-photos/photos/woman-holds-ipad) | Matthew Henry | Burst license |
+| `help-caregivers.jpg` | [woman sits at table making notes in journal](https://www.shopify.com/stock-photos/photos/woman-sits-at-table-making-notes-in-journal) | Matthew Henry | Burst license |
+| `help-contact.jpg` | [customer support staff smiles](https://www.shopify.com/stock-photos/photos/customer-support-staff-smiles) | Sarah Pflug | Burst license |
+| `help-families.jpg` | [woman reading and drinking coffee from mug](https://www.shopify.com/stock-photos/photos/woman-reading-and-drinking-coffee-from-mug) | Sarah Pflug | Burst license |
+| `hero.jpg` | [helping senior with technology](https://www.shopify.com/stock-photos/photos/helping-senior-with-technology) | Shopify Photos | Burst license |
+| `home-biz.jpg` | [a woman in her shop](https://www.shopify.com/stock-photos/photos/a-woman-in-her-shop) | Sarah Pflug | Burst license |
+| `home-how-care.jpg` | [parents and two daughters in family room](https://www.shopify.com/stock-photos/photos/parents-and-two-daughters-in-family-room) | Matthew Henry | Burst license |
+| `home-how-work.jpg` | [apron on kitchen ready](https://www.shopify.com/stock-photos/photos/apron-on-kitchen-ready) | Sarah Pflug | Burst license |
+| `home-m1.jpg` | [elderly lady smiles](https://www.shopify.com/stock-photos/photos/elderly-lady-smiles) | Shopify Photos | Burst license |
+| `home-m10.jpg` | [aged hands walking stick and apron](https://www.shopify.com/stock-photos/photos/aged-hands-walking-stick-and-apron) | Brodie | Burst license |
+| `home-m11.jpg` | [tea time with kitty cat](https://www.shopify.com/stock-photos/photos/tea-time-with-kitty-cat) | Sarah Pflug | Burst license |
+| `home-m12.jpg` | [mother laughing with her children in grass](https://www.shopify.com/stock-photos/photos/mother-laughing-with-her-children-in-grass) | Fernanda Publio | Burst license |
+| `home-m2.jpg` | [smiling woman hugging her dog](https://www.shopify.com/stock-photos/photos/smiling-woman-hugging-her-dog) | Farah | Burst license |
+| `home-m3.jpg` | [family time in the kitchen](https://www.shopify.com/stock-photos/photos/family-time-in-the-kitchen) | Shopify Photos | Burst license |
+| `home-m4.jpg` | [older couple holding hands](https://www.shopify.com/stock-photos/photos/older-couple-holding-hands) | Shopify Photos | Burst license |
+| `home-m5.jpg` | [mother and daughter on carousel](https://www.shopify.com/stock-photos/photos/mother-and-daughter-on-carousel) | Shopify Photos | Burst license |
+| `home-m6.jpg` | [making homemade soup](https://www.shopify.com/stock-photos/photos/making-homemade-soup) | Sarah Pflug | Burst license |
+| `home-m7.jpg` | [mother daughter walk](https://www.shopify.com/stock-photos/photos/mother-daughter-walk) | Dan Gold | CC0 |
+| `home-m8.jpg` | [woman holds a small brown puppy close outdoors](https://www.shopify.com/stock-photos/photos/woman-holds-a-small-brown-puppy-close-outdoors) | Farah | Burst license |
+| `home-m9.jpg` | [kids push mom on swing](https://www.shopify.com/stock-photos/photos/kids-push-mom-on-swing) | Samantha Hurley | Burst license |
+| `home-trust.jpg` | [job interview woman](https://www.shopify.com/stock-photos/photos/job-interview-woman) | Matthew Henry | Burst license |
+| `page-about.jpg` | [family spending time together](https://www.shopify.com/stock-photos/photos/family-spending-time-together) | Samantha Hurley | Burst license |
+| `page-business.jpg` | [two women working together at a desk](https://www.shopify.com/stock-photos/photos/two-women-working-together-at-a-desk) | Matthew Henry | Burst license |
+| `page-calculator.jpg` | [businessman uses calculator](https://www.shopify.com/stock-photos/photos/businessman-uses-calculator) | Shopify Partners | Burst license |
+| `page-guides.jpg` | [father reading to daughter](https://www.shopify.com/stock-photos/photos/father-reading-to-daughter) | Matthew Henry | CC0 |
+| `page-help.jpg` | [contact us image](https://www.shopify.com/stock-photos/photos/contact-us-image) | Shopify Photos | Burst license |
+| `page-pricing.jpg` | [woman works on computer at home](https://www.shopify.com/stock-photos/photos/woman-works-on-computer-at-home) | Sarah Pflug | Burst license |
+| `page-privacy.jpg` | [woman relazing and journalling on couch](https://www.shopify.com/stock-photos/photos/woman-relazing-and-journalling-on-couch) | Matthew Henry | Burst license |
+| `page-safety.jpg` | [hands heart house](https://www.shopify.com/stock-photos/photos/hands-heart-house) | Shopify Partners | Burst license |
+| `page-tax.jpg` | [finances and budget](https://www.shopify.com/stock-photos/photos/finances-and-budget) | Shopify Partners | Burst license |
+| `page-terms.jpg` | [leather bound journal and mobile phone](https://www.shopify.com/stock-photos/photos/leather-bound-journal-and-mobile-phone) | Sarah Pflug | Burst license |
+| `plan-caregivers.jpg` | [proud mature latina woman](https://www.shopify.com/stock-photos/photos/proud-mature-latina-woman) | Pegleess Barrios | Burst license |
+| `plan-families.jpg` | [famiy sitting on couch](https://www.shopify.com/stock-photos/photos/famiy-sitting-on-couch) | Shopify Photos | Burst license |
+| `plan-premium.jpg` | [piggy bank saving](https://www.shopify.com/stock-photos/photos/piggy-bank-saving) | Matthew Henry | Burst license |
+| `register-care.jpg` | [mother cuddles her young son](https://www.shopify.com/stock-photos/photos/mother-cuddles-her-young-son) | Matthew Henry | Burst license |
+| `register-work.jpg` | [woman in glasses smiling at friend outdoors](https://www.shopify.com/stock-photos/photos/woman-in-glasses-smiling-at-friend-outdoors) | Avelino Calvar Martinez | Burst license |
+| `safety-caregivers.jpg` | [young man against wall on his phone](https://www.shopify.com/stock-photos/photos/young-man-against-wall-on-his-phone) | Sajjad Hussain M | Burst license |
+| `safety-families.jpg` | [a person talking to their laptop screen](https://www.shopify.com/stock-photos/photos/a-person-talking-to-their-laptop-screen) | Avelino Calvar Martinez | Burst license |
+| `safety-report.jpg` | [contact us flatlay](https://www.shopify.com/stock-photos/photos/contact-us-flatlay) | Shopify Photos | Burst license |
+| `safety-scams.jpg` | [computer security lock and payment](https://www.shopify.com/stock-photos/photos/computer-security-lock-and-payment) | Shopify Photos | Burst license |
+| `tax-caregivers.jpg` | [budget and finance tracking](https://www.shopify.com/stock-photos/photos/budget-and-finance-tracking) | Shopify Partners | Burst license |
+| `tax-employee.jpg` | [paperwork filing](https://www.shopify.com/stock-photos/photos/paperwork-filing) | Sarah Pflug | Burst license |
+| `tax-steps.jpg` | [taxes to do list](https://www.shopify.com/stock-photos/photos/taxes-to-do-list) | Sarah Pflug | Burst license |
+| `tax-taxes.jpg` | [filing taxes](https://www.shopify.com/stock-photos/photos/filing-taxes) | Sarah Pflug | Burst license |

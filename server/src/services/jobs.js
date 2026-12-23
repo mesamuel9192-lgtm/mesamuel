@@ -1,0 +1,205 @@
+/**
+ * Search and recommendations across projects.
+ *  - Jobs, applications and invitations: Employer project.
+ *  - Caregiver profiles and points: Job Seeker project.
+ *  - Weights and map settings: Website project.
+ * Distances use PostGIS inside the project that holds the rows being searched; the other side's point is passed
+ * in as plain coordinates. All scores are computed here, never taken from the browser.
+ */
+import { db } from '../db.js';
+import { config } from '../config.js';
+import { METERS_PER_MILE } from './geo.js';
+import { JOB_CARD_SQL, CAREGIVER_CARD_SQL, caregiverCard, attachRatings } from './present.js';
+import { scoreMatch, getWeights } from './matching.js';
+import { getSetting } from './settings.js';
+import { notify } from './notify.js';
+import { CARE_CATEGORIES, EMPLOYMENT_TYPES, DAYS } from '../lib/http.js';
+
+const em = () => db.employer, js = () => db.jobseeker;
+
+export const JOB_FROM = `
+  FROM jobs j
+  JOIN users eu ON eu.id = j.employer_id
+  LEFT JOIN employer_profiles ep ON ep.user_id = j.employer_id
+  LEFT JOIN locations l ON l.id = j.location_id`;
+
+/** A job is open to the public when published, its employer is active, and its deadline hasn't passed. */
+export const OPEN_JOB = "j.status='published' AND eu.status='active' AND (j.deadline IS NULL OR j.deadline >= current_date)";
+
+export const getJobRow = id => em().one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1`, [id]);
+
+/** Published jobs (Employer project) near a point, with optional filters. */
+export async function searchJobs(q, { origin, radius, limit = 300, excludeAppliedBy = null }) {
+  const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
+  const where = [OPEN_JOB, 'ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)'];
+  const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  const cats = [].concat(q.category || []).flatMap(c => String(c).split(',')).filter(c => CARE_CATEGORIES.includes(c));
+  if (cats.length) add('j.care_category = ANY(?)', cats);
+  if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('j.employment_type = ?', q.employmentType);
+  if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
+  if (q.skills) add('lower(j.skills::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  if (q.day && DAYS.includes(q.day)) add('jsonb_exists(j.schedule, ?)', q.day);
+  if (q.startsBefore) add('j.show_start_date AND j.start_date <= ?::date', q.startsBefore);
+  if (q.startsAfter) add('j.show_start_date AND j.start_date >= ?::date', q.startsAfter);
+  if (q.q) add("(j.title ILIKE '%' || ? || '%' OR j.description ILIKE '%' || ? || '%')", String(q.q).slice(0, 80).replace(/[%_\\]/g, ''));
+  if (excludeAppliedBy) add("NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.caregiver_id=? AND a.status <> 'withdrawn')", excludeAppliedBy);
+  params.push(limit);
+  return em().many(
+    `SELECT ${JOB_CARD_SQL},
+            ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
+     ${JOB_FROM} WHERE ${where.join(' AND ')}
+     ORDER BY distance_miles, j.published_at DESC LIMIT $${params.length}`,
+    params,
+  );
+}
+
+/** Job rows by id (Employer project), keyed by id. */
+export async function jobRowsByIds(ids) {
+  if (!ids.length) return new Map();
+  const rows = await em().many(`SELECT ${JOB_CARD_SQL} ${JOB_FROM} WHERE j.id = ANY($1)`, [ids]);
+  return new Map(rows.map(r => [r.id, r]));
+}
+
+/** A caregiver's own matching data and point (Job Seeker project). Their own precise point is fine for their own distances. */
+export async function caregiverForMatching(userId) {
+  return js().one(
+    `SELECT p.*, l.lat, l.lng, l.zip, l.city, l.state FROM caregiver_profiles p
+       LEFT JOIN locations l ON l.id = p.location_id WHERE p.user_id=$1`,
+    [userId],
+  );
+}
+
+/** Visible caregivers (Job Seeker project) near a point, by their public (ZIP centre) point. */
+export async function searchCaregivers(q, { origin, radius, limit = 200, categoryOrEmpty = null }) {
+  const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
+  const where = ["u.status='active'", 'p.is_visible', 'p.location_id IS NOT NULL',
+    'ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)'];
+  const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  if (q.category && CARE_CATEGORIES.includes(q.category)) add('? = ANY(p.care_categories)', q.category);
+  if (categoryOrEmpty) add('(cardinality(p.care_categories)=0 OR ? = ANY(p.care_categories))', categoryOrEmpty);
+  if (q.minExperience) add('p.experience_years >= ?', Number(q.minExperience) || 0);
+  if (q.skills) add('lower(p.skills::text)::text[] @> ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  if (q.certifications) add('lower(p.certifications::text)::text[] @> ?', String(q.certifications).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  if (q.maxRate) add('(p.rate_min IS NULL OR p.rate_min <= ?)', Number(q.maxRate));
+  if (q.availableBy) add('(p.share_availability AND (p.available_from IS NULL OR p.available_from <= ?::date))', q.availableBy);
+  if (q.day && DAYS.includes(q.day)) add('(p.share_availability AND jsonb_exists(p.availability, ?))', q.day);
+  if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('? = ANY(p.employment_types)', q.employmentType);
+  if (q.verifiedOnly === 'true') where.push('u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL');
+  params.push(limit);
+  const rows = await js().many(
+    `SELECT ${CAREGIVER_CARD_SQL},
+            p.availability AS raw_availability, p.available_from AS raw_available_from,
+            ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles,
+            p.updated_at
+       FROM users u JOIN caregiver_profiles p ON p.user_id=u.id JOIN locations l ON l.id=p.location_id
+      WHERE ${where.join(' AND ')}
+      ORDER BY distance_miles, p.updated_at DESC
+      LIMIT $${params.length}`,
+    params,
+  );
+  return attachRatings(em(), rows);
+}
+
+/** Caregiver cards by id (Job Seeker project), keyed by id. Includes non-visible profiles (for the employer's own applicants). */
+export async function caregiverRowsByIds(ids) {
+  if (!ids.length) return new Map();
+  const rows = await js().many(
+    `SELECT ${CAREGIVER_CARD_SQL}, p.is_visible, u.status FROM users u JOIN caregiver_profiles p ON p.user_id=u.id
+       LEFT JOIN locations l ON l.id=p.location_id WHERE u.id = ANY($1)`, [ids]);
+  await attachRatings(em(), rows);
+  return new Map(rows.map(r => [r.id, r]));
+}
+
+/** Display names of members by id, from both user projects: Map(id -> { name, role, orgName }). */
+export async function memberNames(ids) {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return new Map();
+  const [cg, emp] = await Promise.all([
+    js().many('SELECT id, first_name, last_name FROM users WHERE id = ANY($1)', [uniq]),
+    em().many('SELECT u.id, u.first_name, u.last_name, p.org_name FROM users u LEFT JOIN employer_profiles p ON p.user_id=u.id WHERE u.id = ANY($1)', [uniq]),
+  ]);
+  const out = new Map();
+  for (const r of cg) out.set(r.id, { role: 'caregiver', first: r.first_name, last: r.last_name, orgName: null });
+  for (const r of emp) out.set(r.id, { role: 'employer', first: r.first_name, last: r.last_name, orgName: r.org_name });
+  return out;
+}
+
+/** Save the latest scores (Employer project) so they can be reviewed and used for "new matching job" alerts. */
+export async function storeScores(rows) {
+  if (!rows.length) return;
+  await em().query(
+    `INSERT INTO match_scores (job_id, caregiver_id, score, breakdown, computed_at)
+     SELECT * , now() FROM unnest($1::uuid[], $2::uuid[], $3::smallint[], $4::jsonb[])
+     ON CONFLICT (job_id, caregiver_id) DO UPDATE SET score=EXCLUDED.score, breakdown=EXCLUDED.breakdown, computed_at=now()`,
+    [rows.map(r => r.jobId), rows.map(r => r.caregiverId), rows.map(r => r.score), rows.map(r => JSON.stringify(r.factors))],
+  );
+}
+
+/** Ranked caregivers for one of an employer's jobs. */
+export async function rankCaregiversForJob(job, { radius, q = {} }) {
+  const loc = await em().one('SELECT lat, lng FROM locations WHERE id=$1', [job.location_id]);
+  if (!loc) return { origin: null, results: [] };
+  const rows = await searchCaregivers({}, {
+    origin: { lat: loc.lat, lng: loc.lng }, radius, limit: 500,
+    categoryOrEmpty: q.allCategories === 'true' ? null : job.care_category,
+  });
+  const ids = rows.map(r => r.id);
+  const [applied, invited] = ids.length ? await Promise.all([
+    em().many("SELECT caregiver_id FROM applications WHERE job_id=$1 AND caregiver_id = ANY($2) AND status<>'withdrawn'", [job.id, ids]),
+    em().many("SELECT caregiver_id FROM invitations WHERE job_id=$1 AND caregiver_id = ANY($2) AND status IN ('sent','viewed','accepted')", [job.id, ids]),
+  ]) : [[], []];
+  const appliedSet = new Set(applied.map(r => r.caregiver_id)), invitedSet = new Set(invited.map(r => r.caregiver_id));
+  const weights = await getWeights('caregivers');
+  const results = rows.map(row => {
+    // Private availability still counts toward the score, but isn't shown.
+    const m = scoreMatch(job, { ...row, availability: row.raw_availability, available_from: row.raw_available_from }, { distanceMiles: row.distance_miles, radius, weights });
+    if (!row.share_availability) {
+      const hide = s => !/^Available|^Not available|^Weekly availability|^Can start/.test(s);
+      m.reasons = m.reasons.filter(hide); m.gaps = m.gaps.filter(hide);
+      m.factors.availability.detail = 'Availability is private';
+    }
+    return { ...caregiverCard(row), applied: appliedSet.has(row.id), invited: invitedSet.has(row.id), match: { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors } };
+  });
+  results.sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles);
+  storeScores(results.map(c => ({ jobId: job.id, caregiverId: c.id, score: c.match.score, factors: c.match.factors }))).catch(() => {});
+  return { origin: { lat: loc.lat, lng: loc.lng }, results };
+}
+
+/**
+ * When a job is published, tell nearby caregivers who match it well.
+ * Job and "already notified" state: Employer project. Caregivers and their notifications: Job Seeker project.
+ */
+export async function notifyMatchingCaregivers(jobId) {
+  const job = await em().one('SELECT j.*, l.lat, l.lng FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.id=$1', [jobId]);
+  if (!job || job.status !== 'published') return 0;
+  const { new_match_notify_threshold: threshold = 70 } = (await getSetting('jobs')) || {};
+  const weights = await getWeights('jobs');
+  const already = new Set((await em().many('SELECT caregiver_id FROM match_scores WHERE job_id=$1 AND notified_at IS NOT NULL', [job.id])).map(r => r.caregiver_id));
+  const rows = (await js().many(
+    `SELECT p.*, u.id AS uid,
+            ST_Distance(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
+       FROM caregiver_profiles p JOIN users u ON u.id=p.user_id JOIN locations l ON l.id=p.location_id
+      WHERE u.status='active'
+        AND ST_DWithin(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, p.max_travel_miles * ${METERS_PER_MILE})
+        AND (cardinality(p.care_categories)=0 OR $3 = ANY(p.care_categories))
+      LIMIT 1000`,
+    [job.lng, job.lat, job.care_category],
+  )).filter(c => !already.has(c.uid));
+  let sent = 0;
+  for (const c of rows) {
+    const m = scoreMatch(job, c, { distanceMiles: c.distance_miles, radius: c.max_travel_miles, weights });
+    const notifyNow = m.score >= threshold;
+    await em().query(
+      `INSERT INTO match_scores (job_id, caregiver_id, score, breakdown, notified_at) VALUES ($1,$2,$3,$4, CASE WHEN $5 THEN now() END)
+       ON CONFLICT (job_id, caregiver_id) DO UPDATE SET score=EXCLUDED.score, breakdown=EXCLUDED.breakdown, computed_at=now(),
+         notified_at = coalesce(match_scores.notified_at, EXCLUDED.notified_at)`,
+      [job.id, c.uid, m.score, JSON.stringify(m.factors), notifyNow],
+    );
+    if (notifyNow) {
+      await notify('caregiver', c.uid, { type: 'job.match', title: `New job match: ${job.title}`, body: `${m.score}% match, ${c.distance_miles.toFixed(1)} miles away.`, link: `job.html?id=${job.id}`, email: true })
+        .catch(e => { if (!config.isTest) console.error('match notify failed', e.message); });
+      sent++;
+    }
+  }
+  return sent;
+}

@@ -1,0 +1,91 @@
+// Sign-up, verification, login and password reset pages.
+(() => {
+  const { $, api, onSubmit, setMe, me, html, raw, toast, busy, ApiError } = CJB;
+  const params = new URLSearchParams(location.search);
+  const safeNext = n => (n && /^[a-z0-9_-]+\.html([?#][\w\-=&#.%]*)?$/i.test(n) ? n : null);
+
+  // ---------- Sign up ----------
+  const signup = $('#signup-form');
+  if (signup) {
+    // Answers from the "find care" / "find jobs" questions, if the visitor came from there.
+    let onboarding = {};
+    try { onboarding = JSON.parse(sessionStorage.getItem('cjb_onboarding') || '{}'); } catch { /* none */ }
+    const role = params.get('role') || onboarding.role;
+    // The role is chosen in the join steps (register.html); without it, go back there.
+    if (!['caregiver', 'employer'].includes(role)) { location.replace('register.html'); return; }
+    signup.elements.role.value = role;
+    if (onboarding.zip || onboarding.careType) {
+      $('#onboarding-note').textContent = `We'll use your answers${onboarding.zip ? ` (ZIP ${onboarding.zip})` : ''} to set up your account.`;
+    }
+    onSubmit(signup, async f => {
+      const v = Object.fromEntries(new FormData(f));
+      const res = await api.post('/api/auth/register', {
+        // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
+        role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
+        preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
+        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined },
+      });
+      setMe(res.user);
+      sessionStorage.removeItem('cjb_onboarding');
+      location.href = 'verify.html?new=1';
+    });
+  }
+
+  // ---------- Verify email and phone ----------
+  const verify = $('#verify');
+  if (verify) (async () => {
+    const u = await CJB.requireUser();
+    const render = user => {
+      $('#email-target').textContent = user.email;
+      $('#phone-target').textContent = user.phone;
+      $('#email-box').classList.toggle('done', user.emailVerified);
+      $('#phone-box').classList.toggle('done', user.phoneVerified);
+      $('#email-form').hidden = user.emailVerified;
+      $('#phone-form').hidden = user.phoneVerified;
+      $('#email-ok').hidden = !user.emailVerified;
+      $('#phone-ok').hidden = !user.phoneVerified;
+      $('#verify-done').hidden = !(user.emailVerified && user.phoneVerified);
+    };
+    render(u);
+    for (const kind of ['email', 'phone']) {
+      onSubmit($(`#${kind}-form`), async f => {
+        const res = await api.post(`/api/auth/verify/${kind}`, { code: f.elements.code.value.trim() });
+        setMe(res.user); render(res.user);
+        toast(kind === 'email' ? 'Email verified.' : 'Phone number verified.');
+        if (res.user.emailVerified && res.user.phoneVerified) $('#verify-done a').focus();
+      });
+      $(`#${kind}-resend`).addEventListener('click', e => busy(e.currentTarget, async () => {
+        try { await api.post(`/api/auth/verify/${kind}/send`); toast('A new code is on its way.'); } catch (err) { toast(err.message); }
+      }, 'Sending...'));
+    }
+    $('#verify-done a').href = params.get('new') ? 'dashboard.html#profile' : 'dashboard.html';
+  })();
+
+  // ---------- Log in ----------
+  const login = $('#login-form');
+  if (login) {
+    me().then(u => { if (u) location.replace(safeNext(params.get('next')) || 'dashboard.html'); });
+    onSubmit(login, async f => {
+      const res = await api.post('/api/auth/login', { email: f.elements.email.value, password: f.elements.password.value });
+      setMe(res.user);
+      location.href = safeNext(params.get('next')) || 'dashboard.html';
+    });
+  }
+
+  // ---------- Password reset ----------
+  const forgot = $('#forgot-form'), reset = $('#reset-form');
+  if (forgot) {
+    onSubmit(forgot, async f => {
+      await api.post('/api/auth/password/forgot', { email: f.elements.email.value });
+      reset.elements.email.value = f.elements.email.value;
+      forgot.hidden = true; reset.hidden = false;
+      $('#reset-intro').textContent = `If an account uses ${f.elements.email.value}, we've emailed it a 6-digit code.`;
+      reset.elements.code.focus();
+    });
+    onSubmit(reset, async f => {
+      await api.post('/api/auth/password/reset', { email: f.elements.email.value, code: f.elements.code.value.trim(), password: f.elements.password.value });
+      reset.hidden = true;
+      $('#reset-done').hidden = false;
+    });
+  }
+})();

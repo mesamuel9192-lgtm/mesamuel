@@ -1,0 +1,14 @@
+# Secrets: never commit these. Production values live in Render's environment settings.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local data and logs
+server/logs/
+server/storage/
+server/data/
+
+# Dependencies
+node_modules/

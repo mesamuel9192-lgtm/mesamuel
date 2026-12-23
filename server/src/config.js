@@ -1,0 +1,94 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const ROOT_DIR = path.resolve(SERVER_DIR, '..');
+export const SITE_DIR = path.join(ROOT_DIR, 'site');
+export const ADMIN_APP_DIR = path.join(ROOT_DIR, 'admin-app');
+// ENV_FILE picks another settings file, e.g. ENV_FILE=.env.production to run migrations or create-super-admin
+// against the live Supabase projects without touching the local .env. Variables already set (e.g. on Render) win.
+dotenv.config({ path: path.resolve(SERVER_DIR, process.env.ENV_FILE || '.env'), quiet: true });
+
+const env = process.env.NODE_ENV || 'development';
+const isTest = env === 'test';
+const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
+const e = name => process.env[name] || undefined;
+
+/** The four Supabase projects. Each has its own credentials; nothing is shared between them. */
+export const PROJECTS = ['jobseeker', 'employer', 'website', 'admin'];
+const project = key => {
+  const K = key.toUpperCase();
+  return {
+    // Runtime connection: the restricted cjb_backend role (or postgres in local development).
+    dbUrl: isTest ? e(`${K}_DB_URL_TEST`) : e(`${K}_DB_URL`),
+    // Owner connection, used only by `npm run migrate` and setup scripts. Falls back to dbUrl.
+    migrationUrl: isTest ? e(`${K}_DB_URL_TEST`) : (e(`${K}_MIGRATION_DB_URL`) || e(`${K}_DB_URL`)),
+    // Supabase API, used only for Storage (server-side, never sent to the browser).
+    supabaseUrl: e(`${K}_SUPABASE_URL`),
+    serviceRoleKey: e(`${K}_SERVICE_ROLE_KEY`),
+  };
+};
+
+export const config = {
+  env,
+  isProd: env === 'production',
+  isTest,
+  port: num(process.env.PORT, 8000),
+  adminPort: num(process.env.ADMIN_PORT, 8100),
+  appUrl: process.env.APP_URL || 'http://localhost:8000',
+  adminAppUrl: process.env.ADMIN_APP_URL || 'http://localhost:8100',
+  trustProxy: num(process.env.TRUST_PROXY, 0),
+  // Which app this process runs. "all" (default) runs both, on PORT and ADMIN_PORT.
+  // On hosts that give each service one port (Render, Railway, Fly), run two services: SERVE=site and SERVE=admin,
+  // each listening on PORT. Background jobs run only in the process that serves the site.
+  serve: ['site', 'admin', 'all'].includes(process.env.SERVE) ? process.env.SERVE : 'all',
+  projects: Object.fromEntries(PROJECTS.map(p => [p, project(p)])),
+  db: {
+    // off | require (encrypted) | verify (encrypted + certificate checked against DB_SSL_CA_FILE)
+    ssl: process.env.DB_SSL || '',
+    caFile: process.env.DB_SSL_CA_FILE ? path.resolve(SERVER_DIR, process.env.DB_SSL_CA_FILE) : null,
+    poolMax: num(process.env.DB_POOL_MAX, 5),
+  },
+  mfaKey: process.env.MFA_ENCRYPTION_KEY || '',
+  sessionTtlHours: num(process.env.SESSION_TTL_HOURS, 336),
+  adminSessionTtlHours: num(process.env.ADMIN_SESSION_TTL_HOURS, 8),
+  mail: { driver: process.env.MAIL_DRIVER || 'log', smtpUrl: process.env.SMTP_URL, from: process.env.MAIL_FROM || 'Care Job Board <no-reply@example.com>' },
+  sms: {
+    driver: process.env.SMS_DRIVER || 'log',
+    twilioSid: process.env.TWILIO_ACCOUNT_SID,
+    twilioToken: process.env.TWILIO_AUTH_TOKEN,
+    twilioVerifySid: process.env.TWILIO_VERIFY_SERVICE_SID,
+  },
+  storage: {
+    driver: process.env.STORAGE_DRIVER || 'local', // local | supabase
+    dir: path.resolve(SERVER_DIR, process.env.STORAGE_DIR || './storage'),
+    bucket: process.env.STORAGE_BUCKET || 'private-files',
+  },
+  ipintel: {
+    driver: isTest ? 'none' : (process.env.IPINTEL_DRIVER || 'none'), // none | ipapi_is | ipinfo
+    apiKey: process.env.IPINTEL_API_KEY || '',
+  },
+  uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, 8) * 1024 * 1024,
+};
+
+export function assertConfig() {
+  const missing = PROJECTS.filter(p => !config.projects[p].dbUrl).map(p => `${p.toUpperCase()}_DB_URL${config.isTest ? '_TEST' : ''}`);
+  if (missing.length) throw new Error(`Missing database settings: ${missing.join(', ')}. Copy server/.env.example to server/.env and fill them in.`);
+  if (!config.isProd) return;
+  const problems = [];
+  if (Buffer.from(config.mfaKey, 'base64').length !== 32) problems.push('MFA_ENCRYPTION_KEY must be 32 bytes, base64');
+  if (config.mail.driver !== 'smtp') problems.push('MAIL_DRIVER must be smtp in production');
+  if (config.sms.driver !== 'twilio') problems.push('SMS_DRIVER must be twilio in production');
+  if (!config.appUrl.startsWith('https://')) problems.push('APP_URL must use https in production');
+  if (config.serve !== 'site' && !config.adminAppUrl.startsWith('https://')) problems.push('ADMIN_APP_URL must use https in production');
+  if (config.serve !== 'all' && !config.trustProxy) problems.push('TRUST_PROXY must be set behind a hosting proxy, or every visitor looks like the proxy');
+  if (config.db.ssl === 'off') problems.push('DB_SSL must not be off in production');
+  if (config.storage.driver === 'local' && !process.env.STORAGE_DIR) problems.push('Set STORAGE_DRIVER=supabase, or STORAGE_DIR to a private disk path');
+  if (config.storage.driver === 'supabase') {
+    for (const p of ['jobseeker', 'employer']) {
+      if (!config.projects[p].supabaseUrl || !config.projects[p].serviceRoleKey) problems.push(`${p.toUpperCase()}_SUPABASE_URL and ${p.toUpperCase()}_SERVICE_ROLE_KEY are needed for Supabase Storage`);
+    }
+  }
+  if (problems.length) throw new Error('Unsafe production configuration:\n - ' + problems.join('\n - '));
+}

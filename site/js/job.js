@@ -1,0 +1,103 @@
+// Job details: apply, save, message the employer, report.
+(() => {
+  const { $, api, html, raw, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, statusBadge, toast, me, showErrors, busy } = CJB;
+  const id = new URLSearchParams(location.search).get('id');
+  const box = $('#job');
+
+  const list = xs => (xs?.length ? raw(html`<ul class="tags">${xs.map(x => raw(html`<li>${x}</li>`))}</ul>`) : raw('<p class="muted">None listed</p>'));
+  const para = t => (t ? raw(t.split(/\n{2,}/).map(p => html`<p>${p}</p>`).join('')) : '');
+
+  function openDialog(d) {
+    d.showModal();
+    d.querySelectorAll('[data-close]').forEach(b => (b.onclick = () => d.close()));
+  }
+  /** Wire a dialog form: run fn on submit, show errors inside the dialog. */
+  function dialogForm(d, fn) {
+    const form = d.querySelector('form');
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = form.querySelector('.btn.main');
+      try { await busy(btn, () => fn(form)); d.close(); } catch (err) { showErrors(form, err); }
+    });
+  }
+
+  async function load() {
+    if (!id) { box.innerHTML = '<p class="empty">Job not found.</p>'; return; }
+    let job, user;
+    try { [{ job }, user] = await Promise.all([api.get(`/api/jobs/${encodeURIComponent(id)}`), me()]); }
+    catch (err) { $('#j-title').textContent = 'Job not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This job is no longer available.' : err.message}</p><p><a class="btn main" href="search.html?type=jobs">Search jobs</a></p></div>`; return; }
+
+    document.title = `${job.title} | Care Job Board`;
+    $('#j-kicker').textContent = CATEGORY[job.careCategory];
+    $('#j-title').textContent = job.title;
+    $('#j-lede').textContent = `${job.employer.name}${job.location ? ` · ${job.location.city}, ${job.location.state} ${job.location.zip}` : ''}`;
+
+    const isCaregiver = user?.role === 'caregiver';
+    const verified = user && user.emailVerified && user.phoneVerified;
+    const app = job.myApplication && job.myApplication.status !== 'withdrawn' ? job.myApplication : null;
+    let action;
+    if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
+    else if (!user) action = html`<a class="btn main" href="login.html?next=${encodeURIComponent('job.html?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="signup.html?role=caregiver">Create a caregiver account</a></p>`;
+    else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="dashboard.html#jobs">Manage this job</a>` : '';
+    else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="dashboard.html#applications">Track your application</a>`;
+    else if (!verified) action = html`<p class="note">Verify your email and phone to apply.</p><a class="btn main" href="verify.html">Verify now</a>`;
+    else action = html`<button type="button" class="btn main" id="apply-btn">Apply now</button>`;
+
+    box.innerHTML = html`<div class="detail">
+      <div class="detail-main">
+        ${job.match ? raw(html`<section class="card matchbox"><div class="rhead"><h2>Your match</h2>${raw(matchPill(job.match))}</div>
+          ${job.match.reasons.length ? raw(html`<ul class="good">${job.match.reasons.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
+          ${job.match.gaps.length ? raw(html`<ul class="gap">${job.match.gaps.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
+          <p class="fine">Based on your profile. <a href="dashboard.html#profile">Update your profile</a> to improve matches.</p></section>`) : ''}
+        <section class="card"><h2>About the job</h2>${para(job.description)}
+          ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
+          ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
+        <section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>
+        <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
+      </div>
+      <aside class="detail-side card">
+        <p class="big">${pay(job.pay)}</p>
+        <dl class="facts-list">
+          <div><dt>Type</dt><dd>${EMPLOYMENT[job.employmentType]}</dd></div>
+          <div><dt>Start date</dt><dd>${job.startDate ? date(job.startDate) : 'Ask the employer'}</dd></div>
+          <div><dt>Positions</dt><dd>${job.positions}</dd></div>
+          ${job.deadline ? raw(html`<div><dt>Apply by</dt><dd>${date(job.deadline)}</dd></div>`) : ''}
+          ${job.distanceMiles != null ? raw(html`<div><dt>Distance</dt><dd>About ${miles(job.distanceMiles)} from you</dd></div>`) : ''}
+          <div><dt>Employer</dt><dd>${job.employer.name}${job.employer.verified ? raw(' <span class="tick">Verified</span>') : ''}</dd></div>
+        </dl>
+        <div class="side-actions">${raw(action)}</div>
+        ${isCaregiver ? raw(html`<div class="side-links"><button type="button" class="linkish" id="save-btn" aria-pressed="${job.saved}">${job.saved ? 'Saved' : 'Save job'}</button>
+          ${verified ? raw('<button type="button" class="linkish" id="msg-btn">Message employer</button>') : ''}</div>`) : ''}
+        ${user && user.id !== job.employer.id ? raw('<button type="button" class="linkish report" id="report-btn">Report this job</button>') : ''}
+      </aside></div>`;
+
+    $('#apply-btn')?.addEventListener('click', () => openDialog($('#apply-dialog')));
+    $('#msg-btn')?.addEventListener('click', () => openDialog($('#msg-dialog')));
+    $('#report-btn')?.addEventListener('click', () => openDialog($('#report-dialog')));
+    $('#save-btn')?.addEventListener('click', async e => {
+      const b = e.currentTarget, on = b.getAttribute('aria-pressed') !== 'true';
+      try {
+        await (on ? api.put(`/api/caregiver/saved-jobs/${id}`) : api.del(`/api/caregiver/saved-jobs/${id}`));
+        b.setAttribute('aria-pressed', on); b.textContent = on ? 'Saved' : 'Save job'; toast(on ? 'Job saved.' : 'Removed from saved jobs.');
+      } catch (err) { toast(err.message); }
+    });
+    return job;
+  }
+
+  let job;
+  dialogForm($('#apply-dialog'), async f => {
+    await api.post(`/api/jobs/${id}/apply`, { coverNote: f.elements.coverNote.value.trim() || undefined });
+    toast('Application sent. The employer has been notified.');
+    job = await load();
+  });
+  dialogForm($('#msg-dialog'), async f => {
+    const r = await api.post('/api/conversations', { recipientId: job.employer.id, jobId: id, body: f.elements.body.value.trim() });
+    f.reset(); toast('Message sent.');
+    location.href = `dashboard.html#messages?c=${r.conversationId}`;
+  });
+  dialogForm($('#report-dialog'), async f => {
+    await api.post('/api/reports', { targetType: 'job', targetId: id, reason: f.elements.reason.value, details: f.elements.details.value.trim() || undefined });
+    f.reset(); toast('Thanks. Our team will review this job.');
+  });
+  load().then(j => (job = j));
+})();

@@ -1,0 +1,24 @@
+# OPTIONAL local stand-in for the four Supabase projects: one PostgreSQL 16 + PostGIS server with four
+# separate databases (cjb_jobseeker, cjb_employer, cjb_website, cjb_admin) and a test database for each.
+# Production uses four real Supabase projects instead; see README.
+# Start:  docker compose up -d      Stop: docker compose down      Wipe data: docker compose down -v
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: careboard
+      POSTGRES_PASSWORD: careboard_dev_password
+      POSTGRES_DB: careboard
+    ports:
+      - "127.0.0.1:5432:5432"   # only reachable from this computer
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./server/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careboard -d careboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  pgdata:

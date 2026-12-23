@@ -1,0 +1,144 @@
+import express from 'express';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import path from 'node:path';
+import fs from 'node:fs';
+import YAML from 'yaml';
+import swaggerUi from 'swagger-ui-express';
+import { config, SITE_DIR, SERVER_DIR, ADMIN_APP_DIR } from './config.js';
+import { pingAll } from './db.js';
+import { HttpError } from './lib/http.js';
+import { loadUser, loadAdmin, csrf, requireApprovedNetwork } from './middleware/auth.js';
+import { apiLimiter } from './middleware/limits.js';
+import authRoutes from './routes/auth.js';
+import caregiverRoutes from './routes/caregivers.js';
+import employerRoutes from './routes/employers.js';
+import jobRoutes from './routes/jobs.js';
+import applicationRoutes from './routes/applications.js';
+import socialRoutes from './routes/social.js';
+import fileRoutes from './routes/files.js';
+import adminRoutes from './routes/admin.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+
+  app.use(securityHeaders());
+  // Liveness for the hosting provider: the process is up. Database status is at /api/health.
+  app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').type('text/plain').send('ok'));
+
+  // ---------- API ----------
+  const api = express.Router();
+  api.use(apiLimiter);
+  api.use(express.json({ limit: '200kb' }));
+  api.use(cookieParser());
+  api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
+  // The admin API is not served here at all: it runs only on the admin server (createAdminApp).
+  api.use(loadUser, csrf);
+  api.get('/health', health);
+  api.use('/auth', authRoutes);
+  api.use('/files', fileRoutes);
+  api.use(caregiverRoutes);
+  api.use(employerRoutes);
+  api.use(jobRoutes);
+  api.use(applicationRoutes);
+  api.use(socialRoutes);
+  api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
+  api.use(errorHandler);
+  app.use('/api', api);
+
+  // ---------- API documentation ----------
+  const spec = YAML.parse(fs.readFileSync(path.join(SERVER_DIR, 'openapi.yaml'), 'utf8'));
+  app.get('/api-docs/openapi.json', (_req, res) => res.json(spec));
+  app.use('/api-docs', (_req, res, next) => {
+    // Swagger UI needs inline styles and scripts, only on this page.
+    res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:");
+    next();
+  }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'Care Job Board API' }));
+
+  // ---------- Frontend ----------
+  app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
+  app.use(express.static(SITE_DIR, { extensions: ['html'], maxAge: config.isProd ? '1h' : 0 }));
+  app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
+  return app;
+}
+
+/** Each Supabase project is checked separately, so a partial outage is visible. Details are not exposed. */
+async function health(_req, res) {
+  const r = await pingAll();
+  const projects = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === true ? 'up' : 'down']));
+  const ok = Object.values(projects).every(v => v === 'up');
+  res.status(ok ? 200 : 503).json({ ok, projects });
+}
+
+function securityHeaders() {
+  return helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: config.isProd ? [] : null,
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  });
+}
+
+/**
+ * The separate Admin frontend and the admin API, on their own port (ADMIN_PORT).
+ * Every request, pages included, must come from an approved network (VPN allowlist in the Admin project).
+ * In production, put this behind its own hostname and never expose it on the public site's address.
+ */
+export function createAdminApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+  app.use(securityHeaders());
+  // Liveness only, for the hosting provider's health check (which comes from outside the allowlist).
+  // It says nothing about the databases or the app; /api/health stays behind the network check.
+  app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').type('text/plain').send('ok'));
+  app.use(requireApprovedNetwork);
+  app.use((_req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }); next(); });
+
+  const api = express.Router();
+  api.use(apiLimiter);
+  api.use(express.json({ limit: '200kb' }));
+  api.use(cookieParser());
+  api.use(loadAdmin, csrf);
+  api.get('/health', health);
+  api.use('/admin', adminRoutes);
+  api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
+  api.use(errorHandler);
+  app.use('/api', api);
+
+  // Shared with the public site (one copy, so they can't drift apart): the API helper and the stylesheet.
+  app.get('/js/api.js', (_req, res) => res.sendFile(path.join(SITE_DIR, 'js', 'api.js')));
+  app.get('/styles.css', (_req, res) => res.sendFile(path.join(SITE_DIR, 'styles.css')));
+  app.use(express.static(ADMIN_APP_DIR, { extensions: ['html'], maxAge: 0 }));
+  app.use((_req, res) => res.status(404).sendFile(path.join(ADMIN_APP_DIR, 'login.html')));
+  app.use(errorHandler);
+  return app;
+}
+
+/** Turns errors into safe JSON responses. Internal details are logged, never sent. */
+export function errorHandler(err, req, res, _next) {
+  let status = 500, body = { error: 'Something went wrong on our side. Please try again.' };
+  if (err instanceof HttpError) { status = err.status; body = { error: err.message, ...err.extra }; }
+  else if (err.type === 'entity.parse.failed') { status = 400; body = { error: 'The request was not valid JSON.' }; }
+  else if (err.type === 'entity.too.large') { status = 413; body = { error: 'That request is too large.' }; }
+  else if (err.code === 'LIMIT_FILE_SIZE') { status = 400; body = { error: `Files must be under ${Math.round(config.uploadMaxBytes / 1048576)} MB.` }; }
+  else if (err.code === 'LIMIT_UNEXPECTED_FILE') { status = 400; body = { error: 'Upload one file in the "file" field.' }; }
+  else if (err.code === '22P02') { status = 404; body = { error: 'Not found.' }; } // malformed id in a URL
+  else if (err.code === '23505') { status = 409; body = { error: 'That already exists.' }; }
+  if (status >= 500 && !config.isTest) console.error(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl}`, err);
+  if (status >= 500 && config.isTest && process.env.DEBUG_ERRORS) console.error(err);
+  res.status(status).json(body);
+}

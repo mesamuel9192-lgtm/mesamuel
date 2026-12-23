@@ -1,0 +1,453 @@
+openapi: 3.1.0
+info:
+  title: Care Job Board API
+  version: 1.0.0
+  description: |
+    REST API for the Care Job Board marketplace.
+
+    **Authentication.** Sign in with `POST /api/auth/login` (or register). The server sets an
+    httpOnly session cookie. Every non-GET request made with a session must send the
+    `X-CSRF-Token` header, using the `csrfToken` returned by login, register or `GET /api/auth/me`.
+    Request bodies are JSON unless noted.
+
+    **Data.** One backend serves data from four separate Supabase projects: Job Seeker (caregivers),
+    Employer (employers, jobs, applications, invitations, messages), Website (settings, categories,
+    ZIP codes, announcements) and Admin (staff, account registry, fraud monitoring, audit logs).
+    Clients never connect to Supabase directly. See docs/ARCHITECTURE.md.
+
+    **Admin API** (`/api/admin/*`) is served only by the separate admin server (ADMIN_PORT, default 8100),
+    never by the public site. It uses its own cookie and works only from approved VPN networks,
+    after password + authenticator-app (TOTP) sign-in.
+
+    **Health.** `GET /api/health` reports each project as up or down (503 if any is down).
+
+    **Errors** look like `{ "error": "message", "fields": { "email": "message" } }`.
+
+    **Privacy.** Search and map endpoints never return email addresses, phone numbers or
+    exact locations. Map points are ZIP-code centres.
+servers:
+  - url: /
+tags:
+  - name: Auth
+  - name: Caregivers
+  - name: Employers
+  - name: Jobs
+  - name: Applications
+  - name: Interviews
+  - name: Invitations
+  - name: Messaging
+  - name: Notifications
+  - name: Reviews
+  - name: Admin
+  - name: Super Admin
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: cjb_sid }
+    adminSession: { type: apiKey, in: cookie, name: cjb_admin }
+    csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    zip: { name: zip, in: query, schema: { type: string, pattern: '^\d{5}$' }, description: Search centre. Use either zip or lat+lng. }
+    lat: { name: lat, in: query, schema: { type: number }, description: Device latitude (used for this search only, never stored). }
+    lng: { name: lng, in: query, schema: { type: number } }
+    radius: { name: radius, in: query, schema: { type: number, default: 25 }, description: Miles. 5, 10, 25, 50 or any custom value up to the configured maximum. }
+    page: { name: page, in: query, schema: { type: integer, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, default: 20, maximum: 50 } }
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        fields: { type: object, additionalProperties: { type: string } }
+        code: { type: string }
+    WeekGrid:
+      type: object
+      description: Weekly availability or schedule.
+      example: { mon: [morning, afternoon], sat: [evening] }
+      additionalProperties: { type: array, items: { type: string, enum: [morning, afternoon, evening, overnight] } }
+    Match:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        reasons: { type: array, items: { type: string }, description: Why this is a good match. }
+        gaps: { type: array, items: { type: string }, description: Where it falls short. }
+        factors:
+          type: object
+          additionalProperties:
+            type: object
+            properties: { score: { type: number }, weight: { type: number }, detail: { type: string } }
+    Place:
+      type: object
+      properties: { city: { type: string }, state: { type: string }, zip: { type: string } }
+    MapPoint:
+      type: object
+      properties: { lat: { type: number }, lng: { type: number }, approximate: { type: boolean, const: true } }
+    JobCard:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        careCategory: { type: string, enum: [child-care, senior-care, adult-care, pet-care, housekeeping, tutoring] }
+        employer: { type: object, properties: { id: { type: string }, name: { type: string }, type: { type: string }, verified: { type: boolean } } }
+        location: { $ref: '#/components/schemas/Place' }
+        mapPoint: { $ref: '#/components/schemas/MapPoint' }
+        distanceMiles: { type: number }
+        pay: { type: object, properties: { min: { type: number }, max: { type: number }, unit: { type: string, enum: [hour, year] } } }
+        employmentType: { type: string, enum: [full_time, part_time, occasional, live_in, temporary] }
+        schedule: { $ref: '#/components/schemas/WeekGrid' }
+        scheduleNote: { type: string }
+        startDate: { type: string, format: date, nullable: true, description: Null when the employer chose not to share it. }
+        positions: { type: integer }
+        deadline: { type: string, format: date }
+        skills: { type: array, items: { type: string } }
+        certifications: { type: array, items: { type: string } }
+        experienceYears: { type: number }
+        match: { $ref: '#/components/schemas/Match' }
+    CaregiverCard:
+      type: object
+      description: Never includes contact details or an exact location.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Maya R. }
+        photoUrl: { type: string }
+        headline: { type: string }
+        careCategories: { type: array, items: { type: string } }
+        skills: { type: array, items: { type: string } }
+        certifications: { type: array, items: { type: string } }
+        experienceYears: { type: number }
+        rate: { type: object, properties: { min: { type: number }, max: { type: number } } }
+        availability: { $ref: '#/components/schemas/WeekGrid' }
+        availableFrom: { type: string, format: date, nullable: true, description: Earliest start date. Null when the caregiver doesn't share availability. }
+        hoursPerWeek: { type: integer, nullable: true }
+        location: { $ref: '#/components/schemas/Place' }
+        mapPoint: { $ref: '#/components/schemas/MapPoint' }
+        distanceMiles: { type: number }
+        verified: { type: object, properties: { email: { type: boolean }, phone: { type: boolean } } }
+        match: { $ref: '#/components/schemas/Match' }
+    JobInput:
+      type: object
+      required: [title, description, careCategory, employmentType, zip]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        careCategory: { type: string }
+        skills: { type: array, items: { type: string } }
+        experienceYears: { type: number }
+        certifications: { type: array, items: { type: string } }
+        responsibilities: { type: string }
+        benefits: { type: string }
+        employmentType: { type: string }
+        payMin: { type: number }
+        payMax: { type: number }
+        payUnit: { type: string, enum: [hour, year] }
+        schedule: { $ref: '#/components/schemas/WeekGrid' }
+        scheduleNote: { type: string }
+        startDate: { type: string, format: date }
+        showStartDate: { type: boolean, default: true, description: Share the start date with caregivers. }
+        positions: { type: integer }
+        deadline: { type: string, format: date }
+        allowReapply: { type: boolean, description: Let caregivers who withdrew apply again. }
+        zip: { type: string }
+  responses:
+    Error: { description: Error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+security:
+  - session: []
+    csrf: []
+paths:
+  # ---------------- Auth ----------------
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a caregiver or employer account
+      description: Sends email and phone verification codes and signs the user in. Duplicate emails or phones return 409.
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, firstName, lastName, email, phone, password, preferredContact]
+              properties:
+                role: { type: string, enum: [caregiver, employer] }
+                firstName: { type: string }
+                lastName: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string, example: '(312) 555-0100' }
+                password: { type: string, minLength: 10 }
+                preferredContact: { type: string, enum: [email, phone, both] }
+                bestTimeToContact: { type: string }
+                additionalContact: { type: string }
+                onboarding: { type: object, properties: { careType: { type: string }, zip: { type: string } } }
+      responses: { '201': { description: Created and signed in }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in (caregivers and employers)
+      description: Locks the account for 15 minutes after 5 wrong passwords. Admins must use /api/admin/auth/login.
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: Signed in }, '401': { $ref: '#/components/responses/Error' } }
+  /api/auth/logout: { post: { tags: [Auth], summary: Sign out, responses: { '200': { description: OK } } } }
+  /api/auth/me: { get: { tags: [Auth], summary: The signed-in user and CSRF token (user is null when signed out), security: [], responses: { '200': { description: OK } } } }
+  /api/auth/verify/email/send: { post: { tags: [Auth], summary: Send a new email verification code, responses: { '200': { description: OK }, '429': { $ref: '#/components/responses/Error' } } } }
+  /api/auth/verify/email: { post: { tags: [Auth], summary: Verify email with the 6-digit code, requestBody: { content: { application/json: { schema: { type: object, properties: { code: { type: string } } } } } }, responses: { '200': { description: Verified }, '400': { $ref: '#/components/responses/Error' } } } }
+  /api/auth/verify/phone/send: { post: { tags: [Auth], summary: Send a new SMS verification code, responses: { '200': { description: OK } } } }
+  /api/auth/verify/phone: { post: { tags: [Auth], summary: Verify phone with the 6-digit code, responses: { '200': { description: Verified } } } }
+  /api/auth/password/forgot: { post: { tags: [Auth], summary: Email a password reset code (same response whether or not the email exists), security: [], responses: { '200': { description: OK } } } }
+  /api/auth/password/reset: { post: { tags: [Auth], summary: Set a new password with the reset code; signs out all sessions, security: [], responses: { '200': { description: OK } } } }
+  /api/auth/password/change: { post: { tags: [Auth], summary: Change password; signs out other sessions, responses: { '200': { description: OK } } } }
+  /api/auth/sessions: { get: { tags: [Auth], summary: List active sessions, responses: { '200': { description: OK } } } }
+  /api/auth/sessions/{sid}: { delete: { tags: [Auth], summary: Revoke a session, parameters: [{ name: sid, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } } }
+  /api/auth/sessions/revoke-others: { post: { tags: [Auth], summary: Sign out everywhere else, responses: { '200': { description: OK } } } }
+  /api/auth/account:
+    patch:
+      tags: [Auth]
+      summary: Update name, contact details and contact preferences
+      description: Changing email or phone clears its verification and sends a new code. showEmail/showPhone control what signed-in employers can see (verified details only).
+      responses: { '200': { description: OK } }
+
+  # ---------------- Caregivers ----------------
+  /api/caregiver/profile:
+    get: { tags: [Caregivers], summary: My caregiver profile (including private fields), responses: { '200': { description: OK } } }
+    put:
+      tags: [Caregivers]
+      summary: Update my caregiver profile
+      description: Send only the fields to change. `employment` and `references` replace the whole list. `availability`, `availableFrom` and `hoursPerWeek` describe when you can work; `shareAvailability` controls whether employers see them. `deviceLocation` (optional) improves distance matching and is never shown.
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/Error' } }
+  /api/caregiver/profile/photo: { post: { tags: [Caregivers], summary: Upload profile photo (multipart field "file"; JPG/PNG/WebP), responses: { '201': { description: Uploaded } } } }
+  /api/caregiver/documents: { post: { tags: [Caregivers], summary: 'Upload resume (?kind=resume, PDF) or document (PDF/JPG/PNG); multipart field "file"', responses: { '201': { description: Uploaded } } } }
+  /api/caregivers/nearby:
+    get:
+      tags: [Caregivers]
+      summary: Caregivers near a location (public)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/zip'
+        - $ref: '#/components/parameters/lat'
+        - $ref: '#/components/parameters/lng'
+        - $ref: '#/components/parameters/radius'
+        - { name: category, in: query, schema: { type: string } }
+        - { name: skills, in: query, schema: { type: string }, description: Comma-separated; caregiver must have all. }
+        - { name: certifications, in: query, schema: { type: string } }
+        - { name: minExperience, in: query, schema: { type: number } }
+        - { name: maxRate, in: query, schema: { type: number } }
+        - { name: availableBy, in: query, schema: { type: string, format: date }, description: Can start on or before this date. }
+        - { name: day, in: query, schema: { type: string, enum: [mon, tue, wed, thu, fri, sat, sun] } }
+        - { name: employmentType, in: query, schema: { type: string } }
+        - { name: verifiedOnly, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string, enum: [distance, experience, rate] } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/CaregiverCard' } } } } } } } }
+  /api/caregivers/map: { get: { tags: [Caregivers], summary: Approximate map points for nearby caregivers (same filters as /nearby), security: [], responses: { '200': { description: OK } } } }
+  /api/caregivers/{id}:
+    get:
+      tags: [Caregivers]
+      summary: Caregiver profile
+      description: Contact details appear only for signed-in employers, only if the caregiver chose to show them, and only when verified. References and documents appear only for employers the caregiver applied to or was invited by.
+      security: []
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } }
+  /api/caregiver/recommended-jobs:
+    get:
+      tags: [Jobs]
+      summary: Ranked job recommendations for the signed-in caregiver
+      description: Scored 0-100 on distance, skills, experience, availability and start date, certifications and pay, with Super Admin weights. Excludes jobs already applied to.
+      parameters: [{ $ref: '#/components/parameters/zip' }, { $ref: '#/components/parameters/lat' }, { $ref: '#/components/parameters/lng' }, { $ref: '#/components/parameters/radius' }, { name: allCategories, in: query, schema: { type: boolean } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/JobCard' } } } } } } } }
+  /api/caregiver/saved-jobs: { get: { tags: [Jobs], summary: My saved jobs, responses: { '200': { description: OK } } } }
+  /api/caregiver/saved-jobs/{id}:
+    put: { tags: [Jobs], summary: Save a job, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+    delete: { tags: [Jobs], summary: Unsave a job, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+
+  # ---------------- Jobs ----------------
+  /api/jobs/nearby:
+    get:
+      tags: [Jobs]
+      summary: Published jobs near a location (public; includes match scores for signed-in caregivers)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/zip'
+        - $ref: '#/components/parameters/lat'
+        - $ref: '#/components/parameters/lng'
+        - $ref: '#/components/parameters/radius'
+        - { name: category, in: query, schema: { type: string } }
+        - { name: payMin, in: query, schema: { type: number }, description: Minimum hourly pay (yearly pay is converted). }
+        - { name: skills, in: query, schema: { type: string } }
+        - { name: employmentType, in: query, schema: { type: string } }
+        - { name: day, in: query, schema: { type: string } }
+        - { name: startsBefore, in: query, schema: { type: string, format: date } }
+        - { name: startsAfter, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, schema: { type: string }, description: Text search in title and description. }
+        - { name: sort, in: query, schema: { type: string, enum: [match, distance, newest, pay] } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/JobCard' } } } } } } } }
+  /api/jobs/map: { get: { tags: [Jobs], summary: Map points for nearby jobs (same filters as /nearby), security: [], responses: { '200': { description: OK } } } }
+  /api/jobs/{id}: { get: { tags: [Jobs], summary: Job details (with match and application status for caregivers), security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/jobs/{id}/apply:
+    post:
+      tags: [Applications]
+      summary: Apply to a job (verified caregivers)
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { coverNote: { type: string } } } } } }
+      responses: { '201': { description: Applied }, '409': { description: Already applied, or reapplying isn't allowed } }
+  /api/employer/jobs:
+    get: { tags: [Jobs], summary: My jobs, responses: { '200': { description: OK } } }
+    post: { tags: [Jobs], summary: Create a job (as a draft), requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/JobInput' } } } }, responses: { '201': { description: Created } } }
+  /api/employer/jobs/{id}:
+    get: { tags: [Jobs], summary: One of my jobs, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+    put: { tags: [Jobs], summary: Edit a job, parameters: [{ $ref: '#/components/parameters/id' }], requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/JobInput' } } } }, responses: { '200': { description: OK } } }
+    delete: { tags: [Jobs], summary: Delete a draft, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+  /api/employer/jobs/{id}/status:
+    post:
+      tags: [Jobs]
+      summary: Publish, pause, close (filled / expired) or reopen a job
+      description: When approval is required, publishing a draft moves it to pending_approval. Publishing notifies matching caregivers nearby.
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [draft, published, paused, filled, expired] } } } } } }
+      responses: { '200': { description: OK } }
+  /api/employer/jobs/{id}/recommended-caregivers:
+    get:
+      tags: [Caregivers]
+      summary: Ranked caregivers for one of my jobs
+      parameters: [{ $ref: '#/components/parameters/id' }, { $ref: '#/components/parameters/radius' }, { name: allCategories, in: query, schema: { type: boolean } }]
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/CaregiverCard' } } } } } } } }
+
+  # ---------------- Applications ----------------
+  /api/caregiver/applications: { get: { tags: [Applications], summary: My applications with status history, responses: { '200': { description: OK } } } }
+  /api/caregiver/applications/{id}/withdraw: { post: { tags: [Applications], summary: Withdraw an application, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/employer/applications:
+    get:
+      tags: [Applications]
+      summary: Applications to my jobs
+      parameters:
+        - { name: jobId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string }, description: Comma-separated statuses. }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, oldest, match, experience] } }
+      responses: { '200': { description: OK } }
+  /api/employer/applications/{id}: { get: { tags: [Applications], summary: Application detail (opening a new one marks it under review), parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/employer/applications/{id}/status:
+    post:
+      tags: [Applications]
+      summary: Review, shortlist, accept or reject
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [under_review, shortlisted, accepted, rejected] }, note: { type: string } } } } } }
+      responses: { '200': { description: OK } }
+
+  # ---------------- Interviews ----------------
+  /api/employer/applications/{id}/interviews:
+    post:
+      tags: [Interviews]
+      summary: Invite an applicant to an interview
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { scheduledAt: { type: string, format: date-time }, durationMinutes: { type: integer }, mode: { type: string, enum: [in_person, phone, video] }, details: { type: string } } } } } }
+      responses: { '201': { description: Requested } }
+  /api/interviews: { get: { tags: [Interviews], summary: My interviews, responses: { '200': { description: OK } } } }
+  /api/interviews/{id}/respond: { post: { tags: [Interviews], summary: 'Caregiver: accept, decline, or propose another time', parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/interviews/{id}/update: { post: { tags: [Interviews], summary: 'Employer: reschedule, accept the proposed time, cancel, or mark completed', parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+
+  # ---------------- Employers & invitations ----------------
+  /api/employer/profile:
+    get: { tags: [Employers], summary: My employer profile, responses: { '200': { description: OK } } }
+    put: { tags: [Employers], summary: Update my employer profile, responses: { '200': { description: OK } } }
+  /api/employer/profile/logo: { post: { tags: [Employers], summary: Upload logo or photo (multipart field "file"), responses: { '201': { description: OK } } } }
+  /api/employer/verification-documents: { post: { tags: [Employers], summary: Upload a verification document; status becomes pending, responses: { '201': { description: OK } } } }
+  /api/employers/{id}: { get: { tags: [Employers], summary: Public employer page with open jobs, security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/employer/subscription: { get: { tags: [Employers], summary: My plan and invitation quota, responses: { '200': { description: OK } } } }
+  /api/employer/saved-caregivers: { get: { tags: [Employers], summary: Saved caregivers, responses: { '200': { description: OK } } } }
+  /api/employer/saved-caregivers/{id}:
+    put: { tags: [Employers], summary: Save a caregiver, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+    delete: { tags: [Employers], summary: Unsave, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+  /api/employer/invitations:
+    get: { tags: [Invitations], summary: Invitations I sent, with quota, responses: { '200': { description: OK } } }
+    post:
+      tags: [Invitations]
+      summary: Invite a caregiver to apply to a published job
+      description: Free employers can send 2 invitations per 15 days, paid employers 50 (configurable). The limit is enforced in the database under a per-employer lock.
+      requestBody: { content: { application/json: { schema: { type: object, required: [caregiverId, jobId], properties: { caregiverId: { type: string }, jobId: { type: string }, message: { type: string } } } } } }
+      responses: { '201': { description: Sent }, '409': { description: Duplicate }, '429': { description: Limit reached } }
+  /api/employer/invitations/quota: { get: { tags: [Invitations], summary: Remaining invitations, responses: { '200': { description: OK } } } }
+  /api/caregiver/invitations: { get: { tags: [Invitations], summary: My invitations (marks new ones viewed), responses: { '200': { description: OK } } } }
+  /api/caregiver/invitations/{id}/respond: { post: { tags: [Invitations], summary: Accept (creates an application) or decline, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+
+  # ---------------- Messaging ----------------
+  /api/conversations:
+    get: { tags: [Messaging], summary: My conversations with unread counts, responses: { '200': { description: OK } } }
+    post: { tags: [Messaging], summary: Start (or continue) a conversation, requestBody: { content: { application/json: { schema: { type: object, properties: { recipientId: { type: string }, jobId: { type: string }, body: { type: string } } } } } }, responses: { '201': { description: Sent }, '403': { $ref: '#/components/responses/Error' } } }
+  /api/conversations/{id}/messages:
+    get: { tags: [Messaging], summary: Messages (marks read; ?before= for older), parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+    post: { tags: [Messaging], summary: Send a message, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '201': { description: Sent } } }
+  /api/blocks: { get: { tags: [Messaging], summary: People I blocked, responses: { '200': { description: OK } } } }
+  /api/blocks/{userId}:
+    put: { tags: [Messaging], summary: Block someone, parameters: [{ name: userId, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
+    delete: { tags: [Messaging], summary: Unblock, parameters: [{ name: userId, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } }
+  /api/reports: { post: { tags: [Messaging], summary: Report a user, job or message, responses: { '201': { description: Reported } } } }
+
+  # ---------------- Notifications & reviews ----------------
+  /api/notifications: { get: { tags: [Notifications], summary: My notifications, parameters: [{ name: unread, in: query, schema: { type: boolean } }], responses: { '200': { description: OK } } } }
+  /api/notifications/unread-count: { get: { tags: [Notifications], summary: Unread notifications and messages, responses: { '200': { description: OK } } } }
+  /api/notifications/read: { post: { tags: [Notifications], summary: 'Mark read: { ids: [...] } or { all: true }', responses: { '200': { description: OK } } } }
+  /api/reviews: { post: { tags: [Reviews], summary: Review the other side of an accepted application, responses: { '201': { description: OK } } } }
+  /api/users/{id}/reviews: { get: { tags: [Reviews], summary: Reviews of a user, security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/files/{project}/{id}:
+    get: { tags: [Caregivers], summary: "Download a file you're allowed to see. project is jobseeker (photos, resumes, documents) or employer (logos, verification documents); use the url returned by the API.", parameters: [{ name: project, in: path, required: true, schema: { type: string, enum: [jobseeker, employer] } }, { $ref: '#/components/parameters/id' }], responses: { '200': { description: File } } }
+    delete: { tags: [Caregivers], summary: Delete one of your own files, parameters: [{ name: project, in: path, required: true, schema: { type: string, enum: [jobseeker, employer] } }, { $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }
+  /api/health: { get: { tags: [Jobs], summary: Status of each Supabase project, security: [], responses: { '200': { description: All up }, '503': { description: At least one project is down } } } }
+  /api/geo/zip/{zip}: { get: { tags: [Jobs], summary: City, state and centre point of a ZIP code, security: [], parameters: [{ name: zip, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } } }
+  /api/meta: { get: { tags: [Jobs], summary: Care categories, employment types, map radius options and invitation limits, security: [], responses: { '200': { description: OK } } } }
+
+  # ---------------- Admin ----------------
+  /api/admin/auth/login: { post: { tags: [Admin], summary: 'Admin sign-in step 1: password (approved VPN networks only). Returns mfa: setup (with QR) or required.', security: [], responses: { '200': { description: OK }, '403': { description: Not on an approved network } } } }
+  /api/admin/auth/mfa: { post: { tags: [Admin], summary: 'Admin sign-in step 2: authenticator code', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/auth/logout: { post: { tags: [Admin], summary: Sign out, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/auth/me: { get: { tags: [Admin], summary: Current admin and permissions, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/accounts: { get: { tags: [Admin], summary: 'Caregiver and employer accounts from the registry, with contact details from their projects (users.manage). Query: q, role, status, minRisk, sort=risk, page, pageSize', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/accounts/{id}: { get: { tags: [Admin], summary: 'Investigate an account: registry data, member details, sessions, IP history with VPN/proxy flags and approximate location, fraud alerts, risk history, notes, admin actions, reports, security events', security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/accounts/{id}/actions: { post: { tags: [Admin], summary: 'suspend | ban | restore | revoke_sessions | require_verification, with a reason. Applied in the member''s own project, recorded in the Admin project.', security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK }, '502': { description: "The member's project could not be updated; nothing changed" } } } }
+  /api/admin/accounts/{id}/notes: { post: { tags: [Admin], summary: Add a staff note, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '201': { description: OK } } } }
+  /api/admin/accounts/{id}/analyze: { post: { tags: [Admin], summary: Recompute the risk score now (fraud.review), security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/fraud/alerts: { get: { tags: [Admin], summary: 'Fraud alerts (fraud.review). Query: status=open|acknowledged|resolved|dismissed|all', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/fraud/alerts/{aid}: { post: { tags: [Admin], summary: Acknowledge, resolve or dismiss an alert, security: [{ adminSession: [] }], parameters: [{ name: aid, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: OK } } } }
+  /api/admin/fraud/shared-ips: { get: { tags: [Admin], summary: Addresses used by several accounts (signals only), security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/fraud/ip/{ip}: { get: { tags: [Admin], summary: IP intelligence and the accounts seen on an address, security: [{ adminSession: [] }], parameters: [{ name: ip, in: path, required: true, schema: { type: string } }], responses: { '200': { description: OK } } } }
+  /api/admin/jobs: { get: { tags: [Admin], summary: 'Jobs for moderation (?status=pending_approval|all|...)', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/jobs/{id}/moderate: { post: { tags: [Admin], summary: Approve, reject or unpublish a job, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/reports: { get: { tags: [Admin], summary: Reports, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/reports/{rid}: { post: { tags: [Admin], summary: Update a report, security: [{ adminSession: [] }], parameters: [{ name: rid, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: OK } } } }
+  /api/admin/employer-verifications: { get: { tags: [Admin], summary: Employers waiting for verification, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/employers/{id}/verification: { post: { tags: [Admin], summary: Verify or reject an employer, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/audit-logs: { get: { tags: [Admin], summary: Audit log, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/security-events: { get: { tags: [Super Admin], summary: Security events, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/admins:
+    get: { tags: [Super Admin], summary: Administrators, security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+    post: { tags: [Super Admin], summary: Create an administrator, security: [{ adminSession: [] }], responses: { '201': { description: OK } } }
+  /api/admin/admins/{id}/permissions: { put: { tags: [Super Admin], summary: Set an admin's permissions, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/admins/{id}/status: { post: { tags: [Super Admin], summary: Suspend or reactivate an admin, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/admins/{id}/reset-mfa: { post: { tags: [Super Admin], summary: Reset an admin's authenticator, security: [{ adminSession: [] }], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/admin/settings: { get: { tags: [Super Admin], summary: All platform settings, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/admin/settings/{key}:
+    put:
+      tags: [Super Admin]
+      summary: Update a setting
+      description: 'Keys: match_weights_jobs, match_weights_caregivers (distance, skills, experience, availability, certifications, pay), map, invitation_limits, jobs, pricing.'
+      security: [{ adminSession: [] }]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: OK } }
+  /api/admin/vpn-networks:
+    get: { tags: [Super Admin], summary: Approved admin networks, security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+    post: { tags: [Super Admin], summary: Add a network (CIDR), security: [{ adminSession: [] }], responses: { '201': { description: OK } } }
+  /api/admin/vpn-networks/{nid}: { delete: { tags: [Super Admin], summary: Remove a network (refused if it would lock you out), security: [{ adminSession: [] }], parameters: [{ name: nid, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: OK } } } }
+  /api/admin/subscriptions:
+    get: { tags: [Super Admin], summary: Subscriptions, security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+    post: { tags: [Super Admin], summary: Set an employer's plan, security: [{ adminSession: [] }], responses: { '201': { description: OK } } }
+  /api/admin/fraud-rules:
+    get: { tags: [Super Admin], summary: Fraud scoring rules (weights and thresholds), security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+    put: { tags: [Super Admin], summary: Update fraud scoring rules, security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+  /api/admin/announcements:
+    get: { tags: [Super Admin], summary: Public announcements (Website project), security: [{ adminSession: [] }], responses: { '200': { description: OK } } }
+    post: { tags: [Super Admin], summary: Create an announcement, security: [{ adminSession: [] }], responses: { '201': { description: OK } } }
+  /api/admin/announcements/{nid}:
+    put: { tags: [Super Admin], summary: Update an announcement, security: [{ adminSession: [] }], parameters: [{ name: nid, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: OK } } }
+    delete: { tags: [Super Admin], summary: Delete an announcement, security: [{ adminSession: [] }], parameters: [{ name: nid, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: OK } } }
+  /api/admin/analytics: { get: { tags: [Super Admin], summary: Platform analytics (sample data excluded), security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }

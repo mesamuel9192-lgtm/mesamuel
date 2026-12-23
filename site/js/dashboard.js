@@ -1,0 +1,644 @@
+// Dashboard for caregivers and employers. Sections are chosen with the URL hash (#profile, #jobs, ...).
+(() => {
+  const {
+    $, $$, api, html, raw, esc, toast, busy, showErrors, clearErrors, tags, num, CATEGORY, EMPLOYMENT, STATUS,
+    pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText, weekGrid, weekView, matchPill, matchWhy,
+    makeMap, deviceLocation, setMe, logout,
+  } = CJB;
+  const main = $('#dash-main'), nav = $('#dash-nav'), dlg = $('#dlg');
+  let user, pollTimer;
+
+  const SECTIONS = {
+    caregiver: [
+      ['profile', 'My profile'], ['recommended', 'Recommended jobs'], ['map', 'Nearby jobs map'], ['search', 'Search jobs'],
+      ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
+      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['settings', 'Account settings'],
+    ],
+    employer: [
+      ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Find caregivers'],
+      ['map', 'Nearby caregivers map'], ['recommended', 'Recommended caregivers'], ['applications', 'Job applications'],
+      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved caregivers'],
+      ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Settings'],
+    ],
+  };
+
+  // ---------- small helpers ----------
+  const h2 = (t, extra = '') => html`<div class="sec-head"><h2>${t}</h2>${raw(extra)}</div>`;
+  const empty = (t, extra = '') => html`<div class="empty"><p>${t}</p>${raw(extra)}</div>`;
+  const check = (name, value, label, on) => html`<label class="check"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}> ${label}</label>`;
+  const field = (name, label, input, hint = '') => html`<div class="fieldwrap"><label class="lab" for="f-${name}">${label}</label>${raw(input)}${hint ? raw(html`<p class="hint">${hint}</p>`) : ''}</div>`;
+  const input = (name, value = '', attrs = '') => html`<input class="field" id="f-${name}" name="${name}" value="${value ?? ''}" ${raw(attrs)}>`;
+  const textarea = (name, value = '', rows = 4, max = 2000) => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}">${value ?? ''}</textarea>`;
+  const select = (name, options, value) => html`<select class="field" id="f-${name}" name="${name}">${options.map(([v, l]) => raw(html`<option value="${v}" ${String(v) === String(value ?? '') ? raw('selected') : ''}>${l}</option>`))}</select>`;
+  const checkedValues = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
+  const needVerified = () => (user.emailVerified && user.phoneVerified) ? '' : html`<p class="note">Verify your email and phone first. <a href="verify.html">Verify now</a></p>`;
+
+  function openDlg(content, onSubmit) {
+    dlg.innerHTML = content;
+    dlg.showModal();
+    $$('[data-close]', dlg).forEach(b => (b.onclick = () => dlg.close()));
+    const form = $('form', dlg);
+    if (form && onSubmit) form.addEventListener('submit', async e => {
+      e.preventDefault();
+      try { await busy($('.btn.main', form), () => onSubmit(form)); dlg.close(); } catch (err) { showErrors(form, err); }
+    });
+  }
+  /** Run an action from a button, with a toast for errors. */
+  const act = (btn, fn, label) => busy(btn, async () => { try { await fn(); } catch (err) { toast(err.message); } }, label);
+  function wire(root, map) { for (const [sel, fn] of Object.entries(map)) $$(sel, root).forEach(el => el.addEventListener('click', e => fn(e.currentTarget, e))); }
+
+  // ---------- Router ----------
+  function route() {
+    clearInterval(pollTimer);
+    const [name, query] = location.hash.slice(1).split('?');
+    const list = SECTIONS[user.role];
+    const sec = list.find(s => s[0] === name) ? name : list[0][0];
+    $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === sec ? 'page' : 'false'));
+    const q = new URLSearchParams(query || '');
+    main.innerHTML = '<p class="loading">Loading...</p>';
+    const fn = (user.role === 'caregiver' ? CG : EMP)[sec] || COMMON[sec];
+    Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); });
+  }
+
+  async function start() {
+    user = await CJB.requireUser();
+    if (!['caregiver', 'employer'].includes(user.role)) { location.href = 'login.html'; return; }
+    $('#d-kicker').textContent = user.role === 'caregiver' ? 'Caregiver dashboard' : 'Employer dashboard';
+    $('#d-title').textContent = `Welcome, ${user.firstName}`;
+    $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
+    nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${l}<span class="count" data-count="${k}" hidden></span></a>`).join('') +
+      '<button type="button" class="linkish" id="logout-btn">Log out</button>';
+    $('#logout-btn').addEventListener('click', logout);
+    addEventListener('hashchange', route);
+    route();
+    refreshCounts();
+    setInterval(refreshCounts, 30000);
+  }
+  async function refreshCounts() {
+    try {
+      const c = await api.get('/api/notifications/unread-count');
+      for (const [k, n] of [['notifications', c.notifications], ['messages', c.messages]]) {
+        const el = $(`[data-count="${k}"]`, nav); if (el) { el.hidden = !n; el.textContent = n; }
+      }
+    } catch { /* ignore */ }
+  }
+
+  // =====================================================================
+  // Shared sections
+  // =====================================================================
+  const COMMON = {
+    async messages(q) {
+      const { results } = await api.get('/api/conversations');
+      const active = q.get('c') || results[0]?.id;
+      main.innerHTML = h2('Messages') + (results.length ? html`<div class="inbox"><ul class="conv-list">${results.map(c => raw(html`<li><a href="#messages?c=${c.id}" class="${c.id === active ? 'on' : ''}"><b>${c.other.name}</b>${c.unread ? raw(html`<span class="count">${c.unread}</span>`) : ''}<small>${c.job ? c.job.title + ' · ' : ''}${ago(c.lastMessageAt)}</small><span class="preview">${c.lastMessage || ''}</span></a></li>`))}</ul><div class="thread" id="thread"></div></div>`
+        : empty(user.role === 'employer' ? 'No messages yet. Open a caregiver profile to start a conversation.' : 'No messages yet. Employers can message you, and you can message employers after you apply or are invited.'));
+      if (!active) return;
+      const conv = results.find(c => c.id === active);
+      const thread = $('#thread');
+      const draw = async () => {
+        const d = await api.get(`/api/conversations/${active}/messages`);
+        const atBottom = !$('.msgs', thread) || $('.msgs', thread).scrollHeight - $('.msgs', thread).scrollTop - $('.msgs', thread).clientHeight < 40;
+        const keep = $('textarea', thread)?.value || '';
+        const lastMine = [...d.messages].reverse().find(m => m.mine);
+        thread.innerHTML = html`<div class="thread-head"><b>${d.other.name}</b><span><a href="${d.other.role === 'caregiver' ? 'caregiver.html?id=' + d.other.id : '#'}" ${d.other.role === 'caregiver' ? '' : raw('hidden')}>View profile</a>
+          <button type="button" class="linkish" id="block-btn">${conv?.blockedByMe ? 'Unblock' : 'Block'}</button></span></div>
+          <div class="msgs" tabindex="0" aria-label="Messages">${d.messages.length ? raw(d.messages.map(m => html`<div class="msg ${m.mine ? 'mine' : ''}"><p>${m.body}</p><small>${dateTime(m.createdAt)}${m.mine && m === lastMine && d.other.lastReadAt && new Date(d.other.lastReadAt) >= new Date(m.createdAt) ? ' · Read' : ''}${!m.mine ? raw(html` · <button type="button" class="linkish rep" data-id="${m.id}">Report</button>`) : ''}</small></div>`).join('')) : ''}</div>
+          ${conv?.blockedByMe ? raw('<p class="note">You blocked this person. Unblock them to send messages.</p>') : raw(html`<form class="send" novalidate><label class="sr" for="m-body">Message</label><textarea class="field" id="m-body" name="body" rows="2" maxlength="5000" placeholder="Write a message">${keep}</textarea><button class="btn main">Send</button></form>`)}`;
+        const box = $('.msgs', thread); if (atBottom) box.scrollTop = box.scrollHeight;
+        const form = $('form.send', thread);
+        form?.addEventListener('submit', async e => {
+          e.preventDefault();
+          const body = form.elements.body.value.trim(); if (!body) return;
+          try { await busy($('.btn', form), () => api.post(`/api/conversations/${active}/messages`, { body })); form.elements.body.value = ''; await draw(); } catch (err) { showErrors(form, err); }
+        });
+        form?.elements.body.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
+        $('#block-btn', thread).addEventListener('click', async b => {
+          if (!conv) return;
+          if (!conv.blockedByMe && !confirm(`Block ${d.other.name}? Neither of you will be able to send messages.`)) return;
+          await (conv.blockedByMe ? api.del(`/api/blocks/${d.other.id}`) : api.put(`/api/blocks/${d.other.id}`));
+          conv.blockedByMe = !conv.blockedByMe; draw();
+        });
+        wire(thread, { '.rep': b => reportDlg('message', b.dataset.id) });
+        refreshCounts();
+      };
+      await draw();
+      pollTimer = setInterval(() => { if (!document.hidden && !$('textarea:focus', thread)) draw().catch(() => {}); }, 15000);
+    },
+
+    async notifications() {
+      const { results, unread } = await api.get('/api/notifications?pageSize=50');
+      main.innerHTML = h2('Notifications', unread ? '<button type="button" class="btn line sm" id="read-all">Mark all as read</button>' : '') +
+        (results.length ? html`<ul class="notes">${results.map(n => raw(html`<li class="${n.read ? '' : 'unread'}"><a href="${n.link || '#notifications'}" data-id="${n.id}"><b>${n.title}</b>${n.body ? raw(html`<span>${n.body}</span>`) : ''}<small>${ago(n.createdAt)}</small></a></li>`))}</ul>` : empty("You're all caught up."));
+      $('#read-all')?.addEventListener('click', async () => { await api.post('/api/notifications/read', { all: true }); refreshCounts(); route(); });
+      $$('.notes a').forEach(a => a.addEventListener('click', () => api.post('/api/notifications/read', { ids: [Number(a.dataset.id)] }).then(refreshCounts).catch(() => {})));
+    },
+
+    async interviews() {
+      const { results } = await api.get('/api/interviews');
+      const isEmp = user.role === 'employer';
+      main.innerHTML = h2('Interviews') + (results.length ? html`<div class="cards-list">${results.map(i => raw(html`<article class="item">
+        <div class="rhead"><h3>${i.jobTitle}</h3>${raw(statusBadge(i.status))}</div>
+        <p class="meta">With ${i.otherName} · <b>${dateTime(i.scheduledAt)}</b> · ${i.durationMinutes} min · ${{ in_person: 'In person', phone: 'Phone', video: 'Video' }[i.mode]}</p>
+        ${i.details ? raw(html`<p>${i.details}</p>`) : ''}
+        ${i.proposedAt ? raw(html`<p class="note">${isEmp ? 'The caregiver suggested' : 'You suggested'} ${dateTime(i.proposedAt)} instead.</p>`) : ''}
+        <div class="ractions">${raw(isEmp ? empInterviewActions(i) : cgInterviewActions(i))}</div></article>`))}</div>` : empty(isEmp ? 'No interviews yet. Request one from an application.' : 'No interviews yet.'));
+      wire(main, {
+        '[data-iv-respond]': b => {
+          const [id, action] = b.dataset.ivRespond.split(':');
+          if (action === 'propose') return openDlg(html`<form novalidate><h2>Suggest another time</h2>${raw(field('proposedAt', 'New date and time', '<input class="field" id="f-proposedAt" name="proposedAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send</button></div></form>`,
+            async f => { if (!f.elements.proposedAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/respond`, { action, proposedAt: new Date(f.elements.proposedAt.value).toISOString() }); toast('Suggestion sent.'); route(); });
+          act(b, async () => { await api.post(`/api/interviews/${id}/respond`, { action }); toast(action === 'accept' ? 'Interview confirmed.' : 'Interview declined.'); route(); });
+        },
+        '[data-iv-update]': b => {
+          const [id, action] = b.dataset.ivUpdate.split(':');
+          if (action === 'reschedule') return openDlg(html`<form novalidate><h2>Reschedule</h2>${raw(field('scheduledAt', 'New date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Reschedule</button></div></form>`,
+            async f => { if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/update`, { action, scheduledAt: new Date(f.elements.scheduledAt.value).toISOString() }); toast('New time sent. The caregiver needs to confirm it.'); route(); });
+          if (action === 'cancel' && !confirm('Cancel this interview?')) return;
+          act(b, async () => { await api.post(`/api/interviews/${id}/update`, { action }); route(); });
+        },
+      });
+    },
+
+    async settings() {
+      const [{ user: u }, { sessions }] = await Promise.all([api.get('/api/auth/me'), api.get('/api/auth/sessions')]);
+      main.innerHTML = h2('Account settings') + html`
+        <form class="card form-card" id="acct" novalidate><h3>Contact details</h3>
+          <div class="grid2">${raw(field('firstName', 'First name', input('firstName', u.firstName, 'autocomplete="given-name"')))}${raw(field('lastName', 'Last name', input('lastName', u.lastName, 'autocomplete="family-name"')))}</div>
+          <div class="grid2">${raw(field('email', html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="verify.html">Not verified</a>')}`, input('email', u.email, 'type="email"')))}
+          ${raw(field('phone', html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="verify.html">Not verified</a>')}`, input('phone', u.phone, 'type="tel"')))}</div>
+          <p class="hint">If you change your email or phone, we'll send a new code to verify it.</p>
+          <div class="grid2">${raw(field('preferredContact', 'Best way to contact you', select('preferredContact', [['email', 'Email'], ['phone', 'Phone'], ['both', 'Both']], u.preferredContact)))}
+          ${raw(field('bestTimeToContact', 'Best time to contact you', select('bestTimeToContact', [['', 'No preference'], ['Mornings', 'Mornings'], ['Afternoons', 'Afternoons'], ['Evenings', 'Evenings'], ['Weekends', 'Weekends'], ['Any time', 'Any time']], u.bestTimeToContact)))}</div>
+          ${raw(field('additionalContact', 'Other contact details (optional)', input('additionalContact', u.additionalContact, 'maxlength="300"')))}
+          <h3>Who can see your contact details</h3>
+          <p class="hint">${user.role === 'caregiver' ? 'Signed-in employers' : 'Caregivers you contact'} can see these only if you allow it, and only once they're verified. Everyone can always reach you through messages.</p>
+          ${raw(check('showEmail', 'true', 'Show my email address', u.showEmail))}${raw(check('showPhone', 'true', 'Show my phone number', u.showPhone))}
+          <button class="btn main">Save contact details</button></form>
+        <form class="card form-card" id="pw" novalidate><h3>Change password</h3>
+          ${raw(field('currentPassword', 'Current password', '<input class="field" id="f-currentPassword" name="currentPassword" type="password" autocomplete="current-password">'))}
+          ${raw(field('newPassword', 'New password', '<input class="field" id="f-newPassword" name="newPassword" type="password" autocomplete="new-password">', 'At least 10 characters, with letters and a number. You stay signed in here; other devices are signed out.'))}
+          <button class="btn main">Change password</button></form>
+        <section class="card form-card"><h3>Where you're signed in</h3><ul class="sessions">${sessions.map(s => raw(html`<li><b>${s.current ? 'This device' : (s.device || 'Unknown device').slice(0, 60)}</b><small>Last active ${ago(s.lastSeenAt)}${s.ip ? ` · ${s.ip}` : ''}</small>${s.current ? '' : raw(html`<button type="button" class="linkish" data-rev="${s.id}">Sign out</button>`)}</li>`))}</ul>
+          ${sessions.length > 1 ? raw('<button type="button" class="btn line sm" id="rev-all">Sign out of all other devices</button>') : ''}</section>`;
+      CJB.onSubmit($('#acct'), async f => {
+        const v = Object.fromEntries(new FormData(f));
+        const r = await api.patch('/api/auth/account', { firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || null, additionalContact: v.additionalContact || null, showEmail: !!v.showEmail, showPhone: !!v.showPhone });
+        const contactChanged = r.user.email !== u.email || r.user.phone !== u.phone;
+        setMe(r.user); user = r.user; $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
+        toast(contactChanged ? 'Saved. Check for your new verification code.' : 'Contact details saved.');
+        if (contactChanged) location.href = 'verify.html';
+      });
+      CJB.onSubmit($('#pw'), async f => { await api.post('/api/auth/password/change', { currentPassword: f.elements.currentPassword.value, newPassword: f.elements.newPassword.value }); f.reset(); toast('Password changed.'); route(); });
+      wire(main, { '[data-rev]': b => act(b, async () => { await api.del(`/api/auth/sessions/${b.dataset.rev}`); route(); }), '#rev-all': b => act(b, async () => { await api.post('/api/auth/sessions/revoke-others'); toast('Signed out of other devices.'); route(); }) });
+    },
+  };
+
+  function reportDlg(type, id) {
+    openDlg(html`<form novalidate><h2>Report</h2>${raw(field('reason', 'Reason', select('reason', [['harassment', 'Harassment'], ['scam', 'Scam'], ['inappropriate', 'Inappropriate'], ['safety', 'Safety concern'], ['discrimination', 'Discrimination'], ['other', 'Something else']])))}${raw(field('details', 'Details (optional)', textarea('details', '', 3)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send report</button></div></form>`,
+      async f => { await api.post('/api/reports', { targetType: type, targetId: String(id), reason: f.elements.reason.value, details: f.elements.details.value || undefined }); toast('Thanks. Our team will review it.'); });
+  }
+  const cgInterviewActions = i => (['requested', 'reschedule_requested'].includes(i.status) ? html`<button type="button" class="btn main sm" data-iv-respond="${i.id}:accept">Accept</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:propose">Suggest another time</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:decline">Decline</button>`
+    : i.status === 'scheduled' ? html`<button type="button" class="btn line sm" data-iv-respond="${i.id}:propose">Ask to reschedule</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:decline">Cancel</button>` : '');
+  const empInterviewActions = i => (['cancelled', 'declined', 'completed'].includes(i.status) ? ''
+    : html`${i.status === 'reschedule_requested' ? raw(html`<button type="button" class="btn main sm" data-iv-update="${i.id}:accept_proposal">Accept suggested time</button>`) : ''}<button type="button" class="btn line sm" data-iv-update="${i.id}:reschedule">Reschedule</button>${i.status === 'scheduled' ? raw(html`<button type="button" class="btn line sm" data-iv-update="${i.id}:complete">Mark completed</button>`) : ''}<button type="button" class="btn line sm" data-iv-update="${i.id}:cancel">Cancel</button>`);
+
+  // =====================================================================
+  // Caregiver sections
+  // =====================================================================
+  const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
+    <p class="meta">${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]}</p>
+    <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
+    <p class="meta">Schedule: ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
+
+  const CG = {
+    async profile() {
+      const { profile: p } = await api.get('/api/caregiver/profile');
+      const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
+      main.innerHTML = h2('My profile', html`<a class="btn line sm" href="caregiver.html?id=${user.id}">See how employers see it</a>`) + html`
+      <form class="card form-card" id="pf" novalidate>
+        <div class="photo-row">${p.photoUrl ? raw(html`<img class="avatar big" src="${p.photoUrl}" alt="Your profile photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
+          <div><label class="lab" for="photo">Profile photo</label><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><p class="hint">JPG, PNG or WebP, up to 8 MB. A friendly, clear photo helps families trust you.</p></div></div>
+        ${raw(field('headline', 'Headline', input('headline', p.headline, 'maxlength="120" placeholder="e.g. Patient nanny with 8 years of experience"')))}
+        ${raw(field('intro', 'Short introduction', textarea('intro', p.intro, 4, 2000)))}
+        <fieldset class="group"><legend>Location</legend><div class="grid2">${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : 'Used to find jobs near you. Others only ever see your city.'))}
+          ${raw(field('maxTravelMiles', 'How far will you travel? (miles)', input('maxTravelMiles', p.maxTravelMiles, 'type="number" min="1" max="200"')))}</div>
+          ${raw(check('useDevice', 'true', 'Use my current device location for more accurate distances (never shown to anyone)', p.location?.usesDeviceLocation))}</fieldset>
+        <fieldset class="group" data-field="careCategories"><legend>Types of care you offer</legend><div class="checks">${cats.map(([k, l]) => raw(check('careCategories', k, l, p.careCategories.includes(k))))}</div></fieldset>
+        <fieldset class="group"><legend>Experience and skills</legend>
+          <div class="grid2">${raw(field('experienceYears', 'Years of experience', input('experienceYears', p.experienceYears, 'type="number" min="0" max="70" step="0.5"')))}${raw(field('education', 'Education', input('education', p.education, 'maxlength="1000"')))}</div>
+          ${raw(field('experienceText', 'Professional experience', textarea('experienceText', p.experienceText, 4, 4000)))}
+          ${raw(field('skills', 'Caregiving skills', input('skills', p.skills.join(', ')), 'Separate with commas, e.g. Meal prep, Dementia care, Homework help'))}
+          ${raw(field('certifications', 'Certifications', input('certifications', p.certifications.join(', ')), 'e.g. CPR, First aid, CNA, HHA'))}
+          ${raw(field('languages', 'Languages', input('languages', p.languages.join(', '))))}</fieldset>
+        <fieldset class="group"><legend>Availability and start date</legend><div id="grid"></div>
+          <div class="grid2">${raw(field('availableFrom', 'Earliest start date', input('availableFrom', p.availableFrom, 'type="date"')))}${raw(field('hoursPerWeek', 'Hours per week (max)', input('hoursPerWeek', p.hoursPerWeek, 'type="number" min="1" max="80"')))}</div>
+          ${raw(check('shareAvailability', 'true', 'Share my weekly availability and start date with employers', p.shareAvailability))}
+          <p class="hint">Either way, they're used to match you with jobs that fit your time.</p></fieldset>
+        <fieldset class="group"><legend>Work preferences</legend><div class="checks" data-field="employmentTypes">${emps.map(([k, l]) => raw(check('employmentTypes', k, l, p.employmentTypes.includes(k))))}</div>
+          <div class="grid2">${raw(field('rateMin', 'Hourly rate from ($)', input('rateMin', p.rateMin, 'type="number" min="0" step="0.5"')))}${raw(field('rateMax', 'Hourly rate up to ($)', input('rateMax', p.rateMax, 'type="number" min="0" step="0.5"')))}</div>
+          ${raw(check('hasTransportation', 'true', 'I have my own transportation', p.hasTransportation))}</fieldset>
+        <fieldset class="group"><legend>Employment history</legend><div id="emp-rows"></div><button type="button" class="btn line sm" id="add-emp">Add a job</button></fieldset>
+        <fieldset class="group"><legend>References</legend><p class="hint">Only shown to employers you apply to or who invite you.</p><div id="ref-rows"></div><button type="button" class="btn line sm" id="add-ref">Add a reference</button></fieldset>
+        ${raw(check('isVisible', 'true', 'Show my profile in caregiver search', p.isVisible))}
+        <div class="sticky-save"><button class="btn main">Save profile</button></div>
+      </form>
+      <section class="card form-card"><h3>Resume and documents</h3><p class="hint">Only employers you apply to or who invite you can open these.</p>
+        <ul class="docs">${p.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a> <small>${d.kind === 'resume' ? 'Resume' : 'Document'} · ${date(d.createdAt)}</small> <button type="button" class="linkish" data-del-doc="${d.id}">Delete</button></li>`))}</ul>
+        <div class="grid2"><div><label class="lab" for="resume">Upload resume (PDF)</label><input type="file" id="resume" accept="application/pdf"></div><div><label class="lab" for="doc">Upload a document (PDF, JPG, PNG)</label><input type="file" id="doc" accept="application/pdf,image/jpeg,image/png"></div></div></section>`;
+      const grid = weekGrid($('#grid'), p.availability, { name: 'availability', legend: 'When can you work?' });
+      const empRow = (e = {}) => html`<div class="repeat"><div class="grid2"><input class="field" name="e_employer" placeholder="Employer or family" value="${e.employerName || ''}" aria-label="Employer"><input class="field" name="e_role" placeholder="Your role" value="${e.role || ''}" aria-label="Role"></div><div class="grid2"><input class="field" type="date" name="e_start" value="${e.startDate || ''}" aria-label="Start date"><input class="field" type="date" name="e_end" value="${e.endDate || ''}" aria-label="End date (leave empty if current)"></div><textarea class="field" name="e_desc" rows="2" placeholder="What you did" aria-label="Description">${e.description || ''}</textarea><button type="button" class="linkish rm">Remove</button></div>`;
+      const refRow = (r = {}) => html`<div class="repeat"><div class="grid2"><input class="field" name="r_name" placeholder="Name" value="${r.name || ''}" aria-label="Reference name"><input class="field" name="r_rel" placeholder="Relationship" value="${r.relationship || ''}" aria-label="Relationship"></div><div class="grid2"><input class="field" name="r_phone" type="tel" placeholder="Phone" value="${r.phone || ''}" aria-label="Phone"><input class="field" name="r_email" type="email" placeholder="Email" value="${r.email || ''}" aria-label="Email"></div><button type="button" class="linkish rm">Remove</button></div>`;
+      const addRow = (box, markup) => { box.insertAdjacentHTML('beforeend', markup); $$('.rm', box).forEach(b => (b.onclick = () => b.closest('.repeat').remove())); };
+      p.employment.forEach(e => addRow($('#emp-rows'), empRow(e)));
+      p.references.forEach(r => addRow($('#ref-rows'), refRow(r)));
+      $('#add-emp').onclick = () => addRow($('#emp-rows'), empRow());
+      $('#add-ref').onclick = () => addRow($('#ref-rows'), refRow());
+
+      const form = $('#pf');
+      let device = null;
+      form.elements.useDevice.addEventListener('change', async e => {
+        if (!e.target.checked) { device = null; return; }
+        try { device = await deviceLocation(); toast('Location added. Save your profile to use it.'); } catch (err) { e.target.checked = false; toast(err.message); }
+      });
+      CJB.onSubmit(form, async f => {
+        const v = name => f.elements[name].value.trim();
+        const zip = v('zip');
+        const body = {
+          headline: v('headline') || null, intro: v('intro') || null, experienceYears: num(v('experienceYears')) ?? 0,
+          experienceText: v('experienceText') || null, education: v('education') || null,
+          careCategories: checkedValues(f, 'careCategories'), employmentTypes: checkedValues(f, 'employmentTypes'),
+          skills: tags(v('skills')), certifications: tags(v('certifications')), languages: tags(v('languages')),
+          availability: grid.read(), availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
+          shareAvailability: f.elements.shareAvailability.checked, rateMin: num(v('rateMin')), rateMax: num(v('rateMax')),
+          hasTransportation: f.elements.hasTransportation.checked, maxTravelMiles: num(v('maxTravelMiles')) ?? 25, isVisible: f.elements.isVisible.checked,
+          employment: $$('#emp-rows .repeat').map(r => ({ employerName: $('[name=e_employer]', r).value.trim(), role: $('[name=e_role]', r).value.trim(), startDate: $('[name=e_start]', r).value || null, endDate: $('[name=e_end]', r).value || null, description: $('[name=e_desc]', r).value.trim() || null })).filter(e => e.employerName || e.role),
+          references: $$('#ref-rows .repeat').map(r => ({ name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null, phone: $('[name=r_phone]', r).value.trim() || null, email: $('[name=r_email]', r).value.trim() || null })).filter(r => r.name),
+        };
+        if (zip) { body.zip = zip; if (f.elements.useDevice.checked && device) body.deviceLocation = device; else if (!f.elements.useDevice.checked) body.deviceLocation = null; }
+        await api.put('/api/caregiver/profile', body);
+        toast('Profile saved. Your recommendations are updated.');
+      });
+      const up = (el, url, msg) => el.addEventListener('change', async () => {
+        const file = el.files[0]; if (!file) return;
+        try { await api.upload(url, file); toast(msg); CG.profile(); } catch (err) { toast(err.message); el.value = ''; }
+      });
+      up($('#photo'), '/api/caregiver/profile/photo', 'Photo updated.');
+      up($('#resume'), '/api/caregiver/documents?kind=resume', 'Resume uploaded.');
+      up($('#doc'), '/api/caregiver/documents', 'Document uploaded.');
+      wire(main, { '[data-del-doc]': b => { if (confirm('Delete this file?')) act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); CG.profile(); }); } });
+    },
+
+    async recommended(q) {
+      const radius = q.get('radius') || '';
+      const r = await api.get(`/api/caregiver/recommended-jobs?pageSize=50${radius ? '&radius=' + radius : ''}${q.get('all') ? '&allCategories=true' : ''}`);
+      if (r.needsLocation) { main.innerHTML = h2('Recommended jobs') + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Complete your profile</a>'); return; }
+      main.innerHTML = h2('Recommended jobs', radiusPicker(r.radius, 'recommended', q.get('all'))) +
+        html`<p class="muted">Ranked for you by distance, skills, experience, availability and start date, and certifications. ${r.total} jobs within ${r.radius} miles of ${r.origin.label}.</p>` +
+        (!r.profileComplete ? html`<p class="note">Add your skills and weekly availability to your <a href="#profile">profile</a> for better matches.</p>` : '') +
+        (r.results.length ? html`<div class="cards-list">${r.results.map(j => raw(jobItem(j, html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)))}</div>`
+          : empty('No matching jobs here yet.', '<a class="btn line" href="#recommended?radius=50&all=1">Widen the search</a>'));
+      wireRadius('recommended');
+      wire(main, { '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
+    },
+
+    async map(q) {
+      const r = await api.get(`/api/caregiver/recommended-jobs?pageSize=50${q.get('radius') ? '&radius=' + q.get('radius') : ''}&allCategories=true`);
+      if (r.needsLocation) { main.innerHTML = h2('Nearby jobs map') + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Complete your profile</a>'); return; }
+      main.innerHTML = h2('Nearby jobs map', radiusPicker(r.radius, 'map')) + '<div class="split"><div class="map" id="dmap"></div><div class="results-col"><div class="cards-list" id="mlist"></div></div></div>';
+      $('#mlist').innerHTML = r.results.map(j => html`<div id="r-${j.id}">${raw(jobItem(j, html`<a class="btn main sm" href="job.html?id=${j.id}">View job</a>`))}</div>`).join('') || empty('No jobs within this distance.');
+      const m = makeMap($('#dmap'));
+      m?.show(r.origin, r.radius, r.results.map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, j })),
+        p => `<b>${esc(p.j.title)}</b><br>${esc(pay(p.j.pay))} · ${p.j.match.score}% match<br><a href="job.html?id=${esc(p.id)}">View job</a>`,
+        p => $(`#r-${CSS.escape(p.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      wireRadius('map');
+    },
+
+    search() { location.href = 'search.html?type=jobs'; },
+
+    async saved() {
+      const { results } = await api.get('/api/caregiver/saved-jobs');
+      main.innerHTML = h2('Saved jobs') + (results.length ? html`<div class="cards-list">${results.map(j => raw(jobItem(j, html`${j.open ? raw(html`<a class="btn main sm" href="job.html?id=${j.id}">View job</a>`) : raw('<span class="muted">No longer open</span>')}<button type="button" class="btn line sm" data-unsave="${j.id}">Remove</button>`)))}</div>` : empty('No saved jobs yet.', '<a class="btn main" href="#recommended">See recommended jobs</a>'));
+      wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/caregiver/saved-jobs/${b.dataset.unsave}`); CG.saved(); }) });
+    },
+
+    async applications() {
+      const { results } = await api.get('/api/caregiver/applications');
+      main.innerHTML = h2('My applications') + (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item">
+        <div class="rhead"><h3><a href="job.html?id=${a.job.id}">${a.job.title}</a></h3>${raw(statusBadge(a.status))}</div>
+        <p class="meta">${a.job.employer.name} · Applied ${date(a.appliedAt)} · ${pay(a.job.pay)}</p>
+        <ol class="timeline">${a.history.map(h => raw(html`<li><span>${STATUS[h.status]}</span><small>${dateTime(h.at)}</small></li>`))}</ol>
+        <div class="ractions"><a class="btn line sm" href="job.html?id=${a.job.id}">View job</a>${['accepted', 'rejected', 'withdrawn'].includes(a.status) ? '' : raw(html`<button type="button" class="btn line sm" data-withdraw="${a.id}">Withdraw</button>`)}
+        ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review employer</button>`) : ''}</div></article>`))}</div>`
+        : empty("You haven't applied to any jobs yet.", '<a class="btn main" href="#recommended">See recommended jobs</a>'));
+      wire(main, {
+        '[data-withdraw]': b => { if (confirm('Withdraw this application? The employer may not let you apply again.')) act(b, async () => { await api.post(`/api/caregiver/applications/${b.dataset.withdraw}/withdraw`); toast('Application withdrawn.'); CG.applications(); }); },
+        '[data-review]': b => reviewDlg(b.dataset.review),
+      });
+    },
+
+    async invitations() {
+      const { results } = await api.get('/api/caregiver/invitations');
+      main.innerHTML = h2('Invitations') + (results.length ? html`<div class="cards-list">${results.map(i => raw(html`<article class="item">
+        <div class="rhead"><h3><a href="job.html?id=${i.job.id}">${i.job.title}</a></h3>${raw(statusBadge(i.status))}</div>
+        <p class="meta">From ${i.employer.name} · ${date(i.createdAt)}${['sent', 'viewed'].includes(i.status) ? ` · Expires ${date(i.expiresAt)}` : ''}</p>
+        ${i.message ? raw(html`<blockquote>${i.message}</blockquote>`) : ''}
+        <div class="ractions"><a class="btn line sm" href="job.html?id=${i.job.id}">View job</a>${['sent', 'viewed'].includes(i.status) ? raw(html`<button type="button" class="btn main sm" data-accept="${i.id}">Accept and apply</button><button type="button" class="btn line sm" data-decline="${i.id}">Decline</button>`) : ''}</div></article>`))}</div>`
+        : empty('No invitations yet. Employers can invite you when your profile matches their job.'));
+      wire(main, {
+        '[data-accept]': b => openDlg(html`<form novalidate><h2>Accept and apply</h2>${raw(needVerified())}${raw(field('coverNote', 'A short note to the employer (optional)', textarea('coverNote', '', 4, 3000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send application</button></div></form>`,
+          async f => { await api.post(`/api/caregiver/invitations/${b.dataset.accept}/respond`, { action: 'accept', coverNote: f.elements.coverNote.value.trim() || undefined }); toast('Application sent.'); CG.invitations(); }),
+        '[data-decline]': b => act(b, async () => { await api.post(`/api/caregiver/invitations/${b.dataset.decline}/respond`, { action: 'decline' }); CG.invitations(); }),
+      });
+    },
+  };
+
+  function radiusPicker(current, section, all) {
+    const opts = [5, 10, 25, 50];
+    const custom = !opts.includes(Number(current));
+    return html`<form class="radius" data-sec="${section}" data-all="${all || ''}"><label for="rad">Distance</label><select id="rad" class="field sm">${opts.map(o => raw(html`<option value="${o}" ${Number(current) === o ? raw('selected') : ''}>${o} miles</option>`))}<option value="custom" ${custom ? raw('selected') : ''}>Custom</option></select><input class="field sm" type="number" min="1" max="100" value="${current}" aria-label="Custom miles" ${custom ? '' : raw('hidden')}><button class="btn line sm">Update</button></form>`;
+  }
+  function wireRadius() {
+    // Keeps the other query values in the hash (e.g. the selected job).
+    const f = $('form.radius'); if (!f) return;
+    const sel = $('select', f), custom = $('input', f);
+    sel.addEventListener('change', () => { custom.hidden = sel.value !== 'custom'; if (sel.value !== 'custom') f.requestSubmit(); });
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const r = sel.value === 'custom' ? Math.max(1, Number(custom.value) || 25) : sel.value;
+      const q = new URLSearchParams(location.hash.split('?')[1] || ''); q.set('radius', r);
+      if (f.dataset.job) q.set('job', f.dataset.job); if (f.dataset.all) q.set('all', 1);
+      location.hash = `${f.dataset.sec}?${q}`;
+    });
+  }
+  function reviewDlg(applicationId) {
+    openDlg(html`<form novalidate><h2>Leave a review</h2><fieldset class="stars" data-field="rating"><legend>Rating</legend>${[1, 2, 3, 4, 5].map(n => raw(html`<label><input type="radio" name="rating" value="${n}"> ${n} ★</label>`))}</fieldset>${raw(field('body', 'Your review (optional)', textarea('body', '', 4, 2000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Post review</button></div></form>`,
+      async f => { await api.post('/api/reviews', { applicationId, rating: Number(f.elements.rating.value), body: f.elements.body.value.trim() || undefined }); toast('Thanks for your review.'); });
+  }
+
+  // =====================================================================
+  // Employer sections
+  // =====================================================================
+  const cgItem = (c, extra = '') => html`<article class="item person">${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}<div>
+    <div class="rhead"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
+    <p class="meta">${c.headline || ''}</p>
+    <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.certifications?.length ? ` · ${c.certifications.join(', ')}` : ''}</p>
+    ${c.availability || c.availableFrom ? raw(html`<p class="meta">Available: ${scheduleText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
+    ${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
+
+  async function jobOptions(filter = j => j.status === 'published') {
+    const { results } = await api.get('/api/employer/jobs');
+    return results.filter(filter);
+  }
+  async function inviteDlg(caregiverId, name, jobId) {
+    const [jobs, quota] = await Promise.all([jobOptions(), api.get('/api/employer/invitations/quota')]);
+    if (!jobs.length) { toast('Publish a job first, then invite caregivers to it.'); return; }
+    openDlg(html`<form novalidate><h2>Invite ${name} to apply</h2><p class="sub">${quota.remaining} of ${quota.limit} invitations left in this ${quota.windowDays}-day period.</p>${raw(needVerified())}
+      ${raw(field('jobId', 'Job', select('jobId', jobs.map(j => [j.id, j.title]), jobId)))}${raw(field('message', 'Message (optional)', textarea('message', '', 4, 1000)))}
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main" ${quota.remaining ? '' : raw('disabled')}>Send invitation</button></div></form>`,
+      async f => { const r = await api.post('/api/employer/invitations', { caregiverId, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined }); toast(`Invitation sent. ${r.quota.remaining} left.`); });
+  }
+  function messageDlg(recipientId, name, jobId) {
+    openDlg(html`<form novalidate><h2>Message ${name}</h2>${raw(needVerified())}${raw(field('body', 'Message', textarea('body', '', 5, 5000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send</button></div></form>`,
+      async f => { const r = await api.post('/api/conversations', { recipientId, jobId, body: f.elements.body.value.trim() }); location.hash = `messages?c=${r.conversationId}`; });
+  }
+
+  function jobForm(j = {}) {
+    const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
+    return html`<form class="card form-card" id="jf" novalidate>
+      ${raw(field('title', 'Job title', input('title', j.title, 'maxlength="120" placeholder="e.g. After-school nanny for two kids"')))}
+      <div class="grid2">${raw(field('careCategory', 'Type of care', select('careCategory', [['', 'Choose...'], ...cats], j.careCategory)))}${raw(field('employmentType', 'Employment type', select('employmentType', [['', 'Choose...'], ...emps], j.employmentType)))}</div>
+      ${raw(field('description', 'Job description', textarea('description', j.description, 5, 5000)))}
+      ${raw(field('responsibilities', 'Responsibilities (optional)', textarea('responsibilities', j.responsibilities, 3, 3000)))}
+      <fieldset class="group"><legend>Requirements</legend>
+        ${raw(field('skills', 'Required skills', input('skills', (j.skills || []).join(', ')), 'Separate with commas. Used to rank caregivers.'))}
+        <div class="grid2">${raw(field('certifications', 'Required certifications', input('certifications', (j.certifications || []).join(', '))))}${raw(field('experienceYears', 'Years of experience required', input('experienceYears', j.experienceYears ?? 0, 'type="number" min="0" max="40" step="0.5"')))}</div></fieldset>
+      <fieldset class="group"><legend>Pay and benefits</legend><div class="grid3">${raw(field('payMin', 'Pay from ($)', input('payMin', j.pay?.min, 'type="number" min="0" step="0.5"')))}${raw(field('payMax', 'Pay up to ($)', input('payMax', j.pay?.max, 'type="number" min="0" step="0.5"')))}${raw(field('payUnit', 'Per', select('payUnit', [['hour', 'Hour'], ['year', 'Year']], j.pay?.unit || 'hour')))}</div>
+        ${raw(field('benefits', 'Benefits (optional)', textarea('benefits', j.benefits, 2, 2000)))}</fieldset>
+      <fieldset class="group"><legend>Schedule and start date</legend><div id="jgrid"></div>${raw(field('scheduleNote', 'Schedule notes (optional)', input('scheduleNote', j.scheduleNote, 'maxlength="300" placeholder="e.g. 3-6pm on school days"')))}
+        <div class="grid3">${raw(field('startDate', 'Start date', input('startDate', j.startDate, 'type="date"')))}${raw(field('positions', 'Number of positions', input('positions', j.positions ?? 1, 'type="number" min="1" max="100"')))}${raw(field('deadline', 'Application deadline (optional)', input('deadline', j.deadline, 'type="date"')))}</div>
+        ${raw(check('showStartDate', 'true', 'Show the start date to caregivers', j.showStartDate ?? true))}</fieldset>
+      <fieldset class="group"><legend>Location</legend>${raw(field('zip', 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Caregivers see the city and an approximate map area, never the address.'))}</fieldset>
+      ${raw(check('allowReapply', 'true', 'Let caregivers who withdrew apply again', j.allowReapply))}
+      <div class="sticky-save"><button class="btn line" name="draft" value="1">Save as draft</button><button class="btn main" name="publish" value="1">${j.id ? 'Save changes' : 'Save and publish'}</button></div></form>`;
+  }
+  function bindJobForm(existing) {
+    const form = $('#jf');
+    const grid = weekGrid($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: 'When is care needed?' });
+    let submitter = 'publish';
+    $$('.sticky-save button', form).forEach(b => b.addEventListener('click', () => (submitter = b.name)));
+    CJB.onSubmit(form, async f => {
+      const v = n => f.elements[n].value.trim();
+      const body = {
+        title: v('title'), careCategory: v('careCategory') || undefined, employmentType: v('employmentType') || undefined,
+        description: v('description'), responsibilities: v('responsibilities') || null, benefits: v('benefits') || null,
+        skills: tags(v('skills')), certifications: tags(v('certifications')), experienceYears: num(v('experienceYears')) ?? 0,
+        payMin: num(v('payMin')), payMax: num(v('payMax')), payUnit: v('payUnit'), schedule: grid.read(), scheduleNote: v('scheduleNote') || null,
+        startDate: v('startDate') || null, showStartDate: f.elements.showStartDate.checked, positions: num(v('positions')) ?? 1,
+        deadline: v('deadline') || null, allowReapply: f.elements.allowReapply.checked, zip: v('zip'),
+      };
+      const saved = existing ? await api.put(`/api/employer/jobs/${existing.id}`, body) : await api.post('/api/employer/jobs', body);
+      const job = saved.job;
+      if (submitter === 'publish' && ['draft', 'rejected'].includes(job.status)) {
+        try {
+          const p = await api.post(`/api/employer/jobs/${job.id}/status`, { status: 'published' });
+          toast(p.job.status === 'pending_approval' ? 'Saved. Your job will go live once our team approves it.' : 'Your job is live. Matching caregivers nearby are being notified.');
+        } catch (err) { toast(`Saved as a draft. ${err.message}`); }
+      } else toast(existing ? 'Changes saved.' : 'Draft saved.');
+      location.hash = 'jobs';
+    });
+  }
+
+  const JOB_ACTIONS = {
+    draft: [['published', 'Publish']], pending_approval: [['draft', 'Withdraw from review']], rejected: [['draft', 'Move to drafts to edit']],
+    published: [['paused', 'Pause'], ['filled', 'Mark as filled'], ['expired', 'Close']], paused: [['published', 'Resume'], ['filled', 'Mark as filled'], ['expired', 'Close']],
+    filled: [['published', 'Reopen']], expired: [['published', 'Repost']],
+  };
+
+  const EMP = {
+    async profile() {
+      const { profile: p } = await api.get('/api/employer/profile');
+      main.innerHTML = h2('Employer profile') + html`<form class="card form-card" id="ef" novalidate>
+        <div class="photo-row">${p.logoUrl ? raw(html`<img class="avatar big" src="${p.logoUrl}" alt="Your logo or photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
+          <div><label class="lab" for="logo">Logo or photo</label><input type="file" id="logo" accept="image/jpeg,image/png,image/webp"></div></div>
+        <div class="grid2">${raw(field('orgType', 'You are a', select('orgType', [['family', 'Family'], ['agency', 'Care agency'], ['facility', 'Care facility'], ['business', 'Business'], ['other', 'Other']], p.orgType)))}
+        ${raw(field('orgName', 'Organization name (leave empty for families)', input('orgName', p.orgName, 'maxlength="120"')))}</div>
+        <div class="grid2">${raw(field('contactPerson', 'Contact person', input('contactPerson', p.contactPerson, 'maxlength="120"')))}${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : ''))}</div>
+        ${raw(field('description', 'About you', textarea('description', p.description, 4, 3000)))}
+        <div class="grid3">${raw(field('phone', 'Phone', input('phone', p.phone, 'type="tel"')))}${raw(field('email', 'Email', input('email', p.email, 'type="email"')))}${raw(field('website', 'Website', input('website', p.website, 'type="url" placeholder="https://"')))}</div>
+        <p class="hint">Your phone and email here are never shown publicly. Caregivers reach you through messages.</p>
+        <div class="sticky-save"><button class="btn main">Save profile</button></div></form>
+        <section class="card form-card"><h3>Verification <span class="badge v-${p.verificationStatus}">${{ unverified: 'Not verified', pending: 'Under review', verified: 'Verified', rejected: 'Not approved' }[p.verificationStatus]}</span></h3>
+          <p class="hint">Agencies and businesses can upload a business license or registration to get a Verified badge. Only our team can see these files.</p>
+          <ul class="docs">${p.verificationDocuments.map(d => raw(html`<li>${d.name} <small>${date(d.createdAt)}</small></li>`))}</ul>
+          <label class="lab" for="vdoc">Upload a verification document (PDF, JPG, PNG)</label><input type="file" id="vdoc" accept="application/pdf,image/jpeg,image/png"></section>`;
+      CJB.onSubmit($('#ef'), async f => {
+        const v = n => f.elements[n].value.trim();
+        await api.put('/api/employer/profile', { orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined });
+        toast('Profile saved.');
+      });
+      $('#logo').addEventListener('change', async e => { try { await api.upload('/api/employer/profile/logo', e.target.files[0]); toast('Logo updated.'); EMP.profile(); } catch (err) { toast(err.message); } });
+      $('#vdoc').addEventListener('change', async e => { try { await api.upload('/api/employer/verification-documents', e.target.files[0]); toast('Document uploaded. Our team will review it.'); EMP.profile(); } catch (err) { toast(err.message); } });
+    },
+
+    async post(q) {
+      const editId = q.get('edit');
+      const existing = editId ? (await api.get(`/api/employer/jobs/${editId}`)).job : null;
+      main.innerHTML = h2(existing ? 'Edit job' : 'Post a job') + needVerified() + jobForm(existing || {});
+      bindJobForm(existing);
+    },
+
+    async jobs() {
+      const { results } = await api.get('/api/employer/jobs');
+      main.innerHTML = h2('Manage jobs', '<a class="btn main sm" href="#post">Post a job</a>') + (results.length ? html`<div class="cards-list">${results.map(j => raw(html`<article class="item">
+        <div class="rhead"><h3>${j.status === 'published' ? raw(html`<a href="job.html?id=${j.id}">${j.title}</a>`) : j.title}</h3>${raw(statusBadge(j.status))}</div>
+        <p class="meta">${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
+        <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}${j.publishedAt ? ` · Published ${date(j.publishedAt)}` : ''}${j.deadline ? ` · Closes ${date(j.deadline)}` : ''}${j.startDate ? ` · Starts ${date(j.startDate)}${j.showStartDate ? '' : ' (hidden)'}` : ''}</p>
+        ${j.moderationNote ? raw(html`<p class="note">Note from our team: ${j.moderationNote}</p>`) : ''}
+        <div class="ractions"><a class="btn line sm" href="#applications?job=${j.id}">Applicants</a>${j.status === 'published' ? raw(html`<a class="btn line sm" href="#recommended?job=${j.id}">Recommended caregivers</a>`) : ''}<a class="btn line sm" href="#post?edit=${j.id}">Edit</a>
+        ${(JOB_ACTIONS[j.status] || []).map(([s, l]) => raw(html`<button type="button" class="btn line sm" data-status="${j.id}:${s}">${l}</button>`))}
+        ${j.status === 'draft' ? raw(html`<button type="button" class="linkish" data-delete="${j.id}">Delete</button>`) : ''}</div></article>`))}</div>`
+        : empty("You haven't posted any jobs yet.", '<a class="btn main" href="#post">Post your first job</a>'));
+      wire(main, {
+        '[data-status]': b => { const [id, s] = b.dataset.status.split(':'); act(b, async () => { const r = await api.post(`/api/employer/jobs/${id}/status`, { status: s }); toast(`Job is now ${STATUS[r.job.status].toLowerCase()}.`); EMP.jobs(); }); },
+        '[data-delete]': b => { if (confirm('Delete this draft?')) act(b, async () => { await api.del(`/api/employer/jobs/${b.dataset.delete}`); EMP.jobs(); }); },
+      });
+    },
+
+    find() { location.href = 'search.html?type=caregivers'; },
+
+    async recommended(q) {
+      const jobs = await jobOptions();
+      if (!jobs.length) { main.innerHTML = h2('Recommended caregivers') + empty('Publish a job to see caregivers ranked for it.', '<a class="btn main" href="#post">Post a job</a>'); return; }
+      const jobId = q.get('job') && jobs.some(j => j.id === q.get('job')) ? q.get('job') : jobs[0].id;
+      const radius = q.get('radius') || '';
+      const r = await api.get(`/api/employer/jobs/${jobId}/recommended-caregivers?pageSize=50${radius ? '&radius=' + radius : ''}${q.get('all') ? '&allCategories=true' : ''}`);
+      main.innerHTML = h2('Recommended caregivers', radiusPicker(r.radius, 'recommended', q.get('all')).replace('<form class="radius"', `<form class="radius" data-job="${esc(jobId)}"`)) +
+        html`<form class="inline-pick"><label for="pick-job">For job</label>${raw(select('pickjob', jobs.map(j => [j.id, j.title]), jobId).replace('id="f-pickjob"', 'id="pick-job"'))}</form>
+        <p class="muted">Ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically. ${r.total} caregivers within ${r.radius} miles.</p>` +
+        (r.results.length ? html`<div class="cards-list">${r.results.map(c => raw(cgItem(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)))}</div>`
+          : empty('No caregivers match within this distance yet.', html`<a class="btn line" href="#recommended?job=${jobId}&radius=50&all=1">Widen the search</a>`));
+      $('#pick-job').addEventListener('change', e => { location.hash = `recommended?job=${e.target.value}`; });
+      wireRadius('recommended');
+      wireCaregiverActions(jobId);
+    },
+
+    async map(q) {
+      const jobs = await jobOptions(j => j.location);
+      const jobId = q.get('job') || jobs.find(j => j.status === 'published')?.id || jobs[0]?.id;
+      const job = jobs.find(j => j.id === jobId);
+      const { profile } = await api.get('/api/employer/profile');
+      const zip = q.get('zip') || job?.location?.zip || profile.location?.zip || '';
+      const radius = q.get('radius') || 25;
+      main.innerHTML = h2('Nearby caregivers map') + html`<form class="card searchbar mini" id="mf" novalidate><div class="row1">
+        ${raw(field('mzip', 'ZIP code (your job location)', input('mzip', zip, 'inputmode="numeric" maxlength="5"')))}
+        ${raw(field('mrad', 'Distance', select('mrad', [['5', '5 miles'], ['10', '10 miles'], ['25', '25 miles'], ['50', '50 miles'], ['custom', 'Custom']], [5, 10, 25, 50].includes(+radius) ? radius : 'custom')))}
+        ${raw(field('mcustom', 'Miles', input('mcustom', radius, 'type="number" min="1" max="100"')))}
+        ${raw(field('mskills', 'Skills', input('mskills', q.get('skills') || '', 'placeholder="comma-separated"')))}
+        ${raw(field('mcerts', 'Certifications', input('mcerts', q.get('certifications') || '')))}
+        ${raw(field('mexp', 'Min. years', input('mexp', q.get('minExperience') || '', 'type="number" min="0"')))}
+        ${raw(field('mavail', 'Can start by', input('mavail', q.get('availableBy') || '', 'type="date"')))}
+        <button class="btn main">Search</button></div></form><div class="split"><div class="map" id="dmap"></div><div class="results-col"><p class="count" id="mcount"></p><div class="cards-list" id="mlist"></div></div></div>`;
+      const f = $('#mf');
+      const customWrap = f.elements.mcustom.closest('.fieldwrap');
+      const sync = () => (customWrap.hidden = f.elements.mrad.value !== 'custom'); f.elements.mrad.addEventListener('change', sync); sync();
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const p = new URLSearchParams({ zip: f.elements.mzip.value.trim(), radius: f.elements.mrad.value === 'custom' ? f.elements.mcustom.value || 25 : f.elements.mrad.value });
+        for (const [k, n] of [['skills', 'mskills'], ['certifications', 'mcerts'], ['minExperience', 'mexp'], ['availableBy', 'mavail']]) if (f.elements[n].value) p.set(k, f.elements[n].value.trim());
+        if (jobId) p.set('job', jobId);
+        location.hash = `map?${p}`;
+      });
+      if (!zip) { $('#mlist').innerHTML = empty('Enter a ZIP code to see caregivers nearby.'); return; }
+      const sq = new URLSearchParams({ zip, radius, pageSize: 50 });
+      for (const k of ['skills', 'certifications', 'minExperience', 'availableBy']) if (q.get(k)) sq.set(k, q.get(k));
+      try {
+        const [list, pts] = await Promise.all([api.get(`/api/caregivers/nearby?${sq}`), api.get(`/api/caregivers/map?${sq}`)]);
+        $('#mcount').textContent = `${list.total} caregivers within ${list.radius} miles of ${list.origin.label}. Pins show approximate areas.`;
+        $('#mlist').innerHTML = list.results.map(c => html`<div id="r-${c.id}">${raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button>`))}</div>`).join('') || empty('No caregivers in this area yet. Try a larger distance.');
+        makeMap($('#dmap'))?.show(list.origin, list.radius, pts.points,
+          p => `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a>`,
+          p => $(`#r-${CSS.escape(p.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        wireCaregiverActions(jobId);
+      } catch (err) { $('#mlist').innerHTML = empty(err.message); }
+    },
+
+    async applications(q) {
+      const jobs = await jobOptions(() => true);
+      const jobId = q.get('job') || '', status = q.get('status') || '', sort = q.get('sort') || 'newest';
+      const p = new URLSearchParams({ sort }); if (jobId) p.set('jobId', jobId); if (status) p.set('status', status);
+      const { results } = await api.get(`/api/employer/applications?${p}`);
+      const statuses = ['submitted', 'under_review', 'shortlisted', 'interview_requested', 'interview_scheduled', 'accepted', 'rejected', 'withdrawn'];
+      main.innerHTML = h2('Job applications') + html`<form class="filters-row" id="af">
+        <label>Job ${raw(select('job', [['', 'All jobs'], ...jobs.map(j => [j.id, j.title])], jobId))}</label>
+        <label>Status ${raw(select('status', [['', 'All active'], ...statuses.map(s => [s, STATUS[s]])], status))}</label>
+        <label>Sort ${raw(select('sort', [['newest', 'Newest'], ['oldest', 'Oldest'], ['match', 'Best match'], ['experience', 'Most experience']], sort))}</label></form>` +
+        (results.length ? html`<div class="cards-list">${results.map(a => raw(cgItem({ ...a.caregiver, match: a.matchScore != null ? { score: a.matchScore, reasons: [], gaps: [] } : null }, html`
+          <span class="app-meta">${raw(statusBadge(a.status))} <small>${a.job.title} · applied ${date(a.appliedAt)}</small></span>
+          ${a.coverNote ? raw(html`<blockquote>${a.coverNote}</blockquote>`) : ''}
+          <a class="btn line sm" href="caregiver.html?id=${a.caregiver.id}" data-open="${a.id}">View profile</a>
+          ${['withdrawn', 'accepted', 'rejected'].includes(a.status) ? '' : raw(html`
+            ${a.status !== 'shortlisted' ? raw(html`<button type="button" class="btn line sm" data-app="${a.id}:shortlisted">Shortlist</button>`) : ''}
+            <button type="button" class="btn line sm" data-interview="${a.id}" data-name="${a.caregiver.name}">Request interview</button>
+            <button type="button" class="btn main sm" data-app="${a.id}:accepted">Hire</button>
+            <button type="button" class="btn line sm" data-app="${a.id}:rejected">Reject</button>`)}
+          ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review caregiver</button>`) : ''}
+          <button type="button" class="linkish" data-msg="${a.caregiver.id}" data-name="${a.caregiver.name}" data-job="${a.job.id}">Message</button>`)))}</div>`
+          : empty('No applications yet. Invite recommended caregivers to apply.', '<a class="btn main" href="#recommended">See recommended caregivers</a>'));
+      $('#af').addEventListener('change', e => { const f = e.currentTarget; const n = new URLSearchParams(); for (const k of ['job', 'status', 'sort']) if (f.elements[k].value) n.set(k, f.elements[k].value); location.hash = `applications?${n}`; });
+      wire(main, {
+        '[data-open]': (a, e) => { e.preventDefault(); api.get(`/api/employer/applications/${a.dataset.open}`).finally(() => (location.href = a.href)); },
+        '[data-app]': b => {
+          const [id, s] = b.dataset.app.split(':');
+          if (s === 'rejected' && !confirm("Reject this application? We'll let the caregiver know.")) return;
+          if (s === 'accepted' && !confirm('Hire this caregiver? We\'ll let them know they were accepted.')) return;
+          act(b, async () => { await api.post(`/api/employer/applications/${id}/status`, { status: s }); toast(`Marked as ${STATUS[s].toLowerCase()}.`); route(); });
+        },
+        '[data-interview]': b => openDlg(html`<form novalidate><h2>Request an interview with ${b.dataset.name}</h2>${raw(needVerified())}
+          ${raw(field('scheduledAt', 'Date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}
+          <div class="grid2">${raw(field('mode', 'How', select('mode', [['video', 'Video call'], ['phone', 'Phone call'], ['in_person', 'In person']], 'video')))}${raw(field('durationMinutes', 'Length (minutes)', input('durationMinutes', 30, 'type="number" min="10" max="480"')))}</div>
+          ${raw(field('details', 'Details (optional)', textarea('details', '', 3, 1000)))}<p class="hint">For in-person interviews, meet somewhere public first. See our <a href="safety.html">Safety center</a>.</p>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send request</button></div></form>`,
+          async f => {
+            if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.', { scheduledAt: 'Choose a date and time.' });
+            await api.post(`/api/employer/applications/${b.dataset.interview}/interviews`, { scheduledAt: new Date(f.elements.scheduledAt.value).toISOString(), mode: f.elements.mode.value, durationMinutes: Number(f.elements.durationMinutes.value) || 30, details: f.elements.details.value.trim() || undefined });
+            toast('Interview request sent.'); route();
+          }),
+        '[data-msg]': b => messageDlg(b.dataset.msg, b.dataset.name, b.dataset.job),
+        '[data-review]': b => reviewDlg(b.dataset.review),
+      });
+    },
+
+    async invitations() {
+      const { results, quota } = await api.get('/api/employer/invitations');
+      main.innerHTML = h2('Invitations') + html`<p class="quota"><b>${quota.remaining}</b> of ${quota.limit} invitations left in this ${quota.windowDays}-day period (${quota.plan === 'paid' ? 'Paid' : 'Free'} plan).${quota.nextSlotAt ? ` Next one frees up ${date(quota.nextSlotAt)}.` : ''} ${quota.plan === 'free' ? raw('<a href="#subscription">See plans</a>') : ''}</p>` +
+        (results.length ? html`<table class="table"><thead><tr><th>Caregiver</th><th>Job</th><th>Sent</th><th>Status</th></tr></thead><tbody>${results.map(i => raw(html`<tr><td><a href="caregiver.html?id=${i.caregiver.id}">${i.caregiver.name}</a></td><td>${i.job.title}</td><td>${date(i.createdAt)}</td><td>${raw(statusBadge(i.status))}</td></tr>`))}</tbody></table>`
+          : empty("You haven't invited anyone yet.", '<a class="btn main" href="#recommended">See recommended caregivers</a>'));
+    },
+
+    async saved() {
+      const { results } = await api.get('/api/employer/saved-caregivers');
+      main.innerHTML = h2('Saved caregivers') + (results.length ? html`<div class="cards-list">${results.map(c => raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><button type="button" class="linkish" data-unsave="${c.id}">Remove</button>`)))}</div>` : empty('No saved caregivers yet.', '<a class="btn main" href="search.html?type=caregivers">Find caregivers</a>'));
+      wireCaregiverActions();
+      wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/employer/saved-caregivers/${b.dataset.unsave}`); EMP.saved(); }) });
+    },
+
+    async subscription() {
+      const s = await api.get('/api/employer/subscription');
+      main.innerHTML = h2('Subscription') + html`<div class="cards three plans">
+        <div class="card ${s.plan === 'free' ? 'current' : ''}"><h3>Free</h3><p class="price">$0</p><ul><li>Post jobs and receive applications</li><li>Recommended caregivers and map search</li><li>${s.invitations.plan === 'free' ? s.invitations.limit : 2} invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'free' ? raw('<p class="badge s-accepted">Your plan</p>') : ''}</div>
+        <div class="card ${s.plan === 'paid' ? 'current' : ''}"><h3>Paid</h3><p class="price">${s.pricing?.paid_monthly_usd != null ? `$${s.pricing.paid_monthly_usd}/mo` : 'Pricing coming soon'}</p><ul><li>Everything in Free</li><li>50 invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'paid' ? raw(html`<p class="badge s-accepted">Your plan${s.endsAt ? ` until ${date(s.endsAt)}` : ''}</p>`) : raw('<a class="btn line" href="help.html#contact">Contact us to upgrade</a>')}</div></div>
+        <p class="quota">This period: <b>${s.invitations.used}</b> of ${s.invitations.limit} invitations used.</p>
+        <p class="hint">Online payment isn't available yet. Our team activates paid plans.</p>`;
+    },
+  };
+
+  function wireCaregiverActions(jobId) {
+    wire(main, {
+      '[data-invite]': b => inviteDlg(b.dataset.invite, b.dataset.name, jobId).catch(err => toast(err.message)),
+      '[data-msg]': b => messageDlg(b.dataset.msg, b.dataset.name, jobId),
+      '[data-savecg]': b => act(b, async () => { await api.put(`/api/employer/saved-caregivers/${b.dataset.savecg}`); b.textContent = 'Saved'; b.disabled = true; }),
+    });
+  }
+
+  start();
+})();

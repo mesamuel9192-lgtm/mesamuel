@@ -1,0 +1,56 @@
+import { db } from '../db.js';
+import { badRequest } from '../lib/http.js';
+import { getSetting } from './settings.js';
+
+export const METERS_PER_MILE = 1609.344;
+
+/** ZIP centres are reference data in the Website project. */
+export async function lookupZip(zip) {
+  return db.website.one('SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=$1', [zip]);
+}
+
+/**
+ * Create a location row in a user project (client: a pg client or db handle of that project) from a ZIP code,
+ * optionally with a device point the user chose to share.
+ * The public point is always the ZIP centre, so a home address can never be worked out from it.
+ */
+export async function createLocation(client, { zip, lat = null, lng = null }) {
+  const z = await lookupZip(zip);
+  if (!z) throw badRequest("We couldn't find that ZIP code.", { zip: "We couldn't find that ZIP code." });
+  const device = lat != null && lng != null;
+  const pLat = device ? lat : z.lat, pLng = device ? lng : z.lng;
+  const r = await client.query(
+    `INSERT INTO locations (zip, city, state, lat, lng, geog, public_lat, public_lng, public_geog, precision)
+     VALUES ($1,$2,$3,$4,$5, ST_SetSRID(ST_MakePoint($5,$4),4326)::geography, $6,$7, ST_SetSRID(ST_MakePoint($7,$6),4326)::geography, $8)
+     RETURNING id`,
+    [z.zip, z.city, z.state, pLat, pLng, z.lat, z.lng, device ? 'device' : 'zip'],
+  );
+  return r.rows[0].id;
+}
+
+/**
+ * The centre point of a search, from ?zip= or ?lat=&lng=.
+ * Device coordinates are used for this one search only and are never stored.
+ */
+export async function searchOrigin(q, fallback = null) {
+  if (q.lat != null && q.lng != null && q.lat !== '' && q.lng !== '') {
+    const lat = Number(q.lat), lng = Number(q.lng);
+    if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180)) throw badRequest('That location is not valid.');
+    return { lat, lng, label: 'Your location' };
+  }
+  if (q.zip) {
+    if (!/^\d{5}$/.test(q.zip)) throw badRequest('Enter a 5-digit ZIP code.', { zip: 'Enter a 5-digit ZIP code.' });
+    const z = await lookupZip(q.zip);
+    if (!z) throw badRequest("We couldn't find that ZIP code.", { zip: "We couldn't find that ZIP code." });
+    return { lat: z.lat, lng: z.lng, label: `${z.city}, ${z.state} ${z.zip}` };
+  }
+  if (fallback) return fallback;
+  throw badRequest('Enter a ZIP code or share your location to search nearby.', { zip: 'Enter a ZIP code.' });
+}
+
+export async function searchRadius(q) {
+  const map = await getSetting('map');
+  const r = q.radius == null || q.radius === '' ? map.default_radius : Number(q.radius);
+  if (!(r > 0)) throw badRequest('Choose a search radius.');
+  return Math.min(r, map.max_radius);
+}

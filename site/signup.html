@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create your account | Care Job Board</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="plain"><header class="bar"><a class="logo" href="index.html"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3L37 17V33a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V17Z" fill="currentColor"/><path d="M20 31C8 23 10 14 16 15.500Q19.500 16.500 20 20Q20.500 16.500 24 15.500C30 14 32 23 20 31Z" fill="var(--markin)"/></svg>Care Job Board</a><a class="alt" href="login.html">Log in</a></header><main class="login wide"><h1>Create your account</h1><p class="sub" id="onboarding-note"></p>
+<form id="signup-form" novalidate>
+<input type="hidden" name="role" value="" autocomplete="off"><div class="two-col"><div class="fieldwrap"><label for="firstName">First name</label><input id="firstName" name="firstName" autocomplete="given-name" maxlength="60"></div>
+<div class="fieldwrap"><label for="lastName">Last name</label><input id="lastName" name="lastName" autocomplete="family-name" maxlength="60"></div></div>
+<label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email">
+<label for="phone">Mobile phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="(555) 123-4567">
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" aria-describedby="pw-hint"><p class="hint" id="pw-hint">At least 10 characters, with letters and a number.</p>
+<fieldset class="chips-set" data-field="preferredContact"><legend>Best way to contact you</legend>
+<label class="pick-chip"><input type="radio" name="preferredContact" value="email"><span>Email</span></label>
+<label class="pick-chip"><input type="radio" name="preferredContact" value="phone"><span>Phone</span></label>
+<label class="pick-chip"><input type="radio" name="preferredContact" value="both" checked><span>Both</span></label>
+</fieldset>
+<label for="bestTimeToContact">Best time to contact you</label><select id="bestTimeToContact" name="bestTimeToContact"><option value="">No preference</option><option>Mornings</option><option>Afternoons</option><option>Evenings</option><option>Weekends</option><option>Any time</option></select>
+<label for="additionalContact">Other contact details <span class="opt">(optional)</span></label><input id="additionalContact" name="additionalContact" maxlength="300" placeholder="For example, a second phone number">
+<p class="hint">We'll send a code to your email and your phone to verify them. Your email and phone number are never shown publicly. You choose who can see them.</p>
+<button class="btn main">Create account</button></form>
+<p class="fine">By creating an account, you agree to the <a href="terms.html">Terms of use</a> and <a href="privacy.html">Privacy policy</a>.</p>
+<p class="fine">Already have an account? <a href="login.html">Log in</a></p></main><aside class="auth-photo"><img src="images/auth-signup.jpg" alt="" width="1000" height="670" decoding="async"></aside></div>
+<div class="toast" role="status" hidden></div>
+<script src="js/api.js"></script>
+<script src="script.js"></script>
+<script src="js/auth.js"></script>
+</body>
+</html>

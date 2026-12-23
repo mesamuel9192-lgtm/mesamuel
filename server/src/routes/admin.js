@@ -1,0 +1,588 @@
+// Admin API. Mounted only on the admin server (ADMIN_PORT), behind the approved-network check.
+// Staff, the account registry, fraud data, reports and logs: Admin project.
+// Member details: the Job Seeker / Employer projects. Site settings and content: Website project.
+import { Router } from 'express';
+import { z } from 'zod';
+import QRCode from 'qrcode';
+import { generateSecret, generateURI, verify as verifyTotp } from 'otplib';
+import { db, userDb } from '../db.js';
+import { parse, notFound, forbidden, badRequest, conflict, unauthorized, paging, zEmail, zPassword, zReqText, zText } from '../lib/http.js';
+import { hashPassword, verifyPassword, dummyVerify, encrypt, decrypt } from '../lib/crypto.js';
+import { clientIp } from '../lib/ip.js';
+import { config } from '../config.js';
+import {
+  createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission,
+  ipAllowed, ADMIN_PERMISSIONS,
+} from '../middleware/auth.js';
+import { authLimiter } from '../middleware/limits.js';
+import { audit, securityEvent } from '../services/audit.js';
+import { getSetting, setSetting } from '../services/settings.js';
+import { notifySafe } from '../services/notify.js';
+import { sendFile } from './files.js';
+import { FACTORS } from '../services/matching.js';
+import { displayName } from '../services/present.js';
+import { memberNames, notifyMatchingCaregivers } from '../services/jobs.js';
+import { ACCOUNT_ACTIONS, performAccountAction } from '../services/accounts.js';
+import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
+import { lookupIp } from '../services/ipintel.js';
+
+const r = Router();
+const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
+const nameOf = n => (n ? n.orgName || displayName(n.first, n.last) : 'Unknown member');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ================= Sign-in =================
+/** Admin sign-in is refused outright from networks that aren't on the approved VPN list. */
+async function vpnGate(req) {
+  if (!(await ipAllowed(clientIp(req)))) {
+    await securityEvent(req, 'admin_ip_blocked', { meta: { path: req.path } });
+    throw forbidden('Admin access is only available from an approved network.');
+  }
+}
+
+r.post('/auth/login', authLimiter, async (req, res) => {
+  await vpnGate(req);
+  const b = parse(z.object({ email: zEmail, password: z.string().min(1).max(200) }), req.body);
+  const u = await A.one('SELECT * FROM admin_users WHERE email=$1', [b.email]);
+  const fail = () => unauthorized("That email and password don't match an admin account.");
+  if (!u) { await dummyVerify(b.password); await securityEvent(req, 'admin_login_failed', { meta: { unknownEmail: true } }); throw fail(); }
+  if (u.locked_until && new Date(u.locked_until) > new Date()) throw forbidden('Too many failed attempts. Try again later.');
+  if (!(await verifyPassword(u.password_hash, b.password))) {
+    const fails = u.failed_logins + 1;
+    await A.query("UPDATE admin_users SET failed_logins=$2, locked_until = CASE WHEN $3 THEN now() + interval '30 minutes' END WHERE id=$1", [u.id, fails >= 5 ? 0 : fails, fails >= 5]);
+    await securityEvent(req, fails >= 5 ? 'admin_locked' : 'admin_login_failed', { adminId: u.id });
+    throw fail();
+  }
+  if (u.status !== 'active') { await securityEvent(req, 'admin_login_inactive', { adminId: u.id }); throw forbidden('This admin account is not active.'); }
+  await A.query('UPDATE admin_users SET failed_logins=0, locked_until=NULL WHERE id=$1', [u.id]);
+  const csrf = await createAdminSession(req, res, u, { mfaPassed: false });
+  await securityEvent(req, 'admin_password_ok', { adminId: u.id });
+
+  // MFA is mandatory. First sign-in: set up an authenticator app.
+  if (!u.mfa_enabled_at) {
+    const secret = generateSecret();
+    await A.query('UPDATE admin_users SET mfa_secret=$2 WHERE id=$1', [u.id, encrypt(secret)]);
+    const uri = generateURI({ secret, label: u.email, issuer: 'Care Job Board Admin' });
+    return res.json({ csrfToken: csrf, mfa: 'setup', otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri), secret });
+  }
+  res.json({ csrfToken: csrf, mfa: 'required' });
+});
+
+r.post('/auth/mfa', authLimiter, async (req, res) => {
+  await vpnGate(req);
+  if (!req.admin || !req.adminSession) throw unauthorized('Please sign in again.');
+  const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app.') }), req.body);
+  const u = await A.one('SELECT * FROM admin_users WHERE id=$1', [req.admin.id]);
+  const ok = u.mfa_secret && (await verifyTotp({ secret: decrypt(u.mfa_secret), token: code, epochTolerance: 30 }).catch(() => ({ valid: false }))).valid;
+  if (!ok) {
+    await securityEvent(req, 'admin_mfa_failed', { adminId: u.id });
+    const { n } = await A.one("SELECT count(*)::int AS n FROM security_events WHERE admin_id=$1 AND kind='admin_mfa_failed' AND created_at > now() - interval '15 minutes'", [u.id]);
+    if (n >= 5) { await destroyAdminSession(req, res); throw forbidden('Too many wrong codes. Sign in again.'); }
+    throw badRequest("That code isn't right.", { code: "That code isn't right. Check your authenticator app's time." });
+  }
+  await A.query('UPDATE admin_sessions SET mfa_passed=true WHERE id_hash=$1', [req.adminSession.id_hash]);
+  await A.query('UPDATE admin_users SET last_login_at=now(), mfa_enabled_at=coalesce(mfa_enabled_at, now()) WHERE id=$1', [u.id]);
+  await A.query("INSERT INTO ip_history (admin_id, event, ip, user_agent) VALUES ($1,'admin_login',$2,$3)", [u.id, clientIp(req), String(req.get('user-agent') || '').slice(0, 300)]);
+  await securityEvent(req, 'admin_login', { adminId: u.id });
+  await audit(req, 'admin.login', 'admin', u.id);
+  res.json({ ok: true, csrfToken: req.adminSession.csrf_token });
+});
+
+r.post('/auth/logout', async (req, res) => {
+  if (req.admin) await audit(req, 'admin.logout', 'admin', req.admin.id);
+  await destroyAdminSession(req, res);
+  res.json({ ok: true });
+});
+
+// Everything below: approved network + admin + MFA, checked on every request.
+r.use(requireAdmin);
+
+r.get('/auth/me', async (req, res) => {
+  const perms = req.admin.role === 'super_admin' ? ADMIN_PERMISSIONS : (await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission);
+  res.json({ user: { id: req.admin.id, role: req.admin.role, name: `${req.admin.first_name} ${req.admin.last_name}`, email: req.admin.email, permissions: perms }, siteUrl: config.appUrl, csrfToken: req.adminSession.csrf_token });
+});
+
+// ================= Accounts (both user projects, through the registry) =================
+/** Member ids whose name, email or phone matches, from both user projects. */
+async function searchMemberIds(q) {
+  const term = String(q).slice(0, 80).replace(/[%_\\]/g, '');
+  const sql = `SELECT id FROM users WHERE email ILIKE '%' || $1 || '%' OR (first_name || ' ' || last_name) ILIKE '%' || $1 || '%' OR phone LIKE '%' || $1 || '%' LIMIT 500`;
+  const ids = UUID.test(term) ? [term] : [];
+  const [a, b] = await Promise.all([js.many(sql, [term]), em.many(sql, [term])]);
+  return [...ids, ...a.map(x => x.id), ...b.map(x => x.id)];
+}
+
+/** Contact and verification details from the member's own project, for many ids at once. */
+async function memberDetails(rows) {
+  const out = new Map();
+  for (const role of ['caregiver', 'employer']) {
+    const ids = rows.filter(x => x.role === role).map(x => x.id);
+    if (!ids.length) continue;
+    const list = await userDb(role).many(
+      `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.email_verified_at, u.phone_verified_at, u.status
+              ${role === 'employer' ? ', p.org_name FROM users u LEFT JOIN employer_profiles p ON p.user_id=u.id' : ', NULL AS org_name FROM users u'}
+        WHERE u.id = ANY($1)`, [ids]).catch(() => []);
+    for (const u of list) out.set(u.id, u);
+  }
+  return out;
+}
+
+r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
+  const { pageSize, offset, page } = paging(req.query, 100);
+  const params = [];
+  const where = ["a.state='active'"];
+  const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  if (['caregiver', 'employer'].includes(req.query.role)) add('a.role = ?', req.query.role);
+  if (['active', 'suspended', 'banned'].includes(req.query.status)) add('a.status = ?', req.query.status);
+  if (req.query.minRisk) add('a.risk_score >= ?', Math.max(0, Math.min(100, Number(req.query.minRisk) || 0)));
+  if (req.query.q) add('a.id = ANY(?::uuid[])', await searchMemberIds(req.query.q));
+  const order = req.query.sort === 'risk' ? 'a.risk_score DESC, a.created_at DESC' : 'a.created_at DESC';
+  const total = (await A.one(`SELECT count(*)::int AS n FROM accounts a WHERE ${where.join(' AND ')}`, params)).n;
+  params.push(pageSize, offset);
+  const rows = await A.many(
+    `SELECT a.id, a.role, a.status, a.risk_score, a.verification_required, host(a.registration_ip) AS registration_ip,
+            a.created_at, a.last_login_at, host(a.last_login_ip) AS last_login_ip, a.is_sample,
+            (SELECT count(*)::int FROM reports rp WHERE rp.reported_account_id=a.id AND rp.status IN ('open','reviewing')) AS open_reports,
+            (SELECT count(*)::int FROM fraud_alerts f WHERE f.account_id=a.id AND f.status IN ('open','acknowledged')) AS open_alerts
+       FROM accounts a WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
+  const det = await memberDetails(rows);
+  res.json({
+    total, page, pageSize,
+    results: rows.map(x => {
+      const d = det.get(x.id);
+      return {
+        ...x, name: d ? (d.org_name || `${d.first_name} ${d.last_name}`) : null, email: d?.email ?? null, phone: d?.phone ?? null,
+        emailVerified: !!d?.email_verified_at, phoneVerified: !!d?.phone_verified_at, projectReachable: !!d,
+      };
+    }),
+  });
+});
+
+r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
+  if (!UUID.test(req.params.id)) throw notFound('Account not found.');
+  const acc = await A.one(
+    `SELECT id, role, state, status, status_reason, verification_required, host(registration_ip) AS registration_ip, created_at, activated_at,
+            last_login_at, host(last_login_ip) AS last_login_ip, risk_score, risk_updated_at, is_sample FROM accounts WHERE id=$1`, [req.params.id]);
+  if (!acc) throw notFound('Account not found.');
+  const u = userDb(acc.role);
+  const [member, sessions, ipHistory, alerts, notes, risk, actions, reports, events] = await Promise.all([
+    u.one(`SELECT first_name, last_name, email, phone, status, email_verified_at, phone_verified_at, preferred_contact, created_at,
+                  last_login_at, failed_logins, locked_until FROM users WHERE id=$1`, [acc.id]).catch(() => null),
+    u.many('SELECT host(ip) AS ip, user_agent, created_at, last_seen_at FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at > now() ORDER BY last_seen_at DESC', [acc.id]).catch(() => []),
+    A.many(
+      `SELECT h.event, host(h.ip) AS ip, h.user_agent, h.created_at, i.is_vpn, i.is_proxy, i.is_tor, i.is_datacenter, i.country, i.region, i.city, i.provider,
+              (SELECT count(DISTINCT h2.account_id)::int FROM ip_history h2 WHERE h2.ip=h.ip AND h2.account_id IS NOT NULL) AS accounts_on_ip
+         FROM ip_history h LEFT JOIN ip_intel i ON i.ip=h.ip WHERE h.account_id=$1 ORDER BY h.created_at DESC LIMIT 100`, [acc.id]),
+    A.many('SELECT id, kind, severity, details, status, note, created_at, resolved_at FROM fraud_alerts WHERE account_id=$1 ORDER BY created_at DESC', [acc.id]),
+    A.many(`SELECT n.id, n.body, n.created_at, au.first_name || ' ' || au.last_name AS by FROM admin_notes n LEFT JOIN admin_users au ON au.id=n.admin_id
+             WHERE n.account_id=$1 ORDER BY n.created_at DESC`, [acc.id]),
+    A.many('SELECT score, signals, computed_at FROM risk_scores WHERE account_id=$1 ORDER BY computed_at DESC LIMIT 20', [acc.id]),
+    A.many(`SELECT x.action, x.reason, x.result, x.error, x.created_at, x.completed_at, au.email AS by FROM account_actions x LEFT JOIN admin_users au ON au.id=x.admin_id
+             WHERE x.account_id=$1 ORDER BY x.created_at DESC`, [acc.id]),
+    A.many('SELECT id, target_type, reason, details, message_excerpt, status, created_at FROM reports WHERE reported_account_id=$1 ORDER BY created_at DESC LIMIT 50', [acc.id]),
+    A.many('SELECT kind, host(ip) AS ip, meta, created_at FROM security_events WHERE account_id=$1 ORDER BY created_at DESC LIMIT 100', [acc.id]),
+  ]);
+  const [jobs, applications] = acc.role === 'employer'
+    ? [await em.many('SELECT id, title, status, created_at FROM jobs WHERE employer_id=$1 ORDER BY created_at DESC LIMIT 50', [acc.id]).catch(() => []), []]
+    : [[], await em.many('SELECT a.id, a.status, a.created_at, j.title FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 ORDER BY a.created_at DESC LIMIT 50', [acc.id]).catch(() => [])];
+  await audit(req, 'admin.account_viewed', 'account', acc.id);
+  res.json({ account: acc, member, projectReachable: !!member, sessions, ipHistory, alerts, notes, riskHistory: risk, actions, reports, securityEvents: events, jobs, applications });
+});
+
+r.post('/accounts/:id/actions', requirePermission('users.manage'), async (req, res) => {
+  const b = parse(z.object({ action: z.enum(ACCOUNT_ACTIONS), reason: zReqText(500, 'Give a reason. It is kept in the audit log.') }), req.body);
+  if (!UUID.test(req.params.id)) throw notFound('Account not found.');
+  const out = await performAccountAction(req.admin.id, req.params.id, b.action, b.reason);
+  await audit(req, `admin.account_${b.action}`, 'account', req.params.id, { reason: b.reason, actionId: out.actionId });
+  await securityEvent(req, `account_${b.action}`, { accountId: req.params.id, adminId: req.admin.id, meta: { reason: b.reason } });
+  res.json({ ok: true });
+});
+
+r.post('/accounts/:id/notes', requirePermission('users.manage'), async (req, res) => {
+  const { body } = parse(z.object({ body: zReqText(4000, 'Write a note.') }), req.body);
+  if (!UUID.test(req.params.id)) throw notFound('Account not found.');
+  const row = await A.one('INSERT INTO admin_notes (account_id, admin_id, body) SELECT id, $2, $3 FROM accounts WHERE id=$1 RETURNING id', [req.params.id, req.admin.id, body]);
+  if (!row) throw notFound('Account not found.');
+  await audit(req, 'admin.note_add', 'account', req.params.id);
+  res.status(201).json({ id: row.id });
+});
+
+/** Recompute the risk score now (it is also recomputed after every login). */
+r.post('/accounts/:id/analyze', requirePermission('fraud.review'), async (req, res) => {
+  if (!UUID.test(req.params.id)) throw notFound('Account not found.');
+  const result = await analyzeAccount(req.params.id);
+  if (!result) throw notFound('Account not found.');
+  await audit(req, 'admin.risk_recomputed', 'account', req.params.id, { score: result.score });
+  res.json(result);
+});
+
+// ================= Fraud monitoring =================
+r.get('/fraud/alerts', requirePermission('fraud.review'), async (req, res) => {
+  const status = ['open', 'acknowledged', 'resolved', 'dismissed', 'all'].includes(req.query.status) ? req.query.status : 'open';
+  const rows = await A.many(
+    `SELECT f.id, f.account_id, f.kind, f.severity, f.details, f.status, f.note, f.created_at, a.role, a.status AS account_status, a.risk_score,
+            host(a.registration_ip) AS registration_ip, host(a.last_login_ip) AS last_login_ip, a.created_at AS registered_at
+       FROM fraud_alerts f JOIN accounts a ON a.id=f.account_id
+      WHERE ($1='all' OR f.status=$1) ORDER BY CASE f.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, f.created_at DESC LIMIT 200`, [status]);
+  const names = await memberNames(rows.map(x => x.account_id));
+  res.json({ results: rows.map(x => ({ ...x, name: nameOf(names.get(x.account_id)) })) });
+});
+
+r.post('/fraud/alerts/:id', requirePermission('fraud.review'), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['acknowledged', 'resolved', 'dismissed']), note: zText(1000).optional() }), req.body);
+  const row = await A.one(
+    `UPDATE fraud_alerts SET status=$2, note=coalesce($3, note), updated_at=now(),
+            resolved_by = CASE WHEN $2 IN ('resolved','dismissed') THEN $4::uuid ELSE resolved_by END,
+            resolved_at = CASE WHEN $2 IN ('resolved','dismissed') THEN now() ELSE resolved_at END
+      WHERE id=$1 RETURNING id, account_id`, [Number(req.params.id) || 0, b.status, b.note || null, req.admin.id]);
+  if (!row) throw notFound('Alert not found.');
+  await audit(req, 'admin.alert_update', 'fraud_alert', String(row.id), { accountId: row.account_id, ...b });
+  res.json({ ok: true });
+});
+
+/** IP addresses used by several member accounts. A shared address alone is not proof of anything (families, offices, mobile carriers). */
+r.get('/fraud/shared-ips', requirePermission('fraud.review'), async (req, res) => {
+  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+  const rows = await A.many(
+    `SELECT host(h.ip) AS ip, count(DISTINCT h.account_id)::int AS accounts, array_agg(DISTINCT h.account_id) AS account_ids, max(h.created_at) AS last_seen,
+            i.is_vpn, i.is_proxy, i.is_tor, i.is_datacenter, i.country, i.city
+       FROM ip_history h LEFT JOIN ip_intel i ON i.ip=h.ip
+      WHERE h.account_id IS NOT NULL AND h.created_at > now() - make_interval(days => $1)
+      GROUP BY h.ip, i.is_vpn, i.is_proxy, i.is_tor, i.is_datacenter, i.country, i.city
+     HAVING count(DISTINCT h.account_id) >= 2 ORDER BY accounts DESC, last_seen DESC LIMIT 100`, [days]);
+  res.json({ results: rows });
+});
+
+/** Look up one IP address with the configured intelligence provider (cached). */
+r.get('/fraud/ip/:ip', requirePermission('fraud.review'), async (req, res) => {
+  const accounts = await A.many('SELECT DISTINCT account_id FROM ip_history WHERE ip=$1::inet AND account_id IS NOT NULL LIMIT 100', [req.params.ip])
+    .catch(e => { if (e.code === '22P02') throw badRequest('Enter a valid IP address.'); throw e; });
+  const info = await lookupIp(req.params.ip).catch(() => null);
+  const names = await memberNames(accounts.map(a => a.account_id));
+  res.json({ ip: req.params.ip, intel: info, accounts: accounts.map(a => ({ id: a.account_id, name: nameOf(names.get(a.account_id)), role: names.get(a.account_id)?.role ?? null })) });
+});
+
+// ================= Job moderation (Employer project) =================
+r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
+  const { pageSize, offset } = paging(req.query, 100);
+  const status = req.query.status || 'pending_approval';
+  const rows = await em.many(
+    `SELECT j.id, j.title, j.status, j.care_category, j.created_at, j.published_at, j.moderation_note, j.description,
+            u.id AS employer_id, u.email AS employer_email, coalesce(ep.org_name, u.first_name || ' ' || u.last_name) AS employer_name
+       FROM jobs j JOIN users u ON u.id=j.employer_id LEFT JOIN employer_profiles ep ON ep.user_id=u.id
+      WHERE ($1='all' OR j.status::text=$1) ORDER BY j.created_at DESC LIMIT $2 OFFSET $3`, [status, pageSize, offset]);
+  const counts = await A.many("SELECT target_id, count(*)::int AS n FROM reports WHERE target_type='job' AND target_id = ANY($1) AND status IN ('open','reviewing') GROUP BY target_id", [rows.map(x => String(x.id))]).catch(() => []);
+  const byJob = new Map(counts.map(c => [c.target_id, c.n]));
+  res.json({ results: rows.map(x => ({ ...x, open_reports: byJob.get(String(x.id)) || 0 })) });
+});
+
+r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res) => {
+  const b = parse(z.object({ action: z.enum(['approve', 'reject', 'unpublish']), note: zText(500).optional() }), req.body);
+  const j = await em.one('SELECT id, status, employer_id, title FROM jobs WHERE id=$1', [req.params.id]).catch(() => null);
+  if (!j) throw notFound('Job not found.');
+  if (b.action === 'approve' && j.status !== 'pending_approval') throw badRequest('Only jobs waiting for approval can be approved.');
+  if (b.action !== 'approve' && !b.note) throw badRequest('Add a note explaining why. The employer will see it.', { note: 'Add a note for the employer.' });
+  const to = b.action === 'approve' ? 'published' : 'rejected';
+  await em.tx(async c => {
+    await c.query(`UPDATE jobs SET status=$2::job_status, moderation_note=$3, updated_at=now(), published_at = CASE WHEN $2::job_status='published' THEN coalesce(published_at, now()) ELSE published_at END WHERE id=$1`, [j.id, to, b.note || null]);
+    // changed_by is a staff id here (no FK: staff live in the Admin project).
+    await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || null]);
+  });
+  await audit(req, `admin.job_${b.action}`, 'job', j.id, { note: b.note });
+  await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: 'dashboard.html#jobs', email: true });
+  if (to === 'published') notifyMatchingCaregivers(j.id).catch(() => {});
+  res.json({ ok: true, status: to });
+});
+
+// ================= Reports (Admin project) =================
+r.get('/reports', requirePermission('reports.review'), async (req, res) => {
+  const status = req.query.status || 'open';
+  const rows = await A.many(
+    `SELECT r.*, a.status AS reported_status, a.role AS reported_role, a.risk_score AS reported_risk
+       FROM reports r LEFT JOIN accounts a ON a.id=r.reported_account_id
+      WHERE ($1='all' OR r.status=$1) ORDER BY r.created_at DESC LIMIT 200`, [status]);
+  const names = await memberNames(rows.flatMap(x => [x.reporter_id, x.reported_account_id]));
+  res.json({
+    results: rows.map(x => ({
+      ...x, message: x.message_excerpt,
+      reporter_name: nameOf(names.get(x.reporter_id)), reported_name: x.reported_account_id ? nameOf(names.get(x.reported_account_id)) : null,
+    })),
+  });
+});
+
+r.post('/reports/:id', requirePermission('reports.review'), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['reviewing', 'resolved', 'dismissed']), resolutionNote: zText(1000).optional() }), req.body);
+  const rep = await A.one('UPDATE reports SET status=$2, resolution_note=coalesce($3, resolution_note), reviewed_by=$4, updated_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, b.resolutionNote || null, req.admin.id]);
+  if (!rep) throw notFound('Report not found.');
+  await audit(req, 'admin.report_update', 'report', String(rep.id), b);
+  res.json({ ok: true });
+});
+
+// ================= Employer verification (Employer project) =================
+r.get('/employer-verifications', requirePermission('employers.verify'), async (_req, res) => {
+  const rows = await em.many(
+    `SELECT u.id, u.email, u.first_name, u.last_name, p.org_name, p.org_type, p.website, p.verification_status, p.updated_at,
+            coalesce((SELECT json_agg(json_build_object('id', f.id, 'name', f.original_name, 'createdAt', f.created_at) ORDER BY f.created_at DESC)
+                        FROM files f WHERE f.owner_id=u.id AND f.kind='verification'), '[]') AS documents
+       FROM employer_profiles p JOIN users u ON u.id=p.user_id WHERE p.verification_status='pending' ORDER BY p.updated_at`);
+  res.json({ results: rows });
+});
+
+r.get('/files/:id', requirePermission('employers.verify'), async (req, res) => {
+  const f = await em.one("SELECT * FROM files WHERE id=$1 AND kind='verification'", [req.params.id]).catch(() => null);
+  if (!f) throw notFound();
+  await audit(req, 'admin.file_viewed', 'file', f.id);
+  await sendFile(res, f, 'employer');
+});
+
+r.post('/employers/:id/verification', requirePermission('employers.verify'), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['verified', 'rejected']), note: zText(500).optional() }), req.body);
+  const p = await em.one('UPDATE employer_profiles SET verification_status=$2, updated_at=now() WHERE user_id=$1 RETURNING user_id', [req.params.id, b.status]).catch(() => null);
+  if (!p) throw notFound('Employer not found.');
+  await audit(req, 'admin.employer_verification', 'account', p.user_id, b);
+  await notifySafe('employer', p.user_id, { type: 'employer.verification', title: b.status === 'verified' ? 'Your organization is verified' : "We couldn't verify your organization", body: b.note, link: 'dashboard.html#profile', email: true });
+  res.json({ ok: true });
+});
+
+// ================= Audit (Admin project) =================
+r.get('/audit-logs', requirePermission('audit.view'), async (req, res) => {
+  const { pageSize, offset } = paging(req.query, 200);
+  const rows = await A.many(
+    `SELECT a.id, a.actor_type, a.actor_id, a.action, a.target_type, a.target_id, host(a.ip) AS ip, a.meta, a.created_at, au.email AS admin_email
+       FROM audit_logs a LEFT JOIN admin_users au ON a.actor_type='admin' AND au.id=a.actor_id
+      WHERE ($1::text IS NULL OR a.action ILIKE $1 || '%') AND ($2::text IS NULL OR a.actor_type=$2)
+      ORDER BY a.created_at DESC LIMIT $3 OFFSET $4`, [req.query.action || null, req.query.actorType || null, pageSize, offset]);
+  const names = await memberNames(rows.filter(x => x.actor_type === 'caregiver' || x.actor_type === 'employer').map(x => x.actor_id));
+  res.json({ results: rows.map(x => ({ ...x, actor: x.admin_email || (names.get(x.actor_id) ? nameOf(names.get(x.actor_id)) : x.actor_type) })) });
+});
+
+// ================= Super Admin only =================
+r.use(requireSuperAdmin);
+
+r.get('/security-events', async (req, res) => {
+  const { pageSize, offset } = paging(req.query, 200);
+  const rows = await A.many(
+    `SELECT e.id, e.kind, host(e.ip) AS ip, e.meta, e.created_at, e.account_id, au.email AS admin_email FROM security_events e LEFT JOIN admin_users au ON au.id=e.admin_id
+      WHERE ($1::text IS NULL OR e.kind=$1) ORDER BY e.created_at DESC LIMIT $2 OFFSET $3`, [req.query.kind || null, pageSize, offset]);
+  res.json({ results: rows });
+});
+
+// ----- Administrators -----
+r.get('/admins', async (_req, res) => {
+  const rows = await A.many(
+    `SELECT u.id, u.role, u.first_name, u.last_name, u.email, u.status, u.mfa_enabled_at, u.last_login_at, u.created_at,
+            coalesce(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions
+       FROM admin_users u LEFT JOIN admin_permissions p ON p.admin_id=u.id GROUP BY u.id ORDER BY u.created_at`);
+  res.json({ results: rows, availablePermissions: ADMIN_PERMISSIONS });
+});
+
+r.post('/admins', async (req, res) => {
+  const b = parse(z.object({
+    firstName: zReqText(60), lastName: zReqText(60), email: zEmail, password: zPassword,
+    role: z.enum(['admin', 'super_admin']).default('admin'),
+    permissions: z.array(z.enum(ADMIN_PERMISSIONS)).default([]),
+  }), req.body);
+  if (await A.one('SELECT 1 FROM admin_users WHERE email=$1', [b.email])) throw conflict('That email is already used.', { email: 'That email is already used by another administrator.' });
+  const id = await A.tx(async c => {
+    const u = (await c.query(
+      'INSERT INTO admin_users (role, first_name, last_name, email, password_hash, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+      [b.role, b.firstName, b.lastName, b.email, await hashPassword(b.password), req.admin.id])).rows[0];
+    for (const p of b.permissions) await c.query('INSERT INTO admin_permissions (admin_id, permission, granted_by) VALUES ($1,$2,$3)', [u.id, p, req.admin.id]);
+    return u.id;
+  });
+  await audit(req, 'super.admin_create', 'admin', id, { role: b.role, permissions: b.permissions });
+  await securityEvent(req, 'admin_created', { adminId: req.admin.id, meta: { newAdmin: id, role: b.role } });
+  res.status(201).json({ id });
+});
+
+r.put('/admins/:id/permissions', async (req, res) => {
+  const { permissions } = parse(z.object({ permissions: z.array(z.enum(ADMIN_PERMISSIONS)) }), req.body);
+  const u = await A.one("SELECT id FROM admin_users WHERE id=$1 AND role='admin'", [req.params.id]).catch(() => null);
+  if (!u) throw notFound('Administrator not found.');
+  await A.tx(async c => {
+    await c.query('DELETE FROM admin_permissions WHERE admin_id=$1', [u.id]);
+    for (const p of permissions) await c.query('INSERT INTO admin_permissions (admin_id, permission, granted_by) VALUES ($1,$2,$3)', [u.id, p, req.admin.id]);
+  });
+  await audit(req, 'super.admin_permissions', 'admin', u.id, { permissions });
+  res.json({ ok: true });
+});
+
+r.post('/admins/:id/status', async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['active', 'suspended']), reason: zReqText(300) }), req.body);
+  if (req.params.id === req.admin.id) throw badRequest("You can't change your own status.");
+  const u = await A.one('SELECT id FROM admin_users WHERE id=$1', [req.params.id]).catch(() => null);
+  if (!u) throw notFound('Administrator not found.');
+  await A.query('UPDATE admin_users SET status=$2, status_reason=$3 WHERE id=$1', [u.id, b.status, b.reason]);
+  if (b.status !== 'active') await revokeAdminSessions(u.id);
+  await audit(req, 'super.admin_status', 'admin', u.id, b);
+  res.json({ ok: true });
+});
+
+r.post('/admins/:id/reset-mfa', async (req, res) => {
+  const u = await A.one('SELECT id FROM admin_users WHERE id=$1', [req.params.id]).catch(() => null);
+  if (!u) throw notFound('Administrator not found.');
+  await A.query('UPDATE admin_users SET mfa_secret=NULL, mfa_enabled_at=NULL WHERE id=$1', [u.id]);
+  await revokeAdminSessions(u.id);
+  await audit(req, 'super.admin_mfa_reset', 'admin', u.id);
+  await securityEvent(req, 'admin_mfa_reset', { adminId: u.id, meta: { by: req.admin.id } });
+  res.json({ ok: true });
+});
+
+// ----- Platform settings (Website project) -----
+const weights = z.object(Object.fromEntries(FACTORS.map(f => [f, z.number().min(0).max(100)])))
+  .refine(w => Object.values(w).some(v => v > 0), 'At least one weight must be above 0.');
+const SETTING_SCHEMAS = {
+  match_weights_jobs: weights,
+  match_weights_caregivers: weights,
+  map: z.object({
+    provider: z.enum(['openstreetmap']).default('openstreetmap'),
+    default_radius: z.number().int().min(1).max(200), max_radius: z.number().int().min(5).max(500),
+    radius_options: z.array(z.number().int().min(1).max(500)).min(1).max(8),
+  }).refine(m => m.default_radius <= m.max_radius, 'The default radius must not exceed the maximum.'),
+  invitation_limits: z.object({ free: z.number().int().min(0).max(1000), paid: z.number().int().min(0).max(10000), window_days: z.number().int().min(1).max(365), expires_after_days: z.number().int().min(1).max(90) }),
+  jobs: z.object({ require_approval: z.boolean(), default_days_open: z.number().int().min(1).max(365), new_match_notify_threshold: z.number().int().min(0).max(100) }),
+  pricing: z.object({ paid_monthly_usd: z.number().min(0).max(10000).nullable(), currency: z.literal('USD') }),
+};
+
+r.get('/settings', async (_req, res) => {
+  res.json({ results: await web.many('SELECT key, value, updated_at FROM settings ORDER BY key') });
+});
+r.put('/settings/:key', async (req, res) => {
+  const schema = SETTING_SCHEMAS[req.params.key];
+  if (!schema) throw notFound('Unknown setting.');
+  const value = parse(schema, req.body);
+  const before = await getSetting(req.params.key);
+  await setSetting(req.params.key, value, req.admin.id);
+  await audit(req, 'super.setting_update', 'setting', req.params.key, { before, after: value });
+  res.json({ key: req.params.key, value });
+});
+
+// ----- Fraud rules (Admin project security_config) -----
+const fraudRulesSchema = z.object({
+  weights: z.object(Object.fromEntries(SIGNALS.map(s => [s, z.number().int().min(0).max(100)]))),
+  thresholds: z.object({ alert: z.number().int().min(1).max(100), high: z.number().int().min(1).max(100) }).refine(t => t.alert <= t.high, 'The alert threshold must not be above the high threshold.'),
+  shared_ip_min_accounts: z.number().int().min(2).max(100),
+  failed_logins_min: z.number().int().min(1).max(100),
+  reports_min: z.number().int().min(1).max(100),
+  message_burst_min: z.number().int().min(5).max(10000),
+  invitation_burst_min: z.number().int().min(2).max(10000),
+});
+r.get('/fraud-rules', async (_req, res) => res.json({ value: await getFraudRules(), signals: SIGNALS }));
+r.put('/fraud-rules', async (req, res) => {
+  const value = parse(fraudRulesSchema, req.body);
+  const before = await getFraudRules();
+  await A.query(`INSERT INTO security_config (key, value, updated_by) VALUES ('fraud_rules', $1, $2)
+                 ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`, [value, req.admin.id]);
+  await audit(req, 'super.fraud_rules_update', 'security_config', 'fraud_rules', { before, after: value });
+  await securityEvent(req, 'fraud_rules_changed', { adminId: req.admin.id });
+  res.json({ value });
+});
+
+// ----- Announcements (Website project) -----
+const announcementSchema = z.object({
+  title: zReqText(150, 'Enter a title.'), body: zText(2000).nullable().optional(), link: zText(300).nullable().optional(),
+  audience: z.enum(['all', 'caregiver', 'employer']).default('all'),
+  startsAt: z.iso.datetime({ offset: true }).optional(), endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  published: z.boolean().default(false),
+});
+r.get('/announcements', async (_req, res) => res.json({ results: await web.many('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 200') }));
+r.post('/announcements', async (req, res) => {
+  const b = parse(announcementSchema, req.body);
+  const row = await web.one(
+    'INSERT INTO announcements (title, body, link, audience, starts_at, ends_at, published, created_by) VALUES ($1,$2,$3,$4,coalesce($5::timestamptz, now()),$6,$7,$8) RETURNING *',
+    [b.title, b.body ?? null, b.link ?? null, b.audience, b.startsAt ?? null, b.endsAt ?? null, b.published, req.admin.id]);
+  await audit(req, 'super.announcement_create', 'announcement', String(row.id));
+  res.status(201).json(row);
+});
+r.put('/announcements/:id', async (req, res) => {
+  const b = parse(announcementSchema, req.body);
+  const row = await web.one(
+    `UPDATE announcements SET title=$2, body=$3, link=$4, audience=$5, starts_at=coalesce($6::timestamptz, starts_at), ends_at=$7, published=$8, updated_at=now()
+      WHERE id=$1 RETURNING *`, [Number(req.params.id) || 0, b.title, b.body ?? null, b.link ?? null, b.audience, b.startsAt ?? null, b.endsAt ?? null, b.published]);
+  if (!row) throw notFound();
+  await audit(req, 'super.announcement_update', 'announcement', String(row.id));
+  res.json(row);
+});
+r.delete('/announcements/:id', async (req, res) => {
+  const row = await web.one('DELETE FROM announcements WHERE id=$1 RETURNING id', [Number(req.params.id) || 0]);
+  if (!row) throw notFound();
+  await audit(req, 'super.announcement_delete', 'announcement', String(row.id));
+  res.json({ ok: true });
+});
+
+// ----- Approved VPN networks -----
+r.get('/vpn-networks', async (req, res) => {
+  res.json({ results: await A.many('SELECT id, cidr::text AS cidr, label, created_at FROM vpn_networks ORDER BY id'), yourIp: clientIp(req) });
+});
+r.post('/vpn-networks', async (req, res) => {
+  const b = parse(z.object({ cidr: z.string().trim().min(3).max(50), label: zReqText(100) }), req.body);
+  const row = await A.one('INSERT INTO vpn_networks (cidr, label, created_by) VALUES ($1::cidr, $2, $3) RETURNING id, cidr::text AS cidr, label', [b.cidr, b.label, req.admin.id])
+    .catch(e => {
+      if (e.code === '22P02') throw badRequest('Enter a network like 203.0.113.0/24 or 203.0.113.7/32.', { cidr: 'Enter a network like 203.0.113.0/24.' });
+      if (e.code === '23505') throw conflict('That network is already on the list.');
+      throw e;
+    });
+  await audit(req, 'super.vpn_add', 'vpn_network', String(row.id), b);
+  await securityEvent(req, 'vpn_network_added', { adminId: req.admin.id, meta: b });
+  res.status(201).json(row);
+});
+r.delete('/vpn-networks/:id', async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  // Refuse a change that would lock out the person making it.
+  const still = await A.one('SELECT 1 FROM vpn_networks WHERE id<>$1 AND $2::inet <<= cidr', [id, clientIp(req)]);
+  if (!still) throw conflict('Removing this network would lock you out. Add your new network first.');
+  const row = await A.one('DELETE FROM vpn_networks WHERE id=$1 RETURNING cidr::text AS cidr', [id]);
+  if (!row) throw notFound();
+  await audit(req, 'super.vpn_remove', 'vpn_network', String(id), row);
+  await securityEvent(req, 'vpn_network_removed', { adminId: req.admin.id, meta: row });
+  res.json({ ok: true });
+});
+
+// ----- Subscriptions (Employer project) -----
+r.get('/subscriptions', async (req, res) => {
+  const rows = await em.many(
+    `SELECT s.*, u.email, coalesce(ep.org_name, u.first_name || ' ' || u.last_name) AS employer_name FROM subscriptions s
+       JOIN users u ON u.id=s.employer_id LEFT JOIN employer_profiles ep ON ep.user_id=u.id
+      WHERE ($1::uuid IS NULL OR s.employer_id=$1) ORDER BY s.created_at DESC LIMIT 200`, [UUID.test(req.query.employerId || '') ? req.query.employerId : null]);
+  res.json({ results: rows });
+});
+r.post('/subscriptions', async (req, res) => {
+  const b = parse(z.object({ employerId: z.uuid(), plan: z.enum(['free', 'paid']), months: z.number().int().min(1).max(36).nullable().default(1), note: zText(300).optional() }), req.body);
+  const emp = await em.one('SELECT id FROM users WHERE id=$1', [b.employerId]);
+  if (!emp) throw notFound('Employer not found.');
+  await em.tx(async c => {
+    // End any current subscription, then start the new one.
+    await c.query('UPDATE subscriptions SET ends_at=now() WHERE employer_id=$1 AND (ends_at IS NULL OR ends_at > now())', [emp.id]);
+    await c.query('INSERT INTO subscriptions (employer_id, plan, ends_at, granted_by, note) VALUES ($1,$2, CASE WHEN $3::int IS NULL THEN NULL ELSE now() + make_interval(months => $3) END, $4, $5)',
+      [emp.id, b.plan, b.months, req.admin.id, b.note || null]);
+  });
+  await audit(req, 'super.subscription_set', 'account', emp.id, b);
+  await notifySafe('employer', emp.id, { type: 'subscription', title: b.plan === 'paid' ? 'Your paid plan is active' : 'Your plan changed to Free', link: 'dashboard.html#subscription' });
+  res.status(201).json({ ok: true });
+});
+
+// ----- Analytics (all projects; development sample data excluded) -----
+r.get('/analytics', async (_req, res) => {
+  const signupsSql = "SELECT date_trunc('day', created_at)::date AS day, count(*)::int AS n FROM users WHERE created_at > now() - interval '30 days' AND NOT is_sample GROUP BY 1 ORDER BY 1";
+  const [accounts, jobs, apps, cgSignups, emSignups, totals, risk] = await Promise.all([
+    A.many("SELECT role, status, count(*)::int AS n FROM accounts WHERE state='active' AND NOT is_sample GROUP BY role, status ORDER BY role"),
+    em.many('SELECT status, count(*)::int AS n FROM jobs WHERE NOT is_sample GROUP BY status'),
+    em.many('SELECT a.status, count(*)::int AS n FROM applications a JOIN jobs j ON j.id=a.job_id WHERE NOT j.is_sample GROUP BY a.status'),
+    js.many(signupsSql), em.many(signupsSql),
+    em.one(`SELECT (SELECT count(*) FROM messages WHERE created_at > now() - interval '30 days')::int AS messages_30d,
+                   (SELECT count(*) FROM invitations WHERE created_at > now() - interval '30 days')::int AS invitations_30d,
+                   (SELECT count(*) FROM interviews WHERE created_at > now() - interval '30 days')::int AS interviews_30d,
+                   (SELECT count(*) FROM applications WHERE created_at > now() - interval '30 days')::int AS applications_30d,
+                   (SELECT count(*) FROM subscriptions WHERE plan='paid' AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now()))::int AS paid_employers`),
+    A.one(`SELECT (SELECT count(*) FROM fraud_alerts WHERE status IN ('open','acknowledged'))::int AS open_alerts,
+                  (SELECT count(*) FROM accounts WHERE risk_score >= 70 AND state='active')::int AS high_risk,
+                  (SELECT count(*) FROM reports WHERE status IN ('open','reviewing'))::int AS open_reports`),
+  ]);
+  res.json({
+    users: accounts, jobs, applications: apps, totals: { ...totals, ...risk },
+    signups: [...cgSignups.map(x => ({ ...x, role: 'caregiver' })), ...emSignups.map(x => ({ ...x, role: 'employer' }))].sort((a, b) => new Date(a.day) - new Date(b.day)),
+    note: 'Development sample data is excluded.',
+  });
+});
+
+export default r;

@@ -1,0 +1,96 @@
+// Map + list search for caregivers (families) or jobs (caregivers).
+(() => {
+  const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, deviceLocation, scheduleText, date } = CJB;
+  const params = new URLSearchParams(location.search);
+  const type = params.get('type') === 'jobs' ? 'jobs' : 'caregivers';
+  const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
+  let device = null; // used for this search only, never saved
+  let page = 1;
+
+  $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.type === type ? 'page' : 'false'));
+  $('#s-title').textContent = type === 'jobs' ? 'Find care jobs near you' : 'Find caregivers near you';
+  document.title = (type === 'jobs' ? 'Find care jobs' : 'Find caregivers') + ' | Care Job Board';
+  $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
+  const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
+  $('#s-sort').innerHTML = sorts.map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
+
+  // Restore the search from the URL so it can be shared or bookmarked.
+  for (const [k, v] of params) { const el = form.elements[k]; if (el && el.type !== 'checkbox') el.value = v; else if (el) el.checked = v === 'true'; }
+  if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
+  const customWrap = $('.custom-wrap', form);
+  const syncCustom = () => { customWrap.hidden = form.elements.radius.value !== 'custom'; };
+  form.elements.radius.addEventListener('change', syncCustom); syncCustom();
+
+  const map = makeMap($('#map'));
+
+  function query() {
+    const q = new URLSearchParams();
+    const f = new FormData(form);
+    for (const [k, v] of f) if (v !== '' && !['custom', 'radius'].includes(k)) q.set(k, v);
+    q.set('radius', form.elements.radius.value === 'custom' ? String(Math.max(1, Number(form.elements.custom.value) || 15)) : form.elements.radius.value);
+    if (device) { q.delete('zip'); q.set('lat', device.lat); q.set('lng', device.lng); }
+    return q;
+  }
+
+  const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
+    <div class="rhead"><h2><a href="job.html?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
+    <p class="meta">${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]}</p>
+    <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''} · ${miles(j.distanceMiles)}</p>
+    <p class="meta">Schedule: ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
+    ${raw(matchWhy(j.match))}
+    <div class="ractions"><a class="btn main sm" href="job.html?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
+
+  const cgCardHtml = c => html`<article class="rcard person" id="r-${c.id}" data-id="${c.id}">
+    ${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}
+    <div><div class="rhead"><h2><a href="caregiver.html?id=${c.id}">${c.name}</a></h2></div>
+    <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
+    <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp · ${c.location ? `${c.location.city}, ${c.location.state}` : ''} · ${miles(c.distanceMiles)}</p>
+    ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${scheduleText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
+    <p class="meta">${c.verified.email && c.verified.phone ? raw('<span class="tick">Email and phone verified</span>') : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
+    <div class="ractions"><a class="btn main sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
+
+  async function run({ push = true } = {}) {
+    const q = query();
+    q.set('page', page); q.set('pageSize', 20);
+    if (!q.get('zip') && !q.get('lat')) {
+      const u = await CJB.me();
+      if (!(type === 'jobs' && u?.role === 'caregiver')) { msg.hidden = false; msg.textContent = 'Enter a ZIP code or use your location to search.'; results.innerHTML = ''; $('#s-count').textContent = ''; return; }
+    }
+    msg.hidden = true;
+    results.innerHTML = '<p class="loading">Searching...</p>';
+    if (push) { const shown = new URLSearchParams(q); shown.delete('lat'); shown.delete('lng'); shown.delete('pageSize'); shown.set('type', type); history.replaceState(null, '', '?' + shown); }
+    try {
+      const base = type === 'jobs' ? '/api/jobs' : '/api/caregivers';
+      const [list, pts] = await Promise.all([api.get(`${base}/nearby?${q}`), api.get(`${base}/map?${q}`)]);
+      $('#s-count').textContent = `${list.total} ${type === 'jobs' ? (list.total === 1 ? 'job' : 'jobs') : (list.total === 1 ? 'caregiver' : 'caregivers')} within ${list.radius} miles of ${list.origin.label}`;
+      results.innerHTML = list.results.length ? list.results.map(type === 'jobs' ? jobCardHtml : cgCardHtml).join('')
+        : html`<div class="empty"><p><b>No ${type === 'jobs' ? 'jobs' : 'caregivers'} found here yet.</b></p><p>Try a larger distance or fewer filters.</p></div>`;
+      map?.show(list.origin, list.radius, pts.points,
+        p => type === 'jobs'
+          ? `<b>${esc(p.title)}</b><br>${esc(p.employer)}<br>${esc(pay(p.pay))} · ${esc(miles(p.distanceMiles))}<br><a href="job.html?id=${esc(p.id)}">View job</a>`
+          : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a>`,
+        p => { const card = $(`#r-${CSS.escape(p.id)}`); if (card) { $$('.rcard.hl').forEach(c => c.classList.remove('hl')); card.classList.add('hl'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+      $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => {
+        const p = pts.points.find(x => x.id === b.closest('.rcard').dataset.id);
+        if (p?._marker) { map.map.setView(p._marker.getLatLng(), Math.max(map.map.getZoom(), 12)); p._marker.openPopup(); $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      }));
+      const pages = Math.ceil(list.total / list.pageSize);
+      $('#pager').innerHTML = pages > 1 ? html`<button type="button" class="btn line sm" data-p="${page - 1}" ${page <= 1 ? raw('disabled') : ''}>Previous</button><span>Page ${page} of ${pages}</span><button type="button" class="btn line sm" data-p="${page + 1}" ${page >= pages ? raw('disabled') : ''}>Next</button>` : '';
+      $$('#pager [data-p]').forEach(b => b.addEventListener('click', () => { page = +b.dataset.p; run(); results.scrollIntoView({ behavior: 'smooth' }); }));
+    } catch (err) {
+      results.innerHTML = '';
+      msg.hidden = false; msg.textContent = err.message;
+    }
+  }
+
+  form.addEventListener('submit', e => { e.preventDefault(); page = 1; if (form.elements.zip.value) device = null; run(); });
+  $('#s-locate').addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Finding you...';
+    try { device = await deviceLocation(); form.elements.zip.value = ''; page = 1; await run(); b.textContent = 'Using your location'; }
+    catch (err) { msg.hidden = false; msg.textContent = err.message; b.textContent = 'Use my location'; }
+    finally { b.disabled = false; }
+  });
+
+  // Signed-in caregivers searching jobs start from their profile location.
+  run({ push: false });
+})();

@@ -1,0 +1,276 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { db } from '../db.js';
+import {
+  parse, notFound, badRequest, conflict, paging, zText, zReqText, zZip, zDate, zTags, zWeekGrid,
+  CARE_CATEGORIES, EMPLOYMENT_TYPES,
+} from '../lib/http.js';
+import { requireRole, requireVerified } from '../middleware/auth.js';
+import { createLocation, searchOrigin, searchRadius } from '../services/geo.js';
+import { jobCard, ownJob, JOB_CARD_SQL } from '../services/present.js';
+import { scoreMatch, getWeights } from '../services/matching.js';
+import {
+  searchJobs, getJobRow, caregiverForMatching, storeScores, rankCaregiversForJob,
+  notifyMatchingCaregivers, jobRowsByIds, JOB_FROM, OPEN_JOB,
+} from '../services/jobs.js';
+import { getSetting } from '../services/settings.js';
+import { audit } from '../services/audit.js';
+
+const r = Router();
+const em = db.employer, js = db.jobseeker; // jobs & applications / caregiver data
+const employerOnly = requireRole('employer');
+const caregiverOnly = requireRole('caregiver');
+
+/** Attach a match score to each job card when a caregiver is signed in. */
+async function withMatches(rows, user, radius) {
+  const cards = rows.map(x => jobCard(x));
+  if (user?.role !== 'caregiver') return cards;
+  const cg = await caregiverForMatching(user.id);
+  if (!cg) return cards;
+  const weights = await getWeights('jobs');
+  rows.forEach((row, i) => {
+    const m = scoreMatch(row, cg, { distanceMiles: row.distance_miles, radius, weights });
+    cards[i].match = { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors };
+  });
+  return cards;
+}
+
+function sortJobs(cards, sort) {
+  const pay = c => (c.pay.unit === 'year' ? (c.pay.max ?? c.pay.min ?? 0) / 2080 : c.pay.max ?? c.pay.min ?? 0);
+  const by = {
+    distance: (a, b) => a.distanceMiles - b.distanceMiles,
+    newest: (a, b) => new Date(b.publishedAt) - new Date(a.publishedAt),
+    pay: (a, b) => pay(b) - pay(a),
+    match: (a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || a.distanceMiles - b.distanceMiles,
+  }[sort];
+  return by ? cards.sort(by) : cards;
+}
+
+/** Where a signed-in caregiver's searches start when they don't give a ZIP. */
+async function defaultOrigin(user) {
+  if (user?.role !== 'caregiver') return null;
+  const cg = await caregiverForMatching(user.id);
+  return cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null;
+}
+
+// ---------- Public job search ----------
+r.get('/jobs/nearby', async (req, res) => {
+  const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
+  const radius = await searchRadius(req.query);
+  const { page, pageSize, offset } = paging(req.query);
+  const rows = await searchJobs(req.query, { origin, radius });
+  const cards = sortJobs(await withMatches(rows, req.user, radius), req.query.sort || (req.user?.role === 'caregiver' ? 'match' : 'distance'));
+  res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
+});
+
+r.get('/jobs/map', async (req, res) => {
+  const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
+  const radius = await searchRadius(req.query);
+  const rows = await searchJobs(req.query, { origin, radius, limit: 500 });
+  res.json({
+    origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
+    points: rows.map(x => { const c = jobCard(x); return { id: c.id, title: c.title, employer: c.employer.name, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, pay: c.pay }; }),
+  });
+});
+
+r.get('/jobs/:id', async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
+  const row = await getJobRow(req.params.id);
+  const isOwner = row && req.user?.id === row.employer_id;
+  const open = row && row.status === 'published' && (!row.deadline || row.deadline >= new Date().toISOString().slice(0, 10));
+  if (!row || (!open && !isOwner && !['paused', 'filled', 'expired'].includes(row.status))) throw notFound('Job not found.');
+  const job = isOwner ? ownJob(row) : jobCard(row, { full: true });
+  job.acceptingApplications = !!open;
+  if (req.user?.role === 'caregiver') {
+    const cg = await caregiverForMatching(req.user.id);
+    if (cg?.lat != null) {
+      const d = await em.one(`SELECT ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography)/1609.344 AS d FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.id=$3`, [cg.lng, cg.lat, row.id]);
+      job.distanceMiles = d ? Math.round(d.d * 10) / 10 : null;
+      const m = scoreMatch(row, cg, { distanceMiles: d?.d, radius: Math.max(cg.max_travel_miles, 25), weights: await getWeights('jobs') });
+      job.match = { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors };
+    }
+    const app = await em.one("SELECT id, status, created_at FROM applications WHERE job_id=$1 AND caregiver_id=$2 ORDER BY created_at DESC LIMIT 1", [row.id, req.user.id]);
+    job.myApplication = app ? { id: app.id, status: app.status, createdAt: app.created_at } : null;
+    job.saved = !!(await js.one('SELECT 1 FROM saved_jobs WHERE caregiver_id=$1 AND job_id=$2', [req.user.id, row.id]));
+  }
+  res.json({ job });
+});
+
+// ---------- Caregiver: recommendations and saved jobs ----------
+r.get('/caregiver/recommended-jobs', caregiverOnly, async (req, res) => {
+  const cg = await caregiverForMatching(req.user.id);
+  const origin = await searchOrigin(req.query, cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null)
+    .catch(() => null);
+  if (!origin) return res.json({ needsLocation: true, results: [] });
+  const radius = await searchRadius({ radius: req.query.radius ?? cg.max_travel_miles });
+  const q = { ...req.query };
+  if (q.allCategories !== 'true' && !q.category && cg.care_categories.length) q.category = cg.care_categories;
+  const rows = await searchJobs(q, { origin, radius, excludeAppliedBy: req.user.id });
+  const weights = await getWeights('jobs');
+  const results = rows.map(row => {
+    const m = scoreMatch(row, cg, { distanceMiles: row.distance_miles, radius, weights });
+    return { ...jobCard(row), match: { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors } };
+  }).sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles);
+  storeScores(results.map(j => ({ jobId: j.id, caregiverId: req.user.id, score: j.match.score, factors: j.match.factors }))).catch(() => {});
+  const { page, pageSize, offset } = paging(req.query);
+  res.json({
+    origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
+    profileComplete: !!(cg.skills.length && Object.keys(cg.availability).length),
+    total: results.length, page, pageSize, results: results.slice(offset, offset + pageSize),
+  });
+});
+
+r.get('/caregiver/saved-jobs', caregiverOnly, async (req, res) => {
+  // Saved list: Job Seeker project. The jobs themselves: Employer project.
+  const saved = await js.many('SELECT job_id, created_at FROM saved_jobs WHERE caregiver_id=$1 ORDER BY created_at DESC', [req.user.id]);
+  const jobs = await jobRowsByIds(saved.map(s => s.job_id));
+  res.json({ results: saved.filter(s => jobs.has(s.job_id)).map(s => { const x = jobs.get(s.job_id); return { ...jobCard(x), savedAt: s.created_at, open: x.status === 'published' }; }) });
+});
+r.put('/caregiver/saved-jobs/:jobId', caregiverOnly, async (req, res) => {
+  const j = await em.one(`SELECT j.id ${JOB_FROM} WHERE j.id=$1 AND ${OPEN_JOB}`, [req.params.jobId]).catch(() => null);
+  if (!j) throw notFound('Job not found.');
+  await js.query('INSERT INTO saved_jobs (caregiver_id, job_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, j.id]);
+  res.json({ saved: true });
+});
+r.delete('/caregiver/saved-jobs/:jobId', caregiverOnly, async (req, res) => {
+  await js.query('DELETE FROM saved_jobs WHERE caregiver_id=$1 AND job_id=$2', [req.user.id, req.params.jobId]).catch(() => {});
+  res.json({ saved: false });
+});
+
+// ---------- Employer: manage jobs ----------
+const jobSchema = z.object({
+  title: zReqText(120, 'Enter a job title.'),
+  description: zReqText(5000, 'Describe the job.'),
+  careCategory: z.enum(CARE_CATEGORIES, { message: 'Choose a type of care.' }),
+  skills: zTags(30).default([]),
+  experienceYears: z.number().min(0).max(40).default(0),
+  certifications: zTags(15).default([]),
+  responsibilities: zText(3000).nullable().optional(),
+  benefits: zText(2000).nullable().optional(),
+  employmentType: z.enum(EMPLOYMENT_TYPES, { message: 'Choose an employment type.' }),
+  payMin: z.number().min(0).max(1_000_000).nullable().optional(),
+  payMax: z.number().min(0).max(1_000_000).nullable().optional(),
+  payUnit: z.enum(['hour', 'year']).default('hour'),
+  schedule: zWeekGrid.default({}),
+  scheduleNote: zText(300).nullable().optional(),
+  startDate: zDate.nullable().optional(),
+  showStartDate: z.boolean().default(true),
+  positions: z.number().int().min(1).max(100).default(1),
+  deadline: zDate.nullable().optional(),
+  allowReapply: z.boolean().default(false),
+  zip: zZip,
+}).refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] })
+  .refine(b => !b.deadline || b.deadline >= new Date().toISOString().slice(0, 10), { message: 'The deadline must be today or later.', path: ['deadline'] });
+
+const ownJobQuery = (id, userId) => em.one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1 AND j.employer_id=$2`, [id, userId]);
+
+r.get('/employer/jobs', employerOnly, async (req, res) => {
+  const rows = await em.many(
+    `SELECT ${JOB_CARD_SQL}, j.moderation_note,
+            (SELECT count(*) FROM applications a WHERE a.job_id=j.id AND a.status<>'withdrawn') AS application_count
+     ${JOB_FROM} WHERE j.employer_id=$1 ORDER BY j.created_at DESC`,
+    [req.user.id],
+  );
+  res.json({ results: rows.map(ownJob) });
+});
+
+r.get('/employer/jobs/:id', employerOnly, async (req, res) => {
+  const row = await ownJobQuery(req.params.id, req.user.id).catch(() => null);
+  if (!row) throw notFound('Job not found.');
+  res.json({ job: ownJob(row) });
+});
+
+async function writeJob(c, b, locationId) {
+  return [b.title, b.description, b.careCategory, b.skills, b.experienceYears, b.certifications,
+    b.responsibilities ?? null, b.benefits ?? null, b.employmentType, b.payMin ?? null, b.payMax ?? null, b.payUnit,
+    JSON.stringify(b.schedule), b.scheduleNote ?? null, b.startDate ?? null, b.showStartDate, b.positions,
+    b.deadline ?? null, b.allowReapply, locationId];
+}
+
+r.post('/employer/jobs', employerOnly, async (req, res) => {
+  const b = parse(jobSchema, req.body);
+  const id = await em.tx(async c => {
+    const loc = await createLocation(c, { zip: b.zip });
+    const j = (await c.query(
+      `INSERT INTO jobs (title, description, care_category, skills, experience_years, certifications, responsibilities, benefits,
+         employment_type, pay_min, pay_max, pay_unit, schedule, schedule_note, start_date, show_start_date, positions, deadline,
+         allow_reapply, location_id, employer_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+      [...(await writeJob(c, b, loc)), req.user.id],
+    )).rows[0];
+    await c.query("INSERT INTO job_status_history (job_id, to_status, changed_by) VALUES ($1,'draft',$2)", [j.id, req.user.id]);
+    return j.id;
+  });
+  await audit(req, 'job.create', 'job', id);
+  res.status(201).json({ job: ownJob(await ownJobQuery(id, req.user.id)) });
+});
+
+r.put('/employer/jobs/:id', employerOnly, async (req, res) => {
+  const existing = await ownJobQuery(req.params.id, req.user.id).catch(() => null);
+  if (!existing) throw notFound('Job not found.');
+  const b = parse(jobSchema, req.body);
+  await em.tx(async c => {
+    const loc = b.zip === existing.zip ? existing.location_id : await createLocation(c, { zip: b.zip });
+    await c.query(
+      `UPDATE jobs SET title=$1, description=$2, care_category=$3, skills=$4, experience_years=$5, certifications=$6,
+         responsibilities=$7, benefits=$8, employment_type=$9, pay_min=$10, pay_max=$11, pay_unit=$12, schedule=$13,
+         schedule_note=$14, start_date=$15, show_start_date=$16, positions=$17, deadline=$18, allow_reapply=$19,
+         location_id=$20, updated_at=now() WHERE id=$21`,
+      [...(await writeJob(c, b, loc)), existing.id],
+    );
+  });
+  await audit(req, 'job.update', 'job', existing.id);
+  res.json({ job: ownJob(await ownJobQuery(existing.id, req.user.id)) });
+});
+
+// Which status changes an employer may make.
+const EMPLOYER_MOVES = {
+  draft: ['published'],
+  pending_approval: ['draft'],
+  published: ['paused', 'filled', 'expired'],
+  paused: ['published', 'filled', 'expired'],
+  filled: ['published'],
+  expired: ['published'],
+  rejected: ['draft'],
+};
+
+r.post('/employer/jobs/:id/status', employerOnly, requireVerified, async (req, res) => {
+  const { status } = parse(z.object({ status: z.enum(['draft', 'published', 'paused', 'filled', 'expired']) }), req.body);
+  const job = await ownJobQuery(req.params.id, req.user.id).catch(() => null);
+  if (!job) throw notFound('Job not found.');
+  if (!EMPLOYER_MOVES[job.status]?.includes(status)) throw badRequest(`A ${job.status.replace('_', ' ')} job can't be changed to ${status}.`);
+  let next = status;
+  if (status === 'published') {
+    if (job.deadline && job.deadline < new Date().toISOString().slice(0, 10)) throw badRequest('The application deadline has passed. Change the deadline first.');
+    const { require_approval } = (await getSetting('jobs')) || {};
+    if (require_approval && ['draft', 'rejected'].includes(job.status)) next = 'pending_approval';
+  }
+  await em.tx(async c => {
+    await c.query(`UPDATE jobs SET status=$2::job_status, updated_at=now(), published_at = CASE WHEN $2::job_status='published' THEN coalesce(published_at, now()) ELSE published_at END WHERE id=$1`, [job.id, next]);
+    await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by) VALUES ($1,$2,$3,$4)', [job.id, job.status, next, req.user.id]);
+  });
+  await audit(req, 'job.status', 'job', job.id, { from: job.status, to: next });
+  if (next === 'published') notifyMatchingCaregivers(job.id).catch(e => console.error('match notify failed', e.message));
+  res.json({ job: ownJob(await ownJobQuery(job.id, req.user.id)) });
+});
+
+r.delete('/employer/jobs/:id', employerOnly, async (req, res) => {
+  const job = await ownJobQuery(req.params.id, req.user.id).catch(() => null);
+  if (!job) throw notFound('Job not found.');
+  if (job.status !== 'draft') throw conflict('Only drafts can be deleted. Close the job instead.');
+  await em.query('DELETE FROM jobs WHERE id=$1', [job.id]);
+  await audit(req, 'job.delete', 'job', job.id);
+  res.json({ ok: true });
+});
+
+// ---------- Employer: recommended caregivers for a job ----------
+r.get('/employer/jobs/:id/recommended-caregivers', employerOnly, async (req, res) => {
+  const job = await em.one('SELECT * FROM jobs WHERE id=$1 AND employer_id=$2', [req.params.id, req.user.id]).catch(() => null);
+  if (!job) throw notFound('Job not found.');
+  const radius = await searchRadius(req.query);
+  const { origin, results } = await rankCaregiversForJob(job, { radius, q: req.query });
+  const { page, pageSize, offset } = paging(req.query);
+  res.json({ origin, radius, total: results.length, page, pageSize, results: results.slice(offset, offset + pageSize) });
+});
+
+export default r;
