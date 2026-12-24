@@ -18,6 +18,7 @@ import applicationRoutes from './routes/applications.js';
 import socialRoutes from './routes/social.js';
 import fileRoutes from './routes/files.js';
 import adminRoutes from './routes/admin.js';
+import geoRoutes from './routes/geo.js';
 
 export function createApp() {
   const app = express();
@@ -38,6 +39,7 @@ export function createApp() {
   // The admin API is not served here at all: it runs only on the admin server (createAdminApp).
   api.use(loadUser, csrf);
   api.get('/health', health);
+  api.use(geoRoutes);
   api.use('/auth', authRoutes);
   api.use('/files', fileRoutes);
   api.use(caregiverRoutes);

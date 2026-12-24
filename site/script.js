@@ -36,12 +36,18 @@ document.addEventListener('click',e=>{
   clearTimeout(gone);gone=setTimeout(()=>t.hidden=true,3500);
 });
 
-// Home page ZIP search: show caregivers near that ZIP.
-$('#zip-form')?.addEventListener('submit',e=>{
-  e.preventDefault();const z=$('#zip'),v=z.value.trim(),ok=/^\d{5}$/.test(v);
-  z.setAttribute('aria-invalid',!ok);$('#zip-msg').textContent=ok?'':'Enter a 5-digit ZIP code.';
-  if(ok)location.href='search.html?type=caregivers&zip='+v;else z.focus();
-});
+// Home page: the visitor's area from their IP address (estimated by the host), shown on the US map.
+const pin=$('#geo-pin');
+if(pin)fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
+  if(!g?.found)return;
+  const place=g.city+', '+g.state,near='&lat='+g.lat+'&lng='+g.lng+'&zip='+encodeURIComponent(g.zip);
+  if(g.map){pin.style.left=g.map.x*100+'%';pin.style.top=g.map.y*100+'%';pin.hidden=false}
+  const line=$('#geo-line');line.textContent="You're near ";const b=document.createElement('b');b.textContent=place;line.append(b);
+  const care=$('#geo-care'),jobs=$('#geo-jobs');
+  care.href='search.html?type=caregivers'+near;care.textContent='Find care near '+g.city;
+  jobs.href='search.html?type=jobs'+near;jobs.textContent='Find jobs near '+g.city;
+  $('#geo-note').hidden=false;
+}).catch(()=>{});
 // Contact and listing forms: check the fields, then say nothing was sent.
 $$('form[data-check]').forEach(f=>f.addEventListener('submit',e=>{
   e.preventDefault();const note=$('#'+f.dataset.check);let first=null;

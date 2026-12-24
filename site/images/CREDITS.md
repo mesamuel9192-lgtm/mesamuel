@@ -118,3 +118,7 @@ All 111 photos are from Burst, Shopify's free stock photo library.
 | `tax-employee.jpg` | [paperwork filing](https://www.shopify.com/stock-photos/photos/paperwork-filing) | Sarah Pflug | Burst license |
 | `tax-steps.jpg` | [taxes to do list](https://www.shopify.com/stock-photos/photos/taxes-to-do-list) | Sarah Pflug | Burst license |
 | `tax-taxes.jpg` | [filing taxes](https://www.shopify.com/stock-photos/photos/filing-taxes) | Sarah Pflug | Burst license |
+
+## Map
+
+`us-map.svg` (home page): US state shapes from [us-atlas](https://github.com/topojson/us-atlas) v3 (ISC license, Mike Bostock), derived from the US Census Bureau cartographic boundary files (public domain). Simplified and drawn for this site.

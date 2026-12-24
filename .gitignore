@@ -16,3 +16,6 @@ node_modules/
 # Vercel
 .vercel/
 vercel-static/
+
+# Local Windows build of tools/OtpFinder.cs
+*.exe

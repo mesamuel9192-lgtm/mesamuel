@@ -565,3 +565,27 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 /* Register options keep full-strength text (a generic .opt rule above greys it). */
 .opts .opt{color:inherit}
 .opts .opt p{color:var(--soft)}
+
+/* Home hero: US map on the left (visitor's area from their IP), photo on the right */
+.hero.split{display:block;min-height:0}
+.hero.split .wrap{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:56px;align-items:center;padding-block:118px 64px}
+.hero.split h1{max-width:12em}
+.usmap{position:relative;margin:26px 0 6px;max-width:600px}
+.usmap img{display:block;width:100%;height:auto;filter:drop-shadow(0 10px 24px rgb(0 0 0/.25))}
+.pin{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--butter);box-shadow:0 0 0 4px #0a2420}
+.pin::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--butter);animation:pin-pulse 2s ease-out infinite}
+@keyframes pin-pulse{from{transform:scale(.5);opacity:1}to{transform:scale(2.2);opacity:0}}
+.geo-line{margin:14px 0 0;font-size:19px;line-height:1.4}.geo-line b{color:var(--butter)}
+.geo-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.geo-actions .btn{min-height:56px;font-size:18px}
+.btn.ghost{background:transparent;border-color:#ffffff8c;color:#fff}.btn.ghost:hover{background:#ffffff14;border-color:#fff}
+.geo-note{margin:12px 0 0;font-size:14px;color:#ffffffb3}.geo-note a{color:#fff;text-decoration:underline}
+.hero.split .facts{grid-template-columns:repeat(4,auto);justify-content:start;gap:16px 34px;margin-top:30px}
+.hero-main,.hero-photo{min-width:0}
+.hero-photo img{display:block;width:100%;height:min(640px,72vh);object-fit:cover;object-position:62% 20%;border-radius:28px;box-shadow:0 20px 50px rgb(0 0 0/.35)}
+@media(max-width:1060px){
+  .hero.split .wrap{grid-template-columns:minmax(0,1fr);gap:32px;padding-block:100px 40px}
+  .hero-photo img{height:clamp(260px,60vw,440px)}
+  .hero.split .facts{grid-template-columns:repeat(2,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.pin::after{animation:none;opacity:0}}
