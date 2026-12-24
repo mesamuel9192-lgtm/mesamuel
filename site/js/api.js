@@ -379,6 +379,74 @@
     });
   }
 
+  // ---------- Location picker: the ZIP centre, or an exact spot the member places on a map ----------
+  /**
+   * Under a ZIP input: choose "centre of the ZIP code" or "exact location" (click the map or drag the pin, or use
+   * the device's location). Placing the pin fills in the ZIP code of that spot. The exact point stays private.
+   * read() gives undefined (nothing changed: keep what is saved), null (use the ZIP centre) or { lat, lng }.
+   */
+  function locationPicker(box, zipInput, loc, { place = 'your' } = {}) {
+    const saved = loc?.point || null, savedMode = loc?.precision && loc.precision !== 'zip' ? 'manual' : 'zip';
+    let mode = savedMode, pin = saved, map = null, marker = null, touched = false;
+    box.innerHTML = html`<div class="loc-modes" role="radiogroup" aria-label="How to set the location">
+        <label class="loc-mode"><input type="radio" name="locmode" value="zip" ${mode === 'zip' ? raw('checked') : ''}><span><b>Centre of the ZIP code</b><small>Quick: distances are measured from the middle of the ZIP area.</small></span></label>
+        <label class="loc-mode"><input type="radio" name="locmode" value="manual" ${mode === 'manual' ? raw('checked') : ''}><span><b>Set the exact location on the map</b><small>More accurate distances. Only used for matching: others only ever see the city.</small></span></label></div>
+      <div class="loc-pick" hidden><p class="hint">Click the map or drag the pin to ${place} exact spot. The ZIP code fills in by itself.</p>
+        <div class="loc-map" role="application" aria-label="Map: click to place the pin"></div>
+        <div class="loc-tools"><button type="button" class="btn line sm" data-loc="device">Use my current location</button><button type="button" class="btn line sm" data-loc="center">Move the pin to the ZIP centre</button><span class="loc-read muted small" aria-live="polite"></span></div></div>`;
+    const pick = $('.loc-pick', box), read = $('.loc-read', box);
+    const zipCentre = async () => {
+      const z = zipInput.value.trim(); if (!/^\d{5}$/.test(z)) return null;
+      const r = await api.get(`/api/geo/zip/${z}`).catch(() => null); return r?.found ? r : null;
+    };
+    const say = t => { read.textContent = t; };
+    async function setPin(lat, lng, { fillZip = true } = {}) {
+      pin = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) }; touched = true;
+      marker.setLatLng([pin.lat, pin.lng]);
+      say(`Pin at ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`);
+      if (!fillZip) return;
+      const z = await api.get(`/api/geo/near?${new URLSearchParams(pin)}`).catch(() => null);
+      if (z?.found) {
+        if (zipInput.value.trim() !== z.zip) { zipInput.value = z.zip; zipInput.dispatchEvent(new Event('change')); }
+        say(`Pin in ${z.city}, ${z.state} ${z.zip}`);
+      }
+    }
+    async function open() {
+      pick.hidden = false;
+      if (!window.L) { $('.loc-map', box).innerHTML = '<p class="empty">The map could not load. Use the ZIP code instead.</p>'; return; }
+      if (!map) {
+        const c = pin || await zipCentre() || { lat: 39.8, lng: -98.6 };
+        map = L.map($('.loc-map', box), { scrollWheelZoom: false }).setView([c.lat, c.lng], pin ? 16 : c.zip ? 13 : 4);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
+        marker = L.marker([c.lat, c.lng], { draggable: true, autoPan: true, keyboard: true, title: 'Drag to the exact spot',
+          icon: L.divIcon({ className: 'pin-wrap', html: '<span class="pin me" aria-hidden="true"></span>', iconSize: [0, 0] }) }).addTo(map);
+        marker.on('dragend', () => { const p = marker.getLatLng(); setPin(p.lat, p.lng); });
+        map.on('click', e => setPin(e.latlng.lat, e.latlng.lng));
+        say(pin ? `Saved pin at ${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : 'Click the map to place the pin.');
+      }
+      setTimeout(() => map.invalidateSize(), 30);
+    }
+    $$('input[name=locmode]', box).forEach(r => r.addEventListener('change', () => {
+      mode = r.value; touched = true;
+      if (mode === 'manual') open(); else pick.hidden = true;
+    }));
+    $('[data-loc=device]', box).addEventListener('click', async () => {
+      try { const d = await deviceLocation(); await setPin(d.lat, d.lng); map.setView([d.lat, d.lng], 16); } catch (err) { toast(err.message); }
+    });
+    $('[data-loc=center]', box).addEventListener('click', async () => {
+      const c = await zipCentre(); if (!c) { toast('Enter a 5-digit ZIP code first.'); return; }
+      await setPin(c.lat, c.lng, { fillZip: false }); map.setView([c.lat, c.lng], 14);
+    });
+    if (mode === 'manual') open();
+    return {
+      read() {
+        if (mode === 'zip') return savedMode === 'zip' && !touched ? undefined : null;
+        if (!pin) throw new ApiError(400, 'Place the pin on the map, or choose "Centre of the ZIP code".', { zip: 'Place the pin on the map.' });
+        return touched || savedMode !== 'manual' ? pin : undefined;
+      },
+    };
+  }
+
   // ---------- Header: show the account state on every page ----------
   async function header() {
     const nav = $('.top .nav'); const bar = $('.plain .bar .alt');
@@ -493,7 +561,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup,
+    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

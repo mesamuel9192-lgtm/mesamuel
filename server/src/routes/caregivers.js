@@ -19,7 +19,7 @@ const caregiverOnly = requireRole('caregiver');
 // ---------- Own profile ----------
 async function ownProfile(userId) {
   const p = await js.one(
-    `SELECT p.*, l.zip, l.city, l.state, l.precision AS location_precision
+    `SELECT p.*, l.zip, l.city, l.state, l.precision AS location_precision, l.lat AS location_lat, l.lng AS location_lng
        FROM caregiver_profiles p LEFT JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1`,
     [userId],
   );
@@ -40,7 +40,9 @@ async function ownProfile(userId) {
     employmentTypes: p.employment_types, rateMin: p.rate_min, rateMax: p.rate_max,
     hasTransportation: p.has_transportation, maxTravelMiles: p.max_travel_miles,
     isVisible: p.is_visible,
-    location: p.zip ? { zip: p.zip, city: p.city, state: p.state, usesDeviceLocation: p.location_precision === 'device' } : null,
+    // The exact point is shown only to its owner (this is their own profile), so they can move it.
+    location: p.zip ? { zip: p.zip, city: p.city, state: p.state, usesDeviceLocation: p.location_precision === 'device', precision: p.location_precision,
+      point: p.location_precision === 'zip' ? null : { lat: p.location_lat, lng: p.location_lng } } : null,
     employment: employment.map(e => ({ id: e.id, employerName: e.employer_name, role: e.role, startDate: e.start_date, endDate: e.end_date, description: e.description })),
     references: references.map(x => ({ id: x.id, name: x.name, relationship: x.relationship, phone: x.phone, email: x.email })),
     documents: files.map(f => fileOut(f, 'jobseeker')),
@@ -74,6 +76,8 @@ const profileSchema = z.object({
   zip: zZip.optional(),
   // A device location the caregiver chose to share for distance matching. Never shown to anyone.
   deviceLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
+  // A point the caregiver placed on the map themselves (more exact than the ZIP centre). Never shown to anyone.
+  manualLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
   employment: z.array(z.object({
     employerName: zText(120).min(1, 'Enter the employer or family name.'),
     role: zText(120).min(1, 'Enter your role.'),
@@ -103,8 +107,14 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
 
   await js.tx(async c => {
     if (b.zip) {
-      const locId = await createLocation(c, { zip: b.zip, ...(b.deviceLocation || {}) });
-      col('location_id', locId);
+      // Same ZIP and no new point (manualLocation/deviceLocation left out, not null): keep the current location,
+      // so a form that only knows the ZIP never wipes a pin the caregiver placed.
+      const cur = await c.query('SELECT l.zip FROM caregiver_profiles p JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [req.user.id]);
+      const keep = b.manualLocation === undefined && b.deviceLocation === undefined && cur.rows[0]?.zip === b.zip;
+      if (!keep) {
+        const locId = await createLocation(c, b.manualLocation ? { zip: b.zip, ...b.manualLocation, precision: 'manual' } : { zip: b.zip, ...(b.deviceLocation || {}) });
+        col('location_id', locId);
+      }
     }
     set.push('updated_at=now()');
     await c.query(`UPDATE caregiver_profiles SET ${set.join(', ')} WHERE user_id=$1`, vals);

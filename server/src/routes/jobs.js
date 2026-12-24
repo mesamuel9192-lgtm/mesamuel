@@ -206,10 +206,18 @@ async function writeJob(c, b, locationId) {
     b.deadline ?? null, b.allowReapply, locationId];
 }
 
+/** A job's location: the employer's own map pin when the job is in the same ZIP code, otherwise the ZIP centre. */
+async function jobLocation(c, employerId, zip) {
+  const pin = await c.query(
+    "SELECT l.lat, l.lng FROM employer_profiles p JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1 AND l.zip=$2 AND l.precision='manual'",
+    [employerId, zip]);
+  return createLocation(c, pin.rows[0] ? { zip, lat: pin.rows[0].lat, lng: pin.rows[0].lng, precision: 'manual' } : { zip });
+}
+
 r.post('/employer/jobs', employerOnly, async (req, res) => {
   const b = parse(jobSchema, req.body);
   const id = await em.tx(async c => {
-    const loc = await createLocation(c, { zip: b.zip });
+    const loc = await jobLocation(c, req.user.id, b.zip);
     const j = (await c.query(
       `INSERT INTO jobs (title, description, care_category, skills, experience_years, certifications, responsibilities, benefits,
          employment_type, pay_min, pay_max, pay_unit, schedule, schedule_note, start_date, show_start_date, positions, deadline,
@@ -229,7 +237,7 @@ r.put('/employer/jobs/:id', employerOnly, async (req, res) => {
   if (!existing) throw notFound('Job not found.');
   const b = parse(jobSchema, req.body);
   await em.tx(async c => {
-    const loc = b.zip === existing.zip ? existing.location_id : await createLocation(c, { zip: b.zip });
+    const loc = b.zip === existing.zip ? existing.location_id : await jobLocation(c, req.user.id, b.zip);
     await c.query(
       `UPDATE jobs SET title=$1, description=$2, care_category=$3, skills=$4, experience_years=$5, certifications=$6,
          responsibilities=$7, benefits=$8, employment_type=$9, pay_min=$10, pay_max=$11, pay_unit=$12, schedule=$13,

@@ -102,6 +102,12 @@
     if (!['caregiver', 'employer'].includes(user.role)) { location.href = 'login.html'; return; }
     $('#d-kicker').textContent = user.role === 'caregiver' ? 'Caregiver dashboard' : 'Employer dashboard';
     $('#d-title').textContent = `Welcome, ${user.firstName}`;
+    // A header photo for the account type (stock photos, not of the member).
+    const photo = user.role === 'caregiver'
+      ? ['images/seeker-hired.jpg', 'Find jobs near you, apply and chat with employers.']
+      : ['images/employer-cafe.jpg', 'Post jobs, see matching job seekers on the map and hire.'];
+    Object.assign($('#d-photo'), { src: photo[0], hidden: false });
+    $('#d-lede').textContent = photo[1];
     $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
     nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
@@ -276,7 +282,7 @@
         ${raw(field('intro', 'Short introduction', textarea('intro', p.intro, 4, 2000)))}
         <fieldset class="group"><legend>Location</legend><div class="grid2">${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : 'Used to find jobs near you. Others only ever see your city.'))}
           ${raw(field('maxTravelMiles', 'How far will you travel? (miles)', input('maxTravelMiles', p.maxTravelMiles, 'type="number" min="1" max="200"')))}</div>
-          ${raw(check('useDevice', 'true', 'Use my current device location for more accurate distances (never shown to anyone)', p.location?.usesDeviceLocation))}</fieldset>
+          <div class="locpick" id="cg-loc"></div></fieldset>
         <fieldset class="group" data-field="careCategories"><legend>Types of care you offer</legend><div class="checks">${cats.map(([k, l]) => raw(check('careCategories', k, l, p.careCategories.includes(k))))}</div></fieldset>
         <fieldset class="group"><legend>Experience and skills</legend>
           <div class="grid2">${raw(field('experienceYears', 'Years of experience', input('experienceYears', p.experienceYears, 'type="number" min="0" max="70" step="0.5"')))}${raw(field('education', 'Education', input('education', p.education, 'maxlength="1000"')))}</div>
@@ -312,11 +318,7 @@
       $('#add-ref').onclick = () => addRow($('#ref-rows'), refRow());
 
       const form = $('#pf');
-      let device = null;
-      form.elements.useDevice.addEventListener('change', async e => {
-        if (!e.target.checked) { device = null; return; }
-        try { device = await deviceLocation(); toast('Location added. Save your profile to use it.'); } catch (err) { e.target.checked = false; toast(err.message); }
-      });
+      const picker = CJB.locationPicker($('#cg-loc'), form.elements.zip, p.location);
       CJB.onSubmit(form, async f => {
         const v = name => f.elements[name].value.trim();
         const zip = v('zip');
@@ -331,7 +333,11 @@
           employment: $$('#emp-rows .repeat').map(r => ({ employerName: $('[name=e_employer]', r).value.trim(), role: $('[name=e_role]', r).value.trim(), startDate: $('[name=e_start]', r).value || null, endDate: $('[name=e_end]', r).value || null, description: $('[name=e_desc]', r).value.trim() || null })).filter(e => e.employerName || e.role),
           references: $$('#ref-rows .repeat').map(r => ({ name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null, phone: $('[name=r_phone]', r).value.trim() || null, email: $('[name=r_email]', r).value.trim() || null })).filter(r => r.name),
         };
-        if (zip) { body.zip = zip; if (f.elements.useDevice.checked && device) body.deviceLocation = device; else if (!f.elements.useDevice.checked) body.deviceLocation = null; }
+        if (zip) {
+          body.zip = zip;
+          const pin = picker.read(); // undefined: keep the saved location; null: ZIP centre; {lat, lng}: the pin
+          if (pin !== undefined) body.manualLocation = pin;
+        }
         await api.put('/api/caregiver/profile', body);
         toast('Profile saved. Your recommendations are updated.');
       });
@@ -737,6 +743,7 @@
         <div class="grid2">${raw(field('orgType', 'You are a', select('orgType', [['family', 'Family'], ['agency', 'Care agency'], ['facility', 'Care facility'], ['business', 'Business'], ['other', 'Other']], p.orgType)))}
         ${raw(field('orgName', 'Organization name (leave empty for families)', input('orgName', p.orgName, 'maxlength="120"')))}</div>
         <div class="grid2">${raw(field('contactPerson', 'Contact person', input('contactPerson', p.contactPerson, 'maxlength="120"')))}${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : ''))}</div>
+        <fieldset class="group"><legend>Location</legend><div class="locpick" id="em-loc"></div></fieldset>
         ${raw(field('description', 'About you', textarea('description', p.description, 4, 3000)))}
         <div class="grid3">${raw(field('phone', 'Phone', input('phone', p.phone, 'type="tel"')))}${raw(field('email', 'Email', input('email', p.email, 'type="email"')))}${raw(field('website', 'Website', input('website', p.website, 'type="url" placeholder="https://"')))}</div>
         ${raw(shareFields(p))}
@@ -745,9 +752,11 @@
           <p class="hint">Agencies and businesses can upload a business license or registration to get a Verified badge. Only our team can see these files.</p>
           <ul class="docs">${p.verificationDocuments.map(d => raw(html`<li>${d.name} <small>${date(d.createdAt)}</small></li>`))}</ul>
           <label class="lab" for="vdoc">Upload a verification document (PDF, JPG, PNG)</label><input type="file" id="vdoc" accept="application/pdf,image/jpeg,image/png"></section>`;
+      const picker = CJB.locationPicker($('#em-loc'), $('#ef').elements.zip, p.location, { place: 'your restaurant, business or home\'s' });
       CJB.onSubmit($('#ef'), async f => {
         const v = n => f.elements[n].value.trim();
-        await api.put('/api/employer/profile', { orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined, ...readShare(f) });
+        const pin = v('zip') ? picker.read() : undefined;
+        await api.put('/api/employer/profile', { orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined, ...(pin !== undefined ? { manualLocation: pin } : {}), ...readShare(f) });
         toast('Profile saved.');
       });
       $('#logo').addEventListener('change', async e => { try { await api.upload('/api/employer/profile/logo', e.target.files[0]); toast('Logo updated.'); EMP.profile(); } catch (err) { toast(err.message); } });

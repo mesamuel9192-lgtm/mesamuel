@@ -60,6 +60,13 @@ r.get('/geo/near', async (req, res) => {
   res.json({ found: true, city: z.city, state: z.state, zip: z.zip });
 });
 
+/** GET /api/geo/zip/:zip: a ZIP code's city and centre point (public reference data), for the map pin picker. */
+r.get('/geo/zip/:zip', async (req, res) => {
+  if (!/^\d{5}$/.test(req.params.zip)) return res.json({ found: false });
+  const z = await db.website.one('SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=$1', [req.params.zip]);
+  res.json(z ? { found: true, ...z } : { found: false });
+});
+
 function nearestZip(lat, lng) {
   return db.website.one(
     'SELECT zip, city, state, lat, lng FROM zip_codes ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1',

@@ -29,6 +29,9 @@
 
     document.title = `${job.title} | Care Job Board`;
     $('#j-kicker').textContent = CATEGORY[job.careCategory];
+    // A photo of this kind of work (a stock photo, not of the employer).
+    const jobPhoto = { 'child-care': 'child-care', 'senior-care': 'adult-senior-care', 'adult-care': 'adult-senior-care', 'pet-care': 'pet-care', housekeeping: 'housekeeping', tutoring: 'tutoring', dishwashing: 'dishwashing' }[job.careCategory];
+    if (jobPhoto) Object.assign($('#j-photo'), { src: jobPhoto === 'dishwashing' ? 'images/employer-kitchen.jpg' : `images/flow-jobs-${jobPhoto}.jpg`, hidden: false });
     $('#j-title').textContent = job.title;
     $('#j-lede').textContent = `${job.employer.name}${job.location ? ` · ${job.location.city}, ${job.location.state} ${job.location.zip}` : ''}`;
 

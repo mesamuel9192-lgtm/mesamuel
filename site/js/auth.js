@@ -14,6 +14,11 @@
     // The role is chosen in the join steps (register.html); without it, go back there.
     if (!['caregiver', 'employer'].includes(role)) { location.replace('register.html'); return; }
     signup.elements.role.value = role;
+    // The side photo matches the account being made.
+    const side = $('.auth-photo img');
+    if (side) side.src = params.get('type') === 'dishwashing' ? (role === 'employer' ? 'images/employer-kitchen.jpg' : 'images/kitchen-sink.jpg')
+      : role === 'employer' ? 'images/employer-owner.jpg' : 'images/seeker-smile.jpg';
+    if (!params.get('type')) $('h1').textContent = role === 'employer' ? 'Create your employer account' : 'Create your job seeker account';
     // Dishwasher accounts: a job seeker looking for dishwashing work, or a restaurant hiring dishwashers.
     const dish = params.get('type') === 'dishwashing';
     if (dish) {

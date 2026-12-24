@@ -921,3 +921,49 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .pin.dot.place{width:12px;height:12px;background:#fff;border:3px solid #635BFF;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .pin.dot.place:hover,.pin.dot.place.active{background:#635BFF;border-color:#fff}
 .web-job .fine{font-size:13px;color:var(--soft);margin:4px 0 0}
+
+/* ---------- Register: two account types with photo mosaics ---------- */
+.join.two{width:min(1120px,100%)}
+.join-sub{text-align:center;color:var(--soft);font-size:18px;margin:10px auto 0;max-width:620px}
+.acct-opts{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:36px}
+.acct-opt{padding:0;background:#fff;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(10,37,64,.06),0 12px 32px -12px rgba(10,37,64,.18)}
+.acct-mosaic{margin:0;display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:6px;height:280px}
+.acct-mosaic img{width:100%;height:100%;object-fit:cover;display:block}
+.acct-mosaic .m-big{grid-row:1/3}
+.acct-body{padding:28px 30px 32px;display:flex;flex-direction:column;flex:1}
+.acct-body .eyebrow{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--brand,#635BFF)}
+.acct-opt.employer .eyebrow{color:#16A879}
+.acct-body h2{font-size:30px;margin:6px 0 8px}
+.acct-body>p{color:var(--soft);font-size:17px;margin:0 0 14px}
+.acct-body .ticks{list-style:none;padding:0;margin:0 0 26px;display:grid;gap:9px}
+.acct-body .ticks li{position:relative;padding-left:28px;font-size:15.5px}
+.acct-body .ticks li::before{content:"";position:absolute;left:0;top:3px;width:18px;height:18px;border-radius:50%;background:#635BFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4 8-9'/%3E%3C/svg%3E") center/72% no-repeat}
+.acct-opt.employer .ticks li::before{background-color:#16A879}
+.acct-body .btn.big{margin-top:auto;align-self:flex-start;padding:15px 26px;font-size:17px}
+.acct-opt.employer .btn.sun{background:#16A879;color:#fff}
+.photo-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:40px 0 8px}
+.photo-strip figure{margin:0;position:relative;border-radius:18px;overflow:hidden;aspect-ratio:3/4}
+.photo-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-strip figcaption{position:absolute;inset:auto 0 0;padding:26px 12px 10px;color:#fff;font-weight:600;font-size:14px;background:linear-gradient(transparent,rgba(10,20,40,.72))}
+.fine.center{text-align:center}
+@media (max-width:820px){.acct-opts{grid-template-columns:1fr}.acct-mosaic{height:220px}.photo-strip{grid-template-columns:repeat(3,1fr)}}
+
+/* ---------- Location picker: ZIP centre or a pin on the map ---------- */
+.locpick{margin-top:14px}
+.loc-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.loc-mode{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line,#dfe3ea);border-radius:14px;padding:12px 14px;cursor:pointer;font-weight:400}
+.loc-mode:has(:checked){border-color:#635BFF;background:#f4f3ff}
+.loc-mode input{margin-top:3px;accent-color:#635BFF}
+.loc-mode b{display:block}.loc-mode small{display:block;color:var(--soft);font-size:13px;margin-top:2px}
+.loc-pick{margin-top:12px}
+.loc-map{height:320px;border-radius:14px;overflow:hidden;border:1px solid var(--line,#dfe3ea)}
+.loc-map .leaflet-container,.loc-map{cursor:crosshair}
+.loc-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+@media (max-width:640px){.loc-modes{grid-template-columns:1fr}.loc-map{height:260px}}
+.pin.me{width:26px;height:26px;padding:0;border-radius:50% 50% 50% 0;background:#635BFF;border:3px solid #fff;transform:translate(-50%,-100%) rotate(-45deg);cursor:grab}
+.pin.me:hover{transform:translate(-50%,-100%) rotate(-45deg) scale(1.08)}
+.pagehead.slim.has-photo{padding-bottom:36px}
+.pagehead.slim.has-photo .wrap{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:40px}
+.pagehead.slim.has-photo .pagehead-photo{aspect-ratio:16/9;max-height:230px;border-radius:20px}
+.pagehead.slim .lede{color:#ffffffd9;margin-top:8px}
+.acct .pagehead.slim .lede{color:var(--soft)}.acct .pagehead.slim.has-photo .pagehead-photo{max-height:190px}

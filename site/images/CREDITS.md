@@ -1,6 +1,6 @@
 # Photo credits
 
-All 111 photos are from Burst, Shopify's free stock photo library.
+All 123 photos are from Burst, Shopify's free stock photo library.
 
 - **Burst license:** free commercial use, including changes such as cropping. Credit is not required, but Burst asks for it where possible. Selling the photo files themselves is not allowed. https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved
 - **CC0:** no restrictions. https://www.shopify.com/stock-photos/licenses/creative-commons
@@ -119,3 +119,20 @@ All 111 photos are from Burst, Shopify's free stock photo library.
 | `tax-employee.jpg` | [paperwork filing](https://www.shopify.com/stock-photos/photos/paperwork-filing) | Sarah Pflug | Burst license |
 | `tax-steps.jpg` | [taxes to do list](https://www.shopify.com/stock-photos/photos/taxes-to-do-list) | Sarah Pflug | Burst license |
 | `tax-taxes.jpg` | [filing taxes](https://www.shopify.com/stock-photos/photos/filing-taxes) | Sarah Pflug | Burst license |
+
+## Added for the job seeker and employer pages
+
+| File | Photo | Photographer | License |
+| --- | --- | --- | --- |
+| `seeker-hired.jpg` | [she got the job](https://www.shopify.com/stock-photos/photos/she-got-the-job) | Matthew Henry | Burst license |
+| `seeker-interview.jpg` | [job interview woman](https://www.shopify.com/stock-photos/photos/job-interview-woman) | Matthew Henry | Burst license |
+| `seeker-smile.jpg` | [man smiles over coffee in cafe](https://www.shopify.com/stock-photos/photos/man-smiles-over-coffee-in-cafe) | Samantha Hurley | Burst license |
+| `seeker-meeting.jpg` | [woman smiling meeting](https://www.shopify.com/stock-photos/photos/woman-smiling-meeting) | Matthew Henry | Burst license |
+| `seeker-talk.jpg` | [smiling job interview](https://www.shopify.com/stock-photos/photos/smiling-job-interview) | Matthew Henry | Burst license |
+| `employer-cafe.jpg` | [a barista smiles proudly stood in her cafe](https://www.shopify.com/stock-photos/photos/a-barista-smiles-proudly-stood-in-her-cafe) | Matthew Henry | Burst license |
+| `employer-shop.jpg` | [a woman in her shop](https://www.shopify.com/stock-photos/photos/a-woman-in-her-shop) | Sarah Pflug | Burst license |
+| `employer-owner.jpg` | [hard work pays off](https://www.shopify.com/stock-photos/photos/hard-work-pays-off) | Sarah Pflug | Burst license |
+| `employer-kitchen.jpg` | [open-kitchen restaurant](https://www.shopify.com/stock-photos/photos/open-kitchen-restaurant) | Adrien Olichon | Burst license |
+| `employer-hire.jpg` | [business woman shakes hand](https://www.shopify.com/stock-photos/photos/business-woman-shakes-hand) | Matthew Henry | Burst license |
+| `employer-deal.jpg` | [cross table hand shake](https://www.shopify.com/stock-photos/photos/cross-table-hand-shake) | Matthew Henry | Burst license |
+| `kitchen-sink.jpg` | [hand washing in the kitchen](https://www.shopify.com/stock-photos/photos/hand-washing-in-the-kitchen) | Matthew Henry | CC0 |

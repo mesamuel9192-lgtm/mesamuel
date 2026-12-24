@@ -23,14 +23,16 @@ const visibleCaregiver = id => js.one("SELECT u.id, u.first_name, u.last_name FR
 
 // ---------- Employer profile ----------
 async function profileOut(userId) {
-  const p = await em.one('SELECT p.*, l.zip, l.city, l.state FROM employer_profiles p LEFT JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [userId]);
+  const p = await em.one('SELECT p.*, l.zip, l.city, l.state, l.precision AS location_precision, l.lat AS location_lat, l.lng AS location_lng FROM employer_profiles p LEFT JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [userId]);
   const docs = await em.many("SELECT * FROM files WHERE owner_id=$1 AND kind='verification' ORDER BY created_at DESC", [userId]);
   return {
     orgName: p.org_name, contactPerson: p.contact_person, logoUrl: logo(p.logo_file_id),
     description: p.description, phone: p.phone, email: p.email, website: p.website, orgType: p.org_type,
     streetAddress: p.street_address, hiringHours: p.hiring_hours,
     share: { phone: p.show_phone, email: p.show_email, address: p.show_address },
-    location: p.zip ? { zip: p.zip, city: p.city, state: p.state } : null,
+    // The exact point is shown only to its owner (this is their own profile), so they can move it.
+    location: p.zip ? { zip: p.zip, city: p.city, state: p.state, precision: p.location_precision,
+      point: p.location_precision === 'zip' ? null : { lat: p.location_lat, lng: p.location_lng } } : null,
     verificationStatus: p.verification_status, verificationDocuments: docs.map(f => fileOut(f, 'employer')),
   };
 }
@@ -46,6 +48,8 @@ const profileSchema = z.object({
   website: z.string().trim().max(200).url('Enter a full web address, like https://example.com.').refine(u => /^https?:\/\//.test(u), 'Use an http or https address.').nullable().optional().or(z.literal('').transform(() => null)),
   orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional(),
   zip: zZip.optional(),
+  // The exact spot the employer placed on the map (their restaurant or home). Private: used for distances only.
+  manualLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
   streetAddress: zText(200).nullable().optional().transform(v => (v === '' ? null : v)),
   hiringHours: zText(200).nullable().optional().transform(v => (v === '' ? null : v)),
   share: z.object({ phone: z.boolean().optional(), email: z.boolean().optional(), address: z.boolean().optional() }).optional(),
@@ -54,7 +58,10 @@ const profileSchema = z.object({
 r.put('/employer/profile', employerOnly, async (req, res) => {
   const b = parse(profileSchema, req.body);
   await em.tx(async c => {
-    const loc = b.zip ? await createLocation(c, { zip: b.zip }) : undefined;
+    // Same ZIP and no manualLocation sent (left out, not null): keep the current location and its pin.
+    const cur = b.zip ? (await c.query('SELECT l.zip FROM employer_profiles p JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [req.user.id])).rows[0] : null;
+    const keep = b.manualLocation === undefined && cur?.zip === b.zip;
+    const loc = b.zip && !keep ? await createLocation(c, b.manualLocation ? { zip: b.zip, ...b.manualLocation, precision: 'manual' } : { zip: b.zip }) : undefined;
     const set = [], vals = [req.user.id];
     const col = (n, v) => { if (v !== undefined) { vals.push(v); set.push(`${n}=$${vals.length}`); } };
     col('org_name', b.orgName); col('contact_person', b.contactPerson); col('description', b.description);

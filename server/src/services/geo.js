@@ -11,19 +11,31 @@ export async function lookupZip(zip) {
 
 /**
  * Create a location row in a user project (client: a pg client or db handle of that project) from a ZIP code,
- * optionally with a device point the user chose to share.
- * The public point is always the ZIP centre, so a home address can never be worked out from it.
+ * optionally with an exact point: one the member placed on the map ('manual') or their device's ('device').
+ * The exact point is private (distances only). The public point is always the ZIP centre, so a home address can
+ * never be worked out from it. An exact point must lie within MAX_PIN_MILES of the ZIP centre.
  */
-export async function createLocation(client, { zip, lat = null, lng = null }) {
+export const MAX_PIN_MILES = 50;
+const milesApart = (a, b) => {
+  const r = x => (x * Math.PI) / 180, R = 3958.8;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+export async function createLocation(client, { zip, lat = null, lng = null, precision = 'device' }) {
   const z = await lookupZip(zip);
   if (!z) throw badRequest("We couldn't find that ZIP code.", { zip: "We couldn't find that ZIP code." });
-  const device = lat != null && lng != null;
+  const exact = lat != null && lng != null;
+  if (exact && milesApart(z, { lat, lng }) > MAX_PIN_MILES) {
+    const msg = `The location you chose is more than ${MAX_PIN_MILES} miles from ZIP code ${z.zip} (${z.city}, ${z.state}). Check the ZIP code or move the pin.`;
+    throw badRequest(msg, { zip: msg });
+  }
+  const device = exact;
   const pLat = device ? lat : z.lat, pLng = device ? lng : z.lng;
   const r = await client.query(
     `INSERT INTO locations (zip, city, state, lat, lng, geog, public_lat, public_lng, public_geog, precision)
      VALUES ($1,$2,$3,$4,$5, ST_SetSRID(ST_MakePoint($5,$4),4326)::geography, $6,$7, ST_SetSRID(ST_MakePoint($7,$6),4326)::geography, $8)
      RETURNING id`,
-    [z.zip, z.city, z.state, pLat, pLng, z.lat, z.lng, device ? 'device' : 'zip'],
+    [z.zip, z.city, z.state, pLat, pLng, z.lat, z.lng, exact ? (precision === 'manual' ? 'manual' : 'device') : 'zip'],
   );
   return r.rows[0].id;
 }
