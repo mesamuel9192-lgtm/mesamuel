@@ -5,6 +5,7 @@
 // Usage: npm run import-restaurants                          latest release, whole US
 //        npm run import-restaurants -- --state IL --state IN only these states
 //        npm run import-restaurants -- --release 2026-12-16.0
+//        npm run import-restaurants -- --after DE           resume: only states after DE (alphabetically)
 //        npm run import-restaurants -- --file us.parquet     re-use a download (written by an earlier run)
 //        ENV_FILE=.env.production npm run import-restaurants  into the live Website project
 //
@@ -23,7 +24,8 @@ import { toPlace, storePlaces, KIND_OF } from '../src/services/restaurants.js';
 const args = process.argv.slice(2);
 const opt = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const states = args.flatMap((a, i) => a === '--state' ? [String(args[i + 1] || '').toUpperCase()] : []);
-if (states.some(s => !/^[A-Z]{2}$/.test(s))) { console.error('--state takes a two-letter code, e.g. --state IL'); process.exit(1); }
+const after = opt('--after')?.toUpperCase();
+if ([...states, after ?? 'OK'].some(s => !/^[A-Z]{2}$/.test(s))) { console.error('--state takes a two-letter code, e.g. --state IL'); process.exit(1); }
 
 let duck;
 try { duck = await import('@duckdb/node-api'); } catch {
@@ -34,7 +36,9 @@ const c = await inst.connect();
 await c.run("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'; SET enable_progress_bar=false;");
 const url = config.projects.website.migrationUrl;
 if (!url) { console.error('Set WEBSITE_MIGRATION_DB_URL (or WEBSITE_DB_URL) first.'); process.exit(1); }
-const web = new pg.Pool({ connectionString: url, ssl: sslFor(url), max: 2, application_name: 'cjb-import-restaurants' });
+const web = new pg.Pool({ connectionString: url, ssl: sslFor(url), max: 2, idleTimeoutMillis: 5000, application_name: 'cjb-import-restaurants' });
+// A connection the server or pooler drops while idle is replaced by the pool; don't crash on it.
+web.on('error', e => console.error('(connection dropped:', e.message + ')'));
 const q = s => `'${String(s).replace(/'/g, "''")}'`;
 
 async function latestRelease() {
@@ -76,28 +80,43 @@ if (!fs.existsSync(file)) {
 
 // 2. State by state: replace that state's rows in one transaction.
 const all = (await c.runAndReadAll(`SELECT state, count(*)::INTEGER AS n FROM read_parquet(${q(file)}) WHERE regexp_matches(state, '^[A-Z]{2}$') GROUP BY 1 ORDER BY 1`)).getRowObjects();
-const todo = states.length ? all.filter(s => states.includes(s.state)) : all;
+const todo = all.filter(s => (!states.length || states.includes(s.state)) && (!after || s.state > after));
 let total = 0;
 for (const { state, n } of todo) {
   const rows = (await c.runAndReadAll(`SELECT * FROM read_parquet(${q(file)}) WHERE state = ${q(state)}`))
     .getRowObjects().map(toPlace).filter(Boolean);
-  const t = await web.connect();
-  try {
-    await t.query('BEGIN');
-    await t.query('DELETE FROM restaurants WHERE state = $1', [state]);
-    for (let i = 0; i < rows.length; i += 1000) await storePlaces(rows.slice(i, i + 1000), t);
-    await t.query('COMMIT');
-  } catch (e) { await t.query('ROLLBACK').catch(() => {}); throw e; } finally { t.release(); }
+  for (let attempt = 1; ; attempt++) {
+    const t = await web.connect();
+    const quiet = () => {};
+    t.on('error', quiet);
+    try {
+      await t.query('BEGIN');
+      await t.query('DELETE FROM restaurants WHERE state = $1', [state]);
+      for (let i = 0; i < rows.length; i += 1000) await storePlaces(rows.slice(i, i + 1000), t);
+      await t.query('COMMIT');
+      t.off('error', quiet);
+      t.release();
+      break;
+    } catch (e) {
+      await t.query('ROLLBACK').catch(() => {});
+      t.off('error', quiet);
+      t.release(true);
+      // A dropped connection rolls the state back as a whole: try it again.
+      if (attempt >= 3 || !/ECONNRESET|terminat|Connection|timeout/i.test(e.message)) throw e;
+      console.log(`${state}: ${e.message}, trying again`);
+      await new Promise(ok => setTimeout(ok, 5000 * attempt));
+    }
+  }
   total += rows.length;
   console.log(`${state}: ${rows.length} of ${n}`);
 }
-if (!states.length) {
+if (!states.length && !after) {
   // States that are no longer in the data at all.
   const keep = all.map(s => s.state);
   const gone = await web.query('DELETE FROM restaurants WHERE NOT (state = ANY($1))', [keep]);
   if (gone.rowCount) console.log(`Removed ${gone.rowCount} places from states no longer listed.`);
-  await web.query('ANALYZE restaurants');
 }
+await web.query('ANALYZE restaurants');
 console.log(`Done: ${total} restaurants stored from Overture release ${release}.`);
 c.closeSync?.(); inst.closeSync?.();
 await web.end();
