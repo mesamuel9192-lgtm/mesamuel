@@ -453,6 +453,9 @@
     };
   }
 
+  /** Gear icon for the Account settings buttons. */
+  const GEAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+
   // ---------- Header: show the account state on every page ----------
   async function header() {
     const nav = $('.top .nav'); const bar = $('.plain .bar .alt');
@@ -462,8 +465,11 @@
     const join = nav && $('a.btn[href="register.html"]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = 'dashboard.html'; }
     if (join) {
+      // Account settings: name, email, phone, password, contact privacy and devices (dashboard → Account settings).
+      const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = 'dashboard.html#settings';
+      gear.title = 'Account settings'; gear.innerHTML = GEAR_ICON + '<span class="gear-label">Account settings</span>';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sun'; b.textContent = 'Log out';
-      b.addEventListener('click', logout); join.replaceWith(b);
+      b.addEventListener('click', logout); join.replaceWith(gear, b);
     }
     if (bar && !location.pathname.endsWith('dashboard.html')) { bar.textContent = 'My dashboard'; bar.href = 'dashboard.html'; }
     try {
@@ -564,7 +570,7 @@
   const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.detailUrl || w.url)}">View</a> · <a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the company site</a> · ${esc(w.source || '')}</div>`;
 
   window.CJB = {
-    $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
+    $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
     catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker,

@@ -271,3 +271,45 @@ describe('admin dashboard figures', { skip }, () => {
     assert.equal(some.body.jobs, undefined);
   });
 });
+
+describe('admin account settings', { skip }, () => {
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+  });
+
+  test('profile, password, authenticator and devices: each sensitive change needs the current password and is audited', async () => {
+    const a = await signInAdmin('own@example.com');
+    const other = adminClient();   // a second signed-in device for the same admin
+    const s1 = other.remember(await other.post('/api/admin/auth/login', { email: 'own@example.com', password: 'AdminPassword1' }));
+    const { mfa_secret } = await db.admin.one("SELECT mfa_secret FROM admin_users WHERE email='own@example.com'");
+    assert.ok(mfa_secret && s1.status === 200);
+
+    const acct = await a.get('/api/admin/account');
+    assert.equal(acct.status, 200);
+    assert.equal(acct.body.account.email, 'own@example.com');
+    assert.equal(acct.body.account.mfa_secret, undefined, 'secrets never leave the server');
+
+    assert.equal((await a.put('/api/admin/account', { firstName: 'Ada', lastName: 'Lovelace', email: 'own@example.com' })).status, 200);
+    assert.equal((await a.put('/api/admin/account', { firstName: 'Ada', lastName: 'Lovelace', email: 'new@example.com' })).status, 400, 'email change needs the password');
+    assert.equal((await a.put('/api/admin/account', { firstName: 'Ada', lastName: 'Lovelace', email: 'new@example.com', currentPassword: 'AdminPassword1' })).status, 200);
+    assert.equal((await a.get('/api/admin/auth/me')).body.user.name, 'Ada Lovelace');
+
+    assert.equal((await a.post('/api/admin/account/password', { currentPassword: 'wrong', newPassword: 'NewAdminPass22' })).status, 400);
+    assert.equal((await a.post('/api/admin/account/password', { currentPassword: 'AdminPassword1', newPassword: 'NewAdminPass22' })).status, 200);
+    const fresh = adminClient();
+    assert.equal((await fresh.post('/api/admin/auth/login', { email: 'new@example.com', password: 'NewAdminPass22' })).status, 200, 'the new password works');
+    assert.equal((await a.get('/api/admin/account')).status, 200, 'this device stays signed in');
+
+    const start = await a.post('/api/admin/account/mfa/start', { currentPassword: 'NewAdminPass22' });
+    assert.equal(start.status, 200);
+    assert.equal((await a.post('/api/admin/account/mfa/confirm', { code: '000000' })).status, 400);
+    assert.equal((await a.post('/api/admin/account/mfa/confirm', { code: await generate({ secret: start.body.secret }) })).status, 200);
+    const after = await db.admin.one("SELECT mfa_secret, mfa_pending_secret FROM admin_users WHERE email='new@example.com'");
+    assert.notEqual(after.mfa_secret, mfa_secret, 'the new authenticator replaced the old one');
+    assert.equal(after.mfa_pending_secret, null);
+
+    const actions = (await db.admin.many("SELECT action FROM audit_logs WHERE action LIKE 'admin.%' ORDER BY created_at")).map(x => x.action);
+    for (const k of ['admin.account_update', 'admin.password_change', 'admin.mfa_change']) assert.ok(actions.includes(k), k);
+  });
+});

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&family=Montserrat:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=3">
+<link rel="stylesheet" href="/admin.css?v=4">
 </head>
 <body class="adm">
 <a class="skip" href="#a-main">Skip to content</a>
@@ -24,8 +24,9 @@
         <a class="icon-btn" id="a-reports" href="#reports" title="Open reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="sr">Open reports</span><span class="dot-badge" hidden></span></a>
         <div class="menu-wrap"><button type="button" class="icon-btn" id="a-bell" aria-haspopup="true" aria-expanded="false" title="Tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span class="sr">Tasks</span><span class="dot-badge" hidden></span></button><div class="pop" id="a-tasks" hidden></div></div>
         <div class="menu-wrap"><button type="button" class="btn-add" id="a-add" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> Add New</button><div class="pop" id="a-addmenu" hidden></div></div>
+        <a class="icon-btn" id="a-settings" href="#account" title="Account settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="sr">Account settings</span></a>
         <div class="menu-wrap"><button type="button" class="adm-user" id="a-user" aria-haspopup="true" aria-expanded="false"><span class="adm-avatar" id="a-avatar" aria-hidden="true"></span><span class="u-name"><b id="a-who"></b><small id="a-role"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-          <div class="pop" id="a-usermenu" hidden><a id="a-site" href="#" target="_blank" rel="noopener">Open the site ↗</a><a href="#vpn" data-super>Sign-in networks</a><button type="button" id="a-logout">Sign out</button></div></div>
+          <div class="pop" id="a-usermenu" hidden><a href="#account">Account settings</a><a id="a-site" href="#" target="_blank" rel="noopener">Open the site ↗</a><a href="#vpn" data-super>Sign-in networks</a><button type="button" id="a-logout">Sign out</button></div></div>
       </div>
     </header>
     <main class="adm-main" id="a-main" tabindex="-1" aria-live="polite"><p class="loading">Loading...</p></main>
@@ -33,6 +34,6 @@
 </div>
 <dialog id="dlg" class="dlg"></dialog>
 <div class="toast" role="status" hidden></div>
-<script src="/js/api.js"></script><script src="/js/admin.js?v=3"></script>
+<script src="/js/api.js"></script><script src="/js/admin.js?v=4"></script>
 </body>
 </html>

@@ -35,6 +35,7 @@
     ['audit', 'Audit log', 'audit.view', 'Records'],
     ['admins', 'Administrators', 'super', 'Super Admin'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
+    ['account', 'Account settings', null, 'My account'],
   ];
   const allowed = ([, , p]) => !p || (p === 'super' ? admin.role === 'super_admin' : admin.permissions.includes(p));
   const can = p => admin.role === 'super_admin' || admin.permissions.includes(p);
@@ -171,6 +172,7 @@
   // ---------- Icons (stroke icons, 24x24) ----------
   const ICON = {
     dashboard: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+    account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 11-7.4"/><circle cx="18" cy="17" r="2.5"/><path d="M18 13v1.5M18 19.5V21M14 17h1.5M20.5 17H22"/>',
     traffic: '<path d="M3 20h18M6 16V11M11 16V6M16 16v-4M21 16V8"/>',
     accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
     fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
@@ -379,6 +381,61 @@
 
   // ======================= New views =======================
   const NEW_VIEWS = {
+    async account() {
+      const { account: a, sessions, signIns } = await api.get('/api/admin/account');
+      const others = sessions.filter(x => !x.current).length;
+      main.innerHTML = pageHead('Account settings', 'Your own admin account: name, email, password, authenticator app and signed-in devices.') +
+        html`<div class="grid-2">
+        <form class="panel" id="ac-profile" novalidate>${raw(panelHead('admins', 'Profile', `${a.role === 'super_admin' ? 'Super Admin' : 'Admin'} since ${date(a.created_at)}`))}
+          <div class="grid2"><div class="fieldwrap"><label class="lab" for="ac-first">First name</label><input class="field" id="ac-first" name="firstName" maxlength="60" value="${a.first_name}" autocomplete="given-name"></div>
+          <div class="fieldwrap"><label class="lab" for="ac-last">Last name</label><input class="field" id="ac-last" name="lastName" maxlength="60" value="${a.last_name}" autocomplete="family-name"></div></div>
+          <div class="fieldwrap"><label class="lab" for="ac-email">Email (you sign in with it)</label><input class="field" id="ac-email" name="email" type="email" value="${a.email}" autocomplete="email"></div>
+          <div class="fieldwrap" id="ac-pw-wrap" hidden><label class="lab" for="ac-pw">Current password (needed to change your email)</label><input class="field" id="ac-pw" name="currentPassword" type="password" autocomplete="current-password"></div>
+          <button class="btn main">Save profile</button></form>
+        <form class="panel" id="ac-password" novalidate>${raw(panelHead('vpn', 'Password', a.password_changed_at ? `Last changed ${dateTime(a.password_changed_at)}` : 'Never changed since the account was created'))}
+          <div class="fieldwrap"><label class="lab" for="ac-cur">Current password</label><input class="field" id="ac-cur" name="currentPassword" type="password" autocomplete="current-password"></div>
+          <div class="fieldwrap"><label class="lab" for="ac-new">New password</label><input class="field" id="ac-new" name="newPassword" type="password" autocomplete="new-password"><p class="hint">At least 10 characters, with letters and a number. Your other devices are signed out.</p></div>
+          <button class="btn main">Change password</button></form></div>
+        <div class="grid-2">
+        <section class="panel">${raw(panelHead('security', 'Authenticator app', a.mfa_enabled_at ? `Set up ${dateTime(a.mfa_enabled_at)}` : 'Not set up'))}
+          <p class="muted">Every sign-in needs a 6-digit code from your authenticator app. If you get a new phone, move the code to it here. The old app stops working once the new one is confirmed.</p>
+          <button type="button" class="btn line" id="ac-mfa">Move to a new authenticator app</button></section>
+        <section class="panel">${raw(panelHead('globe', 'Signed-in devices', `${sessions.length} active`, others ? '<button type="button" class="btn line sm" id="ac-signout">Sign out other devices</button>' : ''))}
+          ${raw(table(['Device', 'IP address', 'Last active'], sessions.map(x => html`<tr><td>${(x.user_agent || 'Unknown browser').slice(0, 70)}${x.current ? raw(' <span class="pill green">This device</span>') : ''}</td><td><span class="code-ip">${x.ip || ''}</span></td><td>${dateTime(x.last_seen_at)}</td></tr>`)))}</section></div>
+        <section class="panel">${raw(panelHead('clock', 'Recent sign-ins', 'Your last 10 sign-ins'))}
+          ${raw(table(['When', 'IP address', 'Browser'], signIns.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td><span class="code-ip">${x.ip || ''}</span></td><td class="small">${(x.user_agent || '').slice(0, 90)}</td></tr>`)))}</section>`;
+      const pf = $('#ac-profile');
+      pf.elements.email.addEventListener('input', () => { $('#ac-pw-wrap').hidden = pf.elements.email.value.trim().toLowerCase() === String(a.email).toLowerCase(); });
+      CJB.onSubmit(pf, async f => {
+        const body = { firstName: f.elements.firstName.value.trim(), lastName: f.elements.lastName.value.trim(), email: f.elements.email.value.trim() };
+        if (!$('#ac-pw-wrap').hidden) body.currentPassword = f.elements.currentPassword.value;
+        await api.put('/api/admin/account', body);
+        admin.name = `${body.firstName} ${body.lastName}`; admin.email = body.email;
+        $('#a-who').textContent = admin.name;
+        $('#a-avatar').textContent = admin.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        toast('Profile saved.'); route();
+      });
+      CJB.onSubmit($('#ac-password'), async f => {
+        await api.post('/api/admin/account/password', { currentPassword: f.elements.currentPassword.value, newPassword: f.elements.newPassword.value });
+        f.reset(); toast('Password changed. Your other devices were signed out.'); route();
+      });
+      $('#ac-signout')?.addEventListener('click', e => act(e.currentTarget, async () => { const r = await api.post('/api/admin/account/sessions/revoke-others'); toast(`Signed out ${r.signedOut} other device${r.signedOut === 1 ? '' : 's'}.`); route(); }));
+      $('#ac-mfa').addEventListener('click', () => openDlg(html`<form novalidate><h2>Move to a new authenticator app</h2><p class="sub">First confirm it's you.</p>
+        <div class="fieldwrap"><label class="lab" for="mf-pw">Current password</label><input class="field" id="mf-pw" name="currentPassword" type="password" autocomplete="current-password"></div>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Continue</button></div></form>`, async f => {
+        const r = await api.post('/api/admin/account/mfa/start', { currentPassword: f.elements.currentPassword.value });
+        setTimeout(() => openDlg(html`<form novalidate><h2>Scan with your new app</h2>
+          <p class="sub">Scan this QR code with the authenticator app on your new phone, then enter the 6-digit code it shows. Until you confirm, your old app keeps working.</p>
+          <img src="${r.qrDataUrl}" alt="QR code for your new authenticator app" width="200" height="200" style="display:block;margin:8px auto">
+          <p class="hint">Can't scan? Enter this key: <code>${r.secret}</code></p>
+          <div class="fieldwrap"><label class="lab" for="mf-code">Code from the new app</label><input class="field" id="mf-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Confirm new app</button></div></form>`, async g => {
+          await api.post('/api/admin/account/mfa/confirm', { code: g.elements.code.value.trim() });
+          toast('Your new authenticator app is set up. Other devices were signed out.'); route();
+        }), 0);
+      }));
+    },
+
     async overview(q) {
       const days = [7, 14, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 14;
       const [d, logs] = await Promise.all([

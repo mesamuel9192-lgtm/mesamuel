@@ -109,6 +109,83 @@ r.get('/auth/me', async (req, res) => {
   res.json({ user: { id: req.admin.id, role: req.admin.role, name: `${req.admin.first_name} ${req.admin.last_name}`, email: req.admin.email, permissions: perms }, siteUrl: config.appUrl, csrfToken: req.adminSession.csrf_token });
 });
 
+// ================= My account (the signed-in admin's own settings) =================
+/** Checks the admin's current password before a sensitive change; wrong answers are security events. */
+async function confirmPassword(req, password) {
+  const u = await A.one('SELECT * FROM admin_users WHERE id=$1', [req.admin.id]);
+  if (!password || !(await verifyPassword(u.password_hash, password))) {
+    await securityEvent(req, 'admin_password_check_failed', { adminId: u.id });
+    throw badRequest('Your current password is not right.', { currentPassword: 'Your current password is not right.' });
+  }
+  return u;
+}
+const otherSessions = req => A.query('UPDATE admin_sessions SET revoked_at=now() WHERE admin_id=$1 AND id_hash<>$2 AND revoked_at IS NULL', [req.admin.id, req.adminSession.id_hash]);
+
+r.get('/account', async (req, res) => {
+  const [u, sessions, signIns] = await Promise.all([
+    A.one('SELECT id, role, first_name, last_name, email, mfa_enabled_at, last_login_at, password_changed_at, created_at FROM admin_users WHERE id=$1', [req.admin.id]),
+    A.many(`SELECT id_hash = $2 AS current, host(ip) AS ip, user_agent, created_at, last_seen_at FROM admin_sessions
+              WHERE admin_id=$1 AND revoked_at IS NULL AND expires_at > now() AND mfa_passed ORDER BY last_seen_at DESC`, [req.admin.id, req.adminSession.id_hash]),
+    A.many("SELECT host(ip) AS ip, user_agent, created_at FROM ip_history WHERE admin_id=$1 AND event='admin_login' ORDER BY created_at DESC LIMIT 10", [req.admin.id]),
+  ]);
+  res.json({ account: u, sessions, signIns });
+});
+
+r.put('/account', authLimiter, async (req, res) => {
+  const b = parse(z.object({ firstName: zReqText(60), lastName: zReqText(60), email: zEmail, currentPassword: z.string().max(200).optional() }), req.body);
+  const before = await A.one('SELECT first_name, last_name, email FROM admin_users WHERE id=$1', [req.admin.id]);
+  const emailChanged = b.email.toLowerCase() !== String(before.email).toLowerCase();
+  if (emailChanged) await confirmPassword(req, b.currentPassword);
+  await A.query('UPDATE admin_users SET first_name=$2, last_name=$3, email=$4 WHERE id=$1', [req.admin.id, b.firstName, b.lastName, b.email])
+    .catch(e => { if (e.code === '23505') throw conflict('Another admin account uses that email.'); throw e; });
+  await audit(req, 'admin.account_update', 'admin', req.admin.id, { before, after: { first_name: b.firstName, last_name: b.lastName, email: b.email } });
+  if (emailChanged) await securityEvent(req, 'admin_email_changed', { adminId: req.admin.id });
+  res.json({ ok: true });
+});
+
+r.post('/account/password', authLimiter, async (req, res) => {
+  const b = parse(z.object({ currentPassword: z.string().max(200), newPassword: zPassword }), req.body);
+  const u = await confirmPassword(req, b.currentPassword);
+  if (await verifyPassword(u.password_hash, b.newPassword)) throw badRequest('Choose a password you have not used here.', { newPassword: 'That is your current password.' });
+  await A.query('UPDATE admin_users SET password_hash=$2, password_changed_at=now() WHERE id=$1', [u.id, await hashPassword(b.newPassword)]);
+  await otherSessions(req);
+  await audit(req, 'admin.password_change', 'admin', u.id);
+  await securityEvent(req, 'admin_password_changed', { adminId: u.id });
+  res.json({ ok: true });
+});
+
+/** Move to a new authenticator app: start (password) → scan the QR code → confirm with a code from the new app. */
+r.post('/account/mfa/start', authLimiter, async (req, res) => {
+  const b = parse(z.object({ currentPassword: z.string().max(200) }), req.body);
+  const u = await confirmPassword(req, b.currentPassword);
+  const secret = generateSecret();
+  await A.query('UPDATE admin_users SET mfa_pending_secret=$2, mfa_pending_at=now() WHERE id=$1', [u.id, encrypt(secret)]);
+  const uri = generateURI({ secret, label: u.email, issuer: 'Care Job Board Admin' });
+  res.json({ qrDataUrl: await QRCode.toDataURL(uri), secret });
+});
+
+r.post('/account/mfa/confirm', authLimiter, async (req, res) => {
+  const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your new authenticator app.') }), req.body);
+  const u = await A.one("SELECT * FROM admin_users WHERE id=$1 AND mfa_pending_at > now() - interval '15 minutes'", [req.admin.id]);
+  if (!u?.mfa_pending_secret) throw badRequest('Start again: the new code setup expired after 15 minutes.');
+  const ok = (await verifyTotp({ secret: decrypt(u.mfa_pending_secret), token: code, epochTolerance: 30 }).catch(() => ({ valid: false }))).valid;
+  if (!ok) {
+    await securityEvent(req, 'admin_mfa_failed', { adminId: u.id, meta: { during: 'authenticator change' } });
+    throw badRequest("That code isn't right.", { code: "That code isn't right. Use the code from the new app." });
+  }
+  await A.query('UPDATE admin_users SET mfa_secret=mfa_pending_secret, mfa_enabled_at=now(), mfa_pending_secret=NULL, mfa_pending_at=NULL WHERE id=$1', [u.id]);
+  await otherSessions(req);
+  await audit(req, 'admin.mfa_change', 'admin', u.id);
+  await securityEvent(req, 'admin_mfa_changed', { adminId: u.id });
+  res.json({ ok: true });
+});
+
+r.post('/account/sessions/revoke-others', async (req, res) => {
+  const { rowCount } = await otherSessions(req);
+  await audit(req, 'admin.sessions_revoke_others', 'admin', req.admin.id, { count: rowCount });
+  res.json({ ok: true, signedOut: rowCount });
+});
+
 // ================= Accounts (both user projects, through the registry) =================
 /** Member ids whose name, email or phone matches, from both user projects. */
 async function searchMemberIds(q) {

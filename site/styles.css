@@ -976,3 +976,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .kind-badge.ext::after{content:"\2197";font-size:11px}
 .ext-info{border-left:4px solid #16a879}
 .ext-info p{margin:8px 0}
+
+/* Account settings button (signed-in header and dashboard) */
+.acct-gear{display:inline-flex;align-items:center;gap:6px}
+.acct-gear svg,.acct-btn svg{width:18px;height:18px;flex:none}
+.acct-btn{display:inline-flex;align-items:center;gap:7px}
+@media (max-width:1100px) and (min-width:861px){.acct-gear .gear-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}

@@ -38,7 +38,7 @@
       ['profile', 'Employer profile'], ['dish', 'Dishwasher hiring'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Find caregivers'],
       ['map', 'Nearby caregivers map'], ['recommended', 'Recommended caregivers'], ['applications', 'Job applications'],
       ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved caregivers'],
-      ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Settings'],
+      ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
     ],
   };
 
@@ -108,6 +108,7 @@
       : ['images/employer-cafe.jpg', 'Post jobs, see matching job seekers on the map and hire.'];
     Object.assign($('#d-photo'), { src: photo[0], hidden: false });
     $('#d-lede').textContent = photo[1];
+    if (!$('#d-settings')) $('#d-lede').insertAdjacentHTML('afterend', '<p><a class="btn line sm acct-btn" id="d-settings" href="#settings">' + CJB.GEAR_ICON + ' Account settings</a></p>');
     $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
     nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
