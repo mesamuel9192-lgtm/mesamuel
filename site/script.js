@@ -121,7 +121,8 @@ const JOBS={
     {...rooms,title:'How many bedrooms and bathrooms can you clean in one visit?',label:'Rooms per visit'},
     work]],
   'pet-care':['Pet care',[{...CARE['pet-care'][1][0],title:'When can you start pet care work?'},work]],
-  'tutoring':['Tutoring',[{...CARE.tutoring[1][0],kind:'many',title:'What levels do you teach?',label:'Levels'},work]]
+  'tutoring':['Tutoring',[{...CARE.tutoring[1][0],kind:'many',title:'What levels do you teach?',label:'Levels'},work]],
+  'dishwashing':['Dishwashing',[{key:'shifts',kind:'many',title:'Which shifts can you work?',label:'Shifts',options:[['Mornings','6am to 12pm'],['Afternoons','12pm to 5pm'],['Evenings','5pm to 10pm'],['Overnight','10pm to 6am']]},{...work,title:'Where do you want to wash dishes?'}]]
 };
 const KINDS={care:[CARE,'Care needed','care type'],jobs:[JOBS,'Job wanted','job type']};
 const answers={}; // kept in memory only: nothing is sent or stored

@@ -274,7 +274,7 @@
   function leafletMap(el) {
     if (!window.L) { el.innerHTML = '<p class="empty">The map could not load.</p>'; return null; }
     const map = L.map(el, { scrollWheelZoom: false }).setView([39.8, -98.6], 4);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     let circle = null, byId = {};
     return {

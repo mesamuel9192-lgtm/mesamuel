@@ -15,6 +15,7 @@ All 111 photos are from Burst, Shopify's free stock photo library.
 | `about-m12.jpg` | [father plays with son and daughter](https://www.shopify.com/stock-photos/photos/father-plays-with-son-and-daughter) | Matthew Henry | Burst license |
 | `about-m13.jpg` | [woman in grey kneels on a bed with a puppy on it](https://www.shopify.com/stock-photos/photos/woman-in-grey-kneels-on-a-bed-with-a-puppy-on-it) | Farah | Burst license |
 | `about-m14.jpg` | [mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes) | Shopify Photos | Burst license |
+| `flow-jobs-dishwashing.jpg` | same photo as `about-m14.jpg` ([mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes)) | Shopify Photos | Burst license |
 | `about-m15.jpg` | [two people make cookies in there home kitchen](https://www.shopify.com/stock-photos/photos/two-people-make-cookies-in-there-home-kitchen) | THERESE REYES | Burst license |
 | `about-m16.jpg` | [girl holiding womans hand in wonder](https://www.shopify.com/stock-photos/photos/girl-holiding-womans-hand-in-wonder) | Shopify Photos | Burst license |
 | `about-m2.jpg` | [toddler having a snack](https://www.shopify.com/stock-photos/photos/toddler-having-a-snack) | Samantha Hurley | Burst license |

@@ -100,7 +100,7 @@ function securityHeaders() {
         scriptSrc: ["'self'", ...g.script],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org', ...g.img],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', ...g.img],
         connectSrc: ["'self'", ...g.connect],
         ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'], frameSrc: ['https://*.google.com'] } : {}),
         objectSrc: ["'none'"],
@@ -109,6 +109,9 @@ function securityHeaders() {
       },
     },
     crossOriginEmbedderPolicy: false,
+    // Send only our site's address (not the page path) to other sites. OpenStreetMap's tile servers refuse
+    // browser requests that carry no Referer, which left the maps blank with 'Access blocked' tiles.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
 }
 

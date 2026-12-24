@@ -768,3 +768,24 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .rec-sum a{color:var(--link);font-weight:700;text-decoration:underline}
 .acct .top .logo{--markin:#fff}
 @media(max-width:1100px){.map.rec-map{height:min(44vh,420px)}}
+
+/* Dishwasher jobs: home tile, sign-up tile, public page */
+.cats .wrap{grid-template-columns:repeat(7,1fr);gap:14px}
+@media(max-width:1060px){.cats .wrap{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:620px){.cats .wrap{grid-template-columns:1fr 1fr}}
+.five.six-up .cat,.five.six-up .cat:nth-child(4){grid-column:span 2}
+@media(max-width:620px){.five.six-up{grid-template-columns:1fr 1fr}.five.six-up .cat,.five.six-up .cat:nth-child(4),.five.six-up .cat:nth-child(5){grid-column:auto}}
+.dw-paths{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:40px}
+.dw-path h2{font-size:28px;margin:4px 0 12px}.dw-path .kicker{color:var(--green);margin:0}
+.dw-steps{margin:0 0 14px;padding-left:22px;display:grid;gap:6px}.dw-steps li::marker{color:var(--green);font-weight:800}
+.dw-path .btn{align-self:flex-start;margin-top:6px}
+.dw-near .searchbar{margin:10px 0 6px}.dw-near .row1{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.dw-near .row1 .fieldwrap{flex:1 1 180px}
+#dw-ip{margin:8px 0 0}
+.dw-job .rhead{display:flex;justify-content:space-between;gap:10px;align-items:start}.dw-job h3{font:700 18px/1.3 var(--body);letter-spacing:0;margin:0}
+.dw-job .pay-tag{flex:none;background:var(--accent-soft);color:var(--accent-ink);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:700}
+.dw-job .btn{margin-top:10px}
+.small{font-size:13px}
+@media(max-width:860px){.dw-paths{grid-template-columns:1fr}}
+.dw-job{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.dw-job .meta{margin:2px 0 0;font-size:14px;color:var(--soft)}
+.map.rec-map{max-height:720px}
