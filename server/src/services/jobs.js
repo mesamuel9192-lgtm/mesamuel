@@ -83,7 +83,7 @@ export async function searchCaregivers(q, { origin, radius, limit = 200, categor
   if (q.certifications) add('lower(p.certifications::text)::text[] @> ?', String(q.certifications).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.maxRate) add('(p.rate_min IS NULL OR p.rate_min <= ?)', Number(q.maxRate));
   if (q.availableBy) add('(p.share_availability AND (p.available_from IS NULL OR p.available_from <= ?::date))', q.availableBy);
-  if (q.day && DAYS.includes(q.day)) add('(p.share_availability AND jsonb_exists(p.availability, ?))', q.day);
+  if (q.day && DAYS.includes(q.day)) add("(p.share_availability AND jsonb_exists(coalesce(p.availability->'days', p.availability), ?))", q.day);
   if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('? = ANY(p.employment_types)', q.employmentType);
   if (q.verifiedOnly === 'true') where.push('u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL');
   params.push(limit);

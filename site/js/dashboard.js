@@ -2,7 +2,7 @@
 (() => {
   const {
     $, $$, api, html, raw, esc, toast, busy, showErrors, clearErrors, tags, num, CATEGORY, EMPLOYMENT, STATUS,
-    pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText, weekGrid, weekView, matchPill, matchWhy,
+    pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText, weekGrid, weekView, availabilityEditor, availabilityText, matchPill, matchWhy,
     makeMap, deviceLocation, setMe, logout,
   } = CJB;
   const main = $('#dash-main'), nav = $('#dash-nav'), dlg = $('#dlg');
@@ -230,22 +230,25 @@
           ${raw(field('skills', 'Caregiving skills', input('skills', p.skills.join(', ')), 'Separate with commas, e.g. Meal prep, Dementia care, Homework help'))}
           ${raw(field('certifications', 'Certifications', input('certifications', p.certifications.join(', ')), 'e.g. CPR, First aid, CNA, HHA'))}
           ${raw(field('languages', 'Languages', input('languages', p.languages.join(', '))))}</fieldset>
-        <fieldset class="group"><legend>Availability and start date</legend><div id="grid"></div>
+        <fieldset class="group"><legend>Availability and start date</legend><div id="avail"></div>
           <div class="grid2">${raw(field('availableFrom', 'Earliest start date', input('availableFrom', p.availableFrom, 'type="date"')))}${raw(field('hoursPerWeek', 'Hours per week (max)', input('hoursPerWeek', p.hoursPerWeek, 'type="number" min="1" max="80"')))}</div>
           ${raw(check('shareAvailability', 'true', 'Share my weekly availability and start date with employers', p.shareAvailability))}
           <p class="hint">Either way, they're used to match you with jobs that fit your time.</p></fieldset>
         <fieldset class="group"><legend>Work preferences</legend><div class="checks" data-field="employmentTypes">${emps.map(([k, l]) => raw(check('employmentTypes', k, l, p.employmentTypes.includes(k))))}</div>
           <div class="grid2">${raw(field('rateMin', 'Hourly rate from ($)', input('rateMin', p.rateMin, 'type="number" min="0" step="0.5"')))}${raw(field('rateMax', 'Hourly rate up to ($)', input('rateMax', p.rateMax, 'type="number" min="0" step="0.5"')))}</div>
           ${raw(check('hasTransportation', 'true', 'I have my own transportation', p.hasTransportation))}</fieldset>
+        <fieldset class="group"><legend>Resume</legend>
+          ${raw(field('resumeUrl', 'Link to your resume', input('resumeUrl', p.resumeUrl, 'type="url" inputmode="url" maxlength="500" placeholder="https://"'), 'Paste a share link from Google Drive, Dropbox, OneDrive or LinkedIn that starts with https:// and opens without a sign-in. Only employers you apply to or who invite you can see it.'))}
+          ${p.resumeUrl ? raw(html`<p class="hint"><a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">Open my resume link</a> to check it works.</p>`) : ''}</fieldset>
         <fieldset class="group"><legend>Employment history</legend><div id="emp-rows"></div><button type="button" class="btn line sm" id="add-emp">Add a job</button></fieldset>
         <fieldset class="group"><legend>References</legend><p class="hint">Only shown to employers you apply to or who invite you.</p><div id="ref-rows"></div><button type="button" class="btn line sm" id="add-ref">Add a reference</button></fieldset>
         ${raw(check('isVisible', 'true', 'Show my profile in caregiver search', p.isVisible))}
         <div class="sticky-save"><button class="btn main">Save profile</button></div>
       </form>
-      <section class="card form-card"><h3>Resume and documents</h3><p class="hint">Only employers you apply to or who invite you can open these.</p>
+      <section class="card form-card"><h3>Other documents</h3><p class="hint">Only employers you apply to or who invite you can open these.</p>
         <ul class="docs">${p.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a> <small>${d.kind === 'resume' ? 'Resume' : 'Document'} · ${date(d.createdAt)}</small> <button type="button" class="linkish" data-del-doc="${d.id}">Delete</button></li>`))}</ul>
-        <div class="grid2"><div><label class="lab" for="resume">Upload resume (PDF)</label><input type="file" id="resume" accept="application/pdf"></div><div><label class="lab" for="doc">Upload a document (PDF, JPG, PNG)</label><input type="file" id="doc" accept="application/pdf,image/jpeg,image/png"></div></div></section>`;
-      const grid = weekGrid($('#grid'), p.availability, { name: 'availability', legend: 'When can you work?' });
+        <div><label class="lab" for="doc">Upload a certificate or other document (PDF, JPG, PNG)</label><input type="file" id="doc" accept="application/pdf,image/jpeg,image/png"></div></section>`;
+      const avail = availabilityEditor($('#avail'), p.availability, { legend: 'When can you work?' });
       const empRow = (e = {}) => html`<div class="repeat"><div class="grid2"><input class="field" name="e_employer" placeholder="Employer or family" value="${e.employerName || ''}" aria-label="Employer"><input class="field" name="e_role" placeholder="Your role" value="${e.role || ''}" aria-label="Role"></div><div class="grid2"><input class="field" type="date" name="e_start" value="${e.startDate || ''}" aria-label="Start date"><input class="field" type="date" name="e_end" value="${e.endDate || ''}" aria-label="End date (leave empty if current)"></div><textarea class="field" name="e_desc" rows="2" placeholder="What you did" aria-label="Description">${e.description || ''}</textarea><button type="button" class="linkish rm">Remove</button></div>`;
       const refRow = (r = {}) => html`<div class="repeat"><div class="grid2"><input class="field" name="r_name" placeholder="Name" value="${r.name || ''}" aria-label="Reference name"><input class="field" name="r_rel" placeholder="Relationship" value="${r.relationship || ''}" aria-label="Relationship"></div><div class="grid2"><input class="field" name="r_phone" type="tel" placeholder="Phone" value="${r.phone || ''}" aria-label="Phone"><input class="field" name="r_email" type="email" placeholder="Email" value="${r.email || ''}" aria-label="Email"></div><button type="button" class="linkish rm">Remove</button></div>`;
       const addRow = (box, markup) => { box.insertAdjacentHTML('beforeend', markup); $$('.rm', box).forEach(b => (b.onclick = () => b.closest('.repeat').remove())); };
@@ -268,7 +271,7 @@
           experienceText: v('experienceText') || null, education: v('education') || null,
           careCategories: checkedValues(f, 'careCategories'), employmentTypes: checkedValues(f, 'employmentTypes'),
           skills: tags(v('skills')), certifications: tags(v('certifications')), languages: tags(v('languages')),
-          availability: grid.read(), availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
+          availability: avail.read(), resumeUrl: v('resumeUrl') || null, availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
           shareAvailability: f.elements.shareAvailability.checked, rateMin: num(v('rateMin')), rateMax: num(v('rateMax')),
           hasTransportation: f.elements.hasTransportation.checked, maxTravelMiles: num(v('maxTravelMiles')) ?? 25, isVisible: f.elements.isVisible.checked,
           employment: $$('#emp-rows .repeat').map(r => ({ employerName: $('[name=e_employer]', r).value.trim(), role: $('[name=e_role]', r).value.trim(), startDate: $('[name=e_start]', r).value || null, endDate: $('[name=e_end]', r).value || null, description: $('[name=e_desc]', r).value.trim() || null })).filter(e => e.employerName || e.role),
@@ -283,7 +286,6 @@
         try { await api.upload(url, file); toast(msg); CG.profile(); } catch (err) { toast(err.message); el.value = ''; }
       });
       up($('#photo'), '/api/caregiver/profile/photo', 'Photo updated.');
-      up($('#resume'), '/api/caregiver/documents?kind=resume', 'Resume uploaded.');
       up($('#doc'), '/api/caregiver/documents', 'Document uploaded.');
       wire(main, { '[data-del-doc]': b => { if (confirm('Delete this file?')) act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); CG.profile(); }); } });
     },
@@ -382,7 +384,7 @@
     <div class="rhead"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
     <p class="meta">${c.headline || ''}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.certifications?.length ? ` · ${c.certifications.join(', ')}` : ''}</p>
-    ${c.availability || c.availableFrom ? raw(html`<p class="meta">Available: ${scheduleText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
+    ${c.availability || c.availableFrom ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
     ${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
 
   async function jobOptions(filter = j => j.status === 'published') {

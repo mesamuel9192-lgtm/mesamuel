@@ -63,5 +63,28 @@ export const SLOTS = ['morning', 'afternoon', 'evening', 'overnight'];
 export const zWeekGrid = z.partialRecord(z.enum(DAYS), z.array(z.enum(SLOTS)).max(4))
   .transform(g => Object.fromEntries(Object.entries(g).filter(([, v]) => v.length).map(([k, v]) => [k, [...new Set(v)]])));
 
+/**
+ * A caregiver's weekly availability with exact times, in one time zone:
+ *   { tz: 'America/Chicago', days: { mon: [{ from: '09:00', to: '17:00' }], ... } }
+ * Up to 3 ranges a day. A range whose end is earlier than its start runs past midnight (an overnight shift).
+ * Profiles saved before this format keep the older slot grid ({ mon: ['morning'] }); both are read everywhere.
+ */
+const zTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 09:00.');
+const TIME_ZONES = new Set([...Intl.supportedValuesOf('timeZone'), 'UTC']);
+export const zAvailability = z.object({
+  tz: z.string().max(64).refine(t => TIME_ZONES.has(t), 'Choose a time zone.'),
+  days: z.partialRecord(z.enum(DAYS), z.array(z.object({ from: zTime, to: zTime })
+    .refine(r => r.from !== r.to, "A start and end time can't be the same.")).max(3, 'Add up to 3 time ranges a day.')),
+}).transform(a => ({
+  tz: a.tz,
+  days: Object.fromEntries(Object.entries(a.days).filter(([, v]) => v.length).map(([k, v]) => [k, [...v].sort((x, y) => x.from.localeCompare(y.from))])),
+}));
+
+/** A link to a resume the caregiver keeps elsewhere (Google Drive, Dropbox, LinkedIn...). https only; empty clears it. */
+export const zResumeUrl = z.union([z.literal(''), z.null(),
+  z.string().trim().max(500, 'Use a link of 500 characters or fewer.').url('Enter a full link, starting with https://')
+    .refine(u => /^https:\/\/[^\s/]+\.[^\s/]+/i.test(u), 'Use a secure link that starts with https://')])
+  .transform(v => v || null);
+
 export const CARE_CATEGORIES = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring'];
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'occasional', 'live_in', 'temporary'];

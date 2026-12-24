@@ -154,6 +154,87 @@
   /** Read-only version of the grid. */
   const weekView = g => html`<table class="week view"><thead><tr><th></th>${DAYS.map(([, l]) => raw(html`<th scope="col">${l}</th>`))}</tr></thead><tbody>${SLOTS.map(([s, l]) => raw(html`<tr><th scope="row">${l}</th>${DAYS.map(([d]) => raw(g?.[d]?.includes(s) ? '<td class="on"><span class="sr">available</span>&#10003;</td>' : '<td></td>'))}</tr>`))}</tbody></table>`;
 
+  // ---------- Exact weekly availability with a time zone ----------
+  // Value: { tz: 'America/Chicago', days: { mon: [{ from: '09:00', to: '17:00' }] } }. Profiles saved before this
+  // format hold the older shift grid ({ mon: ['morning'] }): shown as before, and turned into times when edited.
+  const TIME_ZONES = [['America/New_York', 'Eastern Time'], ['America/Chicago', 'Central Time'], ['America/Denver', 'Mountain Time'],
+    ['America/Phoenix', 'Arizona Time'], ['America/Los_Angeles', 'Pacific Time'], ['America/Anchorage', 'Alaska Time'],
+    ['Pacific/Honolulu', 'Hawaii Time'], ['America/Puerto_Rico', 'Atlantic Time (Puerto Rico)']];
+  const tzName = tz => TIME_ZONES.find(([k]) => k === tz)?.[1] || (tz || '').replace(/_/g, ' ');
+  const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/New_York'; } catch { return 'America/New_York'; } };
+  const fmtTime = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const fmtRange = r => `${fmtTime(r.from)}–${fmtTime(r.to)}${r.to < r.from ? ' (next day)' : ''}`;
+  const SHIFT_TIMES = { morning: ['06:00', '12:00'], afternoon: ['12:00', '17:00'], evening: ['17:00', '22:00'], overnight: ['22:00', '06:00'] };
+  /** The older shift grid as time ranges (touching shifts joined). */
+  function gridToDays(g) {
+    const days = {};
+    for (const [d] of DAYS) {
+      const list = SLOTS.map(([k]) => k).filter(k => g?.[d]?.includes(k)).map(k => ({ from: SHIFT_TIMES[k][0], to: SHIFT_TIMES[k][1] }));
+      const merged = [];
+      for (const r of list) { const last = merged[merged.length - 1]; if (last && last.to === r.from) last.to = r.to; else merged.push({ ...r }); }
+      if (merged.length) days[d] = merged.slice(0, 3);
+    }
+    return days;
+  }
+  function availabilityText(av) {
+    if (!av?.days) return scheduleText(av);
+    const days = DAYS.filter(([k]) => av.days[k]?.length);
+    if (!days.length) return 'Not set';
+    return days.map(([k, l]) => `${l} ${av.days[k].map(fmtRange).join(', ')}`).join('; ') + ` (${tzName(av.tz)})`;
+  }
+  /** Read-only view: one line a day. */
+  function availabilityView(av) {
+    if (!av?.days) return weekView(av);
+    return html`<dl class="avail-view">${DAYS.map(([k, l]) => raw(html`<div><dt>${l}</dt><dd>${av.days[k]?.length ? av.days[k].map(fmtRange).join(', ') : raw('<span class="muted">Not available</span>')}</dd></div>`))}</dl><p class="muted">Times are in ${tzName(av.tz)}.</p>`;
+  }
+  /** Editor: a row per day (tick + up to 3 time ranges) and a time zone. read() returns { tz, days }. */
+  function availabilityEditor(container, value, { legend = 'When can you work?' } = {}) {
+    const days = value?.days || gridToDays(value || {});
+    const tz = value?.tz || deviceTz();
+    const zones = TIME_ZONES.some(([k]) => k === tz) ? TIME_ZONES : [...TIME_ZONES, [tz, tz.replace(/_/g, ' ')]];
+    const rangeRow = (r = { from: '09:00', to: '17:00' }) => html`<div class="range"><input type="time" class="field" step="900" aria-label="From" value="${r.from}"><span>to</span><input type="time" class="field" step="900" aria-label="To" value="${r.to}"><button type="button" class="linkish" data-remove>Remove</button></div>`;
+    container.innerHTML = html`<fieldset class="avail" data-field="availability"><legend>${legend}</legend>
+      <div class="avail-tz"><label class="lab" for="avail-tz">Time zone</label><select class="field" id="avail-tz">${zones.map(([k, l]) => raw(html`<option value="${k}" ${k === tz ? raw('selected') : ''}>${l}</option>`))}</select></div>
+      ${DAYS.map(([d, l]) => raw(html`<div class="avail-day" data-d="${d}"><label class="avail-on"><input type="checkbox" ${days[d]?.length ? raw('checked') : ''}> <b>${l}</b></label>
+        <div class="avail-ranges"><div class="list">${raw((days[d] || []).map(rangeRow).join(''))}</div><button type="button" class="linkish" data-add>+ Add another time</button></div>
+        <span class="muted avail-off">Not available</span></div>`))}
+      <p class="hint">An end time earlier than the start time means the shift ends the next morning. <button type="button" class="linkish" data-copy>Copy Monday's times to Tuesday–Friday</button></p></fieldset>`;
+    const row = d => $(`.avail-day[data-d="${d}"]`, container);
+    const sync = day => {
+      const on = $('input[type=checkbox]', day).checked, list = $('.list', day);
+      if (on && !list.children.length) list.insertAdjacentHTML('beforeend', rangeRow());
+      $('.avail-ranges', day).hidden = !on; $('.avail-off', day).hidden = on;
+      $('[data-add]', day).hidden = list.children.length >= 3;
+    };
+    container.addEventListener('change', e => { const day = e.target.closest('.avail-day'); if (day && e.target.type === 'checkbox') sync(day); });
+    container.addEventListener('click', e => {
+      const day = e.target.closest('.avail-day');
+      if (e.target.matches('[data-add]')) { $('.list', day).insertAdjacentHTML('beforeend', rangeRow({ from: '18:00', to: '22:00' })); sync(day); }
+      if (e.target.matches('[data-remove]')) { e.target.closest('.range').remove(); if (!$('.list', day).children.length) $('input[type=checkbox]', day).checked = false; sync(day); }
+      if (e.target.matches('[data-copy]')) {
+        const mon = row('mon'), monRanges = $$('.range', mon).map(r => $$('input', r).map(i => i.value));
+        for (const d of ['tue', 'wed', 'thu', 'fri']) {
+          const day2 = row(d);
+          $('input[type=checkbox]', day2).checked = $('input[type=checkbox]', mon).checked;
+          $('.list', day2).innerHTML = monRanges.map(([from, to]) => rangeRow({ from, to })).join('');
+          sync(day2);
+        }
+      }
+    });
+    $$('.avail-day', container).forEach(sync);
+    return {
+      read: () => {
+        const out = { tz: $('#avail-tz', container).value, days: {} };
+        for (const day of $$('.avail-day', container)) {
+          if (!$('input[type=checkbox]', day).checked) continue;
+          const ranges = $$('.range', day).map(r => { const [a, b] = $$('input', r); return { from: a.value, to: b.value }; }).filter(r => r.from && r.to);
+          if (ranges.length) out.days[day.dataset.d] = ranges;
+        }
+        return out;
+      },
+    };
+  }
+
   // ---------- Match display ----------
   const matchPill = m => (m ? html`<span class="match ${m.score >= 75 ? 'hi' : m.score >= 50 ? 'mid' : 'lo'}">${m.score}% match</span>` : '');
   const matchWhy = m => (!m ? '' : html`<details class="why"><summary>Why this match?</summary>${m.reasons.length ? raw(html`<ul class="good">${m.reasons.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}${m.gaps.length ? raw(html`<ul class="gap">${m.gaps.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}</details>`);
@@ -230,7 +311,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    weekGrid, weekView, matchPill, matchWhy, makeMap, deviceLocation,
+    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

@@ -1,6 +1,6 @@
 // Caregiver profile: employers can save, invite to a job, and message.
 (() => {
-  const { $, api, html, raw, rate, date, CATEGORY, EMPLOYMENT, weekView, toast, me, showErrors, busy } = CJB;
+  const { $, api, html, raw, rate, date, CATEGORY, EMPLOYMENT, availabilityView, toast, me, showErrors, busy } = CJB;
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#cg');
   const list = xs => (xs?.length ? raw(html`<ul class="tags">${xs.map(x => raw(html`<li>${x}</li>`))}</ul>`) : raw('<p class="muted">None listed</p>'));
@@ -37,13 +37,14 @@
     box.innerHTML = html`<div class="detail">
       <div class="detail-main">
         <section class="card"><h2>About</h2>${para(c.intro) || raw('<p class="muted">No introduction yet.</p>')}</section>
-        <section class="card"><h2>Availability</h2>${c.availability ? raw(weekView(c.availability)) : raw('<p class="muted">This caregiver keeps their availability private. Ask them about it.</p>')}
+        <section class="card"><h2>Availability</h2>${c.availability ? raw(availabilityView(c.availability)) : raw('<p class="muted">This caregiver keeps their availability private. Ask them about it.</p>')}
           ${c.availableFrom ? raw(html`<p><b>Can start:</b> ${date(c.availableFrom)}</p>`) : ''}${c.hoursPerWeek ? raw(html`<p><b>Hours per week:</b> up to ${c.hoursPerWeek}</p>`) : ''}</section>
         <section class="card"><h2>Experience</h2><p><b>${c.experienceYears} years</b> of experience</p>${para(c.experienceText)}
           ${c.employment?.length ? raw(html`<h3>Work history</h3><ul class="history">${c.employment.map(e => raw(html`<li><b>${e.role}</b>, ${e.employerName}<br><span class="muted">${e.startDate ? date(e.startDate) : ''}${e.endDate ? ` to ${date(e.endDate)}` : e.startDate ? ' to present' : ''}</span>${e.description ? raw(html`<br>${e.description}`) : ''}</li>`))}</ul>`) : ''}
           ${c.education ? raw(html`<h3>Education</h3><p>${c.education}</p>`) : ''}</section>
         <section class="card"><h2>Skills and certifications</h2><h3>Skills</h3>${list(c.skills)}<h3>Certifications</h3>${list(c.certifications)}<h3>Languages</h3>${list(c.languages)}</section>
         ${c.references ? raw(html`<section class="card"><h2>References</h2>${c.references.length ? raw(html`<ul class="history">${c.references.map(r => raw(html`<li><b>${r.name}</b>${r.relationship ? `, ${r.relationship}` : ''}<br>${[r.phone, r.email].filter(Boolean).join(' · ')}</li>`))}</ul>`) : raw('<p class="muted">No references added.</p>')}
+          ${c.resumeUrl ? raw(html`<h3>Resume</h3><p><a href="${c.resumeUrl}" target="_blank" rel="noopener noreferrer">Open resume</a> <small class="muted">(link the caregiver shared)</small></p>`) : ''}
           ${c.documents?.length ? raw(html`<h3>Documents</h3><ul>${c.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a></li>`))}</ul>`) : ''}</section>`) : ''}
         <section class="card"><h2>Reviews</h2>${c.reviews.length ? raw(c.reviews.map(r => html`<blockquote class="review"><p>${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</p>${r.body ? raw(html`<p>${r.body}</p>`) : ''}<footer>${r.by}, ${date(r.createdAt)}</footer></blockquote>`).join('')) : raw('<p class="muted">No reviews yet.</p>')}</section>
       </div>

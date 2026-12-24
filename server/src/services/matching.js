@@ -35,6 +35,32 @@ function slots(grid) {
   return out;
 }
 
+// Job schedules use four shifts a day. Exact availability ({ tz, days }) is turned into those shifts:
+// a shift counts when the caregiver is free for at least half of it. Overnight runs 10pm to 6am the next day.
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const SHIFT_MINUTES = { morning: [360, 720], afternoon: [720, 1020], evening: [1020, 1320], overnight: [1320, 1800] };
+const toMinutes = t => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+export function availabilityGrid(av) {
+  if (!av || typeof av !== 'object') return {};
+  if (!av.days) return av; // the older shift grid
+  const week = 7 * 1440, free = new Uint8Array(week);
+  WEEK.forEach((d, i) => {
+    for (const r of av.days[d] || []) {
+      const from = toMinutes(r.from), to = toMinutes(r.to) > from ? toMinutes(r.to) : toMinutes(r.to) + 1440;
+      for (let t = from; t < to; t++) free[(i * 1440 + t) % week] = 1;
+    }
+  });
+  const grid = {};
+  WEEK.forEach((d, i) => {
+    for (const [shift, [a, b]] of Object.entries(SHIFT_MINUTES)) {
+      let n = 0;
+      for (let t = a; t < b; t++) n += free[(i * 1440 + t) % week];
+      if (n * 2 >= b - a) (grid[d] ??= []).push(shift);
+    }
+  });
+  return grid;
+}
+
 // ---------- individual factors ----------
 export function distanceFactor(miles, radius, maxTravel) {
   if (miles == null) return { score: 0.5, detail: 'Distance unknown' };
@@ -72,7 +98,7 @@ export function experienceFactor(required, have) {
 
 /** Weekly schedule overlap, then reduced if the caregiver can only start after the job's start date. */
 export function availabilityFactor(jobSchedule, jobStart, cgAvailability, cgAvailableFrom) {
-  const need = slots(jobSchedule), have = new Set(slots(cgAvailability));
+  const need = slots(jobSchedule), have = new Set(slots(availabilityGrid(cgAvailability)));
   let score, detail;
   if (!need.length) { score = 1; detail = 'Flexible schedule'; }
   else if (!have.size) { score = 0.5; detail = 'Weekly availability not shared yet'; }

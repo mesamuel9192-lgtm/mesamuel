@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  scoreMatch, distanceFactor, skillsFactor, experienceFactor, availabilityFactor, certificationsFactor, payFactor, DEFAULT_WEIGHTS,
+  scoreMatch, availabilityGrid, distanceFactor, skillsFactor, experienceFactor, availabilityFactor, certificationsFactor, payFactor, DEFAULT_WEIGHTS,
 } from '../src/services/matching.js';
 
 const job = {
@@ -81,6 +81,19 @@ test('availability: shift overlap, and a late start date lowers the score', () =
   assert.equal(late.score, 0.5); // 15 days late of 30
   assert.match(late.detail, /15 days after the job starts/);
   assert.match(onTime.detail, /Can start by/);
+});
+
+test('exact availability turns into job shifts (half a shift or more counts; overnight crosses midnight)', () => {
+  const av = { tz: 'America/Chicago', days: {
+    mon: [{ from: '09:00', to: '17:00' }],   // morning 3 of 6 h, afternoon all
+    tue: [{ from: '10:00', to: '12:00' }],   // 2 of 6 morning hours: not enough
+    fri: [{ from: '22:00', to: '06:00' }],   // Friday overnight
+    sun: [{ from: '18:00', to: '23:30' }],   // evening; 1.5 of 8 overnight hours
+  } };
+  assert.deepEqual(availabilityGrid(av), { mon: ['morning', 'afternoon'], fri: ['overnight'], sun: ['evening'] });
+  assert.deepEqual(availabilityGrid({ mon: ['morning'] }), { mon: ['morning'] }); // older format kept
+  const sched = { mon: ['morning'], fri: ['overnight'], tue: ['morning'] };
+  assert.equal(availabilityFactor(sched, null, av, null).score, 2 / 3);
 });
 
 test('pay compares hourly equivalents, including yearly salaries', () => {

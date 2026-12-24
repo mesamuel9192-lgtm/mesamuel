@@ -160,10 +160,35 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
   });
 
   test('caregiver profile saves availability, start date and its sharing choice', async () => {
-    const res = await cgNear.put('/api/caregiver/profile', { availability: { tue: ['evening', 'evening'] }, availableFrom: '2027-01-15', hoursPerWeek: 20, shareAvailability: true });
-    assert.deepEqual(res.body.profile.availability, { tue: ['evening'] });
+    const res = await cgNear.put('/api/caregiver/profile', {
+      availability: { tz: 'America/Chicago', days: { tue: [{ from: '22:00', to: '06:00' }, { from: '13:30', to: '17:00' }], sat: [] } },
+      availableFrom: '2027-01-15', hoursPerWeek: 20, shareAvailability: true,
+    });
+    assert.deepEqual(res.body.profile.availability, { tz: 'America/Chicago', days: { tue: [{ from: '13:30', to: '17:00' }, { from: '22:00', to: '06:00' }] } });
     assert.equal(res.body.profile.availableFrom, '2027-01-15');
-    await cgNear.put('/api/caregiver/profile', { availability: { mon: ['morning'], wed: ['morning'] } });
+    await cgNear.put('/api/caregiver/profile', { availability: { tz: 'America/New_York', days: { mon: [{ from: '07:00', to: '12:00' }], wed: [{ from: '06:00', to: '11:30' }] } } });
+  });
+
+  test('availability needs a real time zone and real times; the old shift grid is no longer accepted', async () => {
+    for (const availability of [
+      { tz: 'Mars/Olympus', days: { mon: [{ from: '09:00', to: '17:00' }] } },
+      { tz: 'America/Chicago', days: { mon: [{ from: '9am', to: '17:00' }] } },
+      { tz: 'America/Chicago', days: { mon: [{ from: '09:00', to: '09:00' }] } },
+      { tz: 'America/Chicago', days: { mon: Array(4).fill({ from: '09:00', to: '10:00' }) } },
+      { mon: ['morning'] },
+    ]) assert.equal((await cgNear.put('/api/caregiver/profile', { availability })).status, 400, JSON.stringify(availability));
+  });
+
+  test('resume link: https only, shown to related employers only, and can be removed', async () => {
+    for (const resumeUrl of ['http://example.com/cv.pdf', 'javascript:alert(1)', 'not a link', 'https://' + 'a'.repeat(600) + '.com'])
+      assert.equal((await cgNear.put('/api/caregiver/profile', { resumeUrl })).status, 400, resumeUrl);
+    const url = 'https://drive.example.com/file/d/abc123/view';
+    const saved = await cgNear.put('/api/caregiver/profile', { resumeUrl: url });
+    assert.equal(saved.body.profile.resumeUrl, url);
+    assert.equal((await cgNear.get(`/api/caregivers/${cgNear.user.id}`)).body.caregiver.resumeUrl, url); // own profile
+    assert.equal((await client().get(`/api/caregivers/${cgNear.user.id}`)).body.caregiver.resumeUrl, undefined);
+    assert.equal((await cgNear.put('/api/caregiver/profile', { resumeUrl: '' })).body.profile.resumeUrl, null);
+    await cgNear.put('/api/caregiver/profile', { resumeUrl: url });
   });
 
   test('rejects an unknown ZIP code', async () => {

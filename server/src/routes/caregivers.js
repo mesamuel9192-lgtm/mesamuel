@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
 import {
-  parse, notFound, zText, zZip, zDate, zTags, zWeekGrid, zEmail, zPhone, paging,
+  parse, notFound, zText, zZip, zDate, zTags, zAvailability, zResumeUrl, zEmail, zPhone, paging,
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
 import { requireRole } from '../middleware/auth.js';
@@ -36,6 +36,7 @@ async function ownProfile(userId) {
     education: p.education, languages: p.languages,
     availability: p.availability, availableFrom: p.available_from, hoursPerWeek: p.hours_per_week,
     shareAvailability: p.share_availability,
+    resumeUrl: p.resume_url,
     employmentTypes: p.employment_types, rateMin: p.rate_min, rateMax: p.rate_max,
     hasTransportation: p.has_transportation, maxTravelMiles: p.max_travel_miles,
     isVisible: p.is_visible,
@@ -59,7 +60,8 @@ const profileSchema = z.object({
   certifications: zTags(20).optional(),
   education: zText(1000).nullable().optional(),
   languages: zTags(10).optional(),
-  availability: zWeekGrid.optional(),
+  availability: zAvailability.optional(),
+  resumeUrl: zResumeUrl.optional(),
   availableFrom: zDate.nullable().optional(),
   hoursPerWeek: z.number().int().min(1).max(80).nullable().optional(),
   shareAvailability: z.boolean().optional(),
@@ -95,6 +97,7 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
   col('education', b.education); col('languages', b.languages);
   col('availability', b.availability === undefined ? undefined : JSON.stringify(b.availability));
   col('available_from', b.availableFrom); col('hours_per_week', b.hoursPerWeek); col('share_availability', b.shareAvailability);
+  col('resume_url', b.resumeUrl);
   col('employment_types', b.employmentTypes); col('rate_min', b.rateMin); col('rate_max', b.rateMax);
   col('has_transportation', b.hasTransportation); col('max_travel_miles', b.maxTravelMiles); col('is_visible', b.isVisible);
 
@@ -171,7 +174,7 @@ r.get('/caregivers/map', async (req, res) => {
 r.get('/caregivers/:id', async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Caregiver not found.');
   const row = await js.one(
-    `SELECT ${CAREGIVER_CARD_SQL}, p.intro, p.experience_text, p.education, p.is_visible,
+    `SELECT ${CAREGIVER_CARD_SQL}, p.intro, p.experience_text, p.education, p.is_visible, p.resume_url,
             u.email, u.phone, u.show_email, u.show_phone, u.preferred_contact, u.best_time_to_contact
        FROM users u JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
       WHERE u.id=$1 AND u.status='active'`,
@@ -205,6 +208,7 @@ r.get('/caregivers/:id', async (req, res) => {
       `SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 AND j.employer_id=$2
        UNION SELECT 1 FROM invitations WHERE caregiver_id=$1 AND employer_id=$2 LIMIT 1`, [row.id, viewer.id]));
     if (related) {
+      profile.resumeUrl = row.resume_url;
       profile.references = await js.many('SELECT name, relationship, phone, email FROM caregiver_references WHERE caregiver_id=$1', [row.id]);
       profile.documents = (await js.many("SELECT * FROM files WHERE owner_id=$1 AND kind IN ('resume','document') ORDER BY created_at DESC", [row.id])).map(f => fileOut(f, 'jobseeker'));
     }

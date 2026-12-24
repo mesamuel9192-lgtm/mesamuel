@@ -603,3 +603,17 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 .geo-bar .geo-note{margin:0}
 .btn.sm{min-height:40px;padding:6px 18px;font-size:15px}
 .btn[disabled]{opacity:.7;cursor:default}
+
+/* Exact weekly availability (time ranges + time zone) */
+.avail{border:0;padding:0;margin:0 0 12px}.avail legend{font-weight:700;margin-bottom:8px}
+.avail-tz{max-width:320px;margin-bottom:10px}
+.avail-day{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line,#e3e0d8)}
+.avail-on{display:flex;gap:8px;align-items:center;padding-top:8px;cursor:pointer}
+.avail-off{padding-top:8px}
+.avail-ranges .list{display:grid;gap:6px}
+.avail .range{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.avail .range input[type=time]{width:auto;min-width:0;max-width:150px}
+.avail [data-add]{margin-top:6px}
+.avail-view{display:grid;gap:4px;margin:0}.avail-view div{display:grid;grid-template-columns:60px 1fr;gap:10px}
+.avail-view dt{font-weight:700}.avail-view dd{margin:0}
+@media (max-width:520px){.avail-day{grid-template-columns:1fr}.avail-on,.avail-off{padding-top:0}}

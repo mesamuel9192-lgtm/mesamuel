@@ -1,6 +1,6 @@
 // Map + list search for caregivers (families) or jobs (caregivers).
 (() => {
-  const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, deviceLocation, scheduleText, date } = CJB;
+  const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, deviceLocation, scheduleText, availabilityText, date } = CJB;
   const params = new URLSearchParams(location.search);
   const type = params.get('type') === 'jobs' ? 'jobs' : 'caregivers';
   const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
@@ -45,7 +45,7 @@
     <div><div class="rhead"><h2><a href="caregiver.html?id=${c.id}">${c.name}</a></h2></div>
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp · ${c.location ? `${c.location.city}, ${c.location.state}` : ''} · ${miles(c.distanceMiles)}</p>
-    ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${scheduleText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
+    ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
     <p class="meta">${c.verified.email && c.verified.phone ? raw('<span class="tick">Email and phone verified</span>') : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
     <div class="ractions"><a class="btn main sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
 

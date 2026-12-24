@@ -103,7 +103,7 @@ export async function caregiverWithProfile(profile = {}, opts = {}) {
   const res = await c.put('/api/caregiver/profile', {
     headline: 'Experienced caregiver', careCategories: ['senior-care'], experienceYears: 5,
     skills: ['Companionship', 'Meal prep'], certifications: ['CPR'],
-    availability: { mon: ['morning'], wed: ['morning'] }, availableFrom: '2026-01-01', rateMin: 20,
+    availability: { tz: 'America/New_York', days: { mon: [{ from: '07:00', to: '12:00' }], wed: [{ from: '06:00', to: '11:30' }] } }, availableFrom: '2026-01-01', rateMin: 20,
     zip: opts.zip || '60614', ...profile,
   });
   if (res.status !== 200) throw new Error('profile failed: ' + JSON.stringify(res.body));

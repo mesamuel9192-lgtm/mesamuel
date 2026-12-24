@@ -65,6 +65,23 @@ components:
       description: Weekly availability or schedule.
       example: { mon: [morning, afternoon], sat: [evening] }
       additionalProperties: { type: array, items: { type: string, enum: [morning, afternoon, evening, overnight] } }
+    Availability:
+      type: object
+      description: >-
+        A caregiver's weekly availability with exact times in one IANA time zone. Up to 3 ranges a day; a range whose
+        end is earlier than its start ends the next day. Profiles saved before this format may still hold a WeekGrid.
+        For matching, it is turned into job shifts (morning 6-12, afternoon 12-5, evening 5-10, overnight 10pm-6am):
+        a shift counts when at least half of it is covered.
+      required: [tz, days]
+      example: { tz: America/Chicago, days: { mon: [{ from: '09:00', to: '17:00' }], fri: [{ from: '22:00', to: '06:00' }] } }
+      properties:
+        tz: { type: string, example: America/Chicago }
+        days:
+          type: object
+          additionalProperties:
+            type: array
+            maxItems: 3
+            items: { type: object, required: [from, to], properties: { from: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }, to: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' } } }
     Match:
       type: object
       properties:
@@ -116,7 +133,7 @@ components:
         certifications: { type: array, items: { type: string } }
         experienceYears: { type: number }
         rate: { type: object, properties: { min: { type: number }, max: { type: number } } }
-        availability: { $ref: '#/components/schemas/WeekGrid' }
+        availability: { oneOf: [{ $ref: '#/components/schemas/Availability' }, { $ref: '#/components/schemas/WeekGrid' }] }
         availableFrom: { type: string, format: date, nullable: true, description: Earliest start date. Null when the caregiver doesn't share availability. }
         hoursPerWeek: { type: integer, nullable: true }
         location: { $ref: '#/components/schemas/Place' }
@@ -212,10 +229,10 @@ paths:
     put:
       tags: [Caregivers]
       summary: Update my caregiver profile
-      description: Send only the fields to change. `employment` and `references` replace the whole list. `availability`, `availableFrom` and `hoursPerWeek` describe when you can work; `shareAvailability` controls whether employers see them. `deviceLocation` (optional) improves distance matching and is never shown.
+      description: Send only the fields to change. `employment` and `references` replace the whole list. `availability` (time ranges in a time zone; see the Availability schema), `availableFrom` and `hoursPerWeek` describe when you can work; `resumeUrl` is an https link to your resume (empty or null removes it), shown only to employers you applied to or who invited you; `shareAvailability` controls whether employers see them. `deviceLocation` (optional) improves distance matching and is never shown.
       responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/Error' } }
   /api/caregiver/profile/photo: { post: { tags: [Caregivers], summary: Upload profile photo (multipart field "file"; JPG/PNG/WebP), responses: { '201': { description: Uploaded } } } }
-  /api/caregiver/documents: { post: { tags: [Caregivers], summary: 'Upload resume (?kind=resume, PDF) or document (PDF/JPG/PNG); multipart field "file"', responses: { '201': { description: Uploaded } } } }
+  /api/caregiver/documents: { post: { tags: [Caregivers], summary: 'Upload a document (PDF/JPG/PNG); multipart field "file". Resumes are shared as a link (resumeUrl on the profile); ?kind=resume PDF uploads still work for older clients', responses: { '201': { description: Uploaded } } } }
   /api/caregivers/nearby:
     get:
       tags: [Caregivers]
