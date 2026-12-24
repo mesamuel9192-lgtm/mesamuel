@@ -72,7 +72,7 @@
         p => { const card = $(`#r-${CSS.escape(p.id)}`); if (card) { $$('.rcard.hl').forEach(c => c.classList.remove('hl')); card.classList.add('hl'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
       $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => {
         const p = pts.points.find(x => x.id === b.closest('.rcard').dataset.id);
-        if (p?._marker) { map.map.setView(p._marker.getLatLng(), Math.max(map.map.getZoom(), 12)); p._marker.openPopup(); $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        if (p) { map.focus(p.id); $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
       }));
       const pages = Math.ceil(list.total / list.pageSize);
       $('#pager').innerHTML = pages > 1 ? html`<button type="button" class="btn line sm" data-p="${page - 1}" ${page <= 1 ? raw('disabled') : ''}>Previous</button><span>Page ${page} of ${pages}</span><button type="button" class="btn line sm" data-p="${page + 1}" ${page >= pages ? raw('disabled') : ''}>Next</button>` : '';

@@ -86,5 +86,5 @@ export const zResumeUrl = z.union([z.literal(''), z.null(),
     .refine(u => /^https:\/\/[^\s/]+\.[^\s/]+/i.test(u), 'Use a secure link that starts with https://')])
   .transform(v => v || null);
 
-export const CARE_CATEGORIES = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring'];
+export const CARE_CATEGORIES = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring', 'dishwashing'];
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'occasional', 'live_in', 'temporary'];

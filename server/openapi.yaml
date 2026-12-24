@@ -104,7 +104,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
-        careCategory: { type: string, enum: [child-care, senior-care, adult-care, pet-care, housekeeping, tutoring] }
+        careCategory: { type: string, enum: [child-care, senior-care, adult-care, pet-care, housekeeping, tutoring, dishwashing] }
         employer: { type: object, properties: { id: { type: string }, name: { type: string }, type: { type: string }, verified: { type: boolean } } }
         location: { $ref: '#/components/schemas/Place' }
         mapPoint: { $ref: '#/components/schemas/MapPoint' }

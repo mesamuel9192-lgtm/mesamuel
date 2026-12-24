@@ -117,7 +117,7 @@
   }
 
   // ---------- Labels and formatting ----------
-  const CATEGORY = { 'child-care': 'Child care', 'senior-care': 'Senior care', 'adult-care': 'Adult care', 'pet-care': 'Pet care', housekeeping: 'Housekeeping', tutoring: 'Tutoring' };
+  const CATEGORY = { 'child-care': 'Child care', 'senior-care': 'Senior care', 'adult-care': 'Adult care', 'pet-care': 'Pet care', housekeeping: 'Housekeeping', tutoring: 'Tutoring', dishwashing: 'Dishwasher / Dish cleaner' };
   const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
@@ -239,35 +239,131 @@
   const matchPill = m => (m ? html`<span class="match ${m.score >= 75 ? 'hi' : m.score >= 50 ? 'mid' : 'lo'}">${m.score}% match</span>` : '');
   const matchWhy = m => (!m ? '' : html`<details class="why"><summary>Why this match?</summary>${m.reasons.length ? raw(html`<ul class="good">${m.reasons.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}${m.gaps.length ? raw(html`<ul class="gap">${m.gaps.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}</details>`);
 
-  // ---------- Maps (Leaflet + OpenStreetMap) ----------
-  function makeMap(el) {
+  // ---------- Maps ----------
+  // Google Maps when the server has a Google Maps key (GET /api/meta), otherwise OpenStreetMap (Leaflet).
+  // Points are ZIP-centre approximations: never anyone's address. Scored points are drawn as "92%" tags.
+  let metaP = null;
+  const siteMeta = () => (metaP ??= request('GET', '/api/meta').catch(() => ({})));
+  let googleP = null, googleFailed = false;
+  function loadGoogle(key) {
+    return (googleP ??= new Promise((resolve, reject) => {
+      if (window.google?.maps?.Map) return resolve(window.google.maps);
+      const cb = '__cjbMapsReady';
+      window[cb] = () => resolve(window.google.maps);
+      window.gm_authFailure = () => { googleFailed = true; document.dispatchEvent(new Event('cjb:google-failed')); };
+      const s = document.createElement('script');
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&callback=${cb}`;
+      s.async = true; s.onerror = () => reject(new Error('Google Maps did not load'));
+      setTimeout(() => reject(new Error('Google Maps took too long')), 12000);
+      document.head.appendChild(s);
+    }));
+  }
+  const fitClass = s => (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo');
+  const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}">${p.score != null ? p.score + '%' : ''}</span>`;
+  // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
+  function spread(points) {
+    const seen = {};
+    return points.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lng)).map(p => {
+      const k = p.lat.toFixed(4) + ',' + p.lng.toFixed(4); const n = seen[k] = (seen[k] || 0) + 1;
+      const off = n > 1 ? 0.0025 * Math.sqrt(n) : 0, ang = n * 2.4;
+      return { p, lat: p.lat + off * Math.sin(ang), lng: p.lng + off * Math.cos(ang) };
+    });
+  }
+  const legendHtml = '<div class="map-legend" aria-hidden="true"><span><span class="pin hi">90%</span>Strong fit (75%+)</span><span><span class="pin mid">60%</span>Good fit (50-74%)</span><span><span class="pin lo">30%</span>Partial fit</span><span class="muted">Pins show approximate areas, never addresses.</span></div>';
+
+  function leafletMap(el) {
     if (!window.L) { el.innerHTML = '<p class="empty">The map could not load.</p>'; return null; }
     const map = L.map(el, { scrollWheelZoom: false }).setView([39.8, -98.6], 4);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
     const layer = L.layerGroup().addTo(map);
-    let circle = null;
+    let circle = null, byId = {};
     return {
-      map,
-      /** Draw the search circle and the result points. Points are ZIP-centre approximations. */
+      focus(id) { const m = byId[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); } },
+      highlight(id) {
+        for (const [k, m] of Object.entries(byId)) { m.getElement()?.querySelector('.pin')?.classList.toggle('active', k === id); m.setZIndexOffset?.(k === id ? 5000 : (m.options.zIndexOffset0 ??= m.options.zIndexOffset)); }
+      },
       show(origin, radiusMiles, points, popup, onClick) {
-        layer.clearLayers();
+        layer.clearLayers(); byId = {};
         if (circle) circle.remove();
         if (origin) {
-          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#0c4f43', weight: 1.5, fillOpacity: 0.04 }).addTo(map);
+          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#635BFF', weight: 1.5, fillColor: '#635BFF', fillOpacity: 0.04 }).addTo(map);
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
         }
-        // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
-        const seen = {};
-        for (const p of points) {
-          const k = p.lat.toFixed(4) + ',' + p.lng.toFixed(4); const n = seen[k] = (seen[k] || 0) + 1;
-          const off = n > 1 ? 0.0025 * Math.sqrt(n) : 0, ang = n * 2.4;
-          const m = L.circleMarker([p.lat + off * Math.sin(ang), p.lng + off * Math.cos(ang)], { radius: 9, color: '#083a31', weight: 2, fillColor: '#ffdc82', fillOpacity: 0.95 }).addTo(layer);
-          m.bindPopup(popup(p));
+        const placed = spread(points);
+        if (placed.length > 1) map.fitBounds(L.latLngBounds(placed.map(x => [x.lat, x.lng])), { padding: [48, 48], maxZoom: 13 });
+        else if (placed.length === 1) map.setView([placed[0].lat, placed[0].lng], 12);
+        for (const { p, lat, lng } of placed) {
+          const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinHtml(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(layer);
+          m.bindPopup(popup(p), { offset: [0, -10] }); byId[p.id] = m;
           if (onClick) m.on('click', () => onClick(p));
-          p._marker = m;
         }
         setTimeout(() => map.invalidateSize(), 50);
       },
+    };
+  }
+
+  function googleMap(el, maps) {
+    el.innerHTML = '';
+    const map = new maps.Map(el, { center: { lat: 39.8, lng: -98.6 }, zoom: 4, gestureHandling: 'cooperative', streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false });
+    const info = new maps.InfoWindow({ pixelOffset: new maps.Size(0, -14) });
+    // An HTML tag on the map (no Map ID needed, unlike advanced markers).
+    class Tag extends maps.OverlayView {
+      constructor(pos, html, onClick) {
+        super(); this.pos = pos; this.div = document.createElement('div'); this.div.className = 'pin-wrap'; this.div.innerHTML = html;
+        this.div.addEventListener('click', e => { e.stopPropagation(); onClick(); });
+      }
+      onAdd() { this.getPanes().overlayMouseTarget.appendChild(this.div); }
+      draw() { const pt = this.getProjection().fromLatLngToDivPixel(this.pos); if (pt) { this.div.style.left = pt.x + 'px'; this.div.style.top = pt.y + 'px'; } }
+      onRemove() { this.div.remove(); }
+    }
+    let shapes = [], byId = {};
+    const open = e => { info.setContent(e.html); info.setPosition(e.pos); info.open({ map }); };
+    return {
+      focus(id) { const e = byId[id]; if (e) { map.setCenter(e.pos); map.setZoom(Math.max(map.getZoom(), 12)); open(e); } },
+      highlight(id) {
+        for (const [k, e] of Object.entries(byId)) { e.tag.div.querySelector('.pin')?.classList.toggle('active', k === id); e.tag.div.style.zIndex = k === id ? '1000' : String(e.score || 0); }
+      },
+      show(origin, radiusMiles, points, popup, onClick) {
+        shapes.forEach(s => s.setMap(null)); shapes = []; byId = {};
+        if (origin) {
+          const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#635BFF', strokeWeight: 1.5, fillColor: '#635BFF', fillOpacity: 0.04, clickable: false });
+          shapes.push(c); map.fitBounds(c.getBounds(), 10);
+        }
+        const placed = spread(points);
+        if (placed.length) {
+          const b = new maps.LatLngBounds(); placed.forEach(x => b.extend({ lat: x.lat, lng: x.lng }));
+          map.fitBounds(b, 56);
+          maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 13) map.setZoom(13); });
+        }
+        for (const { p, lat, lng } of placed) {
+          const e = { pos: new maps.LatLng(lat, lng), html: popup(p), score: p.score };
+          e.tag = new Tag(e.pos, pinHtml(p), () => { open(e); if (onClick) onClick(p); });
+          e.tag.div.style.zIndex = String(p.score || 0); e.tag.setMap(map); shapes.push(e.tag); byId[p.id] = e;
+        }
+      },
+    };
+  }
+
+  /** A map in el. Returns at once; show() draws as soon as the map is ready. */
+  function makeMap(el, { legend = false } = {}) {
+    if (legend) el.insertAdjacentHTML('afterend', legendHtml);
+    let last = null, impl = null;
+    const ready = siteMeta().then(async meta => {
+      const key = meta?.map?.googleMapsKey;
+      if (key && !googleFailed) {
+        try {
+          const g = googleMap(el, await loadGoogle(key));
+          document.addEventListener('cjb:google-failed', () => { el.innerHTML = ''; impl = leafletMap(el); if (impl && last) impl.show(...last); }, { once: true });
+          return g;
+        } catch { el.innerHTML = ''; }
+      }
+      return leafletMap(el);
+    });
+    ready.then(m => { impl ??= m; });
+    return {
+      show: (...args) => { last = args; ready.then(() => impl?.show(...args)); },
+      focus: id => ready.then(() => impl?.focus(id)),
+      highlight: id => ready.then(() => impl?.highlight(id)),
     };
   }
 

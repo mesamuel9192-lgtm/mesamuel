@@ -78,7 +78,7 @@ const write = (file, vars) => {
   fs.writeFileSync(path.join(SERVER_DIR, file), body, { mode: 0o600 });
   console.log(`wrote server/${file} (${Object.keys(vars).length} settings)`);
 };
-write('.env.vercel-site', { SERVE: 'site', ...shared, CRON_SECRET: env.CRON_SECRET });
+write('.env.vercel-site', { SERVE: 'site', ...shared, CRON_SECRET: env.CRON_SECRET, ...(env.GOOGLE_MAPS_API_KEY ? { GOOGLE_MAPS_API_KEY: env.GOOGLE_MAPS_API_KEY } : {}) });
 write('.env.vercel-admin', { SERVE: 'admin', ...shared });
 
 if (problems.length) {

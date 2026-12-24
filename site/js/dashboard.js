@@ -290,30 +290,25 @@
       wire(main, { '[data-del-doc]': b => { if (confirm('Delete this file?')) act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); CG.profile(); }); } });
     },
 
-    async recommended(q) {
-      const radius = q.get('radius') || '';
-      const r = await api.get(`/api/caregiver/recommended-jobs?pageSize=50${radius ? '&radius=' + radius : ''}${q.get('all') ? '&allCategories=true' : ''}`);
-      if (r.needsLocation) { main.innerHTML = h2('Recommended jobs') + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Complete your profile</a>'); return; }
-      main.innerHTML = h2('Recommended jobs', radiusPicker(r.radius, 'recommended', q.get('all'))) +
-        html`<p class="muted">Ranked for you by distance, skills, experience, availability and start date, and certifications. ${r.total} jobs within ${r.radius} miles of ${r.origin.label}.</p>` +
+    async recommended(q, sec = 'recommended') {
+      const radius = q.get('radius') || '', cat = q.get('cat') || (q.get('all') ? 'all' : (sec === 'map' ? 'all' : ''));
+      const title = sec === 'map' ? 'Jobs near you' : 'Recommended jobs';
+      const qs = new URLSearchParams({ pageSize: 50 });
+      if (radius) qs.set('radius', radius);
+      if (cat === 'all') qs.set('allCategories', 'true'); else if (cat && CATEGORY[cat]) qs.set('category', cat);
+      const r = await api.get(`/api/caregiver/recommended-jobs?${qs}`);
+      if (r.needsLocation) { main.innerHTML = h2(title) + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Complete your profile</a>'); return; }
+      main.innerHTML = h2(title, radiusPicker(r.radius, sec, cat === 'all' ? '1' : '')) + catChips(cat, sec) +
+        html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}, ranked for you by distance, skills, experience, availability and start date, and certifications.</p>` +
         (!r.profileComplete ? html`<p class="note">Add your skills and weekly availability to your <a href="#profile">profile</a> for better matches.</p>` : '') +
-        (r.results.length ? html`<div class="cards-list">${r.results.map(j => raw(jobItem(j, html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)))}</div>`
-          : empty('No matching jobs here yet.', '<a class="btn line" href="#recommended?radius=50&all=1">Widen the search</a>'));
-      wireRadius('recommended');
+        (r.results.length ? splitView(r.results.map(j => jobTile(j, html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of recommended jobs')
+          : empty('No matching jobs here yet.', `<a class="btn line" href="#${sec}?radius=50&cat=all">Widen the search</a>`));
+      if (r.results.length) showJobs(r);
+      wireRadius(sec);
       wire(main, { '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
 
-    async map(q) {
-      const r = await api.get(`/api/caregiver/recommended-jobs?pageSize=50${q.get('radius') ? '&radius=' + q.get('radius') : ''}&allCategories=true`);
-      if (r.needsLocation) { main.innerHTML = h2('Nearby jobs map') + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Complete your profile</a>'); return; }
-      main.innerHTML = h2('Nearby jobs map', radiusPicker(r.radius, 'map')) + '<div class="split"><div class="map" id="dmap"></div><div class="results-col"><div class="cards-list" id="mlist"></div></div></div>';
-      $('#mlist').innerHTML = r.results.map(j => html`<div id="r-${j.id}">${raw(jobItem(j, html`<a class="btn main sm" href="job.html?id=${j.id}">View job</a>`))}</div>`).join('') || empty('No jobs within this distance.');
-      const m = makeMap($('#dmap'));
-      m?.show(r.origin, r.radius, r.results.map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, j })),
-        p => `<b>${esc(p.j.title)}</b><br>${esc(pay(p.j.pay))} · ${p.j.match.score}% match<br><a href="job.html?id=${esc(p.id)}">View job</a>`,
-        p => $(`#r-${CSS.escape(p.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-      wireRadius('map');
-    },
+    map(q) { return CG.recommended(q, 'map'); },
 
     search() { location.href = 'search.html?type=jobs'; },
 
@@ -380,7 +375,65 @@
   // =====================================================================
   // Employer sections
   // =====================================================================
-  const cgItem = (c, extra = '') => html`<article class="item person">${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}<div>
+  // ---------- Recommendation views: photo cards on the left, map on the right ----------
+  const COVER = {
+    'child-care': 'images/care-child.jpg', 'senior-care': 'images/care-senior.jpg', 'adult-care': 'images/care-adult.jpg',
+    'pet-care': 'images/care-pet.jpg', housekeeping: 'images/care-housekeeping.jpg', tutoring: 'images/care-tutoring.jpg',
+    dishwashing: 'images/about-m14.jpg',
+  };
+  /** Short schedule for cards: days with the same hours grouped, e.g. "Mon–Fri morning/afternoon". */
+  function shortSchedule(v) {
+    const days = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+    const src = v?.days || v || {};
+    const fmt = x => (typeof x === 'string' ? x : `${x.from}–${x.to}`);
+    const groups = [];
+    days.forEach(([k, l], i) => {
+      const list = src[k] || [];
+      const key = list.map(fmt).join(typeof list[0] === 'string' ? '/' : ', ');
+      if (!key) return;
+      const g = groups[groups.length - 1];
+      if (g && g.key === key && g.last === i - 1) { g.to = l; g.last = i; } else groups.push({ key, from: l, to: l, last: i });
+    });
+    if (!groups.length) return 'Flexible';
+    return groups.map(g => `${g.from}${g.to !== g.from ? '–' + g.to : ''} ${g.key}`).join(' · ');
+  }
+  const fitBadge = m => (m ? html`<span class="fit ${m.score >= 75 ? 'hi' : m.score >= 50 ? 'mid' : 'lo'}">${m.score}% fit</span>` : '');
+  const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
+    <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${COVER[j.careCategory] || 'images/hero.jpg'}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
+    <div class="tile-body"><div class="tile-top"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
+    <p class="meta">${j.employer.name} · ${CATEGORY[j.careCategory] || ''}</p>
+    <p class="meta">${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''} · ${EMPLOYMENT[j.employmentType] || ''}</p>
+    <p class="meta">${shortSchedule(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
+    <p class="tile-price"><b>${pay(j.pay)}</b></p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
+  const cgTile = (c, extra = '') => html`<article class="tile" id="r-${c.id}" data-id="${c.id}">
+    <a class="tile-img person" href="caregiver.html?id=${c.id}" tabindex="-1" aria-hidden="true">${c.photoUrl ? raw(html`<img src="${c.photoUrl}" alt="" loading="lazy">`) : raw(html`<span class="initial">${c.name[0]}</span>`)}${raw(fitBadge(c.match))}</a>
+    <div class="tile-body"><div class="tile-top"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${c.verified?.email && c.verified?.phone ? raw('<span class="tick" title="Email and phone verified">Verified</span>') : ''}</div>
+    <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
+    <p class="meta">${c.experienceYears} yrs experience${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.location ? ` · ${c.location.city}` : ''}</p>
+    ${c.availability ? raw(html`<p class="meta">${shortSchedule(c.availability)}${c.availability.tz ? ` (${c.availability.tz.split('/').pop().replace(/_/g, ' ')} time)` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
+    <p class="tile-price"><b>${rate(c.rate)}</b></p>${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
+  const splitView = (tiles, label) => `<div class="rec-split"><div class="rec-list">${tiles}</div><div class="rec-mapcol"><div class="map rec-map" id="dmap" role="region" aria-label="${esc(label)}"></div></div></div>`;
+  const pinClick = p => {
+    $$('.tile.hl').forEach(t => t.classList.remove('hl'));
+    const t = $(`#r-${CSS.escape(p.id)}`); if (t) { t.classList.add('hl'); t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  };
+  /** Hovering a card lights up its pin. */
+  const linkMap = m => $$('.rec-list .tile').forEach(t => {
+    t.addEventListener('mouseenter', () => m.highlight(t.dataset.id));
+    t.addEventListener('focusin', () => m.highlight(t.dataset.id));
+  });
+  function showJobs(r) {
+    const m = makeMap($('#dmap'), { legend: true });
+    m.show(r.origin, r.radius,
+      r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j })),
+      p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><a href="job.html?id=${esc(p.id)}">View job</a></div>`,
+      pinClick);
+    linkMap(m);
+  }
+  /** Job-type chips above the job seeker's recommendations, like category tabs. */
+  const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY), ['all', 'All types']]
+    .map(([k, l]) => html`<a href="#${sec}${k ? `?cat=${k}` : ''}" ${current === k ? raw('aria-current="true"') : ''}>${l}</a>`).join('')}</nav>`;
+  const cgItem = (c, extra = '') => html`<article class="item person" id="r-${c.id}">${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}<div>
     <div class="rhead"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
     <p class="meta">${c.headline || ''}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.certifications?.length ? ` · ${c.certifications.join(', ')}` : ''}</p>
@@ -516,10 +569,18 @@
       const r = await api.get(`/api/employer/jobs/${jobId}/recommended-caregivers?pageSize=50${radius ? '&radius=' + radius : ''}${q.get('all') ? '&allCategories=true' : ''}`);
       main.innerHTML = h2('Recommended caregivers', radiusPicker(r.radius, 'recommended', q.get('all')).replace('<form class="radius"', `<form class="radius" data-job="${esc(jobId)}"`)) +
         html`<form class="inline-pick"><label for="pick-job">For job</label>${raw(select('pickjob', jobs.map(j => [j.id, j.title]), jobId).replace('id="f-pickjob"', 'id="pick-job"'))}</form>
-        <p class="muted">Ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically. ${r.total} caregivers within ${r.radius} miles.</p>` +
-        (r.results.length ? html`<div class="cards-list">${r.results.map(c => raw(cgItem(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)))}</div>`
+        <p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'caregiver' : 'caregivers'}</b> within ${r.radius} miles, ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically.</p>` +
+        (r.results.length ? splitView(r.results.map(c => cgTile(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)).join(''), 'Map of recommended caregivers')
           : empty('No caregivers match within this distance yet.', html`<a class="btn line" href="#recommended?job=${jobId}&radius=50&all=1">Widen the search</a>`));
       $('#pick-job').addEventListener('change', e => { location.hash = `recommended?job=${e.target.value}`; });
+      if (r.results.length) {
+        const m = makeMap($('#dmap'), { legend: true });
+        m.show(r.origin, r.radius,
+          r.results.filter(c => c.mapPoint).map(c => ({ id: c.id, lat: c.mapPoint.lat, lng: c.mapPoint.lng, score: c.match?.score, name: c.name, c })),
+          p => `<div class="pop"><b>${esc(p.c.name)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.c.headline || '')}<br>${esc(rate(p.c.rate))}${p.c.distanceMiles != null ? ` · about ${esc(miles(p.c.distanceMiles))}` : ''}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a></div>`,
+          pinClick);
+        linkMap(m);
+      }
       wireRadius('recommended');
       wireCaregiverActions(jobId);
     },

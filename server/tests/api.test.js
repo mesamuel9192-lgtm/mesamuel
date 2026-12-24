@@ -282,6 +282,28 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     assert.ok(!JSON.stringify(res.body).includes('@example.com'));
   });
 
+  test('Dishwasher / Dish cleaner jobs: employers post them, matching job seekers get them recommended', async () => {
+    const dishJob = await publishedJob(emp, {
+      title: 'Dishwasher for a busy kitchen', description: 'Evening shifts washing dishes and keeping the kitchen clean.',
+      careCategory: 'dishwashing', skills: ['Dishwashing', 'Kitchen cleaning'], certifications: [], experienceYears: 0,
+      schedule: { fri: ['evening'], sat: ['evening'] }, zip: '60614',
+    });
+    assert.equal(dishJob.careCategory, 'dishwashing');
+    const washer = await caregiverWithProfile({
+      careCategories: ['dishwashing'], skills: ['Dishwashing', 'Kitchen cleaning'], certifications: [],
+      availability: { tz: 'America/Chicago', days: { fri: [{ from: '16:00', to: '23:00' }], sat: [{ from: '16:00', to: '23:00' }] } },
+    }, { zip: '60614' });
+    const rec = await washer.get('/api/caregiver/recommended-jobs?radius=25');
+    assert.equal(rec.body.results[0].id, dishJob.id, 'only dishwashing jobs, the fitting one first');
+    assert.ok(rec.body.results.every(j => j.careCategory === 'dishwashing'));
+    assert.ok(rec.body.results[0].mapPoint, 'shown on the map');
+    const forJob = await emp.get(`/api/employer/jobs/${dishJob.id}/recommended-caregivers?radius=25`);
+    assert.equal(forJob.body.results[0].id, washer.user.id);
+    assert.ok(forJob.body.results[0].match.score >= 75);
+    assert.ok(forJob.body.origin.lat, 'job location for the map');
+    assert.equal((await emp.post('/api/employer/jobs', { title: 'x', careCategory: 'dish-washing' })).status, 400);
+  });
+
   test("employers can't see or manage other employers' jobs", async () => {
     const other = await signUp('employer');
     assert.equal((await other.get(`/api/employer/jobs/${job.id}`)).status, 404);
@@ -658,7 +680,11 @@ describe('four projects working together', { skip }, () => {
     const meta = await client().get('/api/meta');
     assert.equal(meta.status, 200);
     assert.ok(meta.body.categories.some(c => c.slug === 'senior-care'));
-    assert.equal(meta.body.map.provider, 'openstreetmap');
+    assert.ok(meta.body.categories.some(c => c.slug === 'dishwashing' && c.name === 'Dishwasher / Dish cleaner'));
+    assert.ok(meta.body.careCategories.includes('dishwashing'));
+    assert.equal(meta.body.map.provider, 'openstreetmap'); // no Google Maps key in tests
+    assert.equal(meta.body.map.googleMapsKey, null);
+    assert.ok(!String(meta.headers['content-security-policy']).includes('maps.googleapis.com'), 'Google scripts only allowed with a key');
   });
 
   test('health reports each project separately', async () => {

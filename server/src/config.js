@@ -77,6 +77,10 @@ export const config = {
   uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, onVercel ? 4 : 8) * 1024 * 1024,
   cronSecret: process.env.CRON_SECRET || '',
   testMode: process.env.TEST_MODE === '1',
+  // Google Maps JavaScript API browser key. It is sent to browsers (that is how Google Maps works), so it must be
+  // restricted in Google Cloud to this site's address (HTTP referrers) and to the Maps JavaScript API only.
+  // Empty: maps use OpenStreetMap instead.
+  googleMapsKey: (process.env.GOOGLE_MAPS_API_KEY || '').trim(),
 };
 
 export function assertConfig() {

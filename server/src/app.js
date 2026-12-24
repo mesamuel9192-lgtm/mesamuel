@@ -84,15 +84,23 @@ async function health(_req, res) {
 }
 
 function securityHeaders() {
+  // With a Google Maps key, allow what the Maps JavaScript API loads (Google's published CSP allowlist);
+  // without one, nothing from Google but the home page embed.
+  const g = config.googleMapsKey
+    ? { script: ['https://maps.googleapis.com', 'https://*.gstatic.com', "'unsafe-eval'", 'blob:'],
+        img: ['https://*.googleapis.com', 'https://*.gstatic.com', 'https://*.google.com', 'https://*.googleusercontent.com'],
+        connect: ['https://*.googleapis.com', 'https://*.google.com', 'https://*.gstatic.com', 'data:', 'blob:'] }
+    : { script: [], img: [], connect: [] };
   return helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc: ["'self'", ...g.script],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
-        connectSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org', ...g.img],
+        connectSrc: ["'self'", ...g.connect],
+        ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'] } : {}),
         // The home page map: Google Maps embed, centred on the visitor's area.
         frameSrc: ['https://www.google.com', 'https://maps.google.com'],
         objectSrc: ["'none'"],

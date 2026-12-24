@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, userDb } from '../db.js';
+import { config } from '../config.js';
 import { parse, notFound, forbidden, badRequest, conflict, paging, zText, zReqText, CARE_CATEGORIES, EMPLOYMENT_TYPES, DAYS, SLOTS, HttpError } from '../lib/http.js';
 import { requireAuth, requireRole, requireVerified } from '../middleware/auth.js';
 import { messageLimiter } from '../middleware/limits.js';
@@ -256,7 +257,7 @@ r.get('/meta', async (_req, res) => {
   res.json({
     careCategories: CARE_CATEGORIES, employmentTypes: EMPLOYMENT_TYPES, days: DAYS, slots: SLOTS,
     categories: cats, jobCategories: types, announcements: ann,
-    map: { provider: map.provider, defaultRadius: map.default_radius, maxRadius: map.max_radius, radiusOptions: map.radius_options },
+    map: { provider: config.googleMapsKey ? 'google' : 'openstreetmap', googleMapsKey: config.googleMapsKey || null, defaultRadius: map.default_radius, maxRadius: map.max_radius, radiusOptions: map.radius_options },
     invitationLimits: { free: limits.free, paid: limits.paid, windowDays: limits.window_days },
   });
 });
