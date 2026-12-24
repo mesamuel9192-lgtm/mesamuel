@@ -31,6 +31,8 @@ class Settings:
     website_db_url: str
     jooble_api_key: str
     user_agent: str
+    usajobs_api_key: str = ""
+    usajobs_email: str = ""          # USAJOBS asks for the email the key was issued to as the User-Agent
     http_timeout: float = 20.0
     min_host_interval: float = 1.0     # seconds between requests to the same host
     max_runtime: float = 900.0         # stop starting new sources after this many seconds
@@ -58,6 +60,8 @@ def load(env_file: str | None = None) -> Settings:
         website_db_url=website,
         jooble_api_key="" if test else pick("JOOBLE_API_KEY"),
         user_agent=f"CareJobBoardCollector/1.0 (+{site.rstrip('/')}/about.html)",
+        usajobs_api_key="" if test else pick("USAJOBS_API_KEY"),
+        usajobs_email="" if test else pick("USAJOBS_EMAIL"),
         max_runtime=float(pick("COLLECTOR_MAX_RUNTIME") or 900),
         jooble_daily_budget=int(pick("JOOBLE_DAILY_BUDGET") or 90),
     )

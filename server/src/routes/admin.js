@@ -27,6 +27,7 @@ import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
 import { trafficReport, trafficForIp } from '../services/traffic.js';
+import { dashboard } from '../services/dashboard.js';
 import collectorRoutes from './adminCollector.js';
 
 const r = Router();
@@ -310,6 +311,13 @@ r.get('/traffic/ip/:ip', requirePermission('analytics.view'), async (req, res) =
   const ip = String(req.params.ip);
   if (!/^[0-9a-f.:]{3,45}$/i.test(ip)) throw badRequest('Not an IP address.');
   res.json({ ip, events: await trafficForIp(ip).catch(e => { if (e.code === '22P02') throw badRequest('Not an IP address.'); throw e; }) });
+});
+
+/** GET /api/admin/dashboard?days=7|14|30|90: stat cards and charts; only the blocks this admin may see. */
+r.get('/dashboard', async (req, res) => {
+  const perms = req.admin.role === 'super_admin' ? null
+    : new Set((await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission));
+  res.json(await dashboard(req.query.days, p => !perms || perms.has(p)));
 });
 
 r.get('/reports', requirePermission('reports.review'), async (req, res) => {

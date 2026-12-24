@@ -12,7 +12,7 @@ Only sources that allow it:
 | `lever` | The public Lever Postings API (`api.lever.co/v0/postings`) | Company name, e.g. `pointclickcare` |
 | `ashby` | The public Ashby Job Board API | Board name |
 | `rss` | An RSS or Atom feed the employer publishes. robots.txt is respected. | Feed URL (https) |
-| `authorized_api` | A licensed job-search API. Today that is Jooble, which needs `JOOBLE_API_KEY` and is limited to 90 requests a day. | `jooble` |
+| `authorized_api` | A licensed job-search API: Jooble (needs `JOOBLE_API_KEY`, limited to 90 requests a day) or USAJOBS, the federal government's official job board (needs `USAJOBS_API_KEY`; collects only announcements open to the public, each with its closing date). | `jooble`, `usajobs` |
 
 The collector does not scrape web pages, sign in, get around paywalls or CAPTCHAs, or ignore robots.txt. Every source needs a note saying why collecting from it is permitted. Admins can't enable a source without one.
 
@@ -46,11 +46,12 @@ Settings come from the environment or an env file:
 - `EMPLOYER_MIGRATION_DB_URL` (or `COLLECTOR_EMPLOYER_DB_URL`)
 - `WEBSITE_MIGRATION_DB_URL` (ZIP-code lookups)
 - `JOOBLE_API_KEY` (optional)
+- `USAJOBS_API_KEY` and `USAJOBS_EMAIL` (optional; USAJOBS asks for the email the key was issued to as the User-Agent)
 - `APP_URL` (used in the User-Agent)
 
 ## Schedule
 
-`.github/workflows/collector.yml` runs every 3 hours. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
+`.github/workflows/collector.yml` runs every 3 hours. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`, `USAJOBS_API_KEY` and `USAJOBS_EMAIL`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
 
 ## Tests
 

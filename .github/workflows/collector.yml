@@ -3,6 +3,8 @@
 #   EMPLOYER_MIGRATION_DB_URL  Employer project (jobs, sources, runs)
 #   WEBSITE_MIGRATION_DB_URL   Website project (ZIP codes, read-only use)
 #   JOOBLE_API_KEY             optional: the licensed Jooble search API
+#   USAJOBS_API_KEY            optional: the USAJOBS Search API (federal jobs)
+#   USAJOBS_EMAIL              optional: the email the USAJOBS key was issued to (sent as the User-Agent, as USAJOBS asks)
 name: Job collector
 
 on:
@@ -40,6 +42,8 @@ jobs:
           EMPLOYER_MIGRATION_DB_URL: ${{ secrets.EMPLOYER_MIGRATION_DB_URL }}
           WEBSITE_MIGRATION_DB_URL: ${{ secrets.WEBSITE_MIGRATION_DB_URL }}
           JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+          USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+          USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
           APP_URL: https://mesamuel.vercel.app
         run: |
           if [ -z "$EMPLOYER_MIGRATION_DB_URL" ] || [ -z "$WEBSITE_MIGRATION_DB_URL" ]; then

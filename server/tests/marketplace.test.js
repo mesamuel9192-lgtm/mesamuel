@@ -245,3 +245,29 @@ describe('site traffic and the admin network setting', { skip }, () => {
     assert.equal(logged.length, 1);
   });
 });
+
+describe('admin dashboard figures', { skip }, () => {
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+  });
+
+  test('each block follows the admin\'s permissions; series cover the period and the one before', async () => {
+    const sup = await signInAdmin('dash-super@example.com', { role: 'super_admin' });
+    const all = await sup.get('/api/admin/dashboard?days=7');
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    assert.equal(all.body.days, 7);
+    for (const k of ['members', 'jobs', 'applications', 'traffic']) assert.ok(all.body[k], `super admin sees ${k}`);
+    assert.equal(all.body.traffic.views.points.length, 7);
+    assert.ok('direct' in all.body.jobs.kinds && 'external' in all.body.jobs.kinds && 'held' in all.body.jobs.kinds);
+
+    const analyst = await signInAdmin('dash-analyst@example.com', { permissions: ['analytics.view'] });
+    const some = await analyst.get('/api/admin/dashboard?days=999');
+    assert.equal(some.status, 200);
+    assert.equal(some.body.days, 14, 'unknown periods fall back to 14 days');
+    assert.ok(some.body.traffic);
+    assert.equal(some.body.members, undefined);
+    assert.equal(some.body.applications, undefined);
+    assert.equal(some.body.jobs, undefined);
+  });
+});

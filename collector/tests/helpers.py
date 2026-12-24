@@ -32,7 +32,8 @@ class FakeClient:
     def get(self, url, *, robots=True, headers=None):
         return self._resp(url, robots=robots)
 
-    def get_json(self, url, *, robots=False):
+    def get_json(self, url, *, robots=False, headers=None):
+        self.last_headers = headers or {}
         r = self._resp(url, robots=robots)
         if r.status >= 400:
             raise FetchError(f"HTTP {r.status}", r.status)
@@ -84,3 +85,18 @@ JOOBLE = {"totalCount": 2, "jobs": [
      "type": "Full-time", "link": "https://jooble.org/jdp/-1234567890123456789", "company": "Rosa's", "updated": "2026-12-12T00:00:00.0000000", "id": -1234567890123456800},
     {"title": "No link", "link": "", "company": "X"},
 ]}
+
+
+def usajobs_page(page, pages, ids):
+    """A USAJOBS search result page (the shape of data.usajobs.gov/api/search)."""
+    return {"SearchResult": {"SearchResultCountAll": len(ids), "UserArea": {"NumberOfPages": str(pages)}, "SearchResultItems": [
+        {"MatchedObjectId": i, "MatchedObjectDescriptor": {
+            "PositionID": f"VA-{i}", "PositionTitle": "NURSING ASSISTANT", "PositionURI": f"https://www.usajobs.gov:443/job/{i}",
+            "ApplyURI": [f"https://www.usajobs.gov:443/job/{i}"], "OrganizationName": "Veterans Health Administration", "DepartmentName": "Department of Veterans Affairs",
+            "PositionLocation": [{"LocationName": "Sioux Falls, South Dakota", "CountryCode": "United States", "CountrySubDivisionCode": "South Dakota", "CityName": "Sioux Falls, South Dakota"},
+                                 {"LocationName": "Fargo, North Dakota", "CountryCode": "United States", "CountrySubDivisionCode": "North Dakota", "CityName": "Fargo, North Dakota"}],
+            "PositionSchedule": [{"Name": "", "Code": "2"}], "PositionRemuneration": [{"MinimumRange": "40121", "MaximumRange": "58612", "RateIntervalCode": "PA"}],
+            "PublicationStartDate": "2026-11-04T00:00:00.0000", "ApplicationCloseDate": "2027-02-04T23:59:59.9970",
+            "QualificationSummary": "One year of patient care experience.",
+            "UserArea": {"Details": {"JobSummary": "Nursing assistants give hands-on care to veterans.", "MajorDuties": ["Take vital signs", "Help with meals"]}}}}
+        for i in ids]}}

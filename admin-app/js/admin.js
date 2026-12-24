@@ -29,7 +29,7 @@
   let admin, siteUrl = '';
 
   const SECTIONS = [
-    ['overview', 'Dashboard', null, 'Overview'], ['traffic', 'Site traffic', 'analytics.view'],
+    ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'],
     ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
     ['jobs', 'Job moderation', 'jobs.moderate', 'Jobs'], ['collector', 'Job collection', 'collector.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
@@ -71,21 +71,88 @@
     $('#a-role').textContent = admin.role === 'super_admin' ? 'Super Admin' : 'Admin';
     $('#a-avatar').textContent = admin.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
     if (siteUrl) $('#a-site').href = siteUrl; else $('#a-site').hidden = true;
+    if (admin.role !== 'super_admin') $$('[data-super]').forEach(el => el.remove());
     const side = $('#a-side'), menu = $('#a-menu');
     menu.addEventListener('click', () => { const open = side.classList.toggle('open'); menu.setAttribute('aria-expanded', String(open)); });
+    topBar();
     $('#a-logout').addEventListener('click', async () => { await api.post('/api/admin/auth/logout').catch(() => {}); location.href = '/login.html'; });
     nav.innerHTML = SECTIONS.filter(allowed).map(([k, l, , grp]) => (grp ? html`<p class="grp">${grp}</p>` : '') + html`<a href="#${k}" data-s="${k}">${raw(icon(k))}<span>${l}</span></a>`).join('');
     addEventListener('hashchange', route);
     route();
   }
+  // ---------- Top bar: search, tasks, Add New, user menu ----------
+  let afterRender = null;
+  const POPS = [['#a-bell', '#a-tasks'], ['#a-add', '#a-addmenu'], ['#a-user', '#a-usermenu']];
+  function closePops(except) {
+    for (const [b, p] of POPS) if (p !== except) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); }
+  }
+  /** Go to a section, then run fn once it has rendered (e.g. open its "add" dialog). */
+  function openThen(hash, fn) {
+    afterRender = fn;
+    if (location.hash === hash) route(); else location.hash = hash;
+  }
+  async function loadTasks() {
+    const [a, col] = await Promise.all([
+      admin.role === 'super_admin' ? api.get('/api/admin/analytics').catch(() => null) : null,
+      can('collector.manage') ? api.get('/api/admin/collector').catch(() => null) : null,
+    ]);
+    const t = [];
+    if (a && can('reports.review') && a.totals.open_reports) t.push(['#reports', 'Open reports to review', a.totals.open_reports, 'reports']);
+    if (a && can('fraud.review') && a.totals.open_alerts) t.push(['#fraud', 'Open fraud alerts', a.totals.open_alerts, 'fraud']);
+    if (a && can('fraud.review') && a.totals.high_risk) t.push(['#fraud', 'High-risk accounts', a.totals.high_risk, 'security']);
+    if (col && col.stats.held) t.push(['#collector?tab=listings&filter=held', 'External listings held for review', col.stats.held, 'collector']);
+    if (col && col.stats.failed_runs_7d) t.push(['#collector?tab=runs', 'Failed collection runs (7 days)', col.stats.failed_runs_7d, 'clock']);
+    return { tasks: t, openReports: a?.totals.open_reports || 0 };
+  }
+  function topBar() {
+    for (const [b, p] of POPS) $(b).addEventListener('click', e => {
+      e.stopPropagation(); const pop = $(p), open = pop.hidden;
+      closePops(p); pop.hidden = !open; $(b).setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('.menu-wrap')) closePops(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closePops(); });
+    $('#a-search').addEventListener('submit', e => {
+      e.preventDefault();
+      const q = $('#a-q').value.trim();
+      if (!can('users.manage')) { toast('You need the "users.manage" permission to search accounts.'); return; }
+      go('accounts', new URLSearchParams(q ? { q } : {}));
+    });
+    if (!can('reports.review')) $('#a-reports').remove();
+    // Add New: only what this admin can create.
+    const adds = [
+      can('collector.manage') && ['Job source', () => openThen('#collector?tab=sources', () => $('#c-add')?.click())],
+      can('collector.manage') && ['Job category', () => openThen('#collector?tab=categories', () => $('#cat-add')?.click())],
+      admin.role === 'super_admin' && ['Announcement', () => openThen('#announcements', () => $('#new-ann')?.click())],
+      admin.role === 'super_admin' && ['Administrator', () => openThen('#admins', () => $('#new-admin')?.click())],
+      admin.role === 'super_admin' && ['Approved network', () => openThen('#vpn', () => $('#v-cidr')?.focus())],
+    ].filter(Boolean);
+    if (!adds.length) $('#a-add').closest('.menu-wrap').remove();
+    else {
+      $('#a-addmenu').innerHTML = '<p class="pop-head">Add new</p>' + adds.map(([l], i) => html`<button type="button" data-add="${i}">${l}</button>`).join('');
+      $$('[data-add]', $('#a-addmenu')).forEach(b => b.addEventListener('click', () => { closePops(); adds[Number(b.dataset.add)][1](); }));
+    }
+    refreshTasks();
+  }
+  async function refreshTasks() {
+    const { tasks, openReports } = await loadTasks().catch(() => ({ tasks: [], openReports: 0 }));
+    const n = tasks.reduce((a, t) => a + t[2], 0), bellBadge = $('.dot-badge', $('#a-bell'));
+    bellBadge.hidden = !n; bellBadge.textContent = n > 99 ? '99+' : n;
+    $('#a-bell').title = n ? `${n} things waiting` : 'Nothing waiting';
+    const rb = $('#a-reports .dot-badge'); if (rb) { rb.hidden = !openReports; rb.textContent = openReports; }
+    $('#a-tasks').innerHTML = '<p class="pop-head">Waiting for an admin</p>' + (tasks.length
+      ? tasks.map(([href, label, c]) => html`<a href="${href}">${label}<span class="n">${num(c)}</span></a>`).join('')
+      : '<p class="pop-empty">Nothing is waiting.</p>');
+  }
+
   function route() {
     const sec = location.hash.slice(1).split('?')[0];
     const entry = SECTIONS.filter(allowed).find(s => s[0] === sec) || SECTIONS[0];
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === entry[0] ? 'page' : 'false'));
-    $('#a-crumb').textContent = entry[0] === 'overview' ? 'Dashboard' : `Dashboard / ${entry[1]}`;
     $('#a-side').classList.remove('open'); $('#a-menu').setAttribute('aria-expanded', 'false');
+    closePops();
+    document.title = `${entry[1]} | Admin | Care Job Board`;
     main.innerHTML = '<p class="loading">Loading...</p>';
-    Promise.resolve(VIEWS[entry[0]](qs())).catch(err => {
+    Promise.resolve(VIEWS[entry[0]](qs())).then(() => { const f = afterRender; afterRender = null; f?.(); }).catch(err => {
       if (err.status === 401) { location.href = '/login.html'; return; }
       main.innerHTML = empty(err.message);
     });
@@ -133,7 +200,16 @@
   const num = n => Number(n || 0).toLocaleString('en-US');
   const panelHead = (ic, title, sub = '', right = '') => html`<div class="panel-head"><span class="p-icon">${raw(icon(ic))}</span><div><h2>${title}</h2>${sub ? raw(html`<p>${sub}</p>`) : ''}</div>${right ? raw(html`<div class="p-right">${raw(right)}</div>`) : ''}</div>`;
   const pageHead = (title, sub = '', right = '') => html`<div class="page-head"><div><h1>${title}</h1>${sub ? raw(html`<p>${sub}</p>`) : ''}</div>${raw(right)}</div>`;
-  const kpi = (label, value, sub, ic, href) => html`<div class="kpi"><span class="k-label">${label}</span><span class="k-icon">${raw(icon(ic))}</span><b class="k-value">${value}</b><span class="k-sub">${href ? raw(html`<a href="${href}">${sub}</a>`) : sub}</span></div>`;
+  /** Trend line for a stat card (decorative: the card states the number and the change in words). */
+  const spark = pts => {
+    if (!pts || pts.length < 2) return '';
+    const W = 96, H = 30, max = Math.max(...pts), min = Math.min(...pts), y = v => H - 3 - ((v - min) / (max - min || 1)) * (H - 6);
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true" preserveAspectRatio="none"><path d="${pts.map((v, i) => `${i ? 'L' : 'M'}${((i * W) / (pts.length - 1)).toFixed(1)},${y(v).toFixed(1)}`).join('')}"/></svg>`;
+  };
+  const changeTag = (c, days) => (c == null ? '' : html`<span class="k-change ${c > 0 ? 'up' : c < 0 ? 'down' : 'flat'}" title="Compared with the ${days} days before">${c > 0 ? '↑' : c < 0 ? '↓' : ''} ${Math.abs(c)}%<span class="sr"> compared with the ${days} days before</span></span>`);
+  const kpi = (label, value, sub, ic, href, x = {}) => html`<div class="kpi"><span class="k-label">${label}</span><b class="k-value">${value}</b>
+    ${x.points ? raw(html`<div class="k-foot">${raw(spark(x.points))}${raw(changeTag(x.change, x.days))}</div>`) : ''}
+    <span class="k-sub">${href ? raw(html`<a href="${href}">${sub}</a>`) : sub}</span></div>`;
   const ago = t => {
     const s = (Date.now() - new Date(t)) / 1000;
     if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) { const n = Math.floor(s / 3600); return `about ${n} hour${n === 1 ? '' : 's'} ago`; }
@@ -186,6 +262,115 @@
     };
     return { html: `${legend}<div class="chart">${svg}</div>${tableView}`, wire: wireUp };
   }
+  /** Floating tooltip for a chart box. */
+  const tipFor = box => { let t = box.querySelector(':scope > .chart-tip'); if (!t) { t = document.createElement('div'); t.className = 'chart-tip'; t.hidden = true; box.appendChild(t); } return t; };
+  const niceTop = max => { const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(x => max / x <= 4) || Math.ceil(max / 4); return { step, top: Math.max(step, Math.ceil(max / step) * step) }; };
+
+  /** Rounded vertical bars for one series; the largest bar is black and labelled (like a pinned tooltip). */
+  function pillBars(rows, { label, color = '#16b4ec', pale = false, valueLabel = 'Count', w = 560, h = 250 }) {
+    if (!rows.length || rows.every(r => !r.n)) return { html: `<div class="empty-chart">No ${esc(valueLabel.toLowerCase())} yet.</div>`, wire() {} };
+    const L = 34, R = 8, T = 50, B = 26, iw = w - L - R, ih = h - T - B;
+    const { step, top } = niceTop(Math.max(...rows.map(r => r.n)));
+    const slot = iw / rows.length, bw = Math.max(6, Math.min(24, slot * 0.5)), x = i => L + slot * i + slot / 2, y = v => T + ih - (v / top) * ih;
+    const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+    const peak = rows.reduce((m, r, i) => (r.n > rows[m].n ? i : m), 0);
+    const every = Math.max(1, Math.ceil(rows.length / 10));
+    const id = 'pb' + Math.random().toString(36).slice(2, 8);
+    const bar = (r, i) => {
+      const hgt = Math.max(bw, (r.n / top) * ih), y0 = T + ih - hgt;
+      const fill = i === peak ? '#0b0b0f' : pale ? '#fbd9ef' : color;
+      return `<rect class="bar" data-i="${i}" x="${(x(i) - bw / 2).toFixed(1)}" y="${y0.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="${(bw / 2).toFixed(1)}" fill="${fill}" ${!r.n ? 'opacity=".35"' : ''}/>`;
+    };
+    const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" id="${id}" tabindex="0">
+      <g class="grid">${ticks.map(v => `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
+      <g class="axis">${ticks.map(v => `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`).join('')}
+        ${rows.map((r, i) => (i % every === 0 || i === rows.length - 1 ? `<text x="${x(i)}" y="${h - 8}" text-anchor="middle">${esc(r.label)}</text>` : '')).join('')}</g>
+      ${rows.map(bar).join('')}
+      ${rows.map((r, i) => `<rect class="hit" data-i="${i}" x="${L + slot * i}" y="${T}" width="${slot}" height="${ih}" fill="transparent"/>`).join('')}</svg>`;
+    const tableView = `<details class="table-view"><summary>Show as a table</summary>${table([' ', valueLabel], rows.map(r => html`<tr><td>${r.full || r.label}</td><td class="num">${num(r.n)}</td></tr>`))}</details>`;
+    return {
+      html: `<div class="chart">${svg}</div>${tableView}`,
+      wire(root) {
+        const el = root.querySelector('#' + id); if (!el) return;
+        const box = el.parentElement, tip = tipFor(box), bars = el.querySelectorAll('.bar');
+        const place = i => {
+          const r = rows[i], scale = el.getBoundingClientRect().width / w;
+          tip.innerHTML = html`${r.full || r.label}<br><b>${num(r.n)}</b> ${r.n === 1 ? valueLabel.toLowerCase().replace(/s$/, '') : valueLabel.toLowerCase()}`;
+          tip.style.left = `${x(i) * scale}px`; tip.style.top = `${(T + ih - Math.max(bw, (r.n / top) * ih)) * scale}px`; tip.hidden = false;
+        };
+        const show = i => { bars.forEach((b, k) => b.classList.toggle('dim', k !== i)); place(i); cur = i; };
+        const reset = () => { bars.forEach(b => b.classList.remove('dim')); place(peak); cur = -1; };
+        let cur = -1;
+        el.querySelectorAll('.hit').forEach(hz => { hz.addEventListener('pointerenter', () => show(Number(hz.dataset.i))); });
+        el.addEventListener('pointerleave', reset);
+        el.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show(Math.max(0, Math.min(rows.length - 1, (cur < 0 ? peak : cur) + (e.key === 'ArrowRight' ? 1 : -1)))); } });
+        el.addEventListener('blur', reset);
+        requestAnimationFrame(reset);
+      },
+    };
+  }
+
+  /** Donut of parts of a whole, with the total in the middle, a legend with values, and hover. */
+  function donut(parts, { label, centerLabel = 'Total' }) {
+    const total = parts.reduce((a, p) => a + p.n, 0);
+    const legend = `<div class="legend">${parts.map(p => `<span><i style="background:${p.color}"></i>${esc(p.label)} <b>${num(p.n)}</b></span>`).join('')}</div>`;
+    if (!total) return { html: legend + '<div class="empty-chart">Nothing to show yet.</div>', wire() {} };
+    const R = 70, SW = 30, C = 2 * Math.PI * R, gap = parts.filter(p => p.n).length > 1 ? 3 : 0, id = 'dn' + Math.random().toString(36).slice(2, 8);
+    let off = 0;
+    const segs = parts.map((p, i) => {
+      if (!p.n) return '';
+      const len = (p.n / total) * C, d = `<circle class="seg" data-i="${i}" r="${R}" cx="100" cy="100" fill="none" stroke="${p.color}" stroke-width="${SW}" stroke-dasharray="${Math.max(0.1, len - gap).toFixed(2)} ${(C - len + gap).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 100 100)"/>`;
+      off += len; return d;
+    }).join('');
+    const svg = `<svg class="donut" viewBox="0 0 200 200" role="img" aria-label="${esc(label)}: ${parts.map(p => `${p.label} ${p.n}`).join(', ')}" id="${id}">${segs}
+      <text x="100" y="94" text-anchor="middle" font-size="12" fill="#7b7f8c" class="c-label">${esc(centerLabel)}</text><text x="100" y="116" text-anchor="middle" font-size="22" font-weight="700" fill="#101114" class="c-val">${num(total)}</text></svg>`;
+    return {
+      html: legend + `<div class="chart">${svg}</div>`,
+      wire(root) {
+        const el = root.querySelector('#' + id); if (!el) return;
+        const segEls = el.querySelectorAll('.seg'), cl = el.querySelector('.c-label'), cv = el.querySelector('.c-val');
+        segEls.forEach(sg => {
+          sg.addEventListener('pointerenter', () => { const p = parts[Number(sg.dataset.i)]; segEls.forEach(o => o.classList.toggle('dim', o !== sg)); cl.textContent = p.label; cv.textContent = `${num(p.n)} · ${Math.round((p.n / total) * 100)}%`; });
+        });
+        el.addEventListener('pointerleave', () => { segEls.forEach(o => o.classList.remove('dim')); cl.textContent = centerLabel; cv.textContent = num(total); });
+      },
+    };
+  }
+
+  /** Paired thin bars per day for two series on one axis, legend on top, hover per day. */
+  function pairBars(rows, series, { label, w = 420, h = 250 }) {
+    const L = 34, R = 6, T = 10, B = 26, iw = w - L - R, ih = h - T - B;
+    const max = Math.max(0, ...rows.flatMap(r => series.map(s => r[s.key])));
+    const legend = `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}</div>`;
+    if (!max) return { html: legend + '<div class="empty-chart">No visits recorded yet.</div>', wire() {} };
+    const { step, top } = niceTop(max);
+    const slot = iw / rows.length, bw = Math.max(2, Math.min(9, slot * 0.28)), y = v => T + ih - (v / top) * ih;
+    const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+    const every = Math.max(1, Math.ceil(rows.length / 6)), id = 'pr' + Math.random().toString(36).slice(2, 8);
+    const short = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" id="${id}">
+      <g class="grid">${ticks.map(v => `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
+      <g class="axis">${ticks.map(v => `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`).join('')}
+        ${rows.map((r, i) => (i % every === 0 ? `<text x="${L + slot * i + slot / 2}" y="${h - 8}" text-anchor="middle">${short(r.day)}</text>` : '')).join('')}</g>
+      ${rows.map((r, i) => series.map((s, k) => { const v = r[s.key], hh = (v / top) * ih, cx = L + slot * i + slot / 2 + (k - 0.5) * (bw + 2); return v ? `<rect class="bar" data-i="${i}" x="${(cx - bw / 2).toFixed(1)}" y="${(T + ih - hh).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="${Math.min(bw / 2, hh / 2).toFixed(1)}" fill="${s.color}"/>` : ''; }).join('')).join('')}
+      ${rows.map((r, i) => `<rect class="hit" data-i="${i}" x="${L + slot * i}" y="${T}" width="${slot}" height="${ih}" fill="transparent"/>`).join('')}</svg>`;
+    const tableView = `<details class="table-view"><summary>Show as a table</summary>${table(['Day', ...series.map(s => s.label)], rows.map(r => html`<tr><td>${short(r.day)}</td>${raw(series.map(s => `<td class="num">${num(r[s.key])}</td>`).join(''))}</tr>`))}</details>`;
+    return {
+      html: legend + `<div class="chart">${svg}</div>${tableView}`,
+      wire(root) {
+        const el = root.querySelector('#' + id); if (!el) return;
+        const box = el.parentElement, tip = tipFor(box), bars = el.querySelectorAll('.bar');
+        el.querySelectorAll('.hit').forEach(hz => hz.addEventListener('pointerenter', () => {
+          const i = Number(hz.dataset.i), r = rows[i], scale = el.getBoundingClientRect().width / w;
+          bars.forEach(b => b.classList.toggle('dim', Number(b.dataset.i) !== i));
+          tip.innerHTML = `<b>${short(r.day)}</b><br>${series.map(s => `<span class="sw" style="background:${s.color}"></span>${esc(s.label)}: <b>${num(r[s.key])}</b>`).join('<br>')}`;
+          tip.style.left = `${(L + slot * i + slot / 2) * scale}px`; tip.style.top = `${y(Math.max(...series.map(s => r[s.key]))) * scale}px`; tip.hidden = false;
+        }));
+        el.addEventListener('pointerleave', () => { bars.forEach(b => b.classList.remove('dim')); tip.hidden = true; });
+      },
+    };
+  }
+
   /** Horizontal bars for one series (no legend needed): label, bar, value. */
   const barList = (rows, label, value) => {
     const max = Math.max(1, ...rows.map(value));
@@ -194,50 +379,49 @@
 
   // ======================= New views =======================
   const NEW_VIEWS = {
-    async overview() {
-      const first = admin.name.split(' ')[0];
-      const [a, t, logs, col] = await Promise.all([
-        admin.role === 'super_admin' ? api.get('/api/admin/analytics').catch(() => null) : null,
-        can('analytics.view') ? api.get('/api/admin/traffic?days=14').catch(() => null) : null,
+    async overview(q) {
+      const days = [7, 14, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 14;
+      const [d, logs] = await Promise.all([
+        api.get(`/api/admin/dashboard?days=${days}`),
         can('audit.view') ? api.get('/api/admin/audit-logs?pageSize=6').catch(() => null) : null,
-        can('collector.manage') ? api.get('/api/admin/collector').catch(() => null) : null,
       ]);
-      const sum = (rows, f = () => true) => (rows || []).filter(f).reduce((n, r) => n + r.n, 0);
+      const first = admin.name.split(' ')[0];
+      const x = st => ({ points: st.points.map(p => p.n), change: st.change, days });
       const cards = [];
-      if (a) {
-        cards.push(kpi('Job seekers', num(sum(a.users, r => r.role === 'caregiver')), 'Active member accounts', 'users', '#accounts'));
-        cards.push(kpi('Employers', num(sum(a.users, r => r.role === 'employer')), `${num(a.totals.paid_employers)} on a paid plan`, 'jobs', '#accounts'));
+      if (d.jobs) cards.push(kpi('Active jobs', num(d.jobs.kinds.direct + d.jobs.kinds.external), `${num(d.jobs.posted.total)} posted in ${days} days`, '', '#collector', x(d.jobs.posted)));
+      if (d.traffic) cards.push(kpi('Visitors', num(d.traffic.visitors.total), `${num(d.traffic.views.total)} page views`, '', '#traffic?days=' + Math.max(days, 7), x(d.traffic.visitors)));
+      if (d.applications) cards.push(kpi('Applications', num(d.applications.submitted.total), 'To direct employer jobs', '', null, x(d.applications.submitted)));
+      if (d.members) {
+        const js = d.members.jobSeekers, em = d.members.employers;
+        const pts = js.points.map((p, i) => ({ n: p.n + em.points[i].n })), prev = js.previous + em.previous, cur = js.total + em.total;
+        cards.push(kpi('New members', num(cur), `${num(js.total)} job seekers · ${num(em.total)} employers`, '', '#accounts', { points: pts.map(p => p.n), change: prev ? Math.round(((cur - prev) / prev) * 100) : null, days }));
       }
-      if (col) cards.push(kpi('Active jobs', num(col.stats.direct + col.stats.active), `${num(col.stats.direct)} direct · ${num(col.stats.active)} external`, 'collector', '#collector'));
-      else if (a) cards.push(kpi('Published jobs', num(sum(a.jobs, r => r.status === 'published')), 'Direct employer jobs', 'collector', '#jobs'));
-      if (t) cards.push(kpi('Visitors (14 days)', num(t.totals.visitors), `${num(t.totals.views)} page views · ${num(t.totals.ips)} IPs`, 'traffic', '#traffic'));
-      if (a && cards.length < 4) cards.push(kpi('Applications (30 days)', num(a.totals.applications_30d), `${num(a.totals.interviews_30d)} interviews`, 'inbox'));
+      if (d.traffic && cards.length < 4) cards.push(kpi('Clicks', num(d.traffic.clicks.total), 'Links and buttons pressed', '', '#traffic', x(d.traffic.clicks)));
 
-      const tasks = [];
-      if (a && can('reports.review') && a.totals.open_reports) tasks.push(['reports', 'Open reports to review', a.totals.open_reports, 'reports', 'red']);
-      if (a && can('fraud.review') && a.totals.open_alerts) tasks.push(['fraud', 'Open fraud alerts', a.totals.open_alerts, 'fraud', 'amber']);
-      if (a && can('fraud.review') && a.totals.high_risk) tasks.push(['fraud', 'High-risk accounts', a.totals.high_risk, 'security', 'amber']);
-      if (col && col.stats.held) tasks.push(['collector?tab=listings&filter=held', 'External listings held for review', col.stats.held, 'collector', '']);
-      if (col && col.stats.failed_runs_7d) tasks.push(['collector?tab=runs', 'Failed collection runs (7 days)', col.stats.failed_runs_7d, 'clock', 'red']);
-      const chart = t ? lineChart(t.daily, [{ key: 'views', label: 'Page views' }, { key: 'clicks', label: 'Clicks' }, { key: 'visitors', label: 'Visitors' }], { label: 'Site traffic, last 14 days' }) : null;
-      const STEPS = [['submitted', 'Applied', 'inbox'], ['reviewed', 'Reviewed', 'eye'], ['shortlisted', 'Shortlisted', 'check'], ['interview', 'Interview', 'calendar'], ['hired', 'Hired', 'users']];
-      const appN = s => sum(a?.applications, r => r.status === s);
+      const STAGES = [['submitted', 'Applied'], ['under_review', 'Reviewing'], ['shortlisted', 'Shortlisted'], ['interview_requested', 'Interview asked'], ['interview_scheduled', 'Interview set'], ['accepted', 'Hired'], ['rejected', 'Not selected'], ['withdrawn', 'Withdrawn']];
+      const stageN = k => (d.applications?.stages || []).filter(r => r.status === k).reduce((a, r) => a + r.n, 0);
+      const pipeline = d.applications ? pillBars(STAGES.filter(([k]) => stageN(k) || ['submitted', 'under_review', 'shortlisted', 'interview_scheduled', 'accepted'].includes(k)).map(([k, l]) => ({ label: l, n: stageN(k) })), { label: 'Applications by stage', valueLabel: 'Applications' }) : null;
+      const shortDay = dd => new Date(dd + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const visitors = d.traffic ? pillBars(d.traffic.visitors.points.map(p => ({ label: shortDay(p.day), full: shortDay(p.day), n: p.n })), { label: `Visitors per day, last ${days} days`, pale: true, valueLabel: 'Visitors', w: 560 }) : null;
+      const kinds = d.jobs ? donut([{ label: 'Direct', n: d.jobs.kinds.direct, color: '#2f4ff0' }, { label: 'External', n: d.jobs.kinds.external, color: '#16b4ec' }, { label: 'Held', n: d.jobs.kinds.held, color: '#f26b3a' }], { label: 'Jobs on the board' }) : null;
+      const pairs = d.traffic ? pairBars(d.traffic.views.points.map((p, i) => ({ day: p.day, views: p.n, clicks: d.traffic.clicks.points[i].n })), [{ key: 'views', label: 'Page views', color: '#2f4ff0' }, { key: 'clicks', label: 'Clicks', color: '#16b4ec' }], { label: `Page views and clicks per day, last ${days} days` }) : null;
+      const AV = ['#2f4ff0', '#16b4ec', '#f26b3a', '#0b0b0f'];
+      const initials = t => String(t || '?').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+      const color = t => AV[[...String(t)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
+      const panel = (title, sub, body, right = '') => `<section class="panel">${panelHead('dashboard', title, sub, right)}${body}</section>`;
+      const period = `<label class="sr" for="ov-days">Period</label><select class="select-chip" id="ov-days">${[[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
-      main.innerHTML = pageHead(`Welcome back, ${first}`, 'Here is what is happening on Care Job Board.', `<span class="pill-live"><span class="dot"></span>${esc(admin.role === 'super_admin' ? 'Super Admin' : 'Admin')}</span>`) +
+      main.innerHTML = pageHead('Dashboard', `Welcome back, ${first}. Figures for the last ${days} days, compared with the ${days} days before.`, period) +
         (cards.length ? `<div class="kpis">${cards.join('')}</div>` : '') +
-        `<div class="grid-2">` +
-          (chart ? `<section class="panel">${panelHead('traffic', 'Site traffic', 'Page views, clicks and visitors, last 14 days', '<a class="btn line sm" href="#traffic">Details</a>')}${chart.html}</section>`
-            : `<section class="panel">${panelHead('dashboard', 'Your access')}<p class="muted">${esc(admin.permissions.join(', ') || 'No permissions yet. Ask a Super Admin.')}</p></section>`) +
-          `<section class="panel">${panelHead('bell', 'Tasks', 'Things waiting for an admin')}${tasks.length
-            ? tasks.map(([href, label, n, ic, tone]) => html`<a class="task" href="#${href}"><span class="f-icon">${raw(icon(ic))}</span><b>${label}</b><span class="t-count pill ${tone}">${num(n)}</span></a>`).join('')
-            : empty('Nothing is waiting. Nice work.')}</section>` +
-        `</div><div class="grid-2">` +
-          `<section class="panel">${panelHead('audit', 'Recent activity', 'Latest entries in the audit log')}${logs ? (logs.results.length ? `<div class="feed">${logs.results.map(l => html`<div class="feed-item"><span class="f-icon">${raw(icon(l.action.startsWith('collector') ? 'collector' : l.action.startsWith('account') || l.action.startsWith('member') ? 'users' : 'audit'))}</span><div><b>${l.action.replaceAll(/[._]/g, ' ')}${l.target_type ? ` · ${l.target_type.replaceAll('_', ' ')}` : ''}</b><small>${l.actor || l.actor_type} · ${ago(l.created_at)}</small></div></div>`).join('')}</div><a class="more-link" href="#audit">View the audit log</a>` : empty('No activity yet.')) : empty('You need the audit.view permission to see activity.')}</section>` +
-          (col ? `<section class="panel">${panelHead('collector', 'Active jobs', 'Direct employer jobs and external listings', '<a class="btn line sm" href="#collector">Manage</a>')}<div class="bars">${barList([{ l: 'Direct Employer Jobs', n: col.stats.direct }, ...col.sources.filter(s => s.active_jobs).sort((x, y) => y.active_jobs - x.active_jobs).slice(0, 5).map(s => ({ l: s.name, n: s.active_jobs }))], r => r.l, r => r.n)}</div></section>`
-            : `<section class="panel">${panelHead('jobs', 'Jobs by status')}${a ? table(['Status', 'Count'], a.jobs.map(r => html`<tr><td>${STATUS[r.status] || r.status}</td><td class="num">${num(r.n)}</td></tr>`)) : empty('No data.')}</section>`) +
-        `</div>` +
-        (a ? `<section class="panel">${panelHead('inbox', 'Hiring pipeline', 'Applications to direct employer jobs, by stage')}<div class="pipe">${STEPS.map(([s, l, ic]) => html`<div class="pipe-step ${appN(s) ? '' : 'zero'}"><div class="ps-icon">${raw(icon(ic))}</div><b>${num(appN(s))}</b><span>${l}</span></div>`).join('')}</div></section>` : '');
-      chart?.wire(main);
+        ((pipeline || visitors) ? `<div class="grid-2">${pipeline ? panel('Applications by stage', 'All applications to direct employer jobs', pipeline.html, '<a class="btn line sm" href="#jobs">Jobs</a>') : ''}${visitors ? panel('Visitors per day', 'Distinct visitors on the public site', visitors.html, '<a class="btn line sm" href="#traffic">Details</a>') : ''}</div>` : '') +
+        `<div class="grid-3">` +
+          (kinds ? panel('Jobs on the board', 'Direct employer jobs, external listings, and listings held for review', kinds.html, can('collector.manage') ? '<a class="btn line sm" href="#collector">Manage</a>' : '') : '') +
+          panel('Recent activity', 'Latest entries in the audit log', logs ? (logs.results.length ? `<div class="feed">${logs.results.map(l => html`<div class="feed-item"><span class="f-av" style="background:${color(l.actor || l.actor_type)}" aria-hidden="true">${initials(l.actor || l.actor_type)}</span><div class="f-text"><b>${l.action.replaceAll(/[._]/g, ' ')}${l.target_type ? ` · ${l.target_type.replaceAll('_', ' ')}` : ''}</b><small>${l.actor || l.actor_type} · ${ago(l.created_at)}</small></div><span class="f-date">${new Date(l.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>`).join('')}</div><a class="more-link" href="#audit">View the audit log</a>` : empty('No activity yet.')) : empty('You need the audit.view permission to see activity.')) +
+          (pairs ? panel('Page views and clicks', 'Per day on the public site', pairs.html) : '') +
+        `</div>`;
+      for (const c of [pipeline, visitors, kinds, pairs]) c?.wire(main);
+      $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
+      refreshTasks();
     },
 
     async traffic(q) {
@@ -247,7 +431,7 @@
       const ipChart = lineChart(t.daily, [{ key: 'ips', label: 'IP addresses' }], { label: `Distinct IP addresses per day, last ${days} days`, w: 1240, h: 200 });
       const range = `<div class="seg-ctl" role="group" aria-label="Period">${[7, 14, 30, 90].map(d => `<a href="#traffic?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>`;
       main.innerHTML = pageHead('Site traffic', `Page views, clicks and visitor IP addresses on the public site. Kept for ${t.retentionDays} days.`, range) +
-        `<div class="kpis">${kpi('Page views', num(t.totals.views), `${num(t.totals.last24h)} events in the last 24 hours`, 'eye')}${kpi('Clicks', num(t.totals.clicks), 'Links and buttons pressed', 'click')}${kpi('Visitors', num(t.totals.visitors), `${num(t.totals.members)} signed-in members`, 'users')}${kpi('IP addresses', num(t.totals.ips), 'Distinct addresses', 'globe')}</div>` +
+        `<div class="kpis">${kpi('Page views', num(t.totals.views), `${num(t.totals.last24h)} events in the last 24 hours`, 'eye', null, { points: t.daily.map(r => r.views) })}${kpi('Clicks', num(t.totals.clicks), 'Links and buttons pressed', 'click', null, { points: t.daily.map(r => r.clicks) })}${kpi('Visitors', num(t.totals.visitors), `${num(t.totals.members)} signed-in members`, 'users', null, { points: t.daily.map(r => r.visitors) })}${kpi('IP addresses', num(t.totals.ips), 'Distinct addresses', 'globe', null, { points: t.daily.map(r => r.ips) })}</div>` +
         `<section class="panel">${panelHead('traffic', 'Views, clicks and visitors per day', 'Hover or use the arrow keys for daily numbers')}${chart.html}</section>` +
         `<div class="grid-2 even"><section class="panel">${panelHead('eye', 'Top pages', 'Page views')}${barList(t.topPages, r => r.path, r => r.views)}</section>` +
         `<section class="panel">${panelHead('click', 'Most clicked', 'Links and buttons')}${barList(t.topClicks, r => `${r.target} (${r.path})`, r => r.n)}</section></div>` +

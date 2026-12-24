@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from collector.http import PoliteClient
 from collector.sources import ashby, authorized_api, greenhouse, lever, rss
 from collector.sources.common import SourceError
-from tests.helpers import ASHBY, GREENHOUSE, JOOBLE, LEVER, RSS, FakeClient
+from tests.helpers import ASHBY, GREENHOUSE, JOOBLE, LEVER, RSS, FakeClient, usajobs_page
 
 
 def src(kind, identifier, **config):
@@ -87,6 +87,42 @@ class Jooble(unittest.TestCase):
         ctx, _ = self.ctx(key="")
         with self.assertRaises(SourceError):
             authorized_api.fetch(src("authorized_api", "jooble", zips=["60614"]), FakeClient(), ctx=ctx)
+
+
+class Usajobs(unittest.TestCase):
+    def ctx(self, key="usa-key", email=""):
+        return SimpleNamespace(settings=SimpleNamespace(usajobs_api_key=key, usajobs_email=email), out_of_time=lambda: False)
+
+    def test_reads_every_page_of_every_keyword(self):
+        def route(url, _):
+            page = int(url.split("&Page=")[1].split("&")[0])
+            return 200, usajobs_page(page, 2, [page * 10 + 1, page * 10 + 2])
+        c = FakeClient({"https://data.usajobs.gov/api/search": route})
+        r = authorized_api.fetch(src("authorized_api", "usajobs", keywords=["nursing assistant", "cook"]), c, ctx=self.ctx(email="me@example.com"))
+        self.assertTrue(r.complete, "a full keyword search lists every open announcement")
+        self.assertEqual(len(c.calls), 4)
+        self.assertIn("WhoMayApply=public", c.calls[0][0])
+        self.assertEqual(c.last_headers["Authorization-Key"], "usa-key")
+        self.assertEqual(c.last_headers["User-Agent"], "me@example.com")
+        j = r.jobs[0]
+        self.assertEqual(len(r.jobs), 4)
+        self.assertEqual((j.city, j.state, j.salary_min, j.salary_period, j.employment_type), ("Sioux Falls", "South Dakota", 40121.0, "year", "Part-time"))
+        self.assertEqual(j.job_url, "https://www.usajobs.gov/job/11")
+        self.assertEqual(j.expires_at.year, 2027)
+        self.assertIn("Take vital signs", j.description_text)
+        self.assertIn("2 locations", j.description_text)
+
+    def test_page_limit_means_incomplete(self):
+        c = FakeClient({"https://data.usajobs.gov/api/search": (200, usajobs_page(1, 99, [1]))})
+        r = authorized_api.fetch(src("authorized_api", "usajobs", keywords=["clerk"]), c, ctx=self.ctx())
+        self.assertFalse(r.complete)
+        self.assertEqual(len(c.calls), authorized_api.USAJOBS_MAX_PAGES)
+
+    def test_needs_key_and_keywords(self):
+        with self.assertRaises(SourceError):
+            authorized_api.fetch(src("authorized_api", "usajobs", keywords=["cook"]), FakeClient(), ctx=self.ctx(key=""))
+        with self.assertRaises(SourceError):
+            authorized_api.fetch(src("authorized_api", "usajobs"), FakeClient(), ctx=self.ctx())
 
 
 class Client(unittest.TestCase):

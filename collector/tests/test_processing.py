@@ -119,6 +119,12 @@ class Screen(unittest.TestCase):
         self.assertIn("unusual pay", screen.reasons(self.job(pay_max=400.0, pay_unit="hour"), source_kind="rss"))
         self.assertIn("application link goes to a link shortener or form service", screen.reasons(self.job(application_url="https://bit.ly/abc"), source_kind="rss"))
 
+    def test_government_boards(self):
+        gov = dict(application_url="https://www.usajobs.gov/job/1")
+        self.assertEqual(screen.reasons(self.job(title="COOK A04 (FLEX) CAMP SMITH", pay_max=390000.0, pay_unit="year", **gov), source_kind="authorized_api"), [])
+        self.assertIn("title in capitals", screen.reasons(self.job(title="COOK A04 (FLEX) CAMP SMITH"), source_kind="rss"))
+        self.assertIn("unusual pay", screen.reasons(self.job(pay_max=2.0, pay_unit="hour", **gov), source_kind="authorized_api"))
+
     def test_scam_warnings_are_not_scams(self):
         warn = "We will never ask you to pay a fee, send money by wire transfer or buy gift cards. Beware of scams. " * 2
         self.assertNotIn("wording often used in scams", screen.reasons(self.job(description=warn), source_kind="greenhouse"))

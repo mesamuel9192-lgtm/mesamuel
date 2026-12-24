@@ -78,8 +78,8 @@ class PoliteClient:
     def get(self, url: str, *, robots: bool = True, headers: dict | None = None) -> Response:
         return self._send("GET", url, None, headers or {}, robots=robots)
 
-    def get_json(self, url: str, *, robots: bool = False):
-        res = self.get(url, robots=robots, headers={"Accept": "application/json"})
+    def get_json(self, url: str, *, robots: bool = False, headers: dict | None = None):
+        res = self.get(url, robots=robots, headers={"Accept": "application/json", **(headers or {})})
         if res.status >= 400:
             raise FetchError(f"HTTP {res.status} from {urllib.parse.urlsplit(url).netloc}", res.status)
         try:

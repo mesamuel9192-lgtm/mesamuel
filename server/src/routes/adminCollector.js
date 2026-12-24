@@ -16,7 +16,7 @@ const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
 export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'rss', 'authorized_api'];
-export const AUTHORIZED_APIS = ['jooble'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+export const AUTHORIZED_APIS = ['jooble', 'usajobs'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
 
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 
@@ -72,7 +72,8 @@ const sourceSchema = z.object({
   if (['greenhouse', 'lever', 'ashby'].includes(b.kind) && !/^[A-Za-z0-9._-]{2,100}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the board name only, for example "acme" from boards.greenhouse.io/acme.' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
-  if (b.kind === 'authorized_api' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
+  if (b.kind === 'authorized_api' && id === 'usajobs' && !(b.config.keywords || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
+  if (b.kind === 'authorized_api' && id === 'jooble' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
   if (b.enabled && !b.termsNote) ctx.addIssue({ code: 'custom', path: ['termsNote'], message: 'Say why collecting from this source is permitted (public job board API, licence or written permission).' });
 });
 

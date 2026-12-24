@@ -1,7 +1,7 @@
 /**
  * External job listings for the dishwasher pages ("From other job sites"), read from the unified jobs table
  * (Employer project, source_type = 'aggregated'). They are collected by the Python collector (collector/) from
- * authorized sources only: Greenhouse, Lever and Ashby public job boards, RSS feeds and licensed job APIs (Jooble).
+ * authorized sources only: Greenhouse, Lever and Ashby public job boards, RSS feeds and licensed job APIs (Jooble, USAJOBS).
  * Each listing links to the employer's own application page; Care Job Board never takes those applications.
  */
 import { db } from '../db.js';
@@ -15,7 +15,7 @@ export function sourceUrl(kind, identifier, config = {}) {
     case 'lever': return `https://jobs.lever.co/${encodeURIComponent(identifier)}`;
     case 'ashby': return `https://jobs.ashbyhq.com/${encodeURIComponent(identifier)}`;
     case 'rss': try { return new URL(identifier).origin; } catch { return null; }
-    case 'authorized_api': return identifier === 'jooble' ? 'https://jooble.org' : null;
+    case 'authorized_api': return { jooble: 'https://jooble.org', usajobs: 'https://www.usajobs.gov' }[identifier] || null;
     default: return null;
   }
 }

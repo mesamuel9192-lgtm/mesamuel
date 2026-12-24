@@ -5,33 +5,34 @@
 <title>Admin | Care Job Board</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&family=Montserrat:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/admin.css?v=2">
+<link rel="stylesheet" href="/admin.css?v=3">
 </head>
 <body class="adm">
 <a class="skip" href="#a-main">Skip to content</a>
 <div class="adm-shell">
   <aside class="adm-side" id="a-side" aria-label="Admin menu">
-    <a class="adm-logo" href="/"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3L37 17V33a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V17Z" fill="currentColor"/><path d="M20 31C8 23 10 14 16 15.500Q19.500 16.500 20 20Q20.500 16.500 24 15.500C30 14 32 23 20 31Z" fill="#fff"/></svg><span>Care Job Board <small>Admin</small></span></a>
+    <a class="adm-logo" href="/"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3L37 17V33a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V17Z" fill="currentColor"/><path d="M20 31C8 23 10 14 16 15.500Q19.500 16.500 20 20Q20.500 16.500 24 15.500C30 14 32 23 20 31Z" fill="#0b0b0f"/></svg><span>CARE JOB BOARD</span></a>
     <nav class="adm-nav" id="a-nav" aria-label="Admin"></nav>
-    <div class="adm-foot">
-      <div class="adm-me"><span class="adm-avatar" id="a-avatar" aria-hidden="true"></span><span><b id="a-who"></b><small id="a-role"></small></span></div>
-      <a class="adm-link" id="a-site" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>Open the site</a>
-      <button type="button" class="adm-link" id="a-logout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10"/></svg>Sign out</button>
-    </div>
   </aside>
   <div class="adm-body">
     <header class="adm-top">
-      <button type="button" class="adm-menu" id="a-menu" aria-controls="a-side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr">Menu</span></button>
-      <p class="adm-crumb" id="a-crumb"></p>
-      <span class="adm-live" title="Admin requests need your password and authenticator code; every action is in the audit log."><span class="dot" aria-hidden="true"></span>Secure session</span>
+      <button type="button" class="adm-menu icon-btn" id="a-menu" aria-controls="a-side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr">Menu</span></button>
+      <form class="adm-search" id="a-search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><label class="sr" for="a-q">Search accounts</label><input id="a-q" name="q" placeholder="Search accounts by name, email or phone" autocomplete="off"></form>
+      <div class="adm-actions">
+        <a class="icon-btn" id="a-reports" href="#reports" title="Open reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="sr">Open reports</span><span class="dot-badge" hidden></span></a>
+        <div class="menu-wrap"><button type="button" class="icon-btn" id="a-bell" aria-haspopup="true" aria-expanded="false" title="Tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span class="sr">Tasks</span><span class="dot-badge" hidden></span></button><div class="pop" id="a-tasks" hidden></div></div>
+        <div class="menu-wrap"><button type="button" class="btn-add" id="a-add" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> Add New</button><div class="pop" id="a-addmenu" hidden></div></div>
+        <div class="menu-wrap"><button type="button" class="adm-user" id="a-user" aria-haspopup="true" aria-expanded="false"><span class="adm-avatar" id="a-avatar" aria-hidden="true"></span><span class="u-name"><b id="a-who"></b><small id="a-role"></small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+          <div class="pop" id="a-usermenu" hidden><a id="a-site" href="#" target="_blank" rel="noopener">Open the site ↗</a><a href="#vpn" data-super>Sign-in networks</a><button type="button" id="a-logout">Sign out</button></div></div>
+      </div>
     </header>
     <main class="adm-main" id="a-main" tabindex="-1" aria-live="polite"><p class="loading">Loading...</p></main>
   </div>
 </div>
 <dialog id="dlg" class="dlg"></dialog>
 <div class="toast" role="status" hidden></div>
-<script src="/js/api.js"></script><script src="/js/admin.js?v=2"></script>
+<script src="/js/api.js"></script><script src="/js/admin.js?v=3"></script>
 </body>
 </html>

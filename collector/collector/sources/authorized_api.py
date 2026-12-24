@@ -4,10 +4,16 @@ jooble: Jooble REST API (https://jooble.org/api/about), key issued to this site.
 request is counted in collection_api_usage and the run stops at the daily budget. Search results are a sample, not a
 company's full list, so a listing missing from one search is NOT treated as closed (complete=False); it expires when
 it hasn't been seen for collection_settings.stale_days instead.
+
+usajobs: the USAJOBS Search API (https://developer.usajobs.gov), the US federal government's official job board.
+Public data; the key (USAJOBS_API_KEY) is free. A keyword search returns every open announcement that matches, so
+when every page of every keyword was read the result is complete (announcements missing from it have closed), and
+each announcement carries its own closing date. Only announcements open to the public are collected.
 """
 from __future__ import annotations
 
 import re
+import urllib.parse
 
 from ..models import FetchResult, RawJob
 from .common import parse_time, SourceError
@@ -41,8 +47,111 @@ def jooble_rows(data: dict) -> list[RawJob]:
     return out
 
 
+USAJOBS = "https://data.usajobs.gov/api/search"
+USAJOBS_PAGE = 250                      # the API allows 500; smaller pages stay well under the 8 MB response cap
+USAJOBS_MAX_PAGES = 12                  # per keyword, so one broad keyword cannot take the whole run
+USAJOBS_SCHEDULE = {"1": "Full-time", "2": "Part-time", "3": "Shift work", "4": "Intermittent", "5": "Job sharing", "6": "Multiple schedules"}
+USAJOBS_PAY = {"PA": "year", "PH": "hour", "PD": "day", "PW": "week", "BW": "week", "PM": "month",
+               "PER YEAR": "year", "PER HOUR": "hour", "PER DAY": "day", "PER WEEK": "week", "BI-WEEKLY": "week", "PER MONTH": "month"}
+
+
+def _num(v):
+    try:
+        n = float(str(v).replace(",", ""))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def usajobs_rows(data: dict) -> list[RawJob]:
+    out = []
+    for item in (data.get("SearchResult") or {}).get("SearchResultItems") or []:
+        d = item.get("MatchedObjectDescriptor") or {}
+        ext = str(d.get("PositionID") or item.get("MatchedObjectId") or "").strip()
+        url = (d.get("PositionURI") or "").replace(":443/", "/")
+        if not ext or not url.startswith("https://"):
+            continue
+        apply = next((u for u in d.get("ApplyURI") or [] if str(u).startswith("https://")), url).replace(":443/", "/")
+        details = (d.get("UserArea") or {}).get("Details") or {}
+        locs = [l for l in d.get("PositionLocation") or [] if l.get("CountryCode") in ("United States", "US", "USA")]
+        loc = locs[0] if locs else (d.get("PositionLocation") or [{}])[0]
+        city = (loc.get("CityName") or "").split(",")[0].strip() or None
+        pay = (d.get("PositionRemuneration") or [{}])[0]
+        period = USAJOBS_PAY.get(str(pay.get("RateIntervalCode") or "").upper()) or USAJOBS_PAY.get(str(pay.get("Description") or "").upper())
+        sched = (d.get("PositionSchedule") or [{}])[0]
+        duties = details.get("MajorDuties") or []
+        parts = [details.get("JobSummary") or "", "Duties:\n" + "\n".join(f"- {x}" for x in duties) if duties else "",
+                 "Qualifications:\n" + (d.get("QualificationSummary") or "") if d.get("QualificationSummary") else ""]
+        if len(locs) > 1:
+            parts.append(f"This announcement has {len(locs)} locations: " + "; ".join(l.get("LocationName") or "" for l in locs[:12]) + ("; ..." if len(locs) > 12 else ""))
+        dept, org = (d.get("DepartmentName") or "").strip(), (d.get("OrganizationName") or "").strip()
+        out.append(RawJob(
+            external_id=ext,
+            title=d.get("PositionTitle") or "",
+            company=org or dept or "US federal government",
+            job_url=url,
+            apply_url=apply,
+            description_text="\n\n".join(p.strip() for p in parts if p and p.strip()),
+            location_text=loc.get("LocationName"),
+            city=city,
+            state=loc.get("CountrySubDivisionCode"),
+            country="United States" if locs else (loc.get("CountryCode") or None),
+            remote=bool(details.get("RemoteIndicator")) or None,
+            posted_at=parse_time(d.get("PublicationStartDate")),
+            expires_at=parse_time(d.get("ApplicationCloseDate")),
+            employment_type=(sched.get("Name") or "").strip() or USAJOBS_SCHEDULE.get(str(sched.get("Code") or "")),
+            salary_min=_num(pay.get("MinimumRange")),
+            salary_max=_num(pay.get("MaximumRange")),
+            salary_period=period,
+            extra={"department": dept, "job_series": [c.get("Code") for c in d.get("JobCategory") or []],
+                   "lat": loc.get("Latitude"), "lng": loc.get("Longitude")},
+        ))
+    return out
+
+
+def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
+    key = ctx.settings.usajobs_api_key
+    if not key:
+        raise SourceError("USAJOBS_API_KEY is not set for the collector.")
+    cfg = source.get("config") or {}
+    keywords = cfg.get("keywords") or []
+    if not keywords:
+        raise SourceError("The USAJOBS source has no search keywords.")
+    headers = {"Host": "data.usajobs.gov", "Authorization-Key": key}
+    if ctx.settings.usajobs_email:
+        headers["User-Agent"] = ctx.settings.usajobs_email
+    jobs, requests, notes, complete = {}, 0, [], True
+    for kw in keywords:
+        page = 1
+        while True:
+            if ctx.out_of_time():
+                notes.append("stopped: time budget")
+                return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
+            q = {"Keyword": kw, "WhoMayApply": "public", "ResultsPerPage": USAJOBS_PAGE, "Page": page}
+            if cfg.get("location"):
+                q["LocationName"] = cfg["location"]
+            data = client.get_json(USAJOBS + "?" + urllib.parse.urlencode(q), headers=headers)
+            requests += 1
+            for row in usajobs_rows(data):
+                jobs.setdefault(row.external_id, row)
+            pages = int(((data.get("SearchResult") or {}).get("UserArea") or {}).get("NumberOfPages") or 1)
+            if page >= pages:
+                break
+            if page >= USAJOBS_MAX_PAGES:
+                notes.append(f"'{kw}': read {page} of {pages} pages")
+                complete = False
+                break
+            page += 1
+    return FetchResult(jobs=list(jobs.values()), complete=complete, requests=requests, notes=notes)
+
+
+APIS = ("jooble", "usajobs")
+
+
 def fetch(source: dict, client, *, ctx) -> FetchResult:
     name = source["identifier"]
+    if name == "usajobs":
+        return fetch_usajobs(source, client, ctx=ctx)
     if name != "jooble":
         raise SourceError(f"No client for the API '{name}'.")
     key = ctx.settings.jooble_api_key
