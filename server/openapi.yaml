@@ -317,6 +317,31 @@ paths:
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/JobCard' } } } } } } } }
   /api/jobs/map: { get: { tags: [Jobs], summary: Map points for nearby jobs (same filters as /nearby), security: [], responses: { '200': { description: OK } } } }
   /api/jobs/{id}: { get: { tags: [Jobs], summary: Job details (with match and application status for caregivers), security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/jobs/{id}/employer:
+    get:
+      tags: [Jobs]
+      summary: The employer behind a job - open positions and the contact details this viewer may see
+      description: >
+        Businesses (restaurants, agencies, facilities) - each detail the employer turned on (phone, email, street address)
+        is shown to signed-in job seekers. Private homes - phone and email only after the job seeker applied or was invited,
+        the street address only after an interview is scheduled or they were hired. Anything held back is listed in
+        contact.hidden with the reason (sign_in, not_shared, after_applying, after_interview).
+      security: []
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '200': { description: OK }, '404': { description: Not an open job } }
+  /api/external-jobs:
+    get:
+      tags: [Jobs]
+      summary: Dishwashing listings from other job sites (Adzuna) near a ZIP code, nearest first
+      description: >
+        Public. Imported through Adzuna's job-search API into the Website project and kept apart from jobs posted here.
+        Each listing links to the original ad (people apply there) and must be shown with an Adzuna link.
+        An area is fetched again after 12 hours. configured is false when no ADZUNA_APP_ID and ADZUNA_APP_KEY are set.
+      security: []
+      parameters:
+        - { name: zip, in: query, required: true, schema: { type: string, pattern: '^[0-9]{5}$' } }
+        - { name: radius, in: query, schema: { type: number } }
+      responses: { '200': { description: OK } }
   /api/jobs/{id}/apply:
     post:
       tags: [Applications]

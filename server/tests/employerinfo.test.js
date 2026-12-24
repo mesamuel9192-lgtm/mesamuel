@@ -1,0 +1,177 @@
+// Employer info and contact details for job seekers, and dishwashing listings imported from other job sites.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { setExternalSource, toRow, refreshArea, maintainExternal } from '../src/services/externalJobs.js';
+
+const ok = await dbAvailable();
+const skip = ok ? false : 'test databases not configured or not reachable';
+after(() => { setExternalSource(null); return closeAll(); });
+
+const DISH = { title: 'Dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], certifications: [], experienceYears: 0, positions: 2 };
+
+describe('employer info and contact for job seekers', { skip }, () => {
+  let restaurant, family, seeker, other, dishJob, homeJob;
+  before(async () => {
+    await resetDb();
+    restaurant = await signUp('employer');
+    assert.equal((await restaurant.put('/api/employer/profile', {
+      orgName: "Rosa's Diner", orgType: 'business', phone: '+13125550101', email: 'jobs@rosas.example', zip: '60614',
+      streetAddress: '100 W Main St', hiringHours: 'Mon–Fri 2–4 pm', contactPerson: 'Rosa M.',
+      share: { phone: true, email: false, address: true },
+    })).status, 200);
+    dishJob = await publishedJob(restaurant, DISH);
+    await publishedJob(restaurant, { ...DISH, title: 'Line cook helper', positions: 1 });
+
+    family = await signUp('employer', { first: 'Pat', last: 'Lee' });
+    assert.equal((await family.put('/api/employer/profile', {
+      orgType: 'family', phone: '+13125550102', email: 'pat@example.test', zip: '60657', streetAddress: '5 Quiet Ln',
+      share: { phone: true, email: true, address: true },
+    })).status, 200);
+    homeJob = await publishedJob(family);
+    seeker = await caregiverWithProfile();
+    other = await caregiverWithProfile();
+  });
+
+  test('a restaurant: open positions, and the details it shares, to any signed-in job seeker', async () => {
+    const r = await seeker.get(`/api/jobs/${dishJob.id}/employer`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.employer.kind, 'restaurant');
+    assert.equal(r.body.employer.name, "Rosa's Diner");
+    assert.equal(r.body.employer.contactPerson, 'Rosa M.');
+    assert.equal(r.body.employer.hiringHours, 'Mon–Fri 2–4 pm');
+    assert.equal(r.body.openings.length, 2);
+    assert.equal(r.body.openings[0].id, dishJob.id, 'the job that was clicked comes first');
+    assert.equal(r.body.totalOpenPositions, 3);
+    assert.equal(r.body.contact.phone, '+13125550101');
+    assert.equal(r.body.contact.address, '100 W Main St, Chicago, IL 60614');
+    assert.equal(r.body.contact.email, null);
+    assert.equal(r.body.contact.hidden.email, 'not_shared');
+  });
+
+  test('signed out: who they are and the openings, no contact details', async () => {
+    const r = await client().get(`/api/jobs/${dishJob.id}/employer`);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.contact.phone, null);
+    assert.equal(r.body.contact.address, null);
+    assert.equal(r.body.contact.hidden.phone, 'sign_in');
+    assert.equal(r.body.employer.contactPerson, null);
+    assert.equal(r.body.openings.length, 2);
+  });
+
+  test('a private home: area only; phone and email after applying; the address only once hired', async () => {
+    let r = await seeker.get(`/api/jobs/${homeJob.id}/employer`);
+    assert.equal(r.body.employer.kind, 'home');
+    assert.deepEqual(r.body.employer.area, { city: 'Chicago', state: 'IL', zip: '60657' });
+    assert.equal(r.body.contact.phone, null);
+    assert.equal(r.body.contact.hidden.phone, 'after_applying');
+    assert.equal(r.body.contact.hidden.address, 'after_interview');
+    assert.ok(!JSON.stringify(r.body).includes('Quiet Ln'), 'the home address is nowhere in the answer');
+
+    const app = await seeker.post(`/api/jobs/${homeJob.id}/apply`, {});
+    assert.equal(app.status, 201);
+    r = await seeker.get(`/api/jobs/${homeJob.id}/employer`);
+    assert.equal(r.body.contact.phone, '+13125550102');
+    assert.equal(r.body.contact.email, 'pat@example.test');
+    assert.equal(r.body.contact.address, null);
+    assert.equal(r.body.relation.applicationStatus, 'submitted');
+
+    assert.equal((await family.post(`/api/employer/applications/${app.body.application.id}/status`, { status: 'accepted' })).status, 200);
+    r = await seeker.get(`/api/jobs/${homeJob.id}/employer`);
+    assert.equal(r.body.contact.address, '5 Quiet Ln, Chicago, IL 60657');
+    assert.equal(r.body.relation.hired, true);
+
+    // Another job seeker still sees none of it.
+    const o = await other.get(`/api/jobs/${homeJob.id}/employer`);
+    assert.equal(o.body.contact.phone, null);
+    assert.ok(!JSON.stringify(o.body).includes('Quiet Ln'));
+  });
+
+  test('details the employer turns off disappear at once', async () => {
+    await restaurant.put('/api/employer/profile', { share: { phone: false, address: false } });
+    const r = await seeker.get(`/api/jobs/${dishJob.id}/employer`);
+    assert.equal(r.body.contact.phone, null);
+    assert.equal(r.body.contact.hidden.phone, 'not_shared');
+    assert.equal(r.body.contact.address, null);
+    const own = await restaurant.get('/api/employer/profile');
+    assert.deepEqual(own.body.profile.share, { phone: false, email: false, address: false });
+  });
+
+  test('closed or unknown jobs answer 404', async () => {
+    assert.equal((await seeker.get('/api/jobs/00000000-0000-0000-0000-000000000000/employer')).status, 404);
+    await restaurant.post(`/api/employer/jobs/${dishJob.id}/status`, { status: 'paused' });
+    assert.equal((await seeker.get(`/api/jobs/${dishJob.id}/employer`)).status, 404);
+    assert.equal((await restaurant.get(`/api/jobs/${dishJob.id}/employer`)).status, 200, 'the employer can still preview it');
+  });
+});
+
+// A fake of the job-search API: records the calls and answers with these results.
+const ad = (id, title, extra = {}) => ({
+  id: String(id), title, description: `<b>${title}</b> wanted &amp; trained.`, created: '2026-12-20T10:00:00Z',
+  redirect_url: `https://www.adzuna.com/land/ad/${id}`, company: { display_name: 'Lakeview Bistro' },
+  location: { display_name: 'Lincoln Park, Chicago', area: ['US', 'Illinois', 'Cook County', 'Chicago'] },
+  latitude: 41.925, longitude: -87.65, salary_min: 16, salary_max: 18, salary_is_predicted: '0', contract_time: 'part_time', ...extra,
+});
+function fakeApi(results) {
+  const calls = [];
+  return { calls, fetch: async url => { calls.push(String(url)); return { ok: true, json: async () => ({ results }) }; } };
+}
+
+describe('dishwashing jobs from other job sites', { skip }, () => {
+  before(resetDb);
+
+  test('without an API key nothing is imported and the page is told so', async () => {
+    setExternalSource({ keys: { appId: '', appKey: '' } });
+    const r = await client().get('/api/external-jobs?zip=60614');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.configured, false);
+    assert.deepEqual(r.body.results, []);
+  });
+
+  test('turns API results into listings and keeps only dishwashing work that can be mapped', () => {
+    assert.equal(toRow(ad(1, 'Dishwasher')).pay_unit, 'hour');
+    assert.equal(toRow(ad(1, 'Dishwasher')).snippet, 'Dishwasher wanted & trained.');
+    assert.equal(toRow(ad(1, 'Dishwasher')).state, 'IL');
+    assert.equal(toRow(ad(2, 'Dishwasher Repair Technician')), null);
+    assert.equal(toRow(ad(3, 'Flight attendant / steward')), null);
+    assert.equal(toRow(ad(4, 'Dishwasher', { latitude: null })), null);
+    assert.equal(toRow(ad(5, 'Dishwasher', { redirect_url: 'http://insecure.example/x' })), null);
+    assert.equal(toRow(ad(6, 'Kitchen Porter', { salary_min: 31000, salary_max: 35000 })).pay_unit, 'year');
+  });
+
+  test('a search fetches the area once, stores the listings and returns them nearest first', async () => {
+    const api = fakeApi([ad(10, 'Dishwasher'), ad(11, 'Evening Dishwasher', { latitude: 42.046, longitude: -87.694 }), ad(12, 'Appliance installer')]);
+    setExternalSource({ keys: { appId: 'id', appKey: 'key' }, fetch: api.fetch });
+    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.configured, true);
+    assert.equal(r.body.source.name, 'Adzuna');
+    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher', 'Evening Dishwasher']);
+    assert.equal(r.body.results[0].location.zip, '60614');
+    assert.equal(r.body.results[0].url, 'https://www.adzuna.com/land/ad/10');
+    assert.ok(r.body.results[0].id.startsWith('web-'));
+    assert.equal(api.calls.length, 1);
+    assert.match(api.calls[0], /\/jobs\/us\/search\/1\?/);
+    assert.match(api.calls[0], /where=60614/);
+
+    // A nearby ZIP in the same area within 12 hours uses what is stored.
+    await client().get('/api/external-jobs?zip=60657');
+    assert.equal(api.calls.length, 1);
+    // Imported listings are not jobs on this site.
+    assert.equal((await db.employer.one('SELECT count(*)::int AS n FROM jobs')).n, 0);
+  });
+
+  test('listings that stop appearing expire and are deleted; an API error is recorded, not thrown', async () => {
+    await db.website.query("UPDATE external_jobs SET expires_at = now() - interval '1 minute' WHERE source_id='11'");
+    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
+    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher']);
+    const m = await maintainExternal();
+    assert.equal(m.deleted, 1);
+
+    setExternalSource({ keys: { appId: 'id', appKey: 'key' }, fetch: async () => ({ ok: false, status: 401 }) });
+    const res = await refreshArea('60614', { force: true });
+    assert.equal(res.reason, 'error');
+    const f = await db.website.one("SELECT error FROM external_job_fetches WHERE area='606'");
+    assert.match(f.error, /401/);
+  });
+});

@@ -3,6 +3,7 @@ import { getSetting } from './services/settings.js';
 import { notifySafe } from './services/notify.js';
 import { flushOutbox } from './services/sync.js';
 import { reconcilePendingAccounts, reconcileActions } from './services/accounts.js';
+import { maintainExternal } from './services/externalJobs.js';
 
 /**
  * Periodic housekeeping. Safe to run any number of times, and each part runs on its own,
@@ -11,6 +12,7 @@ import { reconcilePendingAccounts, reconcileActions } from './services/accounts.
  *  - finish or roll back registrations and admin actions interrupted by a failure
  *  - expire jobs and invitations; remind both sides before interviews and employers before deadlines
  *  - delete expired sessions and codes, and old data past its retention period
+ *  - refresh dishwashing listings from other job sites for areas people looked at, and delete expired ones
  */
 export async function runMaintenance() {
   const out = {};
@@ -24,6 +26,7 @@ export async function runMaintenance() {
   await step('jobs', expireJobs);
   await step('reminders', sendReminders);
   await step('retention', applyRetention);
+  await step('external_jobs', () => maintainExternal());
   return out;
 }
 

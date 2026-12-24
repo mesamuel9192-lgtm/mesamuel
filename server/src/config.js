@@ -81,6 +81,8 @@ export const config = {
   // restricted in Google Cloud to this site's address (HTTP referrers) and to the Maps JavaScript API only.
   // Empty: maps use OpenStreetMap instead.
   googleMapsKey: (process.env.GOOGLE_MAPS_API_KEY || '').trim(),
+  // Dishwashing jobs from other job sites, through Adzuna's job-search API (free key at developer.adzuna.com).
+  adzuna: { appId: (process.env.ADZUNA_APP_ID || '').trim(), appKey: (process.env.ADZUNA_APP_KEY || '').trim() },
 };
 
 export function assertConfig() {

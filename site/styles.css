@@ -789,3 +789,43 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .dw-job{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
 .dw-job .meta{margin:2px 0 0;font-size:14px;color:var(--soft)}
 .map.rec-map{max-height:720px}
+
+/* ---------- Employer info & contact (job seekers) ---------- */
+.emp-link{background:none;border:0;padding:0;font:inherit;color:var(--link);font-weight:700;cursor:pointer;text-decoration:underline;text-decoration-color:#635BFF55;text-underline-offset:3px}
+.emp-link:hover{text-decoration-color:currentColor}
+.emp-info{max-width:640px}
+.dlg:has(.emp-info){width:min(680px,calc(100vw - 24px))}
+.dlg .emp-info{max-width:none}
+.dlg .ei-head h2{margin:0;font-size:26px}
+.ei-head{display:flex;align-items:center;gap:14px;margin-bottom:4px}
+.ei-head h2{margin:0;flex:1}
+.ei-head .avatar{width:52px;height:52px;border-radius:14px;object-fit:cover;display:grid;place-items:center;font:800 22px var(--head);background:var(--primary-soft);color:var(--green)}
+.ei-head .x{background:none;border:0;font-size:28px;line-height:1;cursor:pointer;color:var(--soft);padding:4px 8px}
+.ei-where{margin:0 0 10px}
+.kind{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.02em;padding:3px 9px;border-radius:99px;background:var(--primary-soft);color:#3f37c9}
+.kind.restaurant{background:var(--accent-soft);color:var(--accent-ink)}
+.kind.home{background:#fff4e5;color:#8a4b00}
+.ei-about{margin:0 0 6px;color:var(--soft)}
+.emp-info h3{margin:18px 0 8px;font-size:18px;display:flex;align-items:center;gap:8px}
+.count-pill{font:800 12px var(--body);background:var(--accent);color:#fff;border-radius:99px;padding:3px 10px}
+.ei-jobs,.card .ei-jobs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ei-jobs li{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.ei-jobs li.this{border-color:#635BFF;background:#f7f6ff}
+.ei-jobs .meta{margin:2px 0 0;font-size:14px}
+.ei-contact{display:grid;gap:8px;margin:0}
+.ei-contact div{display:grid;grid-template-columns:130px 1fr;gap:10px}
+.ei-contact dt{font-weight:700;color:var(--soft)}.ei-contact dd{margin:0;overflow-wrap:anywhere}
+.ei-contact dd a{font-weight:700;color:var(--link)}
+.ei-name{margin:0 0 2px;font-size:18px}
+.share-group .share-checks{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:6px}
+
+/* ---------- Dishwashing listings from other job sites ---------- */
+.web-more{margin:18px 0 0;padding:14px 18px}
+.web-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
+.web-head h3{margin:0}
+.adzuna-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:116px;min-height:23px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:#444;text-decoration:none;background:#fff}
+.adzuna-badge b{color:#2a7de1;font-weight:800}
+.web-job .snip{margin:6px 0;color:var(--soft);font-size:14px}
+.web-job .web-src{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px}
+.pin.dot.web{background:#16A879}
+@media (max-width:560px){.ei-contact div{grid-template-columns:1fr;gap:0}.ei-jobs li{flex-direction:column;align-items:flex-start}}

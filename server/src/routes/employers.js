@@ -28,6 +28,8 @@ async function profileOut(userId) {
   return {
     orgName: p.org_name, contactPerson: p.contact_person, logoUrl: logo(p.logo_file_id),
     description: p.description, phone: p.phone, email: p.email, website: p.website, orgType: p.org_type,
+    streetAddress: p.street_address, hiringHours: p.hiring_hours,
+    share: { phone: p.show_phone, email: p.show_email, address: p.show_address },
     location: p.zip ? { zip: p.zip, city: p.city, state: p.state } : null,
     verificationStatus: p.verification_status, verificationDocuments: docs.map(f => fileOut(f, 'employer')),
   };
@@ -44,6 +46,9 @@ const profileSchema = z.object({
   website: z.string().trim().max(200).url('Enter a full web address, like https://example.com.').refine(u => /^https?:\/\//.test(u), 'Use an http or https address.').nullable().optional().or(z.literal('').transform(() => null)),
   orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional(),
   zip: zZip.optional(),
+  streetAddress: zText(200).nullable().optional().transform(v => (v === '' ? null : v)),
+  hiringHours: zText(200).nullable().optional().transform(v => (v === '' ? null : v)),
+  share: z.object({ phone: z.boolean().optional(), email: z.boolean().optional(), address: z.boolean().optional() }).optional(),
 });
 
 r.put('/employer/profile', employerOnly, async (req, res) => {
@@ -54,6 +59,8 @@ r.put('/employer/profile', employerOnly, async (req, res) => {
     const col = (n, v) => { if (v !== undefined) { vals.push(v); set.push(`${n}=$${vals.length}`); } };
     col('org_name', b.orgName); col('contact_person', b.contactPerson); col('description', b.description);
     col('phone', b.phone); col('email', b.email); col('website', b.website); col('org_type', b.orgType); col('location_id', loc);
+    col('street_address', b.streetAddress); col('hiring_hours', b.hiringHours);
+    col('show_phone', b.share?.phone); col('show_email', b.share?.email); col('show_address', b.share?.address);
     set.push('updated_at=now()');
     await c.query(`UPDATE employer_profiles SET ${set.join(', ')} WHERE user_id=$1`, vals);
   });

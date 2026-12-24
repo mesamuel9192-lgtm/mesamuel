@@ -259,7 +259,7 @@
     }));
   }
   const fitClass = s => (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo');
-  const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}">${p.score != null ? p.score + '%' : ''}</span>`;
+  const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}${p.kind === 'web' ? ' web' : ''}">${p.score != null ? p.score + '%' : ''}</span>`;
   // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
   function spread(points) {
     const seen = {};
@@ -403,11 +403,46 @@
     state.me = null; state.csrf = null; location.href = 'index.html';
   }
 
+  // ---------- Employer info for job seekers (dashboard panel and job page) ----------
+  const HIDDEN_WHY = {
+    sign_in: 'Log in as a job seeker to see it.', not_shared: 'Not shared by the employer. Send a message instead.',
+    after_applying: 'Shown after you apply or are invited.', after_interview: 'Shown once an interview is scheduled or you are hired.',
+  };
+  const EMPLOYER_KIND = { restaurant: 'Restaurant', business: 'Business', home: 'Private home' };
+  /** Body of the employer info: the area, about, open positions and contact rows. d is GET /api/jobs/:id/employer. */
+  function employerInfoHtml(d) {
+    const e = d.employer, c = d.contact;
+    const where = e.area ? `${e.area.city}, ${e.area.state} ${e.area.zip}` : '';
+    const row = (label, value, key, link) => value
+      ? html`<div><dt>${label}</dt><dd>${link ? raw(html`<a href="${link}">${value}</a>`) : value}</dd></div>`
+      : c.hidden[key] ? html`<div><dt>${label}</dt><dd class="muted">${HIDDEN_WHY[c.hidden[key]]}</dd></div>` : '';
+    const mapLink = c.address ? `https://www.openstreetmap.org/search?query=${encodeURIComponent(c.address)}` : '';
+    const anyContact = c.phone || c.email || c.address || Object.keys(c.hidden).length;
+    return html`<p class="meta ei-where"><span class="kind ${e.kind}">${EMPLOYER_KIND[e.kind]}</span>${e.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${e.kind === 'home' ? `Home in the ${where} area` : where}</p>
+      ${e.description ? raw(html`<p class="ei-about">${e.description}</p>`) : ''}
+      <h3>Open positions <span class="count-pill">${d.totalOpenPositions} ${d.totalOpenPositions === 1 ? 'opening' : 'openings'}</span></h3>
+      <ul class="ei-jobs">${raw(d.openings.map(j => html`<li class="${j.id === d.jobId ? 'this' : ''}"><div><b>${j.title}</b> <span class="muted">· ${CATEGORY[j.careCategory] || ''}</span>
+        <p class="meta">${j.openPositions} of ${j.positions} ${j.positions === 1 ? 'position' : 'positions'} open · ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''} · ${pay(j.pay)}</p></div>
+        ${j.id === d.jobId ? raw('<span class="muted small">This job</span>') : raw(html`<a class="btn line sm" href="job.html?id=${j.id}">Details</a>`)}</li>`).join(''))}</ul>
+      <h3>Contact</h3>
+      <dl class="ei-contact">
+        ${raw(e.contactPerson ? html`<div><dt>Contact person</dt><dd>${e.contactPerson}</dd></div>` : '')}
+        ${raw(row('Phone', c.phone, 'phone', c.phone ? 'tel:' + c.phone.replace(/[^+\d]/g, '') : ''))}
+        ${raw(row('Email', c.email, 'email', c.email ? 'mailto:' + c.email : ''))}
+        ${raw(row(e.kind === 'home' ? 'Home address' : 'Address', c.address, 'address', ''))}
+        ${raw(c.address ? html`<div><dt></dt><dd><a href="${mapLink}" target="_blank" rel="noopener">Open in a map</a></dd></div>` : '')}
+        ${raw(e.hiringHours ? html`<div><dt>Best time</dt><dd>${e.hiringHours}</dd></div>` : '')}
+        ${raw(e.website ? html`<div><dt>Website</dt><dd><a href="${e.website}" target="_blank" rel="noopener nofollow">${e.website.replace(/^https?:\/\//, '')}</a></dd></div>` : '')}
+        ${raw(anyContact ? '' : '<div><dt></dt><dd class="muted">No phone or email shared. Send a message instead.</dd></div>')}
+      </dl>
+      ${e.kind === 'home' ? raw('<p class="hint">Families share their home address only after an interview is set. Meet somewhere public first.</p>') : ''}`;
+  }
+
   window.CJB = {
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation,
+    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

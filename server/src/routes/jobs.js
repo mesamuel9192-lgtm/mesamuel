@@ -15,6 +15,7 @@ import {
 } from '../services/jobs.js';
 import { getSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
+import { employerInfo } from '../services/employerInfo.js';
 import { background } from '../lib/background.js';
 
 const r = Router();
@@ -95,6 +96,20 @@ r.get('/jobs/:id', async (req, res) => {
     job.saved = !!(await js.one('SELECT 1 FROM saved_jobs WHERE caregiver_id=$1 AND job_id=$2', [req.user.id, row.id]));
   }
   res.json({ job });
+});
+
+/**
+ * The employer behind a job: who they are, their open positions, and the contact details this viewer may see
+ * (decided on the server, see services/employerInfo.js). Open jobs only, or the employer's own.
+ */
+r.get('/jobs/:id/employer', async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
+  const row = await getJobRow(req.params.id);
+  const today = new Date().toISOString().slice(0, 10);
+  const open = row && row.status === 'published' && (!row.deadline || row.deadline >= today);
+  if (!row || (!open && req.user?.id !== row.employer_id)) throw notFound('Job not found.');
+  if (!(await em.one("SELECT 1 FROM users WHERE id=$1 AND status='active'", [row.employer_id]))) throw notFound('Job not found.');
+  res.json(await employerInfo(row, req.user));
 });
 
 // ---------- Caregiver: recommendations and saved jobs ----------

@@ -36,7 +36,8 @@
     "seed": "node scripts/seed-dev.js",
     "create-super-admin": "node scripts/create-super-admin.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec tests/*.test.js",
-    "vercel-env": "node scripts/vercel-env.js"
+    "vercel-env": "node scripts/vercel-env.js",
+    "import-dishwashing": "node scripts/import-dishwashing.js"
   },
   "engines": {
     "node": ">=20"

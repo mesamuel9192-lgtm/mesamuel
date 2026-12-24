@@ -7,6 +7,8 @@ import { scoreMatch, getWeights, availabilityGrid } from '../services/matching.j
 import { searchJobs, caregiverForMatching, storeScores } from '../services/jobs.js';
 import { background } from '../lib/background.js';
 import { ipArea, milesBetween } from './geo.js';
+import { searchOrigin } from '../services/geo.js';
+import { refreshArea, nearbyExternal, externalConfigured, ATTRIBUTION } from '../services/externalJobs.js';
 
 /**
  * Dishwasher / dishwashing jobs for job seekers.
@@ -82,6 +84,25 @@ r.get('/caregiver/dishwashing-jobs', requireRole('caregiver'), async (req, res) 
     availableFrom: cg.available_from,
     total: results.length, page, pageSize, results: results.slice(offset, offset + pageSize),
   });
+});
+
+/**
+ * GET /api/external-jobs?zip=&radius=   (public, no sign-in)
+ * Dishwashing jobs from other job sites near a ZIP code, nearest first. They are listings, not jobs on this site:
+ * each one links to the original ad, where people apply. If the area wasn't fetched in the last 12 hours it is
+ * fetched now (waiting a few seconds at most; the rest finishes in the background).
+ */
+r.get('/external-jobs', async (req, res) => {
+  const origin = await searchOrigin({ zip: req.query.zip });
+  const radius = await searchRadius({ radius: req.query.radius });
+  const configured = externalConfigured();
+  if (configured) {
+    const work = background(() => refreshArea(req.query.zip), 'external jobs refresh');
+    await Promise.race([work, new Promise(ok => setTimeout(ok, 6000))]);
+  }
+  const results = configured ? await nearbyExternal(origin, radius) : [];
+  res.set('Cache-Control', 'no-store');
+  res.json({ configured, source: ATTRIBUTION, origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: results.length, results });
 });
 
 export default r;

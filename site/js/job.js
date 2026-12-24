@@ -52,6 +52,7 @@
         <section class="card"><h2>About the job</h2>${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
+        <section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>
         <section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>
         <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
       </div>
@@ -71,6 +72,13 @@
         ${user && user.id !== job.employer.id ? raw('<button type="button" class="linkish report" id="report-btn">Report this job</button>') : ''}
       </aside></div>`;
 
+    // Who the employer is, their open positions, and the contact details this visitor may see (decided by the server).
+    api.get(`/api/jobs/${encodeURIComponent(id)}/employer`).then(d => {
+      const sec = $('#employer');
+      sec.innerHTML = html`<h2>${d.employer.kind === 'restaurant' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="ei-name"><b>${d.employer.name}</b></p>` + CJB.employerInfoHtml(d) +
+        (!user ? html`<p class="fine"><a href="login.html?next=${encodeURIComponent('job.html?id=' + id + '#employer')}">Log in</a> to see the contact details this employer shares.</p>` : '');
+      if (location.hash === '#employer') sec.scrollIntoView({ block: 'start' });
+    }).catch(() => $('#employer')?.remove());
     $('#apply-btn')?.addEventListener('click', () => openDialog($('#apply-dialog')));
     $('#msg-btn')?.addEventListener('click', () => openDialog($('#msg-dialog')));
     $('#report-btn')?.addEventListener('click', () => openDialog($('#report-dialog')));
