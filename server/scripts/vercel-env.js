@@ -79,7 +79,8 @@ const write = (file, vars) => {
   console.log(`wrote server/${file} (${Object.keys(vars).length} settings)`);
 };
 write('.env.vercel-site', { SERVE: 'site', ...shared, CRON_SECRET: env.CRON_SECRET, ...(env.GOOGLE_MAPS_API_KEY ? { GOOGLE_MAPS_API_KEY: env.GOOGLE_MAPS_API_KEY } : {}),
-  ...(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY ? { ADZUNA_APP_ID: env.ADZUNA_APP_ID, ADZUNA_APP_KEY: env.ADZUNA_APP_KEY } : {}) });
+  ...(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY ? { ADZUNA_APP_ID: env.ADZUNA_APP_ID, ADZUNA_APP_KEY: env.ADZUNA_APP_KEY } : {}),
+  ...(env.JOOBLE_API_KEY ? { JOOBLE_API_KEY: env.JOOBLE_API_KEY } : {}) });
 write('.env.vercel-admin', { SERVE: 'admin', ...shared });
 
 if (problems.length) {

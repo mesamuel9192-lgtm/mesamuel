@@ -332,11 +332,13 @@ paths:
   /api/external-jobs:
     get:
       tags: [Jobs]
-      summary: Dishwashing listings from other job sites (Adzuna) near a ZIP code, nearest first
+      summary: Dishwashing listings from other job sites (Jooble, Adzuna) near a ZIP code, nearest first
       description: >
-        Public. Imported through Adzuna's job-search API into the Website project and kept apart from jobs posted here.
-        Each listing links to the original ad (people apply there) and must be shown with an Adzuna link.
-        An area is fetched again after 12 hours. configured is false when no ADZUNA_APP_ID and ADZUNA_APP_KEY are set.
+        Public. Imported through Jooble's REST API (JOOBLE_API_KEY) and/or Adzuna's job-search API (ADZUNA_APP_ID,
+        ADZUNA_APP_KEY) into the Website project and kept apart from jobs posted here. Each listing names its source
+        (source, sourceUrl) and links to the original ad, where people apply. inAccounts says whether the source's terms
+        allow showing it inside signed-in accounts (Adzuna: no). Jooble areas are fetched at most once a day (free key:
+        100 requests a day; this site stops at 90), Adzuna areas after 12 hours. configured is false when no key is set.
       security: []
       parameters:
         - { name: zip, in: query, required: true, schema: { type: string, pattern: '^[0-9]{5}$' } }
