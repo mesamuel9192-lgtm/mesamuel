@@ -63,8 +63,14 @@ export function createApp() {
   // ---------- Frontend ----------
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
   // On Vercel, let its CDN keep public pages and photos for a day (each new deployment clears that cache).
-  const cdn = config.onVercel && config.isProd ? { setHeaders: res => res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400') } : {};
-  app.use(express.static(SITE_DIR, { extensions: ['html'], maxAge: config.isProd ? '1h' : 0, ...cdn }));
+  // Pages, styles and scripts: browsers always check for a newer version (a quick "not modified" when unchanged),
+  // so an update shows at once and a new page is never paired with an old stylesheet. Photos are kept for a day.
+  // On Vercel its CDN also keeps them (s-maxage); every new deployment clears that cache.
+  const shared = config.onVercel && config.isProd ? ', s-maxage=86400' : '';
+  const staticHeaders = (res, file) => res.set('Cache-Control', /\.(html|css|js)$/.test(file)
+    ? 'public, max-age=0, must-revalidate' + shared
+    : 'public, max-age=' + (config.isProd ? 86400 : 0) + shared);
+  app.use(express.static(SITE_DIR, { extensions: ['html'], setHeaders: staticHeaders }));
   app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
   return app;
 }
@@ -87,6 +93,8 @@ function securityHeaders() {
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
         connectSrc: ["'self'"],
+        // The home page map: Google Maps embed, centred on the visitor's area.
+        frameSrc: ['https://www.google.com', 'https://maps.google.com'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         upgradeInsecureRequests: config.isProd ? [] : null,

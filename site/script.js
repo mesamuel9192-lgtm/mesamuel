@@ -36,12 +36,13 @@ document.addEventListener('click',e=>{
   clearTimeout(gone);gone=setTimeout(()=>t.hidden=true,3500);
 });
 
-// Home page: the visitor's area from their IP address (estimated by the host), shown on the US map.
-const pin=$('#geo-pin');
-if(pin)fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
+// Home page: the visitor's area from their IP address (estimated by the host), shown on a Google map.
+const gmap=$('#gmap');
+if(gmap)fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
   if(!g?.found)return;
   const place=g.city+', '+g.state,near='&lat='+g.lat+'&lng='+g.lng+'&zip='+encodeURIComponent(g.zip);
-  if(g.map){pin.style.left=g.map.x*100+'%';pin.style.top=g.map.y*100+'%';pin.hidden=false}
+  gmap.src='https://www.google.com/maps?q='+encodeURIComponent(place+' '+g.zip)+'&z=11&output=embed';
+  gmap.title='Map of '+place;
   const line=$('#geo-line');line.textContent="You're near ";const b=document.createElement('b');b.textContent=place;line.append(b);
   const care=$('#geo-care'),jobs=$('#geo-jobs');
   care.href='search.html?type=caregivers'+near;care.textContent='Find care near '+g.city;

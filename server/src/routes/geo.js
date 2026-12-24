@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import { geoAlbersUsa } from 'd3-geo';
 import { db } from '../db.js';
 import { config } from '../config.js';
 
 /**
- * GET /api/geo/ip: the visitor's approximate area, from their IP address, for the home page map.
+ * GET /api/geo/ip: the visitor's approximate area, from their IP address, for the home page map (Google Maps embed).
  *
  * On Vercel the edge network adds the visitor's IP location to every request (x-vercel-ip-* headers), so no
  * outside provider or key is needed and the IP address itself is never sent anywhere. The result is only a
@@ -12,9 +11,6 @@ import { config } from '../config.js';
  * Elsewhere (local development, other hosts) there is no location and the page shows the plain map.
  */
 const r = Router();
-
-// The same projection as images/us-map.svg (us-atlas "albers" files: 975 x 610, Alaska and Hawaii as insets).
-const projection = geoAlbersUsa().scale(1300).translate([487.5, 305]);
 
 const header = (req, name) => {
   const v = req.get(name);
@@ -38,13 +34,7 @@ r.get('/geo/ip', async (req, res) => {
     [lat, lng]);
   if (!z) return res.json({ found: false, country });
 
-  const p = projection([z.lng, z.lat]);
-  res.json({
-    found: true,
-    city: z.city, state: z.state, zip: z.zip, lat: z.lat, lng: z.lng,
-    // Position on the map image, as fractions of its width and height (null if outside the map).
-    map: p ? { x: +(p[0] / 975).toFixed(4), y: +(p[1] / 610).toFixed(4) } : null,
-  });
+  res.json({ found: true, city: z.city, state: z.state, zip: z.zip, lat: z.lat, lng: z.lng });
 });
 
 export default r;
