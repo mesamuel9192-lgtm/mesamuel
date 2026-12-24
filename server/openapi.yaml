@@ -332,7 +332,7 @@ paths:
       security: []
       parameters: [{ $ref: '#/components/parameters/id' }]
       responses: { '302': { description: Redirect to the employer's site }, '404': { description: Not an open external listing } }
-  /api/job-categories: { get: { tags: [Jobs], summary: The enabled marketplace job categories (configurable by admins), security: [], responses: { '200': { description: OK } } } }
+  /api/job-categories: { get: { tags: [Jobs], summary: 'The enabled marketplace job categories (configurable by admins): slug, name and jobTypes, the job titles inside a category (title, typical work, search words), e.g. the 16 driving jobs of transportation-delivery', security: [], responses: { '200': { description: OK } } } }
   /api/track:
     post:
       tags: [Site]

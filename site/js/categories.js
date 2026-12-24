@@ -1,0 +1,41 @@
+// Home page: "Find work by category" (the admin-configured job categories, with photos) and "Driving job types".
+// Both come from /api/job-categories, so a renamed or disabled category updates here too.
+(() => {
+  const { $, api, html, raw } = CJB;
+  const grid = $('#job-cats'), drive = $('#drive-types');
+  if (!grid) return;
+
+  /** Photo for each category; categories without one get an icon tile. */
+  const PHOTO = {
+    'restaurant-food-service': 'cat-restaurant.jpg', 'cleaning-janitorial': 'cat-cleaning.jpg',
+    'warehouse-distribution': 'cat-warehouse.jpg', 'retail-grocery': 'cat-retail.jpg', 'hotel-hospitality': 'cat-hotel.jpg',
+    'general-labor-construction': 'cat-construction.jpg', 'healthcare-support': 'cat-healthcare.jpg',
+    'childcare-education': 'care-child.jpg', 'agriculture-outdoor': 'cat-outdoor.jpg', 'personal-community-services': 'care-pet.jpg',
+  };
+  const DRIVE = ['drive-taxi.jpg', 'drive-van.jpg', 'drive-shuttle.jpg'];
+  const ICON = {
+    'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
+    'security-building-services': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    'office-administrative': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
+    'automotive-car-services': '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
+    'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
+  };
+  const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
+  const jobsUrl = (cat, q) => `search.html?type=jobs&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+
+  const media = c => {
+    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" decoding="async" loading="lazy">`).join('')}</span>`;
+    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" decoding="async" loading="lazy"></span>`;
+    return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
+  };
+
+  api.get('/api/job-categories').then(({ results }) => {
+    grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}">${raw(media(c))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
+    const t = results.find(c => c.slug === 'transportation-delivery');
+    if (!drive || !t || !t.jobTypes.length) return;
+    $('#drive-list').innerHTML = t.jobTypes.map(j => html`<li><a href="${jobsUrl(t.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');
+    $('#drive-all').href = jobsUrl(t.slug);
+    drive.hidden = false;
+  }).catch(() => { grid.closest('section').hidden = true; });
+})();

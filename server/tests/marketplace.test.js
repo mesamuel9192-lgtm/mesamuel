@@ -75,6 +75,13 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     assert.deepEqual(await ids('source=employer'), [direct.id]);
     assert.ok(!(await ids('source=aggregated')).includes(direct.id));
     assert.deepEqual((await client().get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
+    // The 16 categories, in order; Transportation & Delivery lists its 16 driving job types.
+    const cats = (await client().get('/api/job-categories')).body.results;
+    assert.equal(cats.length, 16);
+    const transport = cats.find(c => c.slug === 'transportation-delivery');
+    assert.equal(transport.jobTypes.length, 16);
+    assert.deepEqual(transport.jobTypes[0], { title: 'Taxi Driver', work: 'Traditional taxi services', search: 'taxi' });
+    assert.ok(cats.filter(c => c.slug !== 'transportation-delivery').every(c => Array.isArray(c.jobTypes) && !c.jobTypes.length));
     assert.ok(!(await ids('postedWithin=30')).some(Boolean) || !(await ids('postedWithin=30')).includes((await em().one("SELECT id FROM jobs WHERE external_identifier='a4'")).id));
   });
 

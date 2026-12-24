@@ -58,7 +58,9 @@ async function defaultOrigin(user) {
 // ---------- Public job search ----------
 /** GET /api/job-categories: the enabled job categories (configurable in Admin → Job collection), for the search filter. */
 r.get('/job-categories', async (_req, res) => {
-  res.json({ results: await em.many('SELECT slug, name FROM job_categories WHERE enabled ORDER BY sort, name') });
+  // jobTypes: the job titles inside a category (e.g. the driving jobs), each with its typical work and search words.
+  const rows = await em.many('SELECT slug, name, job_types FROM job_categories WHERE enabled ORDER BY sort, name');
+  res.json({ results: rows.map(c => ({ slug: c.slug, name: c.name, jobTypes: c.job_types })) });
 });
 
 r.get('/jobs/nearby', async (req, res) => {

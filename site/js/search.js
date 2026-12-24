@@ -19,9 +19,26 @@
   const catsReady = catSel ? api.get('/api/job-categories').then(r => {
     catSel.insertAdjacentHTML('beforeend', r.results.map(c => html`<option value="${c.slug}">${c.name}</option>`).join(''));
     if (params.get('jobCategory')) catSel.value = params.get('jobCategory');
+    // Job type (e.g. Taxi Driver inside Transportation & Delivery): shown when the chosen category has types;
+    // picking one searches job titles and descriptions for its words, through the Keywords field.
+    const types = Object.fromEntries(r.results.map(c => [c.slug, c.jobTypes || []]));
+    catSel.closest('.fieldwrap').insertAdjacentHTML('afterend', '<div class="fieldwrap only-jobs" id="s-jobtype-wrap" hidden><label class="lab" for="s-jobtype">Job type</label><select class="field" id="s-jobtype"></select></div>');
+    const typeSel = $('#s-jobtype'), typeWrap = $('#s-jobtype-wrap'), kw = form.elements.q;
+    const syncTypes = () => {
+      const list = types[catSel.value] || [];
+      typeWrap.hidden = !list.length;
+      typeSel.innerHTML = '<option value="">All job types</option>' + list.map(t => html`<option value="${t.search}">${t.title}</option>`).join('');
+      typeSel.value = list.some(t => t.search === kw.value) ? kw.value : '';
+    };
+    catSel.addEventListener('change', () => { if ([...typeSel.options].some(o => o.value && o.value === kw.value)) kw.value = ''; syncTypes(); });
+    typeSel.addEventListener('change', () => { kw.value = typeSel.value; });
+    kw.addEventListener('input', () => { typeSel.value = [...typeSel.options].some(o => o.value === kw.value) ? kw.value : ''; });
+    syncTypes();
   }).catch(() => {}) : Promise.resolve();
   // Restore the search from the URL so it can be shared or bookmarked.
   for (const [k, v] of params) { const el = form.elements[k]; if (el && el.type !== 'checkbox') el.value = v; else if (el) el.checked = v === 'true'; }
+  // A link that picks a job category or type (e.g. from the home page) shows the filters it set.
+  if (type === 'jobs' && (params.get('jobCategory') || params.get('q'))) { const more = $('details.more', form); if (more) more.open = true; }
   if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
   const customWrap = $('.custom-wrap', form);
   const syncCustom = () => { customWrap.hidden = form.elements.radius.value !== 'custom'; };

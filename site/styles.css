@@ -982,3 +982,28 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .acct-gear svg,.acct-btn svg{width:18px;height:18px;flex:none}
 .acct-btn{display:inline-flex;align-items:center;gap:7px}
 @media (max-width:1100px) and (min-width:861px){.acct-gear .gear-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+
+/* Home: job categories (photo cards) and driving job types */
+.jobcats{padding-block:56px;background:#fff}
+.jc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:22px}
+.jc{display:flex;flex-direction:column;gap:8px;background:var(--cream);border-radius:20px;padding:10px 10px 14px;transition:transform .18s,box-shadow .18s}
+.jc:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(23,21,58,.10)}
+.jc b{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-inline:6px;font-size:16px;line-height:1.25}
+.jc b svg{width:8px;flex:none;color:var(--green)}
+.jc small{padding-inline:6px;color:var(--soft);font-size:13px;margin-top:-4px}
+.jc-media{display:block;aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:var(--primary-soft)}
+.jc-media img{width:100%;height:100%;object-fit:cover;display:block}
+.jc-trio{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.jc-icon{display:grid;place-items:center}
+.jc-icon svg{width:30%;height:auto;fill:none;stroke:var(--green-dark);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.drive{padding-block:56px;background:var(--cream)}
+.drive-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.drive-head h2{font-size:clamp(28px,3vw,38px)}.drive-head p{margin:6px 0 0;color:var(--soft)}
+.drive-photos{display:flex;gap:12px;margin-block:22px}
+.drive-photos img{width:154px;height:120px;object-fit:cover;border-radius:14px}
+.drive-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.drive-list a{display:flex;flex-direction:column;height:100%;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.drive-list a:hover{border-color:var(--green)}
+.drive-list b{font-size:15px}.drive-list span{color:var(--soft);font-size:14px}
+@media(max-width:1000px){.jc-grid,.drive-list{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:720px){.jc-grid,.drive-list{grid-template-columns:1fr 1fr;gap:10px}.jobcats,.drive{padding-block:40px}.drive-photos img{width:31%;height:auto;aspect-ratio:9/7}}

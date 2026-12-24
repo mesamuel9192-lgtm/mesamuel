@@ -136,3 +136,7 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 | `employer-hire.jpg` | [business woman shakes hand](https://www.shopify.com/stock-photos/photos/business-woman-shakes-hand) | Matthew Henry | Burst license |
 | `employer-deal.jpg` | [cross table hand shake](https://www.shopify.com/stock-photos/photos/cross-table-hand-shake) | Matthew Henry | Burst license |
 | `kitchen-sink.jpg` | [hand washing in the kitchen](https://www.shopify.com/stock-photos/photos/hand-washing-in-the-kitchen) | Matthew Henry | CC0 |
+
+## Job category photos (supplied by the site owner)
+
+cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-outdoor.jpg, cat-construction.jpg, cat-hotel.jpg, cat-healthcare.jpg, drive-taxi.jpg, drive-van.jpg, drive-shuttle.jpg: sample photos provided by the site owner (Dec 2026), cropped and saved as JPEG.
