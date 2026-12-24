@@ -259,7 +259,7 @@
     }));
   }
   const fitClass = s => (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo');
-  const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}${p.kind === 'web' ? ' web' : ''}">${p.score != null ? p.score + '%' : ''}</span>`;
+  const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}${p.kind === 'web' ? ' web' : p.kind === 'place' ? ' place' : ''}">${p.score != null ? p.score + '%' : ''}</span>`;
   // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
   function spread(points) {
     const seen = {};
@@ -438,11 +438,41 @@
       ${e.kind === 'home' ? raw('<p class="hint">Families share their home address only after an interview is set. Meet somewhere public first.</p>') : ''}`;
   }
 
+  // ---------- Restaurants near a ZIP code (Overture Maps open data): places to ask about dishwasher work ----------
+  const PLACE_KIND = { restaurant: 'Restaurant', fast_food: 'Fast food', cafe: 'Café' };
+  const placeAddress = a => [a.street, [a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+  const directions = p => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}%20${p.mapPoint.lat},${p.mapPoint.lng}`;
+  function placeCard(p) {
+    const addr = placeAddress(p.address);
+    return html`<article class="place-card" id="r-${p.id}" data-id="${p.id}">
+      <div class="pc-top"><h4>${p.name}</h4>${p.distanceMiles != null ? raw(html`<span class="muted small">${miles(p.distanceMiles)}</span>`) : ''}</div>
+      <p class="meta">${PLACE_KIND[p.kind] || 'Restaurant'}${p.cuisine ? ` · ${p.cuisine}` : ''}${addr ? ` · ${addr}` : ''}</p>
+      <p class="pc-links">${p.phone ? raw(html`<a class="btn line sm" href="tel:${p.phone.replace(/[^+\d]/g, '')}">Call ${p.phone}</a>`) : ''}${p.website ? raw(html`<a class="btn line sm" href="${p.website}" target="_blank" rel="noopener nofollow">Website</a>`) : ''}<a class="btn line sm" href="${directions(p)}" target="_blank" rel="noopener">Directions</a></p>
+    </article>`;
+  }
+  const placePopup = p => `<div class="pop"><b>${esc(p.name)}</b><br>${esc(PLACE_KIND[p.kind] || 'Restaurant')}${p.cuisine ? ' · ' + esc(p.cuisine) : ''}<br>${esc(placeAddress(p.address))}${p.phone ? `<br><a href="tel:${esc(p.phone.replace(/[^+\d]/g, ''))}">${esc(p.phone)}</a>` : ''}<br><small>No job posted here yet. Ask about dishwasher work.</small></div>`;
+  const placePoint = p => ({ id: p.id, lat: p.mapPoint.lat, lng: p.mapPoint.lng, kind: 'place', title: p.name, place: p });
+  /** The restaurants section: header, note and a list that fills in. */
+  const placesSection = () => `<section class="places" id="places"><div class="places-head"><h3>Restaurants near you</h3><a class="osm-credit" href="https://overturemaps.org/" target="_blank" rel="noopener">Places data: Overture Maps Foundation</a></div>
+    <p class="hint">Restaurants, cafés and fast-food places near you. They haven't posted a job on Care Job Board, so there's no opening listed: call or stop by to ask about dishwasher work.</p>
+    <div class="places-list" id="places-list"><p class="loading">Loading restaurants near you...</p></div></section>`;
+  async function watchRestaurants(zip, radius, onData) {
+    const list = $('#places-list');
+    let r;
+    try { r = await api.get(`/api/restaurants?${new URLSearchParams({ zip, radius: Math.min(Number(radius) || 10, 10) })}`); }
+    catch (err) { if (list) list.innerHTML = html`<p class="muted">${err.message}</p>`; return; }
+    if (!list?.isConnected) return;
+    const n = r.results.length;
+    list.innerHTML = n ? html`<p class="muted small">${n === 150 ? `The 150 nearest, all within ${miles(r.results[n - 1].distanceMiles)}` : `${n} within ${r.radius} miles`}</p>` + r.results.map(placeCard).join('')
+      : '<p class="muted">No restaurants found near here. Try a larger distance.</p>';
+    onData?.(r.results);
+  }
+
   window.CJB = {
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml,
+    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

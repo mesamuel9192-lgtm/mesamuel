@@ -379,10 +379,17 @@
         hashChips('dish', q, 'sort', [['', 'Best match'], ['distance', 'Nearest'], ['pay', 'Highest pay'], ['start', 'Starts soonest']], 'Sort') +
         hashChips('dish', q, 'shift', [['', 'Any shift'], ...Object.entries(SHIFT_LABEL)], 'Shift') + '</div>' +
         html`<p class="muted rec-sum"><b>${r.total} dishwashing ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles, matched to your shifts, your area and your start date (${date(r.availableFrom)}). <a href="#profile">Change my times or start date</a></p>` +
-        (r.results.length ? splitView(r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of dishwashing jobs').replace('class="rec-list"', 'class="rec-list one"')
-          : empty('No dishwashing jobs match here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'));
-      main.insertAdjacentHTML('beforeend', html`<p class="web-more card">Looking for more? <a href="dishwashing.html?zip=${o.kind === 'ip' && ip ? ip.zip : r.profileArea.zip}#web">See dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
-      if (r.results.length) showJobs(r);
+        // The map is always there: jobs posted here, and restaurants nearby (Overture Maps open data) to ask about work.
+        splitView(r.results.length ? r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join('')
+          : empty('No restaurant has posted a dishwasher job here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'), 'Map of dishwashing jobs and restaurants').replace('class="rec-list"', 'class="rec-list one"');
+      const areaZip = o.kind === 'ip' && ip ? ip.zip : r.profileArea.zip;
+      main.insertAdjacentHTML('beforeend', CJB.placesSection() + html`<p class="web-more card">Looking for more? <a href="dishwashing.html?zip=${areaZip}#web">See dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
+      const m = showJobs(r);
+      const jobPts = r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j }));
+      CJB.watchRestaurants(areaZip, r.radius, places => {
+        m.show(r.origin, r.radius, [...jobPts, ...places.map(CJB.placePoint)], p => (p.place ? CJB.placePopup(p.place) : jobPopup(p)), pinClick);
+        linkMap(m);
+      });
       wireRadius('dish');
       wire(main, { '[data-apply]': b => applyDlg(b), '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
@@ -495,11 +502,11 @@
     <p class="tile-price"><b>${rate(c.rate)}</b></p>${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const splitView = (tiles, label) => `<div class="rec-split"><div class="rec-list">${tiles}</div><div class="rec-mapcol"><div class="map rec-map" id="dmap" role="region" aria-label="${esc(label)}"></div></div></div>`;
   const pinClick = p => {
-    $$('.rec-list .hl').forEach(t => t.classList.remove('hl'));
+    $$('.hl', main).forEach(t => t.classList.remove('hl'));
     const t = $(`#r-${CSS.escape(p.id)}`); if (t) { t.classList.add('hl'); t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   };
   /** Hovering a card lights up its pin. */
-  const linkMap = m => $$('.rec-list [data-id]').forEach(t => {
+  const linkMap = m => $$('.rec-list [data-id], .places [data-id]').forEach(t => {
     t.addEventListener('mouseenter', () => m.highlight(t.dataset.id));
     t.addEventListener('focusin', () => m.highlight(t.dataset.id));
   });
@@ -507,10 +514,12 @@
     const m = makeMap($('#dmap'), { legend: true });
     m.show(r.origin, r.radius,
       r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j })),
-      p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><button type="button" class="linkish" data-emp="${esc(p.id)}">${p.j.careCategory === 'dishwashing' ? 'Restaurant info &amp; contact' : 'Employer info &amp; contact'}</button> · <a href="job.html?id=${esc(p.id)}">View job</a></div>`,
+      jobPopup,
       pinClick);
     linkMap(m);
+    return m;
   }
+  const jobPopup = p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><button type="button" class="linkish" data-emp="${esc(p.id)}">${p.j.careCategory === 'dishwashing' ? 'Restaurant info &amp; contact' : 'Employer info &amp; contact'}</button> · <a href="job.html?id=${esc(p.id)}">View job</a></div>`;
   /** Job-type chips above the job seeker's recommendations, like category tabs. */
   const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY), ['all', 'All types']]
     .map(([k, l]) => html`<a href="#${sec}${k ? `?cat=${k}` : ''}" ${current === k ? raw('aria-current="true"') : ''}>${l}</a>`).join('')}</nav>`;

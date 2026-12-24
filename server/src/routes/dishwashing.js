@@ -9,6 +9,7 @@ import { background } from '../lib/background.js';
 import { ipArea, milesBetween } from './geo.js';
 import { searchOrigin } from '../services/geo.js';
 import { refreshArea, nearbyExternal, externalConfigured, ATTRIBUTION } from '../services/externalJobs.js';
+import { nearbyRestaurants, RESTAURANT_SOURCE } from '../services/restaurants.js';
 
 /**
  * Dishwasher / dishwashing jobs for job seekers.
@@ -103,6 +104,20 @@ r.get('/external-jobs', async (req, res) => {
   const results = configured ? await nearbyExternal(origin, radius) : [];
   res.set('Cache-Control', 'no-store');
   res.json({ configured, source: ATTRIBUTION, origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: results.length, results });
+});
+
+/**
+ * GET /api/restaurants?zip=&radius=   (public, no sign-in)
+ * Restaurants, cafés and fast-food places near a ZIP code, nearest first (at most 150, within 10 miles), from the
+ * Overture Maps open places data loaded into the Website project: places a job seeker can ask about dishwasher
+ * work. Not job openings.
+ */
+r.get('/restaurants', async (req, res) => {
+  const origin = await searchOrigin({ zip: req.query.zip });
+  const radius = Math.min(await searchRadius({ radius: req.query.radius }), 10);
+  const results = await nearbyRestaurants(origin, radius);
+  res.set('Cache-Control', 'no-store');
+  res.json({ source: RESTAURANT_SOURCE, origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: results.length, results });
 });
 
 export default r;

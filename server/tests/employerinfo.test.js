@@ -199,3 +199,50 @@ describe('dishwasher and restaurant accounts', { skip }, () => {
     assert.equal((await reg('employer', { orgType: 'casino' }, 4)).status, 400);
   });
 });
+
+describe('restaurants near a ZIP code (Overture open data)', { skip }, () => {
+  const place = (id, name, lat, lng, more = {}) => ({ id, name, category: 'restaurant', lat, lng, ...more });
+  before(async () => {
+    await resetDb();
+    const { toPlace, storePlaces } = await import('../src/services/restaurants.js');
+    await storePlaces([
+      place('a1', 'Corner Diner', 41.925, -87.65, { street: '12 N Clark St', city: 'Chicago', state: 'IL', zip: '60614-1234', phone: '+13125550199', website: 'cornerdiner.example', cuisine: 'american_restaurant' }),
+      place('a2', 'Far Cafe', 41.98, -87.66, { category: 'coffee_shop', state: 'US-IL' }),
+      place('a3', 'Burger Spot', 41.923, -87.653, { category: 'fast_food_restaurant', state: 'IL' }),
+      place('a4', 'Downstate Grill', 40.1, -88.2, { state: 'IL' }), place('a7', 'Nowhere Diner', 41.92, -87.65),
+      place('a5', '', 41.92, -87.65), place('a6', 'Some Bar', 41.92, -87.65, { category: 'bar' }),
+    ].map(toPlace).filter(Boolean));
+  });
+
+  test('stored restaurants/cafés/fast food come back nearest first, with tidy public details', async () => {
+    assert.equal((await db.website.one('SELECT count(*)::int AS n FROM restaurants')).n, 4, 'no name, a bar or no state: not stored');
+    const r = await client().get('/api/restaurants?zip=60614&radius=10');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.source.name, 'Overture Maps Foundation');
+    assert.deepEqual(r.body.results.map(x => x.name), ['Burger Spot', 'Corner Diner', 'Far Cafe']);
+    const d = r.body.results.find(x => x.name === 'Corner Diner');
+    assert.deepEqual(d.address, { street: '12 N Clark St', city: 'Chicago', state: 'IL', zip: '60614' });
+    assert.equal(d.phone, '(312) 555-0199');
+    assert.equal(d.website, 'https://cornerdiner.example/');
+    assert.equal(d.cuisine, 'American');
+    assert.equal(r.body.results.find(x => x.name === 'Far Cafe').kind, 'cafe');
+    assert.equal(r.body.results.find(x => x.name === 'Burger Spot').kind, 'fast_food');
+    // The radius is capped at 10 miles; Downstate Grill is far away.
+    const wide = await client().get('/api/restaurants?zip=60614&radius=100');
+    assert.equal(wide.body.radius, 10);
+    assert.ok(!wide.body.results.some(x => x.name === 'Downstate Grill'));
+    // Restaurants are not jobs on this site.
+    assert.equal((await db.employer.one('SELECT count(*)::int AS n FROM jobs')).n, 0);
+  });
+
+  test('an area with no stored restaurants gives an empty list', async () => {
+    const r = await client().get('/api/restaurants?zip=90210');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.results, []);
+  });
+
+  test('a website that is not http(s) is dropped', async () => {
+    const { toPlace } = await import('../src/services/restaurants.js');
+    assert.equal(toPlace(place('x', 'X', 1, 1, { state: 'IL', website: 'javascript:alert(1)' })).website, null);
+  });
+});

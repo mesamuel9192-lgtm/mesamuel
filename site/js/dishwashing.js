@@ -43,9 +43,14 @@
         : html`<div class="empty"><p><b>No dishwashing jobs posted near here yet.</b></p><p>Restaurants can post one in a few minutes. Job seekers: set up your profile and we'll notify you when one fits.</p></div>`;
       list.insertAdjacentHTML('beforeend', webList(web));
       const webPts = (web?.results || []).map(x => ({ id: x.id, lat: x.mapPoint.lat, lng: x.mapPoint.lng, kind: 'web', title: x.title, w: x }));
-      map.show(r.origin, r.radius, [...pts.points, ...webPts],
-        x => x.w ? `<div class="pop"><b>${esc(x.w.title)}</b><br>${esc(x.w.company || '')}<br>${esc(webPay(x.w.pay))}${x.w.distanceMiles != null ? ` · ${esc(miles(x.w.distanceMiles))}` : ''}<br><a href="${esc(x.w.url)}" target="_blank" rel="noopener nofollow">Apply on the original ad</a> · from Adzuna</div>` : `<div class="pop"><b>${esc(x.title)}</b><br>${esc(x.employer)}<br>${esc(pay(x.pay))}${x.distanceMiles != null ? ` · ${esc(miles(x.distanceMiles))}` : ''}<br><a href="job.html?id=${esc(x.id)}">View job</a></div>`,
-        x => $(`#r-${CSS.escape(x.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      const popup = x => x.w ? `<div class="pop"><b>${esc(x.w.title)}</b><br>${esc(x.w.company || '')}<br>${esc(webPay(x.w.pay))}${x.w.distanceMiles != null ? ` · ${esc(miles(x.w.distanceMiles))}` : ''}<br><a href="${esc(x.w.url)}" target="_blank" rel="noopener nofollow">Apply on the original ad</a> · from Adzuna</div>` : `<div class="pop"><b>${esc(x.title)}</b><br>${esc(x.employer)}<br>${esc(pay(x.pay))}${x.distanceMiles != null ? ` · ${esc(miles(x.distanceMiles))}` : ''}<br><a href="job.html?id=${esc(x.id)}">View job</a></div>`;
+      const click = x => $(`#r-${CSS.escape(x.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const draw = (places = []) => map.show(r.origin, r.radius, [...pts.points, ...webPts, ...places.map(CJB.placePoint)], x => (x.place ? CJB.placePopup(x.place) : popup(x)), click);
+      draw();
+      // Restaurants nearby (Overture Maps open data): not job openings, places to ask about dishwasher work.
+      $('#places')?.remove();
+      list.insertAdjacentHTML('afterend', CJB.placesSection());
+      CJB.watchRestaurants(q.zip, q.radius, draw);
     } catch (err) { count.textContent = err.message; }
   }
 

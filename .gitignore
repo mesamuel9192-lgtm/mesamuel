@@ -19,3 +19,6 @@ vercel-static/
 
 # Local Windows build of tools/OtpFinder.cs
 *.exe
+
+# Downloaded open data (npm run import-restaurants)
+server/.cache/

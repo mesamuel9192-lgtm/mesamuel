@@ -342,6 +342,19 @@ paths:
         - { name: zip, in: query, required: true, schema: { type: string, pattern: '^[0-9]{5}$' } }
         - { name: radius, in: query, schema: { type: number } }
       responses: { '200': { description: OK } }
+  /api/restaurants:
+    get:
+      tags: [Jobs]
+      summary: Restaurants, cafés and fast-food places near a ZIP code (not job openings), nearest first
+      description: >
+        Public. US places from the Overture Maps Foundation's open places data (CDLA-Permissive-2.0), loaded into the
+        Website project by `npm run import-restaurants`. Public business details only (name, address, phone, website),
+        so job seekers can ask about dishwasher work. At most 150 places, within 10 miles.
+      security: []
+      parameters:
+        - { name: zip, in: query, required: true, schema: { type: string, pattern: '^[0-9]{5}$' } }
+        - { name: radius, in: query, schema: { type: number, maximum: 10 } }
+      responses: { '200': { description: OK } }
   /api/jobs/{id}/apply:
     post:
       tags: [Applications]
