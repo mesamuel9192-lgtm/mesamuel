@@ -100,9 +100,7 @@ function securityHeaders() {
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org', ...g.img],
         connectSrc: ["'self'", ...g.connect],
-        ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'] } : {}),
-        // The home page map: Google Maps embed, centred on the visitor's area.
-        frameSrc: ['https://www.google.com', 'https://maps.google.com'],
+        ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'], frameSrc: ['https://*.google.com'] } : {}),
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         upgradeInsecureRequests: config.isProd ? [] : null,
