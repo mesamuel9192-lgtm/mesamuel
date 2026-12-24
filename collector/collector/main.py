@@ -155,9 +155,23 @@ def run(ctx: Context, *, source_id: int | None = None, force: bool = False, do_v
     return out
 
 
+def recategorize(ctx) -> dict:
+    """Sort collected listings again after the categories or their keywords change (Admin → Job collection → Categories)."""
+    cats = ctx.repo.categories()
+    changed, seen = 0, 0
+    for j in ctx.repo.listings_for_recategorize():
+        seen += 1
+        cat = categorize.categorize(j["title"], j["description"] or "", cats, j["default_category"])
+        care = categorize.care_category(j["title"], j["description"] or "", cat)
+        if cat != j["category"] or care != j["care_category"]:
+            ctx.repo.set_category(j["id"], cat, care)
+            changed += 1
+    return {"listings": seen, "changed": changed}
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="collector")
-    p.add_argument("command", choices=["run", "verify", "sources"])
+    p.add_argument("command", choices=["run", "verify", "sources", "recategorize"])
     p.add_argument("--source", type=int)
     p.add_argument("--force", action="store_true", help="collect every enabled source now, due or not")
     p.add_argument("--no-verify", action="store_true")
@@ -167,6 +181,9 @@ def main(argv=None) -> int:
     if a.command == "sources":
         for s in ctx.repo.sources(due_only=False):
             print(f"{s['id']:>4}  {s['kind']:<15} {s['name']:<30} next {s['next_run_at']:%Y-%m-%d %H:%M}  failures {s['consecutive_failures']}")
+        return 0
+    if a.command == "recategorize":
+        print(recategorize(ctx))
         return 0
     results = verify(ctx, trigger="manual") if a.command == "verify" else run(ctx, source_id=a.source, force=a.force, do_verify=not a.no_verify)
     for r in results if isinstance(results, list) else [results]:

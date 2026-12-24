@@ -88,6 +88,14 @@ class Categorize(unittest.TestCase):
         self.assertEqual(categorize.care_category("Housekeeper", "", None), "housekeeping")
         self.assertEqual(categorize.care_category("Line Cook", "", "restaurant-food-service"), "other")
 
+    def test_passing_mentions_do_not_decide(self):
+        cats = CATS + [{"slug": "waste-recycling", "keywords": ["waste", "recycling"], "enabled": True, "sort": 160}]
+        desc = "Report fraud, waste and abuse. Benefits include child care. Join our pharmacy team serving veterans."
+        self.assertIsNone(categorize.categorize("Pharmacist", desc, cats))
+        self.assertEqual(categorize.categorize("Zero Waste Operator", desc, cats), "waste-recycling")
+        many = "Warehouse shifts: forklift, shipping, receiving, inventory counts, warehouse safety, forklift checks."
+        self.assertEqual(categorize.categorize("Associate", many, cats), "warehouse-logistics", "a strong description still decides")
+
 
 class Skills(unittest.TestCase):
     def test_required_and_preferred(self):

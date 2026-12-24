@@ -39,6 +39,7 @@ python -m collector.main run                           # collect due sources, th
 python -m collector.main run --source 3 --force        # one source, now
 python -m collector.main run --env-file ../server/.env.production
 python -m collector.main verify                        # only re-check open listings
+python -m collector.main recategorize                  # sort collected listings again after categories change
 ```
 
 Settings come from the environment or an env file:

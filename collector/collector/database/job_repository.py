@@ -44,6 +44,16 @@ class JobRepository:
     def categories(self) -> list[dict]:
         return self.db.execute("SELECT slug, name, keywords, enabled, sort FROM job_categories ORDER BY sort").fetchall()
 
+    def listings_for_recategorize(self) -> list[dict]:
+        """Collected listings that are still listed or waiting for review, with their source's usual category."""
+        return self.db.execute(
+            """SELECT j.id, j.title, j.description, j.category, j.care_category, s.config->>'category' AS default_category
+                 FROM jobs j JOIN job_sources s ON s.id = j.source_id
+                WHERE j.source_type = 'aggregated' AND j.status IN ('published', 'pending_approval')""").fetchall()
+
+    def set_category(self, job_id, category: str | None, care_category: str) -> None:
+        self.db.execute("UPDATE jobs SET category=%s, care_category=%s, updated_at=now() WHERE id=%s", (category, care_category, job_id))
+
     def sources(self, *, due_only: bool, source_id: int | None = None) -> list[dict]:
         where = ["enabled"]
         params: list = []

@@ -49,7 +49,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     ext = await externalJob(source, 'a1');
     extClosed = await externalJob(source, 'a2', { title: 'Closed dishwasher', verification: 'unavailable' });
     extHeld = await externalJob(source, 'a3', { title: 'Held dishwasher', status: 'pending_approval', reasons: ['unusual pay'] });
-    await externalJob(source, 'a4', { title: 'Warehouse picker', care: 'other', category: 'warehouse-logistics', zip: '60640', posted: '2026-01-01' });
+    await externalJob(source, 'a4', { title: 'Warehouse picker', care: 'other', category: 'warehouse-distribution', zip: '60640', posted: '2026-01-01' });
     seeker = await caregiverWithProfile({ careCategories: ['dishwashing'], skills: ['Dishwashing'], zip: '60614' });
   });
 
@@ -74,7 +74,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     const ids = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
     assert.deepEqual(await ids('source=employer'), [direct.id]);
     assert.ok(!(await ids('source=aggregated')).includes(direct.id));
-    assert.deepEqual((await client().get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-logistics')).body.results.map(j => j.title), ['Warehouse picker']);
+    assert.deepEqual((await client().get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
     assert.ok(!(await ids('postedWithin=30')).some(Boolean) || !(await ids('postedWithin=30')).includes((await em().one("SELECT id FROM jobs WHERE external_identifier='a4'")).id));
   });
 
@@ -177,7 +177,7 @@ describe('Admin → Job collection', { skip }, () => {
   });
 
   test('categories are configurable; global settings are Super Admin only', async () => {
-    const c = await staff.put('/api/admin/collector/categories/warehouse-logistics', { name: 'Warehouse & Logistics', keywords: ['warehouse', 'picker'], enabled: true, sort: 40 });
+    const c = await staff.put('/api/admin/collector/categories/warehouse-distribution', { name: 'Warehouse & Distribution', keywords: ['warehouse', 'picker'], enabled: true, sort: 40 });
     assert.equal(c.status, 200);
     const s = { enabled: true, moderation: 'all', verify_batch: 100, stale_days: 14, max_age_days: 45 };
     assert.equal((await staff.put('/api/admin/collector/settings', s)).status, 403);
