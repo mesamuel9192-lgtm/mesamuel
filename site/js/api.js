@@ -123,7 +123,7 @@
   /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
   const kindBadge = j => j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
-    : '<span class="kind-badge direct" title="Posted on Care Job Board. Apply here.">Direct Employer Job</span>';
+    : '<span class="kind-badge direct" title="Posted on SkiledJob. Apply here.">Direct Employer Job</span>';
   const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
@@ -266,6 +266,9 @@
   }
   const fitClass = s => (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo');
   const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}${p.kind === 'web' ? ' web' : p.kind === 'place' ? ' place' : ''}">${p.score != null ? p.score + '%' : ''}</span>`;
+  // Job board pins (job seeker's Find jobs): an orange briefcase, like a map of local jobs.
+  const BRIEF_PIN = '<span class="pin brief"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M4 13h16"/></svg></span>';
+  const pinFor = p => (p.kind === 'brief' ? BRIEF_PIN : pinHtml(p));
   // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
   function spread(points) {
     const seen = {};
@@ -292,14 +295,14 @@
         layer.clearLayers(); byId = {};
         if (circle) circle.remove();
         if (origin) {
-          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#635BFF', weight: 1.5, fillColor: '#635BFF', fillOpacity: 0.04 }).addTo(map);
+          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#2453D6', weight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04 }).addTo(map);
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
         }
         const placed = spread(points);
         if (placed.length > 1) map.fitBounds(L.latLngBounds(placed.map(x => [x.lat, x.lng])), { padding: [48, 48], maxZoom: 13 });
         else if (placed.length === 1) map.setView([placed[0].lat, placed[0].lng], 12);
         for (const { p, lat, lng } of placed) {
-          const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinHtml(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(layer);
+          const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinFor(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(layer);
           m.bindPopup(popup(p), { offset: [0, -10] }); byId[p.id] = m;
           if (onClick) m.on('click', () => onClick(p));
         }
@@ -332,7 +335,7 @@
       show(origin, radiusMiles, points, popup, onClick) {
         shapes.forEach(s => s.setMap(null)); shapes = []; byId = {};
         if (origin) {
-          const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#635BFF', strokeWeight: 1.5, fillColor: '#635BFF', fillOpacity: 0.04, clickable: false });
+          const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#2453D6', strokeWeight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04, clickable: false });
           shapes.push(c); map.fitBounds(c.getBounds(), 10);
         }
         const placed = spread(points);
@@ -343,7 +346,7 @@
         }
         for (const { p, lat, lng } of placed) {
           const e = { pos: new maps.LatLng(lat, lng), html: popup(p), score: p.score };
-          e.tag = new Tag(e.pos, pinHtml(p), () => { open(e); if (onClick) onClick(p); });
+          e.tag = new Tag(e.pos, pinFor(p), () => { open(e); if (onClick) onClick(p); });
           e.tag.div.style.zIndex = String(p.score || 0); e.tag.setMap(map); shapes.push(e.tag); byId[p.id] = e;
         }
       },
@@ -534,7 +537,7 @@
   const placePoint = p => ({ id: p.id, lat: p.mapPoint.lat, lng: p.mapPoint.lng, kind: 'place', title: p.name, place: p });
   /** The restaurants section: header, note and a list that fills in. */
   const placesSection = () => `<section class="places" id="places"><div class="places-head"><h3>Restaurants near you</h3><a class="osm-credit" href="https://overturemaps.org/" target="_blank" rel="noopener">Places data: Overture Maps Foundation</a></div>
-    <p class="hint">Restaurants, cafés and fast-food places near you. They haven't posted a job on Care Job Board, so there's no opening listed: call or stop by to ask about dishwasher work.</p>
+    <p class="hint">Restaurants, cafés and fast-food places near you. They haven't posted a job on SkiledJob, so there's no opening listed: call or stop by to ask about dishwasher work.</p>
     <div class="places-list" id="places-list"><p class="loading">Loading restaurants near you...</p></div></section>`;
   async function watchRestaurants(zip, radius, onData) {
     const list = $('#places-list');
@@ -556,7 +559,7 @@
       <p class="meta">${x.company || 'Employer not named'} · ${x.location ? `${x.location.city}, ${x.location.state}` : x.locationLabel || ''}${x.distanceMiles != null ? ` · about ${miles(x.distanceMiles)}` : ''}${x.postedAt ? ` · Posted ${date(x.postedAt)}` : ''}</p>
       ${x.snippet ? raw(html`<p class="snip">${x.snippet}</p>`) : ''}
       <p class="web-src"><a class="btn line sm" href="${x.url}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a> <span class="muted small">Listed by ${x.source}</span></p>
-      <p class="fine">You apply on the employer's own site; Care Job Board does not receive this application.</p></article>`;
+      <p class="fine">You apply on the employer's own site; SkiledJob does not receive this application.</p></article>`;
   /** The "From other job sites" section. In accounts only sources whose terms allow it (inAccounts) are shown. */
   function webList(web, { inAccount = false } = {}) {
     if (!web) return '';

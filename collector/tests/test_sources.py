@@ -65,7 +65,7 @@ class Jooble(unittest.TestCase):
             spent["n"] += 1
             return spent["n"] <= budget_left
         repo = SimpleNamespace(zip_places=lambda zips: {z: {"city": "Chicago", "state": "IL"} for z in zips if z != "00000"}, spend_api=spend)
-        return SimpleNamespace(settings=SimpleNamespace(jooble_api_key=key, jooble_daily_budget=90), repo=repo, out_of_time=lambda: False), spent
+        return SimpleNamespace(settings=SimpleNamespace(jooble_api_key=key, jooble_daily_budget=90), repo=repo, out_of_time=lambda: False, day=0), spent
 
     def test_search_and_exact_ids(self):
         c = FakeClient({"https://jooble.org/api/": (200, JOOBLE)})
@@ -82,6 +82,18 @@ class Jooble(unittest.TestCase):
         r = authorized_api.fetch(src("authorized_api", "jooble", zips=["60614", "10001", "90012"]), c, ctx=ctx)
         self.assertEqual(len(c.calls), 1)
         self.assertIn("stopped: daily Jooble budget used", r.notes)
+
+    def test_each_day_continues_the_rotation(self):
+        """With 2 ZIPs x 2 keywords and a budget of 3 a day, day 1 starts at the search day 0 did not reach."""
+        seen = []
+        for day in (0, 1):
+            c = FakeClient({"https://jooble.org/api/": (200, JOOBLE)})
+            ctx, _ = self.ctx(budget_left=3)
+            ctx.day, ctx.settings.jooble_daily_budget = day, 3
+            authorized_api.fetch(src("authorized_api", "jooble", zips=["60614", "10001"], keywords=["cook", "driver"]), c, ctx=ctx)
+            seen.append([call[1]["keywords"] for call in c.calls])
+        self.assertEqual(seen[0], ["cook", "driver", "cook"])
+        self.assertEqual(seen[1][0], "driver", "day 1 begins with the 4th search")
 
     def test_needs_a_key(self):
         ctx, _ = self.ctx(key="")

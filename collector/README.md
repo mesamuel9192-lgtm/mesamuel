@@ -27,7 +27,7 @@ The collector does not scrape web pages, sign in, get around paywalls or CAPTCHA
 7. **Save.** New listings are created and changed ones updated. A listing that disappears from a complete board (Greenhouse, Lever, Ashby, a feed) is closed. If a board returns an empty list after it had jobs, nothing is closed.
 8. **Verify.** A batch of open listings is re-checked. A listing is closed when its page returns 404 or 410 or says the job is closed. Network errors leave it as it is. A page that still loads is not proof the job is open, so listings also close when the source stops listing them, or after `stale_days` without being seen.
 
-People apply to external listings on the employer's site. The site's "Apply on the company site" link goes through `/api/jobs/{id}/apply-external`. Care Job Board doesn't submit or track these applications, and the database refuses internal applications and invitations for them.
+People apply to external listings on the employer's site. The site's "Apply on the company site" link goes through `/api/jobs/{id}/apply-external`. SkiledJob doesn't submit or track these applications, and the database refuses internal applications and invitations for them.
 
 ## Running it
 

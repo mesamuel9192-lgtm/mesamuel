@@ -1,4 +1,4 @@
-# Putting Care Job Board on your own domain
+# Putting SkiledJob on your own domain
 
 This guide takes the project from `localhost` to your own web address. `example.com` stands for your domain below: replace it everywhere with the one you buy.
 
@@ -6,7 +6,7 @@ When you finish:
 
 | Address | What it is | Who can open it |
 | --- | --- | --- |
-| `https://example.com` (and `www.example.com`) | The Care Job Board site | Everyone |
+| `https://example.com` (and `www.example.com`) | The SkiledJob site | Everyone |
 | `https://admin.example.com` | The admin app | Only your approved VPN address |
 
 Where it runs:
@@ -96,7 +96,7 @@ Create an empty **private** repository on GitHub, then from the project folder (
 git init
 git add .
 git status          # check: no .env, .env.production or .env.old-backup in the list
-git commit -m "Care Job Board"
+git commit -m "SkiledJob"
 git branch -M main
 git remote add origin https://github.com/<you>/<repo>.git
 git push -u origin main
@@ -116,7 +116,7 @@ git push -u origin main
    | `JOBSEEKER_SUPABASE_URL`, `EMPLOYER_SUPABASE_URL` | each project's URL (Project Settings → API) |
    | `JOBSEEKER_SERVICE_ROLE_KEY`, `EMPLOYER_SERVICE_ROLE_KEY` | each project's `service_role` key |
    | `MFA_ENCRYPTION_KEY` | a new key from `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. **Use the same value in both services**, and keep a copy in your password manager. If it is lost, every admin must set up two-step verification again. |
-   | `SMTP_URL`, `MAIL_FROM` | from step 4, for example `Care Job Board <no-reply@example.com>` |
+   | `SMTP_URL`, `MAIL_FROM` | from step 4, for example `SkiledJob <no-reply@example.com>` |
    | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` | from step 4 |
    | `IPINTEL_API_KEY` | leave empty, unless you turn on IP checks (README → Fraud monitoring) |
 

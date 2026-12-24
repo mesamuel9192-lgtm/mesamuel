@@ -53,6 +53,23 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     seeker = await caregiverWithProfile({ careCategories: ['dishwashing'], skills: ['Dishwashing'], zip: '60614' });
   });
 
+  test('Special Jobs and Care Jobs are separate searches; the pay cap hides jobs that pay more', async () => {
+    const extra = await externalJob(source, 'a6', { title: 'Shift supervisor', care: 'other', category: 'restaurant-food-service', zip: '60614' });
+    await em().query("UPDATE jobs SET pay_min=40, pay_max=45 WHERE id=$1", [extra]);
+    const unsorted = await externalJob(source, 'a7', { title: 'Software engineer', care: 'other', category: null, zip: '60614' });
+    try {
+      const titles = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.title);
+      const special = await titles('special=1');
+      assert.ok(special.includes('Dishwasher') && special.includes('Evening dishwasher'), 'web and direct onsite jobs');
+      assert.ok(!special.includes('Shift supervisor'), 'listed pay above $25/hr is hidden by default');
+      assert.ok(!special.includes('Software engineer'), 'jobs outside the 16 categories are not Special Jobs');
+      assert.ok((await titles('special=1&payMax=any')).includes('Shift supervisor'));
+      assert.ok(!(await titles('special=1&payMax=15')).includes('Dishwasher'), '$17–19/hr is above a $15 cap');
+      const care = await titles('care=1');
+      assert.ok(!care.includes('Dishwasher') && !care.includes('Warehouse picker'), 'Care Jobs never include jobs from other sites');
+    } finally { await em().query('DELETE FROM jobs WHERE id = ANY($1)', [[extra, unsorted]]); }
+  });
+
   test('search shows both kinds together, each labelled, and only open, approved listings', async () => {
     const r = await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
     const byId = new Map(r.body.results.map(j => [j.id, j]));
@@ -116,7 +133,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     assert.equal((await client().get(`/api/jobs/${ext}/employer`)).status, 404);
   });
 
-  test('direct jobs: applications through Care Job Board reach the employer', async () => {
+  test('direct jobs: applications through SkiledJob reach the employer', async () => {
     assert.equal((await client().get(`/api/jobs/${direct.id}`)).body.job.appliesHere, true);
     const a = await seeker.post(`/api/jobs/${direct.id}/apply`, { coverNote: 'Hi' });
     assert.equal(a.status, 201);

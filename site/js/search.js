@@ -7,9 +7,27 @@
   let device = null; // used for this search only, never saved
   let page = 1;
 
-  $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.type === type ? 'page' : 'false'));
-  $('#s-title').textContent = type === 'jobs' ? 'Find jobs near you' : 'Find caregivers near you';
-  document.title = (type === 'jobs' ? 'Find care jobs' : 'Find caregivers') + ' | Care Job Board';
+  // Three searches: Special Jobs (onsite work in 16 categories, posted here or found on job sites, pay up to $25/hr
+  // unless changed), Care Jobs (caregiving jobs posted here) and caregivers (for families).
+  const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
+  $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));
+  const TITLES = { special: ['Special Jobs near you', 'Find jobs'], care: ['Care jobs near you', 'Find care jobs'], caregivers: ['Find caregivers near you', 'Find caregivers'] };
+  $('#s-title').textContent = TITLES[mode][0];
+  document.title = TITLES[mode][1] + ' | SkiledJob';
+  if (type === 'jobs') {
+    form.elements.special.value = mode === 'special' ? '1' : '';
+    form.elements.care.value = mode === 'care' ? '1' : '';
+    form.elements.payMax.innerHTML = (mode === 'special'
+      ? [['', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr'], ['any', 'Any pay']]
+      : [['', 'Any pay'], ['25', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr']]).map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
+    // Special Jobs: the job category takes the place of "Type of care" in the main row.
+    if (mode === 'special') {
+      const careWrap = form.elements.category?.closest('.fieldwrap'), jobWrap = form.elements.jobCategory?.closest('.fieldwrap');
+      if (careWrap && jobWrap) { careWrap.before(jobWrap); careWrap.hidden = true; form.elements.category.disabled = true; jobWrap.classList.remove('only-jobs'); }
+    }
+    // Care Jobs are caregiving jobs posted here: no marketplace category or job source filters.
+    if (mode === 'care') for (const n of ['jobCategory', 'source']) { const w = form.elements[n]?.closest('.fieldwrap'); if (w) w.hidden = true; if (form.elements[n]) form.elements[n].disabled = true; }
+  }
   $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
   const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
   $('#s-sort').innerHTML = sorts.map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');

@@ -20,7 +20,7 @@ export async function notify(role, userId, { type, title, body = null, link = nu
         await sendMail({
           to: to.email,
           subject: title,
-          text: `${title}\n\n${body ?? ''}\n\n${link ? config.appUrl + '/' + link.replace(/^\//, '') : config.appUrl}\n\nYou're receiving this because you have a Care Job Board account.`,
+          text: `${title}\n\n${body ?? ''}\n\n${link ? config.appUrl + '/' + link.replace(/^\//, '') : config.appUrl}\n\nYou're receiving this because you have a SkiledJob account.`,
         });
         await u.query('UPDATE notifications SET emailed_at = now() WHERE id=$1', [n.id]);
       } catch (e) {

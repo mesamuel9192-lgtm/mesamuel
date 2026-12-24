@@ -31,7 +31,7 @@ export async function sendEmailCode(user) {
   const code = await issue(user, 'email', user.email);
   await sendMail({
     to: user.email,
-    subject: 'Your Care Job Board verification code',
+    subject: 'Your SkiledJob verification code',
     text: `Hi ${user.first_name},\n\nYour email verification code is ${code}. It expires in ${TTL_MIN.email} minutes.\n\nIf you didn't create an account, you can ignore this email.`,
   });
 }
@@ -46,7 +46,7 @@ export async function sendPasswordResetCode(user) {
   const code = await issue(user, 'password_reset', user.email);
   await sendMail({
     to: user.email,
-    subject: 'Reset your Care Job Board password',
+    subject: 'Reset your SkiledJob password',
     text: `Hi ${user.first_name},\n\nYour password reset code is ${code}. It expires in ${TTL_MIN.password_reset} minutes.\n\nIf you didn't ask to reset your password, you can ignore this email. Your password won't change.`,
   });
 }

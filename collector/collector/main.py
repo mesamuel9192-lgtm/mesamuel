@@ -1,4 +1,4 @@
-"""Care Job Board job collector.
+"""SkiledJob job collector.
 
     python -m collector.main run [--source ID] [--force] [--no-verify]   collect from due sources, then verify
     python -m collector.main verify                                     only the availability checks

@@ -46,6 +46,10 @@ export function jobIsOpen(r) {
 export const getJobRow = id => em().one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1`, [id]);
 
 /** Published jobs (Employer project) near a point, with optional filters. */
+/** Family caregiving work: the Care Jobs section, kept out of Special Jobs. */
+const FAMILY_CARE = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'tutoring'];
+/** Lowest listed pay per hour (yearly pay over 2,080 hours), or NULL when the job gives no pay. */
+const HOURLY_LOW = "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_min, j.pay_max)/2080 ELSE coalesce(j.pay_min, j.pay_max) END)";
 export async function searchJobs(q, { origin, radius, limit = 300, excludeAppliedBy = null }) {
   const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
   const where = [OPEN_JOB, 'ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)'];
@@ -63,6 +67,14 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   if (q.maxExperience !== undefined && q.maxExperience !== '' && Number(q.maxExperience) >= 0) add('j.experience_years <= ?', Number(q.maxExperience));
   if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('j.employment_type = ?', q.employmentType);
   if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
+  // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites),
+  // aimed at jobs paying up to $25/hour; family care jobs stay out. Care Jobs: caregiving jobs posted here only.
+  const special = q.special === '1' || q.special === 'true';
+  if (special) where.push(`j.category IS NOT NULL AND NOT (j.source_type = 'employer' AND j.care_category::text = ANY('{${FAMILY_CARE.join(',')}}'::text[]))`);
+  if (q.care === '1' || q.care === 'true') where.push(`j.source_type = 'employer' AND j.care_category::text = ANY('{${[...FAMILY_CARE, 'housekeeping'].join(',')}}'::text[])`);
+  // Pay cap (hourly; yearly pay / 2080): hides jobs whose listed pay starts above it. Jobs without pay stay.
+  const payCap = q.payMax === 'any' ? null : Number(q.payMax) > 0 ? Number(q.payMax) : special ? 25 : null;
+  if (payCap) add(`(${HOURLY_LOW} IS NULL OR ${HOURLY_LOW} <= ?)`, payCap);
   if (q.skills) add('lower((j.skills || j.preferred_skills)::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.day && DAYS.includes(q.day)) add('jsonb_exists(j.schedule, ?)', q.day);
   if (q.startsBefore) add('j.show_start_date AND j.start_date <= ?::date', q.startsBefore);

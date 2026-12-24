@@ -66,7 +66,7 @@ r.post('/auth/login', authLimiter, async (req, res) => {
   if (!u.mfa_enabled_at) {
     const secret = generateSecret();
     await A.query('UPDATE admin_users SET mfa_secret=$2 WHERE id=$1', [u.id, encrypt(secret)]);
-    const uri = generateURI({ secret, label: u.email, issuer: 'Care Job Board Admin' });
+    const uri = generateURI({ secret, label: u.email, issuer: 'SkiledJob Admin' });
     return res.json({ csrfToken: csrf, mfa: 'setup', otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri), secret });
   }
   res.json({ csrfToken: csrf, mfa: 'required' });
@@ -160,7 +160,7 @@ r.post('/account/mfa/start', authLimiter, async (req, res) => {
   const u = await confirmPassword(req, b.currentPassword);
   const secret = generateSecret();
   await A.query('UPDATE admin_users SET mfa_pending_secret=$2, mfa_pending_at=now() WHERE id=$1', [u.id, encrypt(secret)]);
-  const uri = generateURI({ secret, label: u.email, issuer: 'Care Job Board Admin' });
+  const uri = generateURI({ secret, label: u.email, issuer: 'SkiledJob Admin' });
   res.json({ qrDataUrl: await QRCode.toDataURL(uri), secret });
 });
 

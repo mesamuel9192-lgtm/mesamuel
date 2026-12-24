@@ -1,4 +1,4 @@
-# Render Blueprint for Care Job Board: two web services from this one repository.
+# Render Blueprint for SkiledJob: two web services from this one repository.
 #   care-site   -> the public site and API   (your domain, e.g. https://example.com)
 #   care-admin  -> the admin app            (its own subdomain, e.g. https://admin.example.com)
 # The databases are the four Supabase projects; nothing is stored on Render's disk.
@@ -40,7 +40,7 @@ services:
       - { key: MFA_ENCRYPTION_KEY, sync: false }
       - { key: MAIL_DRIVER, value: smtp }
       - { key: SMTP_URL, sync: false }
-      - { key: MAIL_FROM, sync: false }     # Care Job Board <no-reply@example.com>
+      - { key: MAIL_FROM, sync: false }     # SkiledJob <no-reply@example.com>
       - { key: SMS_DRIVER, value: twilio }
       - { key: TWILIO_ACCOUNT_SID, sync: false }
       - { key: TWILIO_AUTH_TOKEN, sync: false }

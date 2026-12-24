@@ -2,7 +2,7 @@
  * External job listings for the dishwasher pages ("From other job sites"), read from the unified jobs table
  * (Employer project, source_type = 'aggregated'). They are collected by the Python collector (collector/) from
  * authorized sources only: Greenhouse, Lever and Ashby public job boards, RSS feeds and licensed job APIs (Jooble, USAJOBS).
- * Each listing links to the employer's own application page; Care Job Board never takes those applications.
+ * Each listing links to the employer's own application page; SkiledJob never takes those applications.
  */
 import { db } from '../db.js';
 import { searchJobs } from './jobs.js';

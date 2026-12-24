@@ -27,7 +27,7 @@ if (!a) console.warn('Warning: no approved admin networks yet. Run: npm run crea
 const servers = [];
 if (config.serve !== 'admin') {
   servers.push(createApp().listen(config.port, () => {
-    console.log(`Care Job Board:  ${config.serve === 'all' ? `http://localhost:${config.port}` : `port ${config.port}, public address ${config.appUrl}`}  (API docs: /api-docs)`);
+    console.log(`SkiledJob:  ${config.serve === 'all' ? `http://localhost:${config.port}` : `port ${config.port}, public address ${config.appUrl}`}  (API docs: /api-docs)`);
     if (config.mail.driver === 'log' || config.sms.driver === 'log') console.log('Email/SMS are in log mode: codes are printed here and saved to server/logs/outbox.log');
   }));
 }

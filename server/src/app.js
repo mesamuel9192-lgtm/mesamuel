@@ -62,7 +62,7 @@ export function createApp() {
     // Swagger UI needs inline styles and scripts, only on this page.
     res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:");
     next();
-  }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'Care Job Board API' }));
+  }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'SkiledJob API' }));
 
   // ---------- Frontend ----------
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));

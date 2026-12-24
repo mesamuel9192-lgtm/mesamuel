@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: Care Job Board API
+  title: SkiledJob API
   version: 1.0.0
   description: |
-    REST API for the Care Job Board marketplace.
+    REST API for the SkiledJob marketplace.
 
     **Authentication.** Sign in with `POST /api/auth/login` (or register). The server sets an
     httpOnly session cookie. Every non-GET request made with a session must send the
@@ -327,7 +327,7 @@ paths:
       tags: [Jobs]
       summary: Leave for the employer's own application page (External Job Listings only)
       description: >
-        Redirects (302) to the listing's application URL while the listing is open. Care Job Board does not submit or track
+        Redirects (302) to the listing's application URL while the listing is open. SkiledJob does not submit or track
         external applications. 404 for direct employer jobs and for closed or expired listings.
       security: []
       parameters: [{ $ref: '#/components/parameters/id' }]

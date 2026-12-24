@@ -43,10 +43,11 @@ if(geoLine&&$('#geo-care')){
   fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
     if(!g?.found)return;
     const near='&lat='+g.lat+'&lng='+g.lng+'&zip='+encodeURIComponent(g.zip);
-    geoLine.textContent="You're near ";const b=document.createElement('b');b.textContent=g.city+', '+g.state;geoLine.append(b,'. Here is what we found close by.');
-    const care=$('#geo-care'),jobs=$('#geo-jobs');
-    care.href='search.html?type=caregivers'+near;care.textContent='Find care near '+g.city;
-    jobs.href='search.html?type=jobs'+near;jobs.textContent='Find jobs near '+g.city;
+    geoLine.textContent="You're near ";const b=document.createElement('b');b.textContent=g.city+', '+g.state;geoLine.append(b,'. Search starts from there, or type another ZIP code.');
+    // Hero search: start from the visitor's area (they can change the ZIP code).
+    const zip=$('#hs-zip');if(zip&&!zip.value)zip.value=g.zip;
+    const care=$('#geo-care');if(care)care.href='search.html?type=jobs&care=1'+near;
+    $$('[data-near]').forEach(x=>{x.href+=near});
   }).catch(()=>{});
 }
 // Contact and listing forms: check the fields, then say nothing was sent.
@@ -197,3 +198,18 @@ const label=(el.getAttribute('aria-label')||el.textContent||'').replace(/\s+/g,'
 const href=el.tagName==='A'?(el.getAttribute('href')||'').split('?')[0].slice(0,100):'';
 q.push({kind:'click',path:here(),target:href&&!/^javascript:/i.test(href)?label+' → '+href:label});if(q.length>=10)send()},true);
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')send()});addEventListener('pagehide',send);setInterval(send,15000)})();
+
+// Home hero: 20-second background video (job photos, slow zoom). Not loaded when the visitor prefers reduced motion
+// or saves data; the still poster shows instead. A visible button pauses and resumes it.
+(()=>{
+  const v=document.getElementById('hero-video'),btn=document.getElementById('hero-pause');if(!v)return;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.connection?.saveData;
+  if(still||!v.canPlayType('video/webm'))return;
+  v.src=v.dataset.src;v.preload='auto';
+  v.play().then(()=>{v.classList.add('on');btn.hidden=false}).catch(()=>{});
+  btn.addEventListener('click',()=>{
+    const pause=!v.paused;pause?v.pause():v.play();
+    btn.setAttribute('aria-pressed',String(pause));btn.querySelector('span').textContent=pause?'Play video':'Pause video';
+    btn.querySelector('path').setAttribute('d',pause?'M8 5l11 7-11 7z':'M8 5v14M16 5v14');
+  });
+})();

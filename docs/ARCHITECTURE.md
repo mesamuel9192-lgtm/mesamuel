@@ -1,7 +1,7 @@
-# Care Job Board: architecture (four Supabase projects)
+# SkiledJob: architecture (four Supabase projects)
 
 ```
- Care Job Board frontend (site/)  ──►  Central backend API, public port (8000)  ─┐
+ SkiledJob frontend (site/)  ──►  Central backend API, public port (8000)  ─┐
  Admin frontend (admin-app/)      ──►  Central backend API, admin port (8100)   ─┤
                                                                                  ├─► Job Seeker project  (jobseeker)
                                                                                  ├─► Employer project    (employer)

@@ -44,7 +44,7 @@
   const empty = t => html`<div class="empty"><p>${t}</p></div>`;
   const name = x => `${x.first_name || ''} ${x.last_name || ''}`.trim();
   const json = v => (v && Object.keys(v).length ? JSON.stringify(v) : '');
-  const site = p => siteUrl.replace(/\/$/, '') + p; // links to the public Care Job Board site
+  const site = p => siteUrl.replace(/\/$/, '') + p; // links to the public SkiledJob site
   const act = (btn, fn) => busy(btn, async () => { try { await fn(); } catch (err) { toast(err.message); } });
   function wire(map, root = main) { for (const [sel, fn] of Object.entries(map)) $$(sel, root).forEach(el => el.addEventListener('click', e => fn(e.currentTarget))); }
   function openDlg(content, onSubmit) {
@@ -151,7 +151,7 @@
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === entry[0] ? 'page' : 'false'));
     $('#a-side').classList.remove('open'); $('#a-menu').setAttribute('aria-expanded', 'false');
     closePops();
-    document.title = `${entry[1]} | Admin | Care Job Board`;
+    document.title = `${entry[1]} | Admin | SkiledJob`;
     main.innerHTML = '<p class="loading">Loading...</p>';
     Promise.resolve(VIEWS[entry[0]](qs())).then(() => { const f = afterRender; afterRender = null; f?.(); }).catch(err => {
       if (err.status === 401) { location.href = '/login.html'; return; }
@@ -520,7 +520,7 @@
         <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}">Run next</button>`) : ''}</td></tr>`;
 
       if (tab === 'overview') {
-        main.innerHTML = head + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on Care Job Board', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+        main.innerHTML = head + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
           `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
           `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +

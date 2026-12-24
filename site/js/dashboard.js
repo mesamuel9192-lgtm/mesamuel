@@ -9,6 +9,7 @@
   let user, pollTimer;
 
   const ICON_PATHS = {
+    home: '<path d="M12 21s7-6.4 7-11.5a7 7 0 1 0-14 0C5 14.6 12 21 12 21z"/><rect x="8.5" y="8" width="7" height="5" rx="1"/>',
     profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
     dish: '<path d="M4 15h16"/><path d="M5 15a7 7 0 0 1 14 0"/><path d="M12 6v2"/><path d="M3 19h18"/>',
     recommended: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>',
@@ -30,7 +31,7 @@
 
   const SECTIONS = {
     caregiver: [
-      ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Recommended jobs'], ['map', 'Nearby jobs map'], ['search', 'Search jobs'],
+      ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
       ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
       ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['settings', 'Account settings'],
     ],
@@ -80,7 +81,7 @@
     document.body.classList.toggle('mapmode', MAP_SECTIONS.includes(sec));
     Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); }).finally(mapLayout);
   }
-  const MAP_SECTIONS = ['dish', 'recommended', 'map'];
+  const MAP_SECTIONS = ['home', 'dish', 'recommended', 'map'];
   /** On map screens, everything above and below the cards moves into the left column, so the map can run
    *  from the menu bar to the bottom of the window. Screens without a map (e.g. setup forms) use the normal layout. */
   function mapLayout() {
@@ -97,10 +98,23 @@
     dispatchEvent(new Event('resize'));
   }
 
+  function wireBoard(q) {
+    const f = $('.jb-search', main);
+    f?.addEventListener('submit', e => {
+      e.preventDefault();
+      const p = new URLSearchParams();
+      for (const k of ['q', 'jobCategory', 'radius', 'payMax']) { const v = f.elements[k].value.trim(); if (v) p.set(k, v); }
+      if (q.get('quick')) p.set('quick', q.get('quick'));
+      location.hash = 'home?' + p;
+    });
+    $$('input[name="jb-layout"]', main).forEach(i => i.addEventListener('change', () => { setLook({ layout: i.value }); route(); }));
+    $$('input[name="jb-theme"]', main).forEach(i => i.addEventListener('change', () => setLook({ theme: i.value })));
+  }
+
   async function start() {
     user = await CJB.requireUser();
     if (!['caregiver', 'employer'].includes(user.role)) { location.href = 'login.html'; return; }
-    $('#d-kicker').textContent = user.role === 'caregiver' ? 'Caregiver dashboard' : 'Employer dashboard';
+    $('#d-kicker').textContent = user.role === 'caregiver' ? 'Job seeker dashboard' : 'Employer dashboard';
     $('#d-title').textContent = `Welcome, ${user.firstName}`;
     // A header photo for the account type (stock photos, not of the member).
     const photo = user.role === 'caregiver'
@@ -110,6 +124,7 @@
     $('#d-lede').textContent = photo[1];
     if (!$('#d-settings')) $('#d-lede').insertAdjacentHTML('afterend', '<p><a class="btn line sm acct-btn" id="d-settings" href="#settings">' + CJB.GEAR_ICON + ' Account settings</a></p>');
     $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
+    applyLook();
     nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
@@ -271,7 +286,77 @@
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${scheduleText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
 
+  // ---------- Look of the job seeker's account: layout and colour theme, chosen by the job seeker ----------
+  const LAYOUTS = [['map', 'Map and list'], ['cards', 'Cards'], ['list', 'Compact list']];
+  const THEMES = [['classic', 'Classic', '#2453D6', '#FF6B1A'], ['lavender', 'Lavender', '#6C4BF4', '#F5A524'], ['midnight', 'Midnight', '#0F1B3D', '#FF6B1A'], ['forest', 'Forest', '#0E3B2E', '#C6F432']];
+  const lookKey = () => 'sj_look_' + (user?.id || '');
+  const getLook = () => { try { return { layout: 'map', theme: 'classic', ...JSON.parse(localStorage.getItem(lookKey()) || '{}') }; } catch { return { layout: 'map', theme: 'classic' }; } };
+  const setLook = v => { try { localStorage.setItem(lookKey(), JSON.stringify({ ...getLook(), ...v })); } catch { /* private mode */ } applyLook(); };
+  function applyLook() {
+    const t = getLook().theme;
+    document.body.dataset.theme = user?.role === 'caregiver' && THEMES.some(x => x[0] === t) ? t : 'classic';
+  }
+  const lookPanel = look => html`<details class="jb-look"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="17" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg>Change the look</summary>
+    <div class="jb-look-in"><fieldset><legend>Layout</legend>${raw(LAYOUTS.map(([k, l]) => html`<label class="jb-opt"><input type="radio" name="jb-layout" value="${k}" ${look.layout === k ? raw('checked') : ''}> ${l}</label>`).join(''))}</fieldset>
+    <fieldset><legend>Colours</legend>${raw(THEMES.map(([k, l, a, b]) => html`<label class="jb-opt"><input type="radio" name="jb-theme" value="${k}" ${look.theme === k ? raw('checked') : ''}><span class="sw" style="--a:${a};--b:${b}" aria-hidden="true"></span> ${l}</label>`).join(''))}</fieldset>
+    <p class="hint">Saved on this device for your account.</p></div></details>`;
+
+  // ---------- Job board ----------
+  const BRIEF = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M4 13h16"/></svg>';
+  const QUICK = [
+    ['', 'All jobs nearby', {}], ['entry', 'No experience needed', { experienceLevel: 'entry' }], ['week', 'Hiring this week', { postedWithin: '7' }],
+    ['ft', 'Full-time', { employmentType: 'full_time' }], ['pt', 'Part-time', { employmentType: 'part_time' }],
+    ['drive', 'Driving jobs', { jobCategory: 'transportation-delivery' }],
+  ];
+  const PAY = [['', 'Pay to $25/hr'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['any', 'Any pay']];
+  const jbPopup = p => `<div class="pop jb-pop"><span class="jb-pop-ic">${BRIEF}</span><div><b>${esc(p.j.title)}</b><span class="jb-pop-co">${esc(p.j.employer?.name || '')}</span>
+    <span class="jb-pop-meta">${p.j.distanceMiles != null ? `<i>${esc(miles(p.j.distanceMiles))}</i>` : ''}<i>${esc(pay(p.j.pay))}</i>${p.j.employmentType ? `<i>${esc(EMPLOYMENT[p.j.employmentType] || '')}</i>` : ''}</span>
+    <a class="btn sun sm" href="job.html?id=${esc(p.id)}">View job ›</a></div></div>`;
+  const jbRow = (j, extra) => html`<article class="jb-row" id="r-${j.id}" data-id="${j.id}"><span class="jb-row-ic">${raw(BRIEF)}</span>
+    <div class="jb-row-main"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3><p class="meta">${j.sourceType === 'aggregated' ? raw(CJB.kindBadge(j) + ' ') : ''}${j.employer.name} · ${CJB.catLabel(j)}</p>
+    <p class="jb-row-meta"><span>${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</span><span><b>${pay(j.pay)}</b></span><span>${EMPLOYMENT[j.employmentType] || ''}</span>${j.match ? raw(html`<span class="fit ${j.match.score >= 75 ? 'hi' : j.match.score >= 50 ? 'mid' : 'lo'}">${j.match.score}% fit</span>`) : ''}</p></div>
+    <div class="ractions">${raw(extra)}</div></article>`;
+
   const CG = {
+    /** Find jobs: every open job near the job seeker (posted here or found on other job sites), on a map. */
+    async home(q) {
+      const look = getLook(); applyLook();
+      const quick = QUICK.find(x => x[0] === (q.get('quick') || '')) || QUICK[0];
+      const qs = new URLSearchParams({ pageSize: 50, special: '1', allCategories: 'true' });
+      for (const k of ['radius', 'q', 'jobCategory', 'payMax']) if (q.get(k)) qs.set(k, q.get(k));
+      for (const [k, v] of Object.entries(quick[2])) qs.set(k, v);
+      const [r, cats] = await Promise.all([api.get(`/api/caregiver/recommended-jobs?${qs}`), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
+      const hero = html`<section class="jb-hero"><div class="jb-hero-text"><p class="kicker">Special Jobs · onsite work up to $25/hr</p>
+        <h2>Find local jobs <span>near you</span></h2>
+        <p class="muted">Jobs posted here and jobs we found on other job sites, ranked for you. Many need no experience.</p></div>
+        <form class="jb-search" role="search"><label class="sr" for="jb-q">What job?</label><input class="field" id="jb-q" name="q" placeholder="Job title or keyword, e.g. cashier" value="${q.get('q') || ''}" maxlength="80">
+        <label class="sr" for="jb-cat">Category</label><select class="field" id="jb-cat" name="jobCategory"><option value="">All categories</option>${raw(cats.results.map(c => html`<option value="${c.slug}" ${q.get('jobCategory') === c.slug ? raw('selected') : ''}>${c.name}</option>`).join(''))}</select>
+        <label class="sr" for="jb-rad">Distance</label><select class="field" id="jb-rad" name="radius">${raw([5, 10, 25, 50, 100].map(n => html`<option value="${n}" ${Number(r.radius || 25) === n ? raw('selected') : ''}>${n} miles</option>`).join(''))}</select>
+        <label class="sr" for="jb-pay">Pay</label><select class="field" id="jb-pay" name="payMax">${raw(PAY.map(([v, l]) => html`<option value="${v}" ${(q.get('payMax') || '') === v ? raw('selected') : ''}>${l}</option>`).join(''))}</select>
+        <button class="btn sun">Search</button></form>
+        <nav class="jb-chips" aria-label="Quick filters">${raw(QUICK.map(([k, l]) => { const p = new URLSearchParams(q); k ? p.set('quick', k) : p.delete('quick'); return html`<a href="#home?${p}" ${quick[0] === k ? raw('aria-current="true"') : ''}>${l}</a>`; }).join(''))}</nav>
+        ${raw(lookPanel(look))}</section>`;
+      if (r.needsLocation) { main.innerHTML = hero + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Add my ZIP code</a>'); wireBoard(q); return; }
+      const sum = html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}${quick[0] ? ` · ${quick[1]}` : ''}. Jobs marked "From the web" are applied to on the employer's own site.</p>`;
+      const actions = j => (j.sourceType === 'aggregated'
+        ? html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`
+        : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`);
+      const none = empty('No jobs match here yet.', '<a class="btn line" href="#home?radius=100">Search 100 miles</a>');
+      let body;
+      if (!r.results.length) body = none;
+      else if (look.layout === 'cards') body = `<div class="jb-grid">${r.results.map(j => jobTile(j, actions(j))).join('')}</div>`;
+      else if (look.layout === 'list') body = `<div class="jb-list">${r.results.map(j => jbRow(j, actions(j))).join('')}</div>`;
+      else body = splitView(r.results.map(j => jobTile(j, actions(j))).join(''), 'Map of jobs near you');
+      main.innerHTML = hero + sum + body;
+      main.dataset.layout = look.layout;
+      if (r.results.length && look.layout === 'map') {
+        const m = makeMap($('#dmap'));
+        m.show(r.origin, r.radius, r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j, kind: 'brief' })), jbPopup, pinClick);
+        linkMap(m);
+      }
+      wireBoard(q);
+      wire(main, { '[data-apply]': b => applyDlg(b), '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
+    },
     async profile() {
       const { profile: p } = await api.get('/api/caregiver/profile');
       const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
@@ -353,8 +438,8 @@
 
     async recommended(q, sec = 'recommended') {
       const radius = q.get('radius') || '', cat = q.get('cat') || (q.get('all') ? 'all' : (sec === 'map' ? 'all' : ''));
-      const title = sec === 'map' ? 'Jobs near you' : 'Recommended jobs';
-      const qs = new URLSearchParams({ pageSize: 50 });
+      const title = sec === 'map' ? 'Care jobs near you' : 'Care Jobs';
+      const qs = new URLSearchParams({ pageSize: 50, care: '1' });
       if (radius) qs.set('radius', radius);
       if (cat === 'all') qs.set('allCategories', 'true'); else if (cat && CATEGORY[cat]) qs.set('category', cat);
       const r = await api.get(`/api/caregiver/recommended-jobs?${qs}`);
@@ -502,8 +587,15 @@
     return groups.map(g => `${g.from}${g.to !== g.from ? '–' + g.to : ''} ${g.key}`).join(' · ');
   }
   const fitBadge = m => (m ? html`<span class="fit ${m.score >= 75 ? 'hi' : m.score >= 50 ? 'mid' : 'lo'}">${m.score}% fit</span>` : '');
+  const CAT_COVER = {
+    'restaurant-food-service': 'images/cat-restaurant.jpg', 'cleaning-janitorial': 'images/cat-cleaning.jpg', 'warehouse-distribution': 'images/cat-warehouse.jpg',
+    'retail-grocery': 'images/cat-retail.jpg', 'hotel-hospitality': 'images/cat-hotel.jpg', 'general-labor-construction': 'images/cat-construction.jpg',
+    'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/care-child.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg',
+    'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/care-pet.jpg',
+  };
+  const coverFor = j => COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'images/hero-poster.jpg';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
-    <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${COVER[j.careCategory] || 'images/hero.jpg'}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
+    <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${coverFor(j)}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
     <div class="tile-body"><div class="tile-top"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
     <p class="meta">${j.sourceType === 'aggregated' ? raw(html`${raw(CJB.kindBadge(j))} ${j.employer.name}`) : raw(html`<button type="button" class="emp-link" data-emp="${j.id}">${j.employer.name}</button>`)} · ${CJB.catLabel(j)}</p>
     <p class="meta">${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''} · ${EMPLOYMENT[j.employmentType] || ''}</p>
@@ -537,7 +629,7 @@
   }
   const jobPopup = p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><button type="button" class="linkish" data-emp="${esc(p.id)}">${p.j.careCategory === 'dishwashing' ? 'Restaurant info &amp; contact' : 'Employer info &amp; contact'}</button> · <a href="job.html?id=${esc(p.id)}">View job</a></div>`;
   /** Job-type chips above the job seeker's recommendations, like category tabs. */
-  const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY), ['all', 'All types']]
+  const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY).filter(([k]) => k !== 'dishwashing'), ['all', 'All care jobs']]
     .map(([k, l]) => html`<a href="#${sec}${k ? `?cat=${k}` : ''}" ${current === k ? raw('aria-current="true"') : ''}>${l}</a>`).join('')}</nav>`;
   // ---------- Dishwashing jobs: ranked like a job-matching app, with a map ----------
   const FACTOR_LABEL = { availability: 'Schedule', distance: 'Distance', skills: 'Skills', experience: 'Experience', certifications: 'Certificates', pay: 'Pay' };

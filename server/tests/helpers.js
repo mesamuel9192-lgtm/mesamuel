@@ -58,7 +58,7 @@ export async function resetDb() {
   testSms.length = 0;
 }
 
-/** The Care Job Board site + member API, and the separate admin app, exactly as server.js runs them. */
+/** The SkiledJob site + member API, and the separate admin app, exactly as server.js runs them. */
 export const app = createApp();
 export const adminApp = createAdminApp();
 

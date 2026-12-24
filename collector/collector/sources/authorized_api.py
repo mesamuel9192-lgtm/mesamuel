@@ -12,6 +12,8 @@ each announcement carries its own closing date. Only announcements open to the p
 """
 from __future__ import annotations
 
+from datetime import date
+
 import re
 import urllib.parse
 
@@ -165,21 +167,26 @@ def fetch(source: dict, client, *, ctx) -> FetchResult:
     places = ctx.repo.zip_places(zips)
     jobs, requests, notes = {}, 0, []
     for z in zips:
-        place = places.get(z)
-        if not place:
+        if z not in places:
             notes.append(f"unknown ZIP {z}")
-            continue
-        for kw in keywords:
-            if ctx.out_of_time():
-                notes.append("stopped: time budget")
-                return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
-            if not ctx.repo.spend_api("jooble", ctx.settings.jooble_daily_budget):
-                notes.append("stopped: daily Jooble budget used")
-                return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
-            data = client.post_json(JOOBLE.format(key=key), {
-                "keywords": kw, "location": f"{place['city']}, {place['state']}", "radius": "80", "page": "1", "ResultOnPage": "100",
-            }, redact=key)
-            requests += 1
-            for row in jooble_rows(data):
-                jobs.setdefault(row.external_id, row)
+    # Every (ZIP, keyword) search is one request and the daily budget is small, so each day starts where the last
+    # day's budget ran out: over a few days every city is searched for every keyword, instead of the first cities only.
+    pairs = [(z, kw) for z in zips if z in places for kw in keywords]
+    day = getattr(ctx, "day", None)
+    day = date.today().toordinal() if day is None else day
+    start = (day * max(1, ctx.settings.jooble_daily_budget)) % len(pairs) if pairs else 0
+    for z, kw in pairs[start:] + pairs[:start]:
+        place = places[z]
+        if ctx.out_of_time():
+            notes.append("stopped: time budget")
+            return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
+        if not ctx.repo.spend_api("jooble", ctx.settings.jooble_daily_budget):
+            notes.append("stopped: daily Jooble budget used")
+            return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
+        data = client.post_json(JOOBLE.format(key=key), {
+            "keywords": kw, "location": f"{place['city']}, {place['state']}", "radius": "80", "page": "1", "ResultOnPage": "100",
+        }, redact=key)
+        requests += 1
+        for row in jooble_rows(data):
+            jobs.setdefault(row.external_id, row)
     return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)

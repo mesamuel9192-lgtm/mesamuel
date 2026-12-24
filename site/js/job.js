@@ -27,7 +27,7 @@
     try { [{ job }, user] = await Promise.all([api.get(`/api/jobs/${encodeURIComponent(id)}`), me()]); }
     catch (err) { $('#j-title').textContent = 'Job not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This job is no longer available.' : err.message}</p><p><a class="btn main" href="search.html?type=jobs">Search jobs</a></p></div>`; return; }
 
-    document.title = `${job.title} | Care Job Board`;
+    document.title = `${job.title} | SkiledJob`;
     $('#j-kicker').textContent = CJB.catLabel(job);
     // A photo of this kind of work (a stock photo, not of the employer).
     const jobPhoto = { 'child-care': 'child-care', 'senior-care': 'adult-senior-care', 'adult-care': 'adult-senior-care', 'pet-care': 'pet-care', housekeeping: 'housekeeping', tutoring: 'tutoring', dishwashing: 'dishwashing' }[job.careCategory];
@@ -41,7 +41,7 @@
     const ext = job.sourceType === 'aggregated' ? job.external : null;
     let action;
     if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
-      <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. Care Job Board does not receive or track this application.</p>`;
+      <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. SkiledJob does not receive or track this application.</p>`;
     else if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
     else if (!user) action = html`<a class="btn main" href="login.html?next=${encodeURIComponent('job.html?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="signup.html?role=caregiver">Create a caregiver account</a></p>`;
     else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="dashboard.html#jobs">Manage this job</a>` : '';
@@ -58,7 +58,7 @@
         <section class="card"><h2>About the job</h2>${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
-        ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} This job was posted by <b>${ext.company}</b> on their own job board and collected by Care Job Board from ${ext.source} (${ext.sourceKind}).</p>
+        ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).</p>
           <dl class="facts-list"><div><dt>Company</dt><dd>${ext.company}</dd></div>${ext.postedAt ? raw(html`<div><dt>Originally posted</dt><dd>${date(ext.postedAt)}</dd></div>`) : ''}
           ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
           <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)

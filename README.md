@@ -1,8 +1,8 @@
-# Care Job Board
+# SkiledJob
 
 This repository has three parts:
 
-- **Care Job Board site** (`site/`): the public site for caregivers and employers.
+- **SkiledJob site** (`site/`): the public site for caregivers and employers.
 - **Admin app** (`admin-app/`): a separate frontend for Admins and Super Admins.
 - **Central backend** (`server/`): Node.js + Express. It serves both frontends: the site on port 8000, and the admin app on port 8100, which only approved networks can reach.
 

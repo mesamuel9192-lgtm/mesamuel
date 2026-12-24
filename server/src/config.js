@@ -57,7 +57,7 @@ export const config = {
   mfaKey: process.env.MFA_ENCRYPTION_KEY || '',
   sessionTtlHours: num(process.env.SESSION_TTL_HOURS, 336),
   adminSessionTtlHours: num(process.env.ADMIN_SESSION_TTL_HOURS, 8),
-  mail: { driver: process.env.MAIL_DRIVER || 'log', smtpUrl: process.env.SMTP_URL, from: process.env.MAIL_FROM || 'Care Job Board <no-reply@example.com>' },
+  mail: { driver: process.env.MAIL_DRIVER || 'log', smtpUrl: process.env.SMTP_URL, from: process.env.MAIL_FROM || 'SkiledJob <no-reply@example.com>' },
   sms: {
     driver: process.env.SMS_DRIVER || 'log',
     twilioSid: process.env.TWILIO_ACCOUNT_SID,

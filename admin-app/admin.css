@@ -197,3 +197,5 @@ body.adm-login{min-height:100vh;display:grid;place-items:center;background:var(-
 .login-card #a-qr{display:block;margin:8px auto}
 
 #ac-profile .btn.main,#ac-password .btn.main{margin-top:14px}
+
+.wm span{color:var(--ad-orange)}

@@ -90,7 +90,7 @@ r.get('/jobs/:id', async (req, res) => {
   if (!row || (!open && !isOwner && !['paused', 'filled', 'expired'].includes(row.status))) throw notFound('Job not found.');
   const job = isOwner ? ownJob(row) : jobCard(row, { full: true });
   job.acceptingApplications = !!open;
-  // External listings are applied to on the employer's own site, never through Care Job Board.
+  // External listings are applied to on the employer's own site, never through SkiledJob.
   job.appliesHere = row.application_type === 'internal';
   if (req.user?.role === 'caregiver') {
     const cg = await caregiverForMatching(req.user.id);
@@ -109,7 +109,7 @@ r.get('/jobs/:id', async (req, res) => {
 
 /**
  * GET /api/jobs/:id/apply-external: an external listing's application page on the employer's own site.
- * A redirect (not a form): Care Job Board does not submit or record external applications.
+ * A redirect (not a form): SkiledJob does not submit or record external applications.
  */
 r.get('/jobs/:id/apply-external', async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');

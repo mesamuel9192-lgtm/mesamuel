@@ -19,7 +19,7 @@
     let c, user;
     try { [{ caregiver: c }, user] = await Promise.all([api.get(`/api/caregivers/${encodeURIComponent(id || 'x')}`), me()]); }
     catch (err) { $('#c-title').textContent = 'Profile not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This profile is not available.' : err.message}</p><p><a class="btn main" href="search.html?type=caregivers">Find caregivers</a></p></div>`; return; }
-    document.title = `${c.name} | Care Job Board`;
+    document.title = `${c.name} | SkiledJob`;
     $('#c-title').textContent = c.name;
     $('#c-lede').textContent = [c.headline, c.location && `${c.location.city}, ${c.location.state}`].filter(Boolean).join(' · ');
     const isEmployer = user?.role === 'employer';
