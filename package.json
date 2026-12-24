@@ -1,0 +1,9 @@
+{
+  "name": "care-site-with-job-seeker",
+  "private": true,
+  "type": "module",
+  "description": "Vercel project root. The backend and its dependencies live in server/ (see docs/DEPLOY-VERCEL.md).",
+  "engines": {
+    "node": "24.x"
+  }
+}

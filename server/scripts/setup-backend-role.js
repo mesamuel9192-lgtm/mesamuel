@@ -20,8 +20,13 @@ for (const p of only.length ? only : PROJECTS) {
     await c.connect();
     if (!(await c.query("SELECT 1 FROM pg_roles WHERE rolname='cjb_backend'")).rowCount) throw new Error('role cjb_backend does not exist yet: run npm run migrate first');
     // Identifiers can't be parameters; the password is passed as a literal safely quoted by the server.
-    const { rows } = await c.query('SELECT format($$ALTER ROLE cjb_backend WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS$$, $1::text) AS sql', [pw]);
+    // Only LOGIN and PASSWORD are set: on Supabase the owner is not a superuser, and PostgreSQL refuses even
+    // NOSUPERUSER/NOBYPASSRLS from a non-superuser. The role is created without them; check that instead.
+    const { rows } = await c.query('SELECT format($$ALTER ROLE cjb_backend WITH LOGIN PASSWORD %L$$, $1::text) AS sql', [pw]);
     await c.query(rows[0].sql);
+    const r = (await c.query("SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls, rolreplication FROM pg_roles WHERE rolname='cjb_backend'")).rows[0];
+    const extra = Object.entries(r).filter(([, v]) => v).map(([k]) => k.replace(/^rol/, ''));
+    if (extra.length) throw new Error(`cjb_backend has permissions it must not have (${extra.join(', ')}). Remove them in the Supabase SQL editor before going live.`);
     console.log(`[${p}] cjb_backend can now sign in`);
   } catch (e) {
     console.error(`[${p}] ${e.message}`); failed = true;

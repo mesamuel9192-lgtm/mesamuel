@@ -30,8 +30,12 @@ const project = key => {
   };
 };
 
+// Set by Vercel in its build and function environments. Serverless: no listen(), no local disk, no timers.
+const onVercel = !!process.env.VERCEL;
+
 export const config = {
   env,
+  onVercel,
   isProd: env === 'production',
   isTest,
   port: num(process.env.PORT, 8000),
@@ -69,7 +73,9 @@ export const config = {
     driver: isTest ? 'none' : (process.env.IPINTEL_DRIVER || 'none'), // none | ipapi_is | ipinfo
     apiKey: process.env.IPINTEL_API_KEY || '',
   },
-  uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, 8) * 1024 * 1024,
+  // Vercel rejects request bodies over 4.5 MB, so uploads default to 4 MB there.
+  uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, onVercel ? 4 : 8) * 1024 * 1024,
+  cronSecret: process.env.CRON_SECRET || '',
 };
 
 export function assertConfig() {
@@ -89,6 +95,12 @@ export function assertConfig() {
     for (const p of ['jobseeker', 'employer']) {
       if (!config.projects[p].supabaseUrl || !config.projects[p].serviceRoleKey) problems.push(`${p.toUpperCase()}_SUPABASE_URL and ${p.toUpperCase()}_SERVICE_ROLE_KEY are needed for Supabase Storage`);
     }
+  }
+  if (config.onVercel) {
+    if (config.serve === 'all') problems.push('SERVE must be site (public site project) or admin (admin project) on Vercel');
+    if (config.storage.driver !== 'supabase') problems.push('STORAGE_DRIVER must be supabase on Vercel: its disk is not kept between requests');
+    if (config.uploadMaxBytes > 4 * 1024 * 1024) problems.push('UPLOAD_MAX_MB must be 4 or less on Vercel (it rejects request bodies over 4.5 MB)');
+    if (config.serve === 'site' && config.cronSecret.length < 16) problems.push('CRON_SECRET must be set (16+ characters) so only Vercel Cron can run background jobs');
   }
   if (problems.length) throw new Error('Unsafe production configuration:\n - ' + problems.join('\n - '));
 }

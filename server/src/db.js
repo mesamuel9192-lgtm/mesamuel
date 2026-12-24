@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import pg from 'pg';
+import { attachDatabasePool } from '@vercel/functions';
 import { config, PROJECTS } from './config.js';
 
 // Return numbers, not strings, for numeric and bigint columns.
@@ -25,8 +26,10 @@ export function sslFor(url) {
 function makeDb(name, url) {
   // PostGIS and citext live in the `extensions` schema (as on Supabase). The search_path is a per-role default
   // set by `npm run migrate` (and by rls.sql for cjb_backend), so no extra query is needed per connection.
-  const pool = new pg.Pool({ connectionString: url, max: config.db.poolMax, ssl: sslFor(url), application_name: `cjb-${name}` });
+  // On Vercel, instances are frozen and resumed: drop idle connections quickly so the pooler isn't held open.
+  const pool = new pg.Pool({ connectionString: url, max: config.db.poolMax, ssl: sslFor(url), application_name: `cjb-${name}`, ...(config.onVercel ? { idleTimeoutMillis: 5_000 } : {}) });
   pool.on('error', e => console.error(`[db:${name}] idle client error:`, e.message));
+  if (config.onVercel) attachDatabasePool(pool);
   const db = {
     name,
     pool,

@@ -27,6 +27,7 @@ export async function startPhoneVerification(phone, code) {
   if (config.isTest) { testSms.push({ to: phone, code }); return; }
   const line = `--- SMS ${new Date().toISOString()} to ${phone}: Your Care Job Board code is ${code}\n`;
   console.log(line);
+  if (config.onVercel) return; // read-only disk: the console (Vercel logs) only
   fs.mkdirSync(path.join(SERVER_DIR, 'logs'), { recursive: true });
   fs.appendFileSync(path.join(SERVER_DIR, 'logs', 'outbox.log'), line);
 }

@@ -11,6 +11,7 @@ import { randomToken, sha256, safeEqual } from '../lib/crypto.js';
 import { HttpError, unauthorized, forbidden } from '../lib/http.js';
 import { clientIp } from '../lib/ip.js';
 import { securityEvent } from '../services/audit.js';
+import { background } from '../lib/background.js';
 
 export { clientIp };
 export const USER_COOKIE = 'cjb_sid';
@@ -63,7 +64,7 @@ export async function loadUser(req, _res, next) {
     row.role = c.role;
     req.session = row; req.user = row;
     if (Date.now() - new Date(row.last_seen_at).getTime() > 5 * 60_000) {
-      u.query('UPDATE sessions SET last_seen_at = now() WHERE id_hash=$1', [row.id_hash]).catch(() => {});
+      background(u.query('UPDATE sessions SET last_seen_at = now() WHERE id_hash=$1', [row.id_hash]), 'session touch');
     }
   }
   next();
@@ -146,7 +147,7 @@ export async function loadAdmin(req, _res, next) {
   if (row && row.status === 'active') {
     req.adminSession = row; req.admin = row;
     if (Date.now() - new Date(row.last_seen_at).getTime() > 60_000) {
-      db.admin.query('UPDATE admin_sessions SET last_seen_at = now() WHERE id_hash=$1', [row.id_hash]).catch(() => {});
+      background(db.admin.query('UPDATE admin_sessions SET last_seen_at = now() WHERE id_hash=$1', [row.id_hash]), 'admin session touch');
     }
   }
   next();

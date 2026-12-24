@@ -12,3 +12,7 @@ server/data/
 
 # Dependencies
 node_modules/
+
+# Vercel
+.vercel/
+vercel-static/

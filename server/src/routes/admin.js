@@ -23,6 +23,7 @@ import { FACTORS } from '../services/matching.js';
 import { displayName } from '../services/present.js';
 import { memberNames, notifyMatchingCaregivers } from '../services/jobs.js';
 import { ACCOUNT_ACTIONS, performAccountAction } from '../services/accounts.js';
+import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
 
@@ -290,7 +291,7 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
   });
   await audit(req, `admin.job_${b.action}`, 'job', j.id, { note: b.note });
   await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: 'dashboard.html#jobs', email: true });
-  if (to === 'published') notifyMatchingCaregivers(j.id).catch(() => {});
+  if (to === 'published') background(notifyMatchingCaregivers(j.id), 'match notify');
   res.json({ ok: true, status: to });
 });
 

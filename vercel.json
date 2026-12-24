@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix server --omit=dev",
+  "buildCommand": "mkdir -p vercel-static",
+  "outputDirectory": "vercel-static",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "{site/**,admin-app/**,server/openapi.yaml,server/certs/**,server/node_modules/leaflet/dist/**,server/node_modules/swagger-ui-dist/**}"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 7 * * *" }]
+}

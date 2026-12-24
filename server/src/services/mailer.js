@@ -17,6 +17,7 @@ export async function sendMail({ to, subject, text }) {
   // Development: write to the console and logs/outbox.log instead of sending.
   const entry = `\n--- EMAIL ${new Date().toISOString()}\nTo: ${to}\nSubject: ${subject}\n\n${text}\n`;
   console.log(entry);
+  if (config.onVercel) return; // read-only disk: the console (Vercel logs) only
   fs.mkdirSync(path.join(SERVER_DIR, 'logs'), { recursive: true });
   fs.appendFileSync(path.join(SERVER_DIR, 'logs', 'outbox.log'), entry);
 }

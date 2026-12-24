@@ -1,6 +1,7 @@
 import { userDb } from '../db.js';
 import { config } from '../config.js';
 import { sendMail } from './mailer.js';
+import { background } from '../lib/background.js';
 
 /**
  * Create an in-app notification in the member's own project, and optionally email it.
@@ -12,7 +13,7 @@ export async function notify(role, userId, { type, title, body = null, link = nu
   const n = await u.one('INSERT INTO notifications (user_id, type, title, body, link) VALUES ($1,$2,$3,$4,$5) RETURNING id', [userId, type, title, body, link]);
   if (email) {
     // After the current request: a mail failure must not undo the action.
-    setImmediate(async () => {
+    background(async () => {
       try {
         const to = await u.one('SELECT email, email_verified_at, status FROM users WHERE id=$1', [userId]);
         if (!to?.email_verified_at || to.status !== 'active') return;

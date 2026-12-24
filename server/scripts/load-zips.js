@@ -3,7 +3,14 @@
 // Usage: npm run zips            (or: npm run zips -- path/to/US.zip to use a file you downloaded)
 import fs from 'node:fs';
 import AdmZip from 'adm-zip';
-import { db, closeAll } from '../src/db.js';
+import pg from 'pg';
+import { config } from '../src/config.js';
+import { sslFor } from '../src/db.js';
+
+// A setup task: uses the owner connection (WEBSITE_MIGRATION_DB_URL, or WEBSITE_DB_URL if that is not set).
+const ownerUrl = config.projects.website.migrationUrl;
+if (!ownerUrl) { console.error('Set WEBSITE_MIGRATION_DB_URL (or WEBSITE_DB_URL) first.'); process.exit(1); }
+const pool = new pg.Pool({ connectionString: ownerUrl, ssl: sslFor(ownerUrl), max: 1 });
 
 const URL_ = 'https://download.geonames.org/export/zip/US.zip';
 
@@ -28,7 +35,7 @@ for (const line of text.split('\n')) {
   rows.push([c[1], c[2], c[4], lat, lng]);
 }
 console.log(`Loading ${rows.length} ZIP codes...`);
-const client = await db.website.pool.connect();
+const client = await pool.connect();
 try {
   await client.query('BEGIN');
   for (let i = 0; i < rows.length; i += 2000) {
@@ -49,4 +56,4 @@ try {
   client.release();
 }
 console.log('Done. ZIP data © GeoNames, CC BY 4.0.');
-await closeAll();
+await pool.end();

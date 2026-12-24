@@ -15,6 +15,7 @@ import {
 } from '../services/jobs.js';
 import { getSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
+import { background } from '../lib/background.js';
 
 const r = Router();
 const em = db.employer, js = db.jobseeker; // jobs & applications / caregiver data
@@ -111,7 +112,7 @@ r.get('/caregiver/recommended-jobs', caregiverOnly, async (req, res) => {
     const m = scoreMatch(row, cg, { distanceMiles: row.distance_miles, radius, weights });
     return { ...jobCard(row), match: { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors } };
   }).sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles);
-  storeScores(results.map(j => ({ jobId: j.id, caregiverId: req.user.id, score: j.match.score, factors: j.match.factors }))).catch(() => {});
+  background(storeScores(results.map(j => ({ jobId: j.id, caregiverId: req.user.id, score: j.match.score, factors: j.match.factors }))), 'store scores');
   const { page, pageSize, offset } = paging(req.query);
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
@@ -250,7 +251,7 @@ r.post('/employer/jobs/:id/status', employerOnly, requireVerified, async (req, r
     await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by) VALUES ($1,$2,$3,$4)', [job.id, job.status, next, req.user.id]);
   });
   await audit(req, 'job.status', 'job', job.id, { from: job.status, to: next });
-  if (next === 'published') notifyMatchingCaregivers(job.id).catch(e => console.error('match notify failed', e.message));
+  if (next === 'published') background(notifyMatchingCaregivers(job.id), 'match notify');
   res.json({ job: ownJob(await ownJobQuery(job.id, req.user.id)) });
 });
 

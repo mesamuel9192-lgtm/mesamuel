@@ -11,7 +11,7 @@
  */
 import crypto from 'node:crypto';
 import { db } from '../db.js';
-import { config } from '../config.js';
+import { background } from '../lib/background.js';
 
 const admin = () => db.admin;
 
@@ -43,7 +43,7 @@ const handlers = {
       throw new Error('account not in registry yet'); // retried after the account is activated
     }
     const { analyzeAccount } = await import('./risk.js');
-    setImmediate(() => analyzeAccount(p.accountId, p.ip).catch(e => { if (!config.isTest) console.error('risk analysis failed', e.message); }));
+    background(() => analyzeAccount(p.accountId, p.ip), 'risk analysis');
   },
   async account_activate(p) {
     await admin().query("UPDATE accounts SET state='active', activated_at=coalesce(activated_at, now()), updated_at=now() WHERE id=$1 AND state='pending'", [p.accountId]);

@@ -60,7 +60,9 @@ export function createApp() {
 
   // ---------- Frontend ----------
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
-  app.use(express.static(SITE_DIR, { extensions: ['html'], maxAge: config.isProd ? '1h' : 0 }));
+  // On Vercel, let its CDN keep public pages and photos for a day (each new deployment clears that cache).
+  const cdn = config.onVercel && config.isProd ? { setHeaders: res => res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400') } : {};
+  app.use(express.static(SITE_DIR, { extensions: ['html'], maxAge: config.isProd ? '1h' : 0, ...cdn }));
   app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
   return app;
 }

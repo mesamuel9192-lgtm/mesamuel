@@ -152,7 +152,7 @@ Without the four test URLs, the integration tests are skipped.
 
 ## 8. Production checklist
 
-To put the site on your own domain (Render + Supabase), follow [docs/DEPLOY.md](docs/DEPLOY.md). It uses `render.yaml`, which runs the site and the admin app as two services (`SERVE=site` and `SERVE=admin`).
+To put the site on your own domain, follow [docs/DEPLOY-VERCEL.md](docs/DEPLOY-VERCEL.md) for Vercel (`vercel.json`, two Vercel projects: `SERVE=site` and `SERVE=admin`), or [docs/DEPLOY.md](docs/DEPLOY.md) for Render (`render.yaml`). Both use the four Supabase projects.
 
 - **Runtime settings:**
   - `NODE_ENV=production`

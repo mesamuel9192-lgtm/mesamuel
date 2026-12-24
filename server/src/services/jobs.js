@@ -13,6 +13,7 @@ import { JOB_CARD_SQL, CAREGIVER_CARD_SQL, caregiverCard, attachRatings } from '
 import { scoreMatch, getWeights } from './matching.js';
 import { getSetting } from './settings.js';
 import { notify } from './notify.js';
+import { background } from '../lib/background.js';
 import { CARE_CATEGORIES, EMPLOYMENT_TYPES, DAYS } from '../lib/http.js';
 
 const em = () => db.employer, js = () => db.jobseeker;
@@ -161,7 +162,7 @@ export async function rankCaregiversForJob(job, { radius, q = {} }) {
     return { ...caregiverCard(row), applied: appliedSet.has(row.id), invited: invitedSet.has(row.id), match: { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors } };
   });
   results.sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles);
-  storeScores(results.map(c => ({ jobId: job.id, caregiverId: c.id, score: c.match.score, factors: c.match.factors }))).catch(() => {});
+  background(storeScores(results.map(c => ({ jobId: job.id, caregiverId: c.id, score: c.match.score, factors: c.match.factors }))), 'store scores');
   return { origin: { lat: loc.lat, lng: loc.lng }, results };
 }
 
