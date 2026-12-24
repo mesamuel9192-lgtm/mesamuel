@@ -10,12 +10,12 @@
 
   const SECTIONS = {
     caregiver: [
-      ['profile', 'My profile'], ['recommended', 'Recommended jobs'], ['map', 'Nearby jobs map'], ['search', 'Search jobs'],
+      ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Recommended jobs'], ['map', 'Nearby jobs map'], ['search', 'Search jobs'],
       ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
       ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['settings', 'Account settings'],
     ],
     employer: [
-      ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Find caregivers'],
+      ['profile', 'Employer profile'], ['dish', 'Dishwasher hiring'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Find caregivers'],
       ['map', 'Nearby caregivers map'], ['recommended', 'Recommended caregivers'], ['applications', 'Job applications'],
       ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved caregivers'],
       ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Settings'],
@@ -308,6 +308,30 @@
       wire(main, { '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
 
+    async dish(q) {
+      const qs = new URLSearchParams({ pageSize: 50 });
+      for (const k of ['origin', 'sort', 'shift', 'radius']) if (q.get(k)) qs.set(k, q.get(k));
+      let r;
+      try { r = await api.get(`/api/caregiver/dishwashing-jobs?${qs}`); }
+      catch (err) { if (q.get('origin') === 'ip') { toast(err.message); location.hash = 'dish'; return; } throw err; }
+      if (!r.ready) return dishSetup(r);
+      const o = r.origin, ip = r.ipArea;
+      const where = o.kind === 'ip'
+        ? html`Searching near <b>${o.label}</b>, your area from your internet connection. <a href="#dish">Use my profile ZIP (${r.profileArea.label})</a>`
+        : html`Searching near <b>${o.label}</b> (your profile ZIP).${ip && ip.milesFromProfile >= 5 ? raw(html` You seem to be near ${ip.label} right now, about ${ip.milesFromProfile} miles away. <a href="#dish?origin=ip">Search there instead</a>`) : ''}`;
+      main.innerHTML = h2('Dishwashing jobs', radiusPicker(r.radius, 'dish')) +
+        html`<p class="where">${raw(where)}</p>` +
+        '<div class="dish-filters">' +
+        hashChips('dish', q, 'sort', [['', 'Best match'], ['distance', 'Nearest'], ['pay', 'Highest pay'], ['start', 'Starts soonest']], 'Sort') +
+        hashChips('dish', q, 'shift', [['', 'Any shift'], ...Object.entries(SHIFT_LABEL)], 'Shift') + '</div>' +
+        html`<p class="muted rec-sum"><b>${r.total} dishwashing ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles, matched to your shifts, your area and your start date (${date(r.availableFrom)}). <a href="#profile">Change my times or start date</a></p>` +
+        (r.results.length ? splitView(r.results.map(j => dishCard(j, html`<a class="btn main sm" href="job.html?id=${j.id}">Apply now</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of dishwashing jobs').replace('class="rec-list"', 'class="rec-list one"')
+          : empty('No dishwashing jobs match here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'));
+      if (r.results.length) showJobs(r);
+      wireRadius('dish');
+      wire(main, { '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
+    },
+
     map(q) { return CG.recommended(q, 'map'); },
 
     search() { location.href = 'search.html?type=jobs'; },
@@ -414,11 +438,11 @@
     <p class="tile-price"><b>${rate(c.rate)}</b></p>${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const splitView = (tiles, label) => `<div class="rec-split"><div class="rec-list">${tiles}</div><div class="rec-mapcol"><div class="map rec-map" id="dmap" role="region" aria-label="${esc(label)}"></div></div></div>`;
   const pinClick = p => {
-    $$('.tile.hl').forEach(t => t.classList.remove('hl'));
+    $$('.rec-list .hl').forEach(t => t.classList.remove('hl'));
     const t = $(`#r-${CSS.escape(p.id)}`); if (t) { t.classList.add('hl'); t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   };
   /** Hovering a card lights up its pin. */
-  const linkMap = m => $$('.rec-list .tile').forEach(t => {
+  const linkMap = m => $$('.rec-list [data-id]').forEach(t => {
     t.addEventListener('mouseenter', () => m.highlight(t.dataset.id));
     t.addEventListener('focusin', () => m.highlight(t.dataset.id));
   });
@@ -433,6 +457,67 @@
   /** Job-type chips above the job seeker's recommendations, like category tabs. */
   const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY), ['all', 'All types']]
     .map(([k, l]) => html`<a href="#${sec}${k ? `?cat=${k}` : ''}" ${current === k ? raw('aria-current="true"') : ''}>${l}</a>`).join('')}</nav>`;
+  // ---------- Dishwashing jobs: ranked like a job-matching app, with a map ----------
+  const FACTOR_LABEL = { availability: 'Schedule', distance: 'Distance', skills: 'Skills', experience: 'Experience', certifications: 'Certificates', pay: 'Pay' };
+  const matchWord = s => (s >= 75 ? 'Strong match' : s >= 50 ? 'Good match' : 'Fair match');
+  const SHIFT_LABEL = { morning: 'Morning (6am–12pm)', afternoon: 'Afternoon (12–5pm)', evening: 'Evening (5–10pm)', overnight: 'Overnight (10pm–6am)' };
+  const dishCard = (j, extra = '') => {
+    const f = j.match?.factors || {};
+    const bars = Object.entries(FACTOR_LABEL).filter(([k]) => f[k]?.weight).map(([k, l]) => {
+      const p = Math.round((f[k].score || 0) * 100);
+      return html`<div class="jr-f" title="${f[k].detail}"><span>${l}</span><i><b style="width:${p}%" class="${p >= 75 ? 'hi' : p >= 50 ? 'mid' : 'lo'}"></b></i><em>${p}%</em></div>`;
+    }).join('');
+    const s = j.match?.score ?? 0;
+    return html`<article class="jr" id="r-${j.id}" data-id="${j.id}">
+      <div class="jr-main">
+        <h3><a href="job.html?id=${j.id}">${j.title}</a></h3>
+        <p class="meta">${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
+        <div class="jr-tags"><span>${EMPLOYMENT[j.employmentType] || ''}</span><span>${shortSchedule(j.schedule)}</span>${j.startDate ? raw(html`<span>Starts ${date(j.startDate)}</span>`) : ''}<span class="pay-tag">${pay(j.pay)}</span></div>
+        <div class="jr-factors">${raw(bars)}</div>
+        ${raw(matchWhy(j.match))}
+        <div class="ractions">${raw(extra)}</div>
+      </div>
+      <div class="jr-score ${s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo'}"><div class="ring" style="--p:${s}"><span>${s}%</span></div><b>${matchWord(s)}</b></div>
+    </article>`;
+  };
+  /** Chip links that change one value in the section's hash and keep the others. */
+  function hashChips(sec, q, key, options, label) {
+    const cur = q.get(key) || '';
+    return `<nav class="chips" aria-label="${esc(label)}">${options.map(([v, l]) => {
+      const p = new URLSearchParams(q); if (v) p.set(key, v); else p.delete(key);
+      return html`<a href="#${sec}${p.toString() ? '?' + p : ''}" ${cur === v ? raw('aria-current="true"') : ''}>${l}</a>`;
+    }).join('')}</nav>`;
+  }
+  /** Before matching dishwashing jobs: available times, ZIP code and start date (the IP area suggests the ZIP). */
+  function dishSetup(r) {
+    const need = new Set(r.missing), p = r.profile, ip = r.ipArea;
+    const step = (k, n, t) => html`<h3 class="step-h"><span class="num ${need.has(k) ? '' : 'done'}">${need.has(k) ? n : '✓'}</span>${t}</h3>`;
+    main.innerHTML = h2('Dishwashing jobs') + html`<div class="card form-card dish-setup">
+      <p class="lead">Tell us three things and we'll match you with dishwashing jobs nearby, ranked by how well each one fits, on a map.</p>
+      <form id="dsf" novalidate>
+        ${raw(step('availability', 1, 'When can you work?'))}<div id="dish-avail"></div>
+        ${raw(step('zip', 2, 'Your ZIP code'))}
+        <div class="grid2">${raw(field('dzip', 'ZIP code', input('dzip', p.zip || ip?.zip || '', 'inputmode="numeric" maxlength="5" autocomplete="postal-code" required')))}
+          <div class="ipbox">${ip ? raw(html`<p class="hint">${p.zip ? 'From your internet connection you seem to be near' : 'Filled in from your internet connection:'} <b>${ip.label}</b>. Change it if you want to work somewhere else.</p>${p.zip && p.zip !== ip.zip ? raw(html`<button type="button" class="btn line sm" id="use-ip" data-zip="${ip.zip}">Use ${ip.zip}</button>`) : ''}`) : raw('<p class="hint">We couldn\'t tell your area from your connection. Enter your ZIP code.</p>')}</div></div>
+        ${raw(step('availableFrom', 3, 'When can you start?'))}
+        <div class="grid2">${raw(field('dfrom', 'Earliest start date', input('dfrom', p.availableFrom || '', `type="date" min="${new Date().toISOString().slice(0, 10)}" required`)))}</div>
+        <div class="sticky-save"><button class="btn main">Show my dishwashing matches</button></div>
+      </form></div>`;
+    const avail = availabilityEditor($('#dish-avail'), p.availability, { legend: 'Days and times you can work' });
+    $('#use-ip')?.addEventListener('click', e => { $('#f-dzip').value = e.currentTarget.dataset.zip; });
+    CJB.onSubmit($('#dsf'), async f => {
+      const a = avail.read(), zip = f.elements.dzip.value.trim(), from = f.elements.dfrom.value;
+      const errs = {};
+      if (!Object.keys(a.days).length) errs.availability = 'Choose at least one day and time.';
+      if (!/^\d{5}$/.test(zip)) errs.dzip = 'Enter a 5-digit ZIP code.';
+      if (!from) errs.dfrom = 'Choose the earliest date you can start.';
+      if (Object.keys(errs).length) { showErrors(f, { message: 'Please fill in all three.', fields: errs }); return; }
+      await api.put('/api/caregiver/profile', { availability: a, zip, availableFrom: from, careCategories: [...new Set([...(p.careCategories || []), 'dishwashing'])] });
+      toast('Saved. Here are your dishwashing matches.');
+      CG.dish(new URLSearchParams());
+    });
+  }
+
   const cgItem = (c, extra = '') => html`<article class="item person" id="r-${c.id}">${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}<div>
     <div class="rhead"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
     <p class="meta">${c.headline || ''}</p>
@@ -560,6 +645,51 @@
     },
 
     find() { location.href = 'search.html?type=caregivers'; },
+
+    async dish() {
+      const [{ results }, { profile }, ipRes] = await Promise.all([api.get('/api/employer/jobs'), api.get('/api/employer/profile'), fetch('/api/geo/ip', { credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}))]);
+      const mine = results.filter(j => j.careCategory === 'dishwashing');
+      const ip = ipRes?.found ? ipRes : null;
+      const zip = profile.location?.zip || ip?.zip || '';
+      const today = new Date().toISOString().slice(0, 10);
+      main.innerHTML = h2('Dishwasher hiring') + needVerified() + html`<div class="card form-card">
+        <h3>Post a dishwasher job</h3><p class="hint">Job seekers are matched on your shifts, your restaurant's area and the start date, so those are required.</p>
+        <form id="djf" novalidate>
+          <div class="grid2">${raw(field('title', 'Job title', input('title', 'Dishwasher', 'maxlength="120" required')))}${raw(field('employmentType', 'Employment type', select('employmentType', Object.entries(EMPLOYMENT), 'part_time')))}</div>
+          <div id="dgrid"></div>
+          <div class="grid2">${raw(field('startDate', 'Start date', input('startDate', '', `type="date" min="${today}" required`)))}
+            ${raw(field('zip', "Restaurant ZIP code", input('zip', zip, 'inputmode="numeric" maxlength="5" required'), ip ? `From your internet connection you seem to be near ${ip.city}, ${ip.state} ${ip.zip}.` : ''))}</div>
+          <div class="grid2">${raw(field('payMin', 'Pay from ($/hr)', input('payMin', '', 'type="number" min="0" step="0.25"')))}${raw(field('payMax', 'Pay up to ($/hr)', input('payMax', '', 'type="number" min="0" step="0.25"')))}</div>
+          <div class="grid2">${raw(field('positions', 'Openings', input('positions', 1, 'type="number" min="1" max="100"')))}${raw(field('skills', 'Skills', input('skills', 'Dishwashing, Kitchen cleaning')))}</div>
+          ${raw(field('description', 'Description', textarea('description', 'Keep dishes, pots and kitchen tools clean and ready during service. Help keep the kitchen tidy and take out trash and recycling.', 4, 5000)))}
+          <div class="sticky-save"><button class="btn main" value="publish">Publish job</button> <button class="btn line" value="draft">Save draft</button></div>
+        </form></div>
+        <h3>Your dishwasher jobs</h3>` +
+        (mine.length ? html`<div class="cards-list">${mine.map(j => raw(html`<article class="item"><div class="rhead"><h3>${j.title}</h3>${raw(statusBadge(j.status))}</div>
+          <p class="meta">${shortSchedule(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state} ${j.location.zip}` : ''}</p>
+          <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}</p>
+          <div class="ractions">${j.status === 'published' ? raw(html`<a class="btn main sm" href="#recommended?job=${j.id}">See matching job seekers on the map</a>`) : ''}<a class="btn line sm" href="#applications?job=${j.id}">Applications</a><a class="btn line sm" href="#post?edit=${j.id}">Edit</a></div></article>`))}</div>`
+          : empty('No dishwasher jobs yet. Post one above.'));
+      const grid = weekGrid($('#dgrid'), {}, { name: 'schedule', legend: 'Shifts you need covered' });
+      const f = $('#djf');
+      let submitter = 'publish';
+      $$('button[value]', f).forEach(b => b.addEventListener('click', () => (submitter = b.value)));
+      CJB.onSubmit(f, async () => {
+        const v = n => f.elements[n].value.trim();
+        const job = (await api.post('/api/employer/jobs', {
+          title: v('title'), careCategory: 'dishwashing', employmentType: v('employmentType'), description: v('description'),
+          skills: tags(v('skills')), certifications: [], experienceYears: 0, payMin: num(v('payMin')), payMax: num(v('payMax')), payUnit: 'hour',
+          schedule: grid.read(), startDate: v('startDate') || null, positions: num(v('positions')) ?? 1, zip: v('zip'),
+        })).job;
+        if (submitter === 'publish') {
+          try {
+            const p = await api.post(`/api/employer/jobs/${job.id}/status`, { status: 'published' });
+            toast(p.job.status === 'pending_approval' ? 'Saved. Your job will go live once our team approves it.' : 'Your dishwasher job is live. Matching job seekers nearby are being notified.');
+          } catch (err) { toast(`Saved as a draft. ${err.message}`); }
+        } else toast('Draft saved.');
+        EMP.dish();
+      });
+    },
 
     async recommended(q) {
       const jobs = await jobOptions();

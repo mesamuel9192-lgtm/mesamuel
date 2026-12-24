@@ -161,7 +161,10 @@ const jobSchema = z.object({
   allowReapply: z.boolean().default(false),
   zip: zZip,
 }).refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] })
-  .refine(b => !b.deadline || b.deadline >= new Date().toISOString().slice(0, 10), { message: 'The deadline must be today or later.', path: ['deadline'] });
+  .refine(b => !b.deadline || b.deadline >= new Date().toISOString().slice(0, 10), { message: 'The deadline must be today or later.', path: ['deadline'] })
+  // Dishwasher jobs are matched on shifts, area and start date, so those are required for them.
+  .refine(b => b.careCategory !== 'dishwashing' || Object.values(b.schedule).some(v => v.length), { message: 'Choose the shifts you need a dishwasher for.', path: ['schedule'] })
+  .refine(b => b.careCategory !== 'dishwashing' || !!b.startDate, { message: 'Enter the date the dishwasher starts.', path: ['startDate'] });
 
 const ownJobQuery = (id, userId) => em.one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1 AND j.employer_id=$2`, [id, userId]);
 

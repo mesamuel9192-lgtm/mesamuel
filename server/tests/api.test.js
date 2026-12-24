@@ -304,6 +304,59 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     assert.equal((await emp.post('/api/employer/jobs', { title: 'x', careCategory: 'dish-washing' })).status, 400);
   });
 
+  test('dishwasher jobs need shifts and a start date', async () => {
+    const base = { title: 'Dishwasher', description: 'Wash dishes.', careCategory: 'dishwashing', employmentType: 'part_time', zip: '60614' };
+    const noShift = await emp.post('/api/employer/jobs', { ...base, startDate: '2027-03-01' });
+    assert.equal(noShift.status, 400); assert.ok(noShift.body.fields.schedule);
+    const noStart = await emp.post('/api/employer/jobs', { ...base, schedule: { fri: ['evening'] } });
+    assert.equal(noStart.status, 400); assert.ok(noStart.body.fields.startDate);
+    const noZip = await emp.post('/api/employer/jobs', { ...base, zip: undefined, schedule: { fri: ['evening'] }, startDate: '2027-03-01' });
+    assert.equal(noZip.status, 400);
+  });
+
+  test('dishwashing recommendations need times, ZIP and start date; IP area is a hint; ranked, sortable, filterable', async () => {
+    // Chicago (60614) IP headers, as Vercel would add them.
+    const ipChicago = r => r.set('x-vercel-ip-country', 'US').set('x-vercel-ip-latitude', '41.92').set('x-vercel-ip-longitude', '-87.65').set('x-vercel-ip-postal-code', '60614');
+    const seeker = await signUp('caregiver', { zip: '60614' }); // a ZIP from sign-up, but no times or start date yet
+    const first = await ipChicago(seeker.get('/api/caregiver/dishwashing-jobs'));
+    assert.equal(first.status, 200);
+    assert.equal(first.body.ready, false);
+    assert.deepEqual(first.body.missing, ['availability', 'availableFrom']);
+    assert.equal(first.body.ipArea.zip, '60614', 'IP area suggested');
+    assert.equal(first.body.results, undefined);
+
+    await seeker.put('/api/caregiver/profile', {
+      careCategories: ['dishwashing'], skills: ['Dishwashing'], availableFrom: '2027-02-01', shareAvailability: true,
+      availability: { tz: 'America/Chicago', days: { fri: [{ from: '16:00', to: '23:30' }], sat: [{ from: '16:00', to: '23:30' }] } },
+    });
+    const evening = await publishedJob(emp, { title: 'Evening dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], certifications: [], experienceYears: 0,
+      schedule: { fri: ['evening'], sat: ['evening'] }, startDate: '2027-02-15', zip: '60614', payMin: 17, payMax: 19 });
+    const morning = await publishedJob(emp, { title: 'Breakfast dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], certifications: [], experienceYears: 0,
+      schedule: { mon: ['morning'] }, startDate: '2027-01-20', zip: '60657', payMin: 28, payMax: 30 });
+    await publishedJob(emp, { title: 'Nanny (not dishwashing)', zip: '60614' });
+
+    const best = await ipChicago(seeker.get('/api/caregiver/dishwashing-jobs?radius=25'));
+    assert.equal(best.body.ready, true);
+    assert.equal(best.body.results[0].id, evening.id, 'the job matching their shifts ranks first');
+    assert.ok(best.body.results.every(j => j.careCategory === 'dishwashing'));
+    assert.ok(best.body.results[0].match.factors.availability.score > best.body.results.find(j => j.id === morning.id).match.factors.availability.score);
+    assert.ok(best.body.results[0].mapPoint);
+    assert.equal(best.body.origin.kind, 'profile');
+    assert.equal(best.body.ipArea.milesFromProfile, 0);
+
+    const byPay = await seeker.get('/api/caregiver/dishwashing-jobs?radius=25&sort=pay');
+    assert.equal(byPay.body.results[0].id, morning.id);
+    const bySoonest = await seeker.get('/api/caregiver/dishwashing-jobs?radius=25&sort=start');
+    assert.equal(bySoonest.body.results[0].id, morning.id);
+    const mornings = await seeker.get('/api/caregiver/dishwashing-jobs?radius=25&shift=morning');
+    assert.deepEqual(mornings.body.results.map(j => j.id), [morning.id]);
+
+    const fromIp = await ipChicago(seeker.get('/api/caregiver/dishwashing-jobs?origin=ip'));
+    assert.equal(fromIp.body.origin.kind, 'ip');
+    assert.equal((await seeker.get('/api/caregiver/dishwashing-jobs?origin=ip')).status, 400, 'no IP area: ask to use the ZIP');
+    assert.equal((await emp.get('/api/caregiver/dishwashing-jobs')).status, 403);
+  });
+
   test("employers can't see or manage other employers' jobs", async () => {
     const other = await signUp('employer');
     assert.equal((await other.get(`/api/employer/jobs/${job.id}`)).status, 404);

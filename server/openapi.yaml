@@ -272,6 +272,21 @@ paths:
       description: Scored 0-100 on distance, skills, experience, availability and start date, certifications and pay, with Super Admin weights. Excludes jobs already applied to.
       parameters: [{ $ref: '#/components/parameters/zip' }, { $ref: '#/components/parameters/lat' }, { $ref: '#/components/parameters/lng' }, { $ref: '#/components/parameters/radius' }, { name: allCategories, in: query, schema: { type: boolean } }]
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/JobCard' } } } } } } } }
+  /api/caregiver/dishwashing-jobs:
+    get:
+      tags: [Jobs]
+      summary: Dishwasher / dishwashing jobs ranked for the signed-in job seeker
+      description: >-
+        Needs the job seeker's available times, ZIP code and earliest start date; until all three are set it answers
+        ready false with the missing ones and a ZIP suggestion from the IP address area (never stored). Then it ranks
+        open dishwashing jobs 0-100 like recommended-jobs. origin=ip searches around the IP area instead of the
+        profile ZIP. Dishwasher jobs themselves require shifts (schedule), a ZIP code and a start date.
+      parameters:
+        - { name: origin, in: query, schema: { type: string, enum: [profile, ip] } }
+        - { name: sort, in: query, schema: { type: string, enum: [best, distance, pay, start] } }
+        - { name: shift, in: query, schema: { type: string, enum: [morning, afternoon, evening, overnight] } }
+        - { $ref: '#/components/parameters/radius' }
+      responses: { '200': { description: OK }, '400': { $ref: '#/components/responses/Error' } }
   /api/caregiver/saved-jobs: { get: { tags: [Jobs], summary: My saved jobs, responses: { '200': { description: OK } } } }
   /api/caregiver/saved-jobs/{id}:
     put: { tags: [Jobs], summary: Save a job, parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } }

@@ -19,6 +19,7 @@ import socialRoutes from './routes/social.js';
 import fileRoutes from './routes/files.js';
 import adminRoutes from './routes/admin.js';
 import geoRoutes from './routes/geo.js';
+import dishwashingRoutes from './routes/dishwashing.js';
 
 export function createApp() {
   const app = express();
@@ -45,6 +46,7 @@ export function createApp() {
   api.use(caregiverRoutes);
   api.use(employerRoutes);
   api.use(jobRoutes);
+  api.use(dishwashingRoutes);
   api.use(applicationRoutes);
   api.use(socialRoutes);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
