@@ -568,23 +568,35 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 
 /* Home hero: one picture, a Google map of the visitor's area (from their IP) on the left and a photo on the right */
 .hero.split{display:block;min-height:0}
-.hero.split .wrap{padding-block:116px 56px}
+.hero.split .wrap{padding-block:116px 0}
+.hero.split .hero-bottom{padding-block:0 56px}
 .hero.split h1{max-width:12em}
 .hero-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px 40px}
 .geo-line{margin:14px 0 0;font-size:19px;line-height:1.4}.geo-line b{color:var(--butter)}
 .geo-actions{display:flex;flex-wrap:wrap;gap:12px}
 .geo-actions .btn{min-height:56px;font-size:18px}
 .btn.ghost{background:transparent;border-color:#ffffff8c;color:#fff}.btn.ghost:hover{background:#ffffff14;border-color:#fff}
-.hero-visual{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:clamp(340px,36vw,540px);margin-top:30px;border-radius:28px;overflow:hidden;background:#123b33;box-shadow:0 20px 50px rgb(0 0 0/.35)}
-.gmap,.hero-photo{min-width:0;height:100%}
+/* Full screen width: map on the left, the photo on the right fading softly into the map and the background.
+   The bottom of the map stays uncovered: Google's logo and "Map data / Terms" line must remain visible. */
+.hero-visual{position:relative;height:clamp(380px,40vw,640px);margin-top:30px;background:#123b33;overflow:hidden}
+/* The map runs under the whole band; shifted left so its centre (the visitor's area) sits at 35%, clear of the photo. */
+.gmap{position:absolute;inset:0 0 0 -30%}
 .gmap iframe{display:block;width:100%;height:100%;border:0}
-.hero-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:62% 20%}
+.hero-photo{position:absolute;inset:0 0 0 44%;pointer-events:none}
+.hero-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:62% 20%;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 30%),linear-gradient(to top,transparent 0,transparent 34px,#000 140px);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent 0,#000 30%),linear-gradient(to top,transparent 0,transparent 34px,#000 140px);mask-composite:intersect}
+.hero-bottom{padding-block:0}
 .geo-note{margin:12px 0 0;font-size:14px;color:#ffffffb3}.geo-note a{color:#fff;text-decoration:underline}
 .hero.split .facts{grid-template-columns:repeat(4,auto);justify-content:start;gap:16px 40px;margin-top:26px}
 @media(max-width:760px){
-  .hero.split .wrap{padding-block:96px 36px}
-  .hero-visual{grid-template-columns:minmax(0,1fr);height:auto}
-  .gmap{height:300px}.hero-photo{height:260px}
+  .hero.split .wrap{padding-block:96px 0}
+  .hero.split .hero-bottom{padding-block:0 36px}
+  .hero-visual{height:auto}
+  .gmap{position:relative;inset:auto;height:320px}
+  .hero-photo{position:relative;inset:auto;height:280px}
+  .hero-photo img{-webkit-mask-image:linear-gradient(to bottom,#000 80%,transparent);mask-image:linear-gradient(to bottom,#000 80%,transparent);mask-composite:add}
+  .hero-visual::after{content:none}
   .hero.split .facts{grid-template-columns:repeat(2,1fr)}
 }
 .geo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
