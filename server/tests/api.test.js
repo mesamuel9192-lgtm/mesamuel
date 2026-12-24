@@ -540,6 +540,25 @@ describe('messaging', { skip }, () => {
     assert.equal(r.status, 403);
   });
 
+  test('after applying to a dishwasher job, the job seeker and the restaurant can chat', async () => {
+    const job = await publishedJob(emp, { title: 'Dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], certifications: [], experienceYears: 0 });
+    assert.equal((await stranger.post(`/api/jobs/${job.id}/apply`, { coverNote: 'I can do evenings.' })).status, 201);
+    // The dashboard's "Message employer" button uses the employer id from My applications.
+    const apps = await stranger.get('/api/caregiver/applications');
+    assert.equal(apps.body.results[0].job.employer.id, emp.user.id);
+    const first = await stranger.post('/api/conversations', { recipientId: emp.user.id, jobId: job.id, body: 'Hi, I just applied.' });
+    assert.equal(first.status, 201);
+    // The employer finds the same conversation and replies (one conversation per pair).
+    const inbox = await emp.get('/api/conversations');
+    const conv = inbox.body.results.find(c => c.other.id === stranger.user.id);
+    assert.equal(conv.id, first.body.conversationId);
+    assert.equal((await emp.post(`/api/conversations/${conv.id}/messages`, { body: 'Thanks! Can you start Monday?' })).status, 201);
+    const again = await emp.post('/api/conversations', { recipientId: stranger.user.id, body: 'One more thing.' });
+    assert.equal(again.body.conversationId, conv.id);
+    const msgs = await stranger.get(`/api/conversations/${conv.id}/messages`);
+    assert.deepEqual(msgs.body.messages.map(m => m.body), ['Hi, I just applied.', 'Thanks! Can you start Monday?', 'One more thing.']);
+  });
+
   test('blocking stops messages', async () => {
     await cg.put(`/api/blocks/${emp.user.id}`);
     assert.equal((await emp.post(`/api/conversations/${convId}/messages`, { body: 'Hello?' })).status, 403);
