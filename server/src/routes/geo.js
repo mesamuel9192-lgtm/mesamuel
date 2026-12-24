@@ -29,12 +29,29 @@ r.get('/geo/ip', async (req, res) => {
   // Prefer the ZIP the network reports; otherwise the nearest ZIP centre (about 41,000 rows: a quick scan).
   const postal = header(req, 'x-vercel-ip-postal-code').slice(0, 5);
   let z = /^\d{5}$/.test(postal) ? await db.website.one('SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=$1', [postal]) : null;
-  z ??= await db.website.one(
-    'SELECT zip, city, state, lat, lng FROM zip_codes ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1',
-    [lat, lng]);
+  z ??= await nearestZip(lat, lng);
   if (!z) return res.json({ found: false, country });
 
   res.json({ found: true, city: z.city, state: z.state, zip: z.zip, lat: z.lat, lng: z.lng });
 });
+
+/**
+ * GET /api/geo/near?lat=..&lng=..: the nearest US ZIP area to a point the visitor's browser shared
+ * ("Use my exact location"). Used only to name the area; the point is not stored or logged.
+ */
+r.get('/geo/near', async (req, res) => {
+  const lat = Number(req.query.lat), lng = Number(req.query.lng);
+  // Rough box around the US, Alaska and Hawaii included.
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 17 || lat > 72 || lng < -180 || lng > -64) return res.json({ found: false });
+  const z = await nearestZip(lat, lng);
+  if (!z) return res.json({ found: false });
+  res.json({ found: true, city: z.city, state: z.state, zip: z.zip });
+});
+
+function nearestZip(lat, lng) {
+  return db.website.one(
+    'SELECT zip, city, state, lat, lng FROM zip_codes ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1',
+    [lat, lng]);
+}
 
 export default r;

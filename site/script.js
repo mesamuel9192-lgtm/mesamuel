@@ -36,19 +36,40 @@ document.addEventListener('click',e=>{
   clearTimeout(gone);gone=setTimeout(()=>t.hidden=true,3500);
 });
 
-// Home page: the visitor's area from their IP address (estimated by the host), shown on a Google map.
+// Home page: a Google map of the visitor's area. First the approximate area from their IP address (estimated by
+// the host, no prompt); "Use my exact location" then asks the browser for the device's position.
 const gmap=$('#gmap');
-if(gmap)fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
-  if(!g?.found)return;
-  const place=g.city+', '+g.state,near='&lat='+g.lat+'&lng='+g.lng+'&zip='+encodeURIComponent(g.zip);
-  gmap.src='https://www.google.com/maps?q='+encodeURIComponent(place+' '+g.zip)+'&z=11&output=embed';
-  gmap.title='Map of '+place;
-  const line=$('#geo-line');line.textContent="You're near ";const b=document.createElement('b');b.textContent=place;line.append(b);
-  const care=$('#geo-care'),jobs=$('#geo-jobs');
-  care.href='search.html?type=caregivers'+near;care.textContent='Find care near '+g.city;
-  jobs.href='search.html?type=jobs'+near;jobs.textContent='Find jobs near '+g.city;
-  $('#geo-note').hidden=false;
-}).catch(()=>{});
+if(gmap){
+  const line=$('#geo-line'),care=$('#geo-care'),jobs=$('#geo-jobs'),note=$('#geo-note'),exact=$('#geo-exact');
+  const place=(g,lat,lng,zoom,how)=>{
+    const name=g.city+', '+g.state,near='&lat='+lat+'&lng='+lng+'&zip='+encodeURIComponent(g.zip);
+    gmap.src='https://www.google.com/maps?q='+lat+','+lng+'&z='+zoom+'&output=embed';
+    gmap.title='Map of '+name;
+    line.textContent="You're near ";const b=document.createElement('b');b.textContent=name;line.append(b);
+    care.href='search.html?type=caregivers'+near;care.textContent='Find care near '+g.city;
+    jobs.href='search.html?type=jobs'+near;jobs.textContent='Find jobs near '+g.city;
+    note.firstChild.textContent=how;
+  };
+  fetch('/api/geo/ip',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(g=>{
+    if(g?.found&&!exact.dataset.used)place(g,g.lat,g.lng,11,'The map shows your approximate area, from your internet connection. Your location isn\'t saved. ');
+  }).catch(()=>{});
+  if(!navigator.geolocation)exact.hidden=true;
+  exact.addEventListener('click',()=>{
+    exact.disabled=true;exact.textContent='Finding you...';
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      // About 100 m is precise enough to search nearby, and keeps the exact spot out of links.
+      const lat=+pos.coords.latitude.toFixed(3),lng=+pos.coords.longitude.toFixed(3);
+      exact.dataset.used='1';
+      let g=null;try{g=await (await fetch('/api/geo/near?lat='+lat+'&lng='+lng,{credentials:'same-origin'})).json()}catch{}
+      if(g?.found)place(g,lat,lng,14,'The map shows the location your device shared. It isn\'t saved. ');
+      else{gmap.src='https://www.google.com/maps?q='+lat+','+lng+'&z=14&output=embed';line.textContent='Showing your location. Care Job Board covers the United States.'}
+      exact.textContent='Location updated';
+    },err=>{
+      exact.disabled=false;exact.textContent='Use my exact location';
+      line.textContent=err.code===1?'Location access is turned off for this site. Showing your approximate area instead.':"We couldn't get your location. Showing your approximate area instead.";
+    },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  });
+}
 // Contact and listing forms: check the fields, then say nothing was sent.
 $$('form[data-check]').forEach(f=>f.addEventListener('submit',e=>{
   e.preventDefault();const note=$('#'+f.dataset.check);let first=null;

@@ -587,3 +587,7 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
   .gmap{height:300px}.hero-photo{height:260px}
   .hero.split .facts{grid-template-columns:repeat(2,1fr)}
 }
+.geo-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px}
+.geo-bar .geo-note{margin:0}
+.btn.sm{min-height:40px;padding:6px 18px;font-size:15px}
+.btn[disabled]{opacity:.7;cursor:default}
