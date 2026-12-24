@@ -175,3 +175,27 @@ describe('dishwashing jobs from other job sites', { skip }, () => {
     assert.match(f.error, /401/);
   });
 });
+
+describe('dishwasher and restaurant accounts', { skip }, () => {
+  before(resetDb);
+  const reg = (role, onboarding, n) => client().post('/api/auth/register', {
+    role, firstName: 'Dana', lastName: 'Lee', email: `dish${n}@example.com`, phone: String(3125559100 + n),
+    password: 'Password123', preferredContact: 'both', onboarding,
+  });
+
+  test('a dishwasher account starts with the dishwashing job type; a restaurant account as a business', async () => {
+    const seeker = await reg('caregiver', { careType: 'dishwashing', zip: '60614' }, 1);
+    assert.equal(seeker.status, 201);
+    const cg = await db.jobseeker.one('SELECT care_categories FROM caregiver_profiles WHERE user_id=$1', [seeker.body.user.id]);
+    assert.deepEqual(cg.care_categories, ['dishwashing']);
+
+    const restaurant = await reg('employer', { careType: 'dishwashing', orgType: 'business', zip: '60614' }, 2);
+    assert.equal(restaurant.status, 201);
+    const ep = await db.employer.one('SELECT org_type FROM employer_profiles WHERE user_id=$1', [restaurant.body.user.id]);
+    assert.equal(ep.org_type, 'business');
+
+    const family = await reg('employer', { zip: '60614' }, 3);
+    assert.equal((await db.employer.one('SELECT org_type FROM employer_profiles WHERE user_id=$1', [family.body.user.id])).org_type, 'family');
+    assert.equal((await reg('employer', { orgType: 'casino' }, 4)).status, 400);
+  });
+});

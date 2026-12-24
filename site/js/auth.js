@@ -14,6 +14,15 @@
     // The role is chosen in the join steps (register.html); without it, go back there.
     if (!['caregiver', 'employer'].includes(role)) { location.replace('register.html'); return; }
     signup.elements.role.value = role;
+    // Dishwasher accounts: a job seeker looking for dishwashing work, or a restaurant hiring dishwashers.
+    const dish = params.get('type') === 'dishwashing';
+    if (dish) {
+      onboarding.careType = 'dishwashing';
+      $('h1').textContent = role === 'employer' ? 'Create your restaurant account' : 'Create your dishwasher account';
+      $('#onboarding-note').textContent = role === 'employer'
+        ? "After you verify your email and phone, you'll post your dishwasher shifts."
+        : "After you verify your email and phone, you'll add your times, ZIP code and start date to get matched with dishwashing jobs.";
+    }
     if (onboarding.zip || onboarding.careType) {
       $('#onboarding-note').textContent = `We'll use your answers${onboarding.zip ? ` (ZIP ${onboarding.zip})` : ''} to set up your account.`;
     }
@@ -23,11 +32,11 @@
         // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
-        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined },
+        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}) },
       });
       setMe(res.user);
       sessionStorage.removeItem('cjb_onboarding');
-      location.href = 'verify.html?new=1';
+      location.href = dish ? 'verify.html?new=1&go=dish' : 'verify.html?new=1';
     });
   }
 
@@ -58,7 +67,9 @@
         try { await api.post(`/api/auth/verify/${kind}/send`); toast('A new code is on its way.'); } catch (err) { toast(err.message); }
       }, 'Sending...'));
     }
-    $('#verify-done a').href = params.get('new') ? 'dashboard.html#profile' : 'dashboard.html';
+    const go = params.get('go') === 'dish' ? 'dashboard.html#dish' : null;
+    $('#verify-done a').href = go || (params.get('new') ? 'dashboard.html#profile' : 'dashboard.html');
+    if (go) document.querySelectorAll('a[href="dashboard.html"]').forEach(a => (a.href = go));
   })();
 
   // ---------- Log in ----------

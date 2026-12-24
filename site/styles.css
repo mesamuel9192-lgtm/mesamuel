@@ -885,3 +885,20 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 }
 @media (min-width:1600px){.sfull{grid-template-columns:minmax(600px,40%) minmax(0,1fr)}.search-full .results{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:999px){.sf-map{order:-1}}
+
+/* ---------- Dishwasher jobs page (full-screen map) ---------- */
+.dw-full .sf-head .kicker{color:var(--acc);margin:0 0 4px}
+.dw-ctas{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:4px 0 26px}
+.dw-cta{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.dw-cta img{width:100%;height:auto;aspect-ratio:16/7;object-fit:cover;display:block}
+.dw-cta > div{padding:14px 16px 16px;display:flex;flex-direction:column;flex:1}
+.dw-cta .kicker{margin:0;font-size:12px;color:var(--acc)}
+.dw-cta h2{font-size:22px;margin:2px 0 6px}
+.dw-cta p{font-size:14px;color:var(--soft);margin:0 0 12px}
+.dw-cta .btn{margin-top:auto;align-self:flex-start;min-height:42px;padding-inline:18px;font-size:15px}
+.dw-cta .btn.sun{background:var(--ok);color:#fff}.dw-cta .btn.sun:hover{background:var(--ok-d)}
+.dw-near h2{font-size:24px;margin:0 0 10px}
+.dw-list{display:grid;gap:12px}
+@media (max-width:520px){.dw-ctas{grid-template-columns:1fr}}
+.join:has(.dw-opt){width:min(1000px,100%)}
+.dw-opt .btn.sun{background:var(--accent);color:#fff}

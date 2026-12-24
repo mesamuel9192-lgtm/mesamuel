@@ -61,7 +61,7 @@ const registerSchema = z.object({
   preferredContact: z.enum(['email', 'phone', 'both'], { message: 'Choose how you prefer to be contacted.' }),
   bestTimeToContact: zText(100).optional(),
   additionalContact: zText(300).optional(),
-  onboarding: z.object({ careType: z.enum(CARE_CATEGORIES).optional(), zip: zZip.optional() }).optional(),
+  onboarding: z.object({ careType: z.enum(CARE_CATEGORIES).optional(), zip: zZip.optional(), orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional() }).optional(),
 });
 
 r.post('/register', authLimiter, async (req, res) => {
@@ -82,8 +82,8 @@ r.post('/register', authLimiter, async (req, res) => {
       await c.query('INSERT INTO caregiver_profiles (user_id, care_categories, location_id) VALUES ($1,$2,$3)',
         [id, b.onboarding?.careType ? [b.onboarding.careType] : [], locationId]);
     } else {
-      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, phone, location_id) VALUES ($1,$2,$3,$4,$5)',
-        [id, `${b.firstName} ${b.lastName}`, b.email, b.phone, locationId]);
+      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, phone, location_id, org_type) VALUES ($1,$2,$3,$4,$5,$6)',
+        [id, `${b.firstName} ${b.lastName}`, b.email, b.phone, locationId, b.onboarding?.orgType || 'family']);
     }
   });
 
