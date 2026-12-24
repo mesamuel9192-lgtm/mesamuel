@@ -76,6 +76,7 @@ export const config = {
   // Vercel rejects request bodies over 4.5 MB, so uploads default to 4 MB there.
   uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, onVercel ? 4 : 8) * 1024 * 1024,
   cronSecret: process.env.CRON_SECRET || '',
+  testMode: process.env.TEST_MODE === '1',
 };
 
 export function assertConfig() {
@@ -83,15 +84,19 @@ export function assertConfig() {
   if (missing.length) throw new Error(`Missing database settings: ${missing.join(', ')}. Copy server/.env.example to server/.env and fill them in.`);
   if (!config.isProd) return;
   const problems = [];
+  // TEST_MODE=1: a production deployment for trying the site before email, SMS and file storage are set up.
+  // Codes are written to the server log (Vercel → Logs) instead of being sent, and uploads fail until storage is
+  // configured. Everything else (secure cookies, HTTPS, proxy, database and key checks) stays as in production.
+  if (config.testMode) console.warn('[startup] TEST_MODE is on: verification codes go to the server log, not to people. Turn it off before real users sign up.');
   if (Buffer.from(config.mfaKey, 'base64').length !== 32) problems.push('MFA_ENCRYPTION_KEY must be 32 bytes, base64');
-  if (config.mail.driver !== 'smtp') problems.push('MAIL_DRIVER must be smtp in production');
-  if (config.sms.driver !== 'twilio') problems.push('SMS_DRIVER must be twilio in production');
+  if (config.mail.driver !== 'smtp' && !(config.testMode && config.mail.driver === 'log')) problems.push('MAIL_DRIVER must be smtp in production');
+  if (config.sms.driver !== 'twilio' && !(config.testMode && config.sms.driver === 'log')) problems.push('SMS_DRIVER must be twilio in production');
   if (!config.appUrl.startsWith('https://')) problems.push('APP_URL must use https in production');
   if (config.serve !== 'site' && !config.adminAppUrl.startsWith('https://')) problems.push('ADMIN_APP_URL must use https in production');
   if (config.serve !== 'all' && !config.trustProxy) problems.push('TRUST_PROXY must be set behind a hosting proxy, or every visitor looks like the proxy');
   if (config.db.ssl === 'off') problems.push('DB_SSL must not be off in production');
   if (config.storage.driver === 'local' && !process.env.STORAGE_DIR) problems.push('Set STORAGE_DRIVER=supabase, or STORAGE_DIR to a private disk path');
-  if (config.storage.driver === 'supabase') {
+  if (config.storage.driver === 'supabase' && !config.testMode) {
     for (const p of ['jobseeker', 'employer']) {
       if (!config.projects[p].supabaseUrl || !config.projects[p].serviceRoleKey) problems.push(`${p.toUpperCase()}_SUPABASE_URL and ${p.toUpperCase()}_SERVICE_ROLE_KEY are needed for Supabase Storage`);
     }
