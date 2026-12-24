@@ -47,6 +47,7 @@ export async function resetDb() {
       WHEN 'invitation_limits' THEN '{"free":2,"paid":50,"window_days":15,"expires_after_days":14}'::jsonb
       WHEN 'jobs' THEN '{"require_approval":false,"default_days_open":60,"new_match_notify_threshold":70}'::jsonb
       ELSE value END`);
+  await db.website.query("DELETE FROM settings WHERE key='web_job_search'");
   clearSettingsCache();
   for (const [zip, city, state, lat, lng] of ZIPS) {
     await db.website.query('INSERT INTO zip_codes (zip, city, state, lat, lng) VALUES ($1,$2,$3,$4,$5)', [zip, city, state, lat, lng]);

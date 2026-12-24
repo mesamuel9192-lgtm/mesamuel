@@ -1,9 +1,10 @@
+import { config } from './config.js';
 import { db, PROJECTS_WITH_USERS } from './db.js';
 import { getSetting } from './services/settings.js';
 import { notifySafe } from './services/notify.js';
 import { flushOutbox } from './services/sync.js';
 import { reconcilePendingAccounts, reconcileActions } from './services/accounts.js';
-import { maintainExternal } from './services/externalJobs.js';
+import { maintainExternal, autoSearch, AUTO_SEARCH_KEY, AUTO_SEARCH_DEFAULT } from './services/externalJobs.js';
 
 /**
  * Periodic housekeeping. Safe to run any number of times, and each part runs on its own,
@@ -12,7 +13,8 @@ import { maintainExternal } from './services/externalJobs.js';
  *  - finish or roll back registrations and admin actions interrupted by a failure
  *  - expire jobs and invitations; remind both sides before interviews and employers before deadlines
  *  - delete expired sessions and codes, and old data past its retention period
- *  - refresh dishwashing listings from other job sites for areas people looked at, and delete expired ones
+ *  - the automatic web job search (areas chosen in Admin → Web job search), then listings for areas people
+ *    looked at, and delete expired ones
  */
 export async function runMaintenance() {
   const out = {};
@@ -26,8 +28,23 @@ export async function runMaintenance() {
   await step('jobs', expireJobs);
   await step('reminders', sendReminders);
   await step('retention', applyRetention);
+  await step('web_job_search', runAutoSearch);
   await step('external_jobs', () => maintainExternal());
   return out;
+}
+
+/**
+ * The automatic web job search: areas not searched within a day, a few at a time, within about 30 seconds.
+ * Only on the live site (NODE_ENV=production) unless AUTO_WEB_SEARCH=1: a developer's computer starting the server
+ * must not spend the shared daily requests of the API key.
+ */
+export async function runAutoSearch({ force = false } = {}) {
+  if (!force && !config.isProd && process.env.AUTO_WEB_SEARCH !== '1') return { skipped: 'not production' };
+  const cfg = (await getSetting(AUTO_SEARCH_KEY)) || AUTO_SEARCH_DEFAULT;
+  if (!cfg.enabled) return { enabled: false };
+  const r = await autoSearch(cfg.zips, { timeBudgetMs: 30000 });
+  return { enabled: true, searched: r.results.filter(x => x.fetched).length, found: r.results.reduce((n, x) => n + x.found, 0),
+    errors: r.results.filter(x => x.error).length, left: r.skipped.length, stopped: r.reason };
 }
 
 async function expireJobs() {

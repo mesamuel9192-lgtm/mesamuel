@@ -26,6 +26,9 @@ import { ACCOUNT_ACTIONS, performAccountAction } from '../services/accounts.js';
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
+import {
+  autoSearch, areaReport, apiUsageToday, attributions, externalConfigured, AUTO_SEARCH_KEY, AUTO_SEARCH_DEFAULT,
+} from '../services/externalJobs.js';
 
 const r = Router();
 const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
@@ -293,6 +296,67 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
   await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: 'dashboard.html#jobs', email: true });
   if (to === 'published') background(notifyMatchingCaregivers(j.id), 'match notify');
   res.json({ ok: true, status: to });
+});
+
+// ================= Web job search (Website project: external_jobs, settings) =================
+// Dishwashing jobs from other job sites (Jooble, Adzuna). Admins choose the areas searched automatically every day,
+// can search now, and can hide a listing. Every change is recorded in the audit log (Admin project).
+const autoCfg = async () => (await getSetting(AUTO_SEARCH_KEY)) || AUTO_SEARCH_DEFAULT;
+
+r.get('/web-jobs', requirePermission('webjobs.manage'), async (_req, res) => {
+  const cfg = await autoCfg();
+  const [usage, areas, totals] = await Promise.all([apiUsageToday(), areaReport(cfg.zips),
+    web.one(`SELECT count(*) FILTER (WHERE NOT hidden AND expires_at > now())::int AS live, count(*) FILTER (WHERE hidden)::int AS hidden,
+               count(DISTINCT left(zip, 3)) FILTER (WHERE NOT hidden AND expires_at > now())::int AS areas FROM external_jobs`)]);
+  res.json({ settings: cfg, configured: externalConfigured(), sources: attributions(), usage, totals, ...areas,
+    schedule: 'Every day at 07:00 UTC, with the site\'s daily maintenance. Visitors searching an area also trigger a search there.' });
+});
+
+r.put('/web-jobs/settings', requirePermission('webjobs.manage'), async (req, res) => {
+  const b = parse(z.object({
+    enabled: z.boolean(),
+    zips: z.array(z.string().trim().regex(/^\d{5}$/, 'Use 5-digit ZIP codes.')).max(80, 'At most 80 areas (the free Jooble key allows 100 searches a day).'),
+  }), req.body);
+  const zips = [...new Set(b.zips)];
+  const known = new Set((await web.many('SELECT zip FROM zip_codes WHERE zip = ANY($1)', [zips])).map(x => x.zip));
+  const unknown = zips.filter(z => !known.has(z));
+  if (unknown.length) throw badRequest(`Unknown ZIP code${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}`, { zips: 'Check these ZIP codes.' });
+  const before = await autoCfg();
+  const value = { enabled: b.enabled, zips };
+  await setSetting(AUTO_SEARCH_KEY, value, req.admin.id);
+  await audit(req, 'admin.webjobs_settings', 'setting', AUTO_SEARCH_KEY, { before, after: value });
+  res.json({ settings: value });
+});
+
+r.post('/web-jobs/run', requirePermission('webjobs.manage'), async (req, res) => {
+  const b = parse(z.object({ zips: z.array(z.string().regex(/^\d{5}$/)).max(80).optional(), force: z.boolean().default(false) }), req.body);
+  if (!externalConfigured()) throw badRequest('No job-search API key is set (JOOBLE_API_KEY or ADZUNA_APP_ID/ADZUNA_APP_KEY).');
+  const zips = b.zips?.length ? b.zips : (await autoCfg()).zips;
+  const out = await autoSearch(zips, { force: b.force, timeBudgetMs: 40000 });
+  const summary = { areas: out.results.length, searched: out.results.filter(x => x.fetched).length,
+    found: out.results.reduce((n, x) => n + x.found, 0), errors: out.results.filter(x => x.error).length, left: out.skipped.length, stopped: out.reason };
+  await audit(req, 'admin.webjobs_run', 'web_jobs', null, { force: b.force, requested: zips.length, ...summary });
+  res.json({ ...summary, results: out.results, skipped: out.skipped, usage: await apiUsageToday() });
+});
+
+r.get('/web-jobs/listings', requirePermission('webjobs.manage'), async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100), zip = /^\d{5}$/.test(req.query.zip || '') ? req.query.zip : null;
+  const rows = await web.many(
+    `SELECT id, source, title, company, city, state, zip, url, posted_at, first_seen_at, expires_at, hidden FROM external_jobs
+      WHERE ($1::text IS NULL OR left(zip, 3) = left($1, 3)) AND ($2 = '' OR title ILIKE '%' || $2 || '%' OR company ILIKE '%' || $2 || '%')
+        AND ($3 OR (NOT hidden AND expires_at > now()))
+      ORDER BY hidden DESC, first_seen_at DESC LIMIT 200`, [zip, q, req.query.hidden === '1']);
+  res.json({ results: rows });
+});
+
+r.post('/web-jobs/listings/:id/hide', requirePermission('webjobs.manage'), async (req, res) => {
+  const b = parse(z.object({ hidden: z.boolean(), reason: zText(500).optional() }), req.body);
+  if (!/^\d+$/.test(req.params.id)) throw notFound('Listing not found.');
+  if (b.hidden && !b.reason) throw badRequest('Give a reason. It is kept in the audit log.', { reason: 'Required.' });
+  const row = await web.one('UPDATE external_jobs SET hidden=$2 WHERE id=$1 RETURNING id, source, source_id, title', [req.params.id, b.hidden]);
+  if (!row) throw notFound('Listing not found.');
+  await audit(req, b.hidden ? 'admin.webjob_hide' : 'admin.webjob_unhide', 'external_job', String(row.id), { title: row.title, source: row.source, reason: b.reason });
+  res.json({ ok: true, hidden: b.hidden });
 });
 
 // ================= Reports (Admin project) =================

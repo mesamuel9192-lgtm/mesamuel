@@ -108,7 +108,7 @@ export function parseSalary(text) {
  * One Jooble result → one row, or null when it isn't a dishwashing job, has no https link on jooble, or its
  * "City, ST" location isn't a US city we know (the point is that city's centre, so it is approximate).
  */
-export async function joobleRow(x) {
+export async function joobleRow(x, places = new Map()) {
   const title = clean(x?.title, 200);
   if (!title || !isDishTitle(title)) return null;
   let url;
@@ -119,15 +119,19 @@ export async function joobleRow(x) {
   if (!id) return null;
   const m = /^\s*([^,]+?),\s*([A-Z]{2})\b/.exec(String(x.location || ''));
   if (!m) return null;
-  const place = await db.website.one(
-    'SELECT avg(lat)::float AS lat, avg(lng)::float AS lng, min(city) AS city FROM zip_codes WHERE lower(city)=lower($1) AND state=$2',
-    [m[1], m[2]]);
+  const key = `${m[1].toLowerCase()}|${m[2]}`;
+  if (!places.has(key)) {
+    places.set(key, await db.website.one(
+      'SELECT avg(lat)::float AS lat, avg(lng)::float AS lng, min(city) AS city, min(zip) AS zip FROM zip_codes WHERE lower(city)=lower($1) AND state=$2',
+      [m[1], m[2]]));
+  }
+  const place = places.get(key);
   if (place?.lat == null) return null;
   const p = parseSalary(x.salary);
   const type = String(x.type || '').toLowerCase();
   return {
     source_id: id, title, company: clean(x.company, 200), snippet: clean(x.snippet, 1000),
-    location_label: clean(x.location, 200), state: m[2], city: place.city, lat: place.lat, lng: place.lng,
+    location_label: clean(x.location, 200), state: m[2], city: place.city, zip: place.zip, lat: place.lat, lng: place.lng,
     pay_min: p.min, pay_max: p.max, pay_unit: p.unit, pay_estimated: false,
     employment_type: /part/.test(type) ? 'part_time' : /full/.test(type) ? 'full_time' : null,
     url: url.toString(), posted_at: x.updated && !Number.isNaN(Date.parse(x.updated)) ? new Date(x.updated) : null,
@@ -155,7 +159,8 @@ async function fetchJooble(zip) {
   if (!res.ok) throw new Error(res.status === 429 ? 'Jooble daily limit reached' : `Job search API answered ${res.status}`);
   const body = await res.json();
   const rows = [];
-  for (const x of Array.isArray(body?.jobs) ? body.jobs : []) { const r = await joobleRow(x); if (r) rows.push(r); }
+  const places = new Map();
+  for (const x of Array.isArray(body?.jobs) ? body.jobs : []) { const r = await joobleRow(x, places); if (r) rows.push(r); }
   return rows;
 }
 
@@ -170,30 +175,35 @@ export const externalConfigured = () => active().length > 0;
 /** Labels for the sources that are switched on. */
 export const attributions = () => active().map(k => ({ id: k, name: SOURCES[k].name, url: SOURCES[k].url, inAccounts: SOURCES[k].inAccounts }));
 
-/** Store what the API returned: new listings are added, ones seen again stay alive for another few days. */
+const COLS = ['source_id', 'title', 'company', 'snippet', 'location_label', 'city', 'state', 'zip', 'lat', 'lng',
+  'pay_min', 'pay_max', 'pay_unit', 'pay_estimated', 'employment_type', 'url', 'posted_at'];
+/** Store what the API returned in one statement: new listings are added, ones seen again stay alive for another few days. */
 async function store(source, rows) {
   const web = db.website;
-  let n = 0;
+  const seen = new Set(), list = [];
   for (const r of rows) {
-    // Nearest ZIP code, for the city/state/ZIP shown on the card.
-    const z = await web.one(
-      `SELECT zip, city, state FROM zip_codes WHERE lat BETWEEN $1-0.5 AND $1+0.5 AND lng BETWEEN $2-0.6 AND $2+0.6
-        ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1`, [r.lat, r.lng]).catch(() => null);
-    await web.query(
-      `INSERT INTO external_jobs (source, source_id, title, company, snippet, location_label, city, state, zip, lat, lng,
-                                  pay_min, pay_max, pay_unit, pay_estimated, employment_type, url, posted_at, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now() + make_interval(days => $19))
-       ON CONFLICT (source, source_id) DO UPDATE SET
-         title=EXCLUDED.title, company=EXCLUDED.company, snippet=EXCLUDED.snippet, location_label=EXCLUDED.location_label,
-         city=EXCLUDED.city, state=EXCLUDED.state, zip=EXCLUDED.zip, lat=EXCLUDED.lat, lng=EXCLUDED.lng,
-         pay_min=EXCLUDED.pay_min, pay_max=EXCLUDED.pay_max, pay_unit=EXCLUDED.pay_unit, pay_estimated=EXCLUDED.pay_estimated,
-         employment_type=EXCLUDED.employment_type, url=EXCLUDED.url, posted_at=EXCLUDED.posted_at,
-         last_seen_at=now(), expires_at=EXCLUDED.expires_at`,
-      [source, r.source_id, r.title, r.company, r.snippet, r.location_label, z?.city || r.city, z?.state || r.state, z?.zip || null,
-        r.lat, r.lng, r.pay_min, r.pay_max, r.pay_unit, r.pay_estimated, r.employment_type, r.url, r.posted_at, KEEP_DAYS]);
-    n++;
+    if (seen.has(r.source_id)) continue;
+    seen.add(r.source_id);
+    if (!r.zip) {
+      // Nearest ZIP code, for the city/state/ZIP shown on the card.
+      const z = await web.one(
+        `SELECT zip, city, state FROM zip_codes WHERE lat BETWEEN $1-0.5 AND $1+0.5 AND lng BETWEEN $2-0.6 AND $2+0.6
+          ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1`, [r.lat, r.lng]).catch(() => null);
+      list.push({ ...r, zip: z?.zip || null, city: z?.city || r.city, state: z?.state || r.state });
+    } else list.push(r);
   }
-  return n;
+  if (!list.length) return 0;
+  const vals = [source, KEEP_DAYS];
+  const ph = list.map(r => `($1,${COLS.map(c => { vals.push(r[c] ?? null); return `$${vals.length}`; }).join(',')}, now() + make_interval(days => $2))`);
+  await web.query(
+    `INSERT INTO external_jobs (source, ${COLS.join(', ')}, expires_at) VALUES ${ph.join(',')}
+     ON CONFLICT (source, source_id) DO UPDATE SET
+       title=EXCLUDED.title, company=EXCLUDED.company, snippet=EXCLUDED.snippet, location_label=EXCLUDED.location_label,
+       city=EXCLUDED.city, state=EXCLUDED.state, zip=EXCLUDED.zip, lat=EXCLUDED.lat, lng=EXCLUDED.lng,
+       pay_min=EXCLUDED.pay_min, pay_max=EXCLUDED.pay_max, pay_unit=EXCLUDED.pay_unit, pay_estimated=EXCLUDED.pay_estimated,
+       employment_type=EXCLUDED.employment_type, url=EXCLUDED.url, posted_at=EXCLUDED.posted_at,
+       last_seen_at=now(), expires_at=EXCLUDED.expires_at`, vals);
+  return list.length;
 }
 
 /**
@@ -265,7 +275,7 @@ export function externalOut(e) {
 }
 
 /** Maintenance: refresh areas people looked at in the last 3 days (a few per run), delete expired listings. */
-export async function maintainExternal({ maxAreas = 10 } = {}) {
+export async function maintainExternal({ maxAreas = 5 } = {}) {
   const deleted = (await db.website.query('DELETE FROM external_jobs WHERE expires_at < now()')).rowCount;
   if (!externalConfigured()) return { deleted, refreshed: 0 };
   let refreshed = 0;
@@ -276,4 +286,63 @@ export async function maintainExternal({ maxAreas = 10 } = {}) {
     for (const a of areas) if ((await refreshSource(source, a.zip, false)).fetched) refreshed++;
   }
   return { deleted, refreshed };
+}
+
+// ---------------- Automatic search (set up by admins: Admin → Web job search) ----------------
+
+/** The 40 big US cities searched by default (one ZIP code each). */
+export const DEFAULT_AREAS = ['10001', '90012', '60614', '77002', '85004', '19103', '78205', '92101', '75201', '95113', '78701',
+  '32202', '76102', '43215', '28202', '94103', '46204', '98101', '80202', '20001', '37203', '73102', '79901', '02108', '97204',
+  '89101', '48226', '38103', '40202', '21202', '53202', '87102', '85701', '93721', '95814', '64105', '30303', '33130', '55401', '70112'];
+export const AUTO_SEARCH_KEY = 'web_job_search';
+export const AUTO_SEARCH_DEFAULT = { enabled: true, zips: DEFAULT_AREAS };
+
+/** Today's requests per source (UTC day) and Jooble's daily budget. */
+export async function apiUsageToday() {
+  const rows = await db.website.many("SELECT source, requests FROM external_api_usage WHERE day = (now() AT TIME ZONE 'utc')::date");
+  return { day: new Date().toISOString().slice(0, 10), bySource: Object.fromEntries(rows.map(r => [r.source, r.requests])), joobleBudget: JOOBLE_DAILY_BUDGET };
+}
+
+/**
+ * Search many areas now: a few at a time, skipping areas searched within their source's refresh time unless
+ * force is set, and starting no new area once `timeBudgetMs` has passed or the daily request budget is used up
+ * (so it fits in one serverless call). Returns one result per area that was looked at, and the areas left over.
+ */
+export async function autoSearch(zips, { force = false, timeBudgetMs = 40000, concurrency = 4 } = {}) {
+  const queue = [...new Set(zips)].filter(z => /^\d{5}$/.test(z));
+  if (!externalConfigured()) return { results: [], skipped: queue, reason: 'not_configured' };
+  const started = Date.now(), results = [];
+  let stop = null;
+  const worker = async () => {
+    while (queue.length && !stop) {
+      if (Date.now() - started > timeBudgetMs) { stop = 'time'; break; }
+      const zip = queue.shift();
+      const r = await refreshArea(zip, { force }).catch(e => ({ fetched: false, reason: 'error', error: e.message }));
+      results.push({ zip, fetched: r.fetched, found: r.found || 0, reason: r.fetched ? null : r.reason, error: r.error || null });
+      if (/budget|limit/i.test(r.error || '')) stop = 'budget';
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
+  return { results, skipped: queue, reason: stop };
+}
+
+/** Per-area state for the admin page: last search, listings found, error, live listings now. */
+export async function areaReport(zips) {
+  const areas = [...new Set(zips.map(z => z.slice(0, 3)))];
+  const [fetches, live, labels] = await Promise.all([
+    db.website.many('SELECT area, source, zip, fetched_at, last_wanted_at, found, error FROM external_job_fetches ORDER BY last_wanted_at DESC LIMIT 500'),
+    db.website.many(`SELECT left(zip, 3) AS area, count(*)::int AS n FROM external_jobs WHERE NOT hidden AND expires_at > now() AND zip IS NOT NULL GROUP BY 1`),
+    db.website.many('SELECT zip, city, state FROM zip_codes WHERE zip = ANY($1)', [zips]),
+  ]);
+  const liveBy = new Map(live.map(x => [x.area, x.n])), label = new Map(labels.map(x => [x.zip, `${x.city}, ${x.state}`]));
+  const list = zips.map(zip => {
+    const f = fetches.filter(x => x.area === zip.slice(0, 3));
+    const last = f.sort((a, b) => new Date(b.fetched_at) - new Date(a.fetched_at))[0];
+    return { zip, label: label.get(zip) || null, auto: true, lastSearchedAt: last && new Date(last.fetched_at).getTime() > 0 ? last.fetched_at : null,
+      found: last?.found ?? null, error: last?.error ?? null, liveListings: liveBy.get(zip.slice(0, 3)) || 0 };
+  });
+  // Areas searched because visitors looked there, not on the automatic list.
+  const extra = fetches.filter(x => !areas.includes(x.area)).map(x => ({ zip: x.zip, label: null, auto: false,
+    lastSearchedAt: new Date(x.fetched_at).getTime() > 0 ? x.fetched_at : null, found: x.found, error: x.error, liveListings: liveBy.get(x.area) || 0, lastWantedAt: x.last_wanted_at }));
+  return { areas: list, visitors: extra.slice(0, 100) };
 }

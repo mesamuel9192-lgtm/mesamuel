@@ -30,7 +30,7 @@
 
   const SECTIONS = [
     ['overview', 'Overview', null], ['accounts', 'Accounts', 'users.manage'], ['fraud', 'Fraud monitoring', 'fraud.review'],
-    ['jobs', 'Job moderation', 'jobs.moderate'], ['reports', 'Reports', 'reports.review'],
+    ['jobs', 'Job moderation', 'jobs.moderate'], ['webjobs', 'Web job search', 'webjobs.manage'], ['reports', 'Reports', 'reports.review'],
     ['verifications', 'Employer verification', 'employers.verify'], ['audit', 'Audit log', 'audit.view'],
     ['admins', 'Administrators', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Approved networks', 'super'],
@@ -182,6 +182,64 @@
           reasonDlg(action === 'reject' ? 'Reject this job' : 'Take this job down', 'Note for the employer (they will see it)', async note => { await api.post(`/api/admin/jobs/${id}/moderate`, { action, note }); toast('Done. The employer has been told.'); route(); });
         },
       });
+    },
+
+    async webjobs(q) {
+      const d = await api.get('/api/admin/web-jobs');
+      const used = d.usage.bySource.jooble || 0;
+      const when = t => (t ? dateTime(t) : 'Not yet');
+      const areaRow = a => html`<tr><td><code>${a.zip}</code></td><td>${a.label || ''}</td><td>${when(a.lastSearchedAt)}</td><td>${a.found ?? ''}</td><td>${a.liveListings}</td>
+        <td>${a.error ? raw(html`<span class="badge s-rejected" title="${a.error}">${a.error.slice(0, 40)}</span>`) : a.lastSearchedAt ? raw(badge('accepted', 'OK')) : ''}</td>
+        <td class="ractions"><button type="button" class="btn line sm" data-run="${a.zip}">Search now</button><a class="btn line sm" href="#webjobs?zip=${a.zip}">Listings</a></td></tr>`;
+      main.innerHTML = h2('Web job search') + html`<p class="muted">Dishwashing jobs from other job sites (${d.sources.map(x => x.name).join(', ') || 'no source switched on'}), shown on the public Dishwasher jobs page and in dishwasher accounts. People apply on the original ad. ${d.schedule}</p>
+        ${d.configured ? '' : raw(html`<p class="note">No job-search API key is set on the server (JOOBLE_API_KEY), so nothing can be searched.</p>`)}
+        <div class="stats">${[['Live listings', d.totals.live], ['Areas with listings', d.totals.areas], ['Hidden by admins', d.totals.hidden],
+          [`Jooble searches today (UTC), of ${d.usage.joobleBudget}`, used]].map(([l, n]) => raw(html`<div class="stat"><b>${n}</b><span>${l}</span></div>`))}</div>
+        <form class="card form-card" id="wf" novalidate><h3>Automatic search</h3>
+          <label class="check"><input type="checkbox" name="enabled" ${d.settings.enabled ? raw('checked') : ''}> Search these areas automatically every day</label>
+          <div class="fieldwrap"><label class="lab" for="w-zips">Areas (5-digit ZIP codes; each one covers about 50 miles around it)</label>
+          <textarea class="field" id="w-zips" name="zips" rows="4">${d.settings.zips.join(' ')}</textarea>
+          <p class="hint">${d.settings.zips.length} areas. Each area uses one Jooble search a day; the free key allows 100 a day and the site stops at ${d.usage.joobleBudget}, keeping room for visitors searching new areas.</p></div>
+          <div class="ractions"><button class="btn main">Save</button><button type="button" class="btn line" id="w-run">Search all areas now</button><button type="button" class="btn line" id="w-force">Search all again, even if searched today</button></div>
+          <div id="w-result" aria-live="polite"></div></form>
+        <h3>Automatic areas</h3>` +
+        table(['ZIP', 'Area', 'Last searched', 'Found then', 'Live now', 'Status', ''], d.areas.map(areaRow)) +
+        (d.visitors.length ? html`<h3>Also searched because visitors looked there</h3>` + table(['ZIP', 'Area', 'Last searched', 'Found then', 'Live now', 'Status', ''], d.visitors.map(areaRow)) : '') +
+        html`<h3 id="wl">Listings${q.get('zip') ? ` near ${q.get('zip')}` : ''}</h3>
+        <form class="filters-row" id="wlf"><label>ZIP <input class="field" name="zip" value="${q.get('zip') || ''}" maxlength="5" inputmode="numeric"></label>
+        <label>Title or company <input class="field" name="q" value="${q.get('q') || ''}"></label>
+        <label class="check"><input type="checkbox" name="hidden" value="1" ${q.get('hidden') ? raw('checked') : ''}> Include hidden and expired</label><button class="btn main sm">Show</button></form><div id="wlist"><p class="loading">Loading...</p></div>`;
+
+      const zipsOf = f => f.elements.zips.value.split(/[^0-9]+/).filter(Boolean);
+      CJB.onSubmit($('#wf'), async f => {
+        await api.put('/api/admin/web-jobs/settings', { enabled: f.elements.enabled.checked, zips: zipsOf(f) });
+        toast('Automatic search saved.'); route();
+      });
+      const run = (btn, body) => act(btn, async () => {
+        const box = $('#w-result');
+        box.innerHTML = '<p class="loading">Searching... this can take up to a minute.</p>';
+        const r = await api.post('/api/admin/web-jobs/run', body);
+        const why = { time: 'Stopped after about 40 seconds; run it again for the rest.', budget: "Stopped: today's Jooble searches are used up. The rest run tomorrow." }[r.stopped] || '';
+        box.innerHTML = html`<p class="note">Searched ${r.searched} of ${r.areas} areas, ${r.found} listings found or refreshed${r.errors ? `, ${r.errors} errors` : ''}. Areas searched within the last day were skipped${body.force ? ' (not this time: forced)' : ''}. ${r.left ? `${r.left} areas not reached. ` : ''}${why}</p>`;
+        toast('Search finished.');
+        setTimeout(route, 2500);
+      });
+      $('#w-run').addEventListener('click', e => run(e.currentTarget, {}));
+      $('#w-force').addEventListener('click', e => { if (confirm('Search every area again now? Each area uses one of today\'s Jooble searches.')) run(e.currentTarget, { force: true }); });
+      wire({ '[data-run]': b => run(b, { zips: [b.dataset.run], force: true }) });
+      $('#wlf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams(); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('webjobs', n); });
+
+      const lp = new URLSearchParams(); for (const k of ['zip', 'q', 'hidden']) if (q.get(k)) lp.set(k, q.get(k));
+      const { results } = await api.get(`/api/admin/web-jobs/listings?${lp}`);
+      $('#wlist').innerHTML = table(['Title', 'Company', 'Place', 'Source', 'First seen', 'Status', ''], results.map(x => html`<tr>
+        <td><a href="${x.url}" target="_blank" rel="noopener nofollow">${x.title}</a></td><td>${x.company || ''}</td><td>${[x.city, x.state].filter(Boolean).join(', ')} ${x.zip || ''}</td><td>${x.source}</td><td>${date(x.first_seen_at)}</td>
+        <td>${x.hidden ? raw(badge('rejected', 'Hidden')) : new Date(x.expires_at) < new Date() ? raw(badge('draft', 'Expired')) : raw(badge('accepted', 'Shown'))}</td>
+        <td>${x.hidden ? raw(html`<button type="button" class="btn line sm" data-unhide="${x.id}">Show again</button>`) : raw(html`<button type="button" class="btn line sm" data-hide="${x.id}">Hide</button>`)}</td></tr>`));
+      wire({
+        '[data-hide]': b => reasonDlg('Hide this listing', 'Why? (kept in the audit log)', async reason => { await api.post(`/api/admin/web-jobs/listings/${b.dataset.hide}/hide`, { hidden: true, reason }); toast('Listing hidden.'); route(); }),
+        '[data-unhide]': b => act(b, async () => { await api.post(`/api/admin/web-jobs/listings/${b.dataset.unhide}/hide`, { hidden: false }); toast('Listing shown again.'); route(); }),
+      }, $('#wlist'));
+      if (q.get('zip') || q.get('q')) $('#wl').scrollIntoView();
     },
 
     async reports(q) {

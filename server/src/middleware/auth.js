@@ -175,7 +175,7 @@ export function requireAdmin(req, _res, next) {
 
 export const requireSuperAdmin = (req, _res, next) => (req.admin?.role === 'super_admin' ? next() : next(forbidden('Only a Super Admin can do this.')));
 
-export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify'];
+export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage'];
 
 export const requirePermission = perm => async (req, _res, next) => {
   if (req.admin?.role === 'super_admin') return next();
