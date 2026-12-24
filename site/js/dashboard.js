@@ -8,6 +8,26 @@
   const main = $('#dash-main'), nav = $('#dash-nav'), dlg = $('#dlg');
   let user, pollTimer;
 
+  const ICON_PATHS = {
+    profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+    dish: '<path d="M4 15h16"/><path d="M5 15a7 7 0 0 1 14 0"/><path d="M12 6v2"/><path d="M3 19h18"/>',
+    recommended: '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>',
+    map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    saved: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+    applications: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+    invitations: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    messages: '<path d="M4 5h16v11H9l-5 4z"/>',
+    interviews: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    notifications: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    post: '<path d="M12 5v14M5 12h14"/>',
+    jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+    subscription: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  };
+  const navIcon = k => `<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.recommended}</svg>`;
+
   const SECTIONS = {
     caregiver: [
       ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Recommended jobs'], ['map', 'Nearby jobs map'], ['search', 'Search jobs'],
@@ -57,7 +77,24 @@
     const q = new URLSearchParams(query || '');
     main.innerHTML = '<p class="loading">Loading...</p>';
     const fn = (user.role === 'caregiver' ? CG : EMP)[sec] || COMMON[sec];
-    Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); });
+    document.body.classList.toggle('mapmode', MAP_SECTIONS.includes(sec));
+    Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); }).finally(mapLayout);
+  }
+  const MAP_SECTIONS = ['dish', 'recommended', 'map'];
+  /** On map screens, everything above and below the cards moves into the left column, so the map can run
+   *  from the menu bar to the bottom of the window. Screens without a map (e.g. setup forms) use the normal layout. */
+  function mapLayout() {
+    const split = $('.rec-split', main);
+    document.body.classList.toggle('mapmode', !!split);
+    if (!split || $('.rec-left', split)) return;
+    const left = document.createElement('div'); left.className = 'rec-left';
+    const list = $('.rec-list', split);
+    const kids = [...main.children].filter(n => n !== split);
+    const before = kids.filter(n => n.compareDocumentPosition(split) & Node.DOCUMENT_POSITION_FOLLOWING);
+    left.append(...before, list, ...kids.filter(n => !before.includes(n)));
+    split.prepend(left);
+    // Leaflet measured the map before the move; let it measure again.
+    dispatchEvent(new Event('resize'));
   }
 
   async function start() {
@@ -66,7 +103,7 @@
     $('#d-kicker').textContent = user.role === 'caregiver' ? 'Caregiver dashboard' : 'Employer dashboard';
     $('#d-title').textContent = `Welcome, ${user.firstName}`;
     $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
-    nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${l}<span class="count" data-count="${k}" hidden></span></a>`).join('') +
+    nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
     addEventListener('hashchange', route);
@@ -819,7 +856,7 @@
         ${raw(field('mcerts', 'Certifications', input('mcerts', q.get('certifications') || '')))}
         ${raw(field('mexp', 'Min. years', input('mexp', q.get('minExperience') || '', 'type="number" min="0"')))}
         ${raw(field('mavail', 'Can start by', input('mavail', q.get('availableBy') || '', 'type="date"')))}
-        <button class="btn main">Search</button></div></form><div class="split"><div class="map" id="dmap"></div><div class="results-col"><p class="count" id="mcount"></p><div class="cards-list" id="mlist"></div></div></div>`;
+        <button class="btn main">Search</button></div></form><p class="count" id="mcount"></p><div class="rec-split"><div class="rec-list" id="mlist"></div><div class="rec-mapcol"><div class="map rec-map" id="dmap" role="region" aria-label="Map of caregivers near you"></div></div></div>`;
       const f = $('#mf');
       const customWrap = f.elements.mcustom.closest('.fieldwrap');
       const sync = () => (customWrap.hidden = f.elements.mrad.value !== 'custom'); f.elements.mrad.addEventListener('change', sync); sync();
@@ -836,10 +873,12 @@
       try {
         const [list, pts] = await Promise.all([api.get(`/api/caregivers/nearby?${sq}`), api.get(`/api/caregivers/map?${sq}`)]);
         $('#mcount').textContent = `${list.total} caregivers within ${list.radius} miles of ${list.origin.label}. Pins show approximate areas.`;
-        $('#mlist').innerHTML = list.results.map(c => html`<div id="r-${c.id}">${raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button>`))}</div>`).join('') || empty('No caregivers in this area yet. Try a larger distance.');
-        makeMap($('#dmap'))?.show(list.origin, list.radius, pts.points,
-          p => `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a>`,
-          p => $(`#r-${CSS.escape(p.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+        $('#mlist').innerHTML = list.results.map(c => cgTile(c, html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a>`)).join('') || empty('No caregivers in this area yet. Try a larger distance.');
+        const m = makeMap($('#dmap'), { legend: false });
+        m?.show(list.origin, list.radius, pts.points,
+          p => `<div class="pop"><b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a></div>`,
+          pinClick);
+        if (m) linkMap(m);
         wireCaregiverActions(jobId);
       } catch (err) { $('#mlist').innerHTML = empty(err.message); }
     },
