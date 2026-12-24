@@ -823,8 +823,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .web-more{margin:18px 0 0;padding:14px 18px}
 .web-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:26px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
 .web-head h3{margin:0}
-.adzuna-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:116px;min-height:23px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:#444;text-decoration:none;background:#fff}
-.adzuna-badge b{color:#2a7de1;font-weight:800}
+.src-badge,.adzuna-badge{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:116px;min-height:23px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:#444;text-decoration:none;background:#fff}
+.src-badge b,.adzuna-badge b{color:var(--brand,#635BFF);font-weight:800}
 .web-job .snip{margin:6px 0;color:var(--soft);font-size:14px}
 .web-job .web-src{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 2px}
 .pin.dot.web{background:#16A879}
@@ -920,3 +920,4 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .pc-links .btn{min-height:32px;padding:3px 12px;font-size:13px}
 .pin.dot.place{width:12px;height:12px;background:#fff;border:3px solid #635BFF;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .pin.dot.place:hover,.pin.dot.place.active{background:#635BFF;border-color:#fff}
+.web-job .fine{font-size:13px;color:var(--soft);margin:4px 0 0}

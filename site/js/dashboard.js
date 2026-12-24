@@ -383,13 +383,22 @@
         splitView(r.results.length ? r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join('')
           : empty('No restaurant has posted a dishwasher job here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'), 'Map of dishwashing jobs and restaurants').replace('class="rec-list"', 'class="rec-list one"');
       const areaZip = o.kind === 'ip' && ip ? ip.zip : r.profileArea.zip;
-      main.insertAdjacentHTML('beforeend', CJB.placesSection() + html`<p class="web-more card">Looking for more? <a href="dishwashing.html?zip=${areaZip}#web">See dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
+      // Jobs from other job sites (only sources whose terms allow showing them in an account), then restaurants.
+      main.insertAdjacentHTML('beforeend', '<section class="web-in-account" id="web-list"><p class="loading">Looking for dishwashing jobs on other job sites...</p></section>' + CJB.placesSection() + html`<p class="web-more card">Looking for more? <a href="dishwashing.html?zip=${areaZip}#web">See all dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
       const m = showJobs(r);
       const jobPts = r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j }));
-      CJB.watchRestaurants(areaZip, r.radius, places => {
-        m.show(r.origin, r.radius, [...jobPts, ...places.map(CJB.placePoint)], p => (p.place ? CJB.placePopup(p.place) : jobPopup(p)), pinClick);
+      let webPts = [], placePts = [];
+      const draw = () => {
+        m.show(r.origin, r.radius, [...jobPts, ...webPts, ...placePts], p => (p.place ? CJB.placePopup(p.place) : p.w ? CJB.webPopup(p.w) : jobPopup(p)), pinClick);
         linkMap(m);
-      });
+      };
+      api.get(`/api/external-jobs?${new URLSearchParams({ zip: areaZip, radius: r.radius })}`).then(web => {
+        const box = $('#web-list'); if (!box?.isConnected) return;
+        box.innerHTML = CJB.webList(web, { inAccount: true });
+        webPts = web.results.filter(x => x.inAccounts).map(CJB.webPoint);
+        draw();
+      }, () => $('#web-list')?.remove());
+      CJB.watchRestaurants(areaZip, r.radius, places => { placePts = places.map(CJB.placePoint); draw(); });
       wireRadius('dish');
       wire(main, { '[data-apply]': b => applyDlg(b), '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
@@ -506,7 +515,7 @@
     const t = $(`#r-${CSS.escape(p.id)}`); if (t) { t.classList.add('hl'); t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   };
   /** Hovering a card lights up its pin. */
-  const linkMap = m => $$('.rec-list [data-id], .places [data-id]').forEach(t => {
+  const linkMap = m => $$('.rec-list [data-id], .places [data-id], .web-in-account [data-id]').forEach(t => {
     t.addEventListener('mouseenter', () => m.highlight(t.dataset.id));
     t.addEventListener('focusin', () => m.highlight(t.dataset.id));
   });

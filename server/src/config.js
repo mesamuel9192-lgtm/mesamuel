@@ -83,6 +83,9 @@ export const config = {
   googleMapsKey: (process.env.GOOGLE_MAPS_API_KEY || '').trim(),
   // Dishwashing jobs from other job sites, through Adzuna's job-search API (free key at developer.adzuna.com).
   adzuna: { appId: (process.env.ADZUNA_APP_ID || '').trim(), appKey: (process.env.ADZUNA_APP_KEY || '').trim() },
+  // ...and through Jooble's REST API (free key at jooble.org/api/about; 100 requests a day).
+  // Never used by the tests (they fake the API), so a key in .env can't spend the daily requests.
+  jooble: { apiKey: isTest ? '' : (process.env.JOOBLE_API_KEY || '').trim() },
 };
 
 export function assertConfig() {

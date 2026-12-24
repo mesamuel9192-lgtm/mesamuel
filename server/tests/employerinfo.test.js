@@ -2,7 +2,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
-import { setExternalSource, toRow, refreshArea, maintainExternal } from '../src/services/externalJobs.js';
+import { setExternalSource, toRow, refreshArea, maintainExternal, parseSalary, JOOBLE_DAILY_BUDGET } from '../src/services/externalJobs.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -145,7 +145,9 @@ describe('dishwashing jobs from other job sites', { skip }, () => {
     const r = await client().get('/api/external-jobs?zip=60614&radius=25');
     assert.equal(r.status, 200);
     assert.equal(r.body.configured, true);
-    assert.equal(r.body.source.name, 'Adzuna');
+    assert.deepEqual(r.body.sources.map(x => x.name), ['Adzuna']);
+    assert.equal(r.body.results[0].source, 'Adzuna');
+    assert.equal(r.body.results[0].inAccounts, false, 'Adzuna listings stay off signed-in pages');
     assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher', 'Evening Dishwasher']);
     assert.equal(r.body.results[0].location.zip, '60614');
     assert.equal(r.body.results[0].url, 'https://www.adzuna.com/land/ad/10');
@@ -173,6 +175,58 @@ describe('dishwashing jobs from other job sites', { skip }, () => {
     assert.equal(res.reason, 'error');
     const f = await db.website.one("SELECT error FROM external_job_fetches WHERE area='606'");
     assert.match(f.error, /401/);
+  });
+});
+
+describe('dishwashing jobs from Jooble', { skip }, () => {
+  const job = (id, title, extra = {}) => ({ title, location: 'Chicago, IL', snippet: '&nbsp;...Hiring <b>Dishwashers.</b>...&nbsp;', salary: '$16.5 - $19.5 per hour',
+    source: 'Lensa.com', type: 'Part-time', link: `https://jooble.org/jdp/${id}`, company: 'PF Diner', updated: '2026-12-24T00:00:00.0000000', id: Number(id), ...extra });
+  let calls;
+  const fakeJooble = jobs => async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return { ok: true, json: async () => ({ totalCount: jobs.length, jobs }) }; };
+  before(async () => { await resetDb(); calls = []; });
+
+  test('salaries in words turn into hourly or yearly pay', () => {
+    assert.deepEqual(parseSalary('$16.5 - $19.5 per hour'), { min: 16.5, max: 19.5, unit: 'hour' });
+    assert.deepEqual(parseSalary('$35k - $40k per year'), { min: 35000, max: 40000, unit: 'year' });
+    assert.deepEqual(parseSalary(''), { min: null, max: null, unit: null });
+  });
+
+  test('a search asks Jooble once for the city, keeps mappable dishwashing jobs, labelled Jooble', async () => {
+    setExternalSource({ keys: {}, jooble: 'test-key', fetch: fakeJooble([
+      job('-2759155569060437060', 'Dishwasher'),
+      job('-111', 'Dishwasher / Kitchen Attendant', { location: 'Evanston, IL', type: 'Full-time', salary: '' }),
+      job('-222', 'Dishwasher Repair Technician'),
+      job('-333', 'Dishwasher', { location: 'Remote' }),
+      job('-444', 'Dishwasher', { link: 'https://evil.example/jdp/-444' }),
+    ]) });
+    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.sources.map(x => x.name), ['Jooble']);
+    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher', 'Dishwasher / Kitchen Attendant']);
+    const d = r.body.results[0];
+    assert.equal(d.source, 'Jooble');
+    assert.equal(d.inAccounts, true);
+    assert.equal(d.url, 'https://jooble.org/jdp/-2759155569060437060');
+    assert.equal(d.snippet, '...Hiring Dishwashers. ...');
+    assert.deepEqual([d.pay.min, d.pay.max, d.pay.unit], [16.5, 19.5, 'hour']);
+    assert.equal(d.employmentType, 'part_time');
+    assert.equal(d.location.city, 'Chicago');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /jooble\.org\/api\/test-key$/);
+    assert.equal(calls[0].body.location, 'Chicago, IL');
+    // The same area within a day uses what is stored.
+    await client().get('/api/external-jobs?zip=60657');
+    assert.equal(calls.length, 1);
+    assert.equal((await db.website.one("SELECT requests FROM external_api_usage WHERE source='jooble'")).requests, 1);
+  });
+
+  test('the daily request budget is never passed', async () => {
+    await db.website.query("UPDATE external_api_usage SET requests=$1 WHERE source='jooble'", [JOOBLE_DAILY_BUDGET]);
+    const res = await refreshArea('90210', { force: true });
+    assert.equal(res.bySource.jooble.fetched, false);
+    assert.match(res.bySource.jooble.error, /budget/);
+    assert.equal(calls.length, 1, 'no request was sent');
+    setExternalSource(null);
   });
 });
 
