@@ -56,7 +56,11 @@ describe('risk score', () => {
 describe('IP intelligence', () => {
   test('ipapi.is responses are normalised', () => {
     const v = PARSERS.ipapi_is({ is_vpn: true, is_proxy: false, is_tor: false, is_datacenter: true, location: { country_code: 'US', state: 'Illinois', city: 'Chicago' } });
-    assert.deepEqual(v, { is_vpn: true, is_proxy: false, is_tor: false, is_datacenter: true, country: 'US', region: 'Illinois', city: 'Chicago' });
+    assert.deepEqual(v, { is_vpn: true, is_proxy: false, is_tor: false, is_datacenter: true, country: 'US', region: 'Illinois', city: 'Chicago', lat: null, lng: null });
+    const w = PARSERS.ipapi_is({ is_vpn: false, location: { country_code: 'US', latitude: 41.88, longitude: -87.63 } });
+    assert.equal(w.lat, 41.88); assert.equal(w.lng, -87.63);
+    assert.deepEqual([PARSERS.ipinfo({ loc: '39.74,-104.99' }).lat, PARSERS.ipinfo({ loc: '39.74,-104.99' }).lng], [39.74, -104.99]);
+    assert.equal(PARSERS.ipinfo({ loc: '999,5' }).lat, null, 'impossible points are dropped');
   });
 
   test('ipinfo without privacy data reports "unknown", not "no"', () => {

@@ -24,15 +24,20 @@ async function fetchJson(url, headers = {}) {
 }
 
 /** Provider response -> common shape. Exported for tests. */
+/** A provider's point, kept only when it is a real place on Earth. */
+const point = (lat, lng) => (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : { lat: null, lng: null });
+
 export const PARSERS = {
   ipapi_is: d => ({
     is_vpn: !!d.is_vpn, is_proxy: !!d.is_proxy, is_tor: !!d.is_tor, is_datacenter: !!d.is_datacenter,
     country: d.location?.country_code || d.location?.country || null, region: d.location?.state || null, city: d.location?.city || null,
+    ...point(d.location?.latitude, d.location?.longitude),
   }),
   ipinfo: d => ({
     is_vpn: d.privacy ? !!d.privacy.vpn : null, is_proxy: d.privacy ? !!d.privacy.proxy : null,
     is_tor: d.privacy ? !!d.privacy.tor : null, is_datacenter: d.privacy ? !!d.privacy.hosting : null,
     country: d.country || null, region: d.region || null, city: d.city || null,
+    ...point(...String(d.loc || '').split(',').map(x => (x === '' ? NaN : Number(x)))),
   }),
 };
 
@@ -55,10 +60,10 @@ export async function lookupIp(ip) {
   }
   const v = PARSERS[driver](raw);
   return db.admin.one(
-    `INSERT INTO ip_intel (ip, provider, is_vpn, is_proxy, is_tor, is_datacenter, country, region, city, raw, fetched_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now())
+    `INSERT INTO ip_intel (ip, provider, is_vpn, is_proxy, is_tor, is_datacenter, country, region, city, raw, fetched_at, lat, lng)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now(), $11, $12)
      ON CONFLICT (ip) DO UPDATE SET provider=EXCLUDED.provider, is_vpn=EXCLUDED.is_vpn, is_proxy=EXCLUDED.is_proxy, is_tor=EXCLUDED.is_tor,
-       is_datacenter=EXCLUDED.is_datacenter, country=EXCLUDED.country, region=EXCLUDED.region, city=EXCLUDED.city, raw=EXCLUDED.raw, fetched_at=now()
+       is_datacenter=EXCLUDED.is_datacenter, country=EXCLUDED.country, region=EXCLUDED.region, city=EXCLUDED.city, raw=EXCLUDED.raw, fetched_at=now(), lat=EXCLUDED.lat, lng=EXCLUDED.lng
      RETURNING *`,
-    [ip, driver, v.is_vpn, v.is_proxy, v.is_tor, v.is_datacenter, v.country, v.region, v.city, raw]);
+    [ip, driver, v.is_vpn, v.is_proxy, v.is_tor, v.is_datacenter, v.country, v.region, v.city, raw, v.lat, v.lng]);
 }

@@ -7,6 +7,7 @@ import {
 } from '../lib/http.js';
 import { hashPassword, verifyPassword, dummyVerify, sha256 } from '../lib/crypto.js';
 import { clientIp } from '../lib/ip.js';
+import { requestGeo } from '../lib/geo.js';
 import { createSession, destroySession, revokeAllSessions, requireAuth, USER_COOKIE } from '../middleware/auth.js';
 import { authLimiter, codeLimiter } from '../middleware/limits.js';
 import { sendEmailCode, sendPhoneCode, sendPasswordResetCode, checkCode } from '../services/verification.js';
@@ -70,7 +71,7 @@ r.post('/register', authLimiter, async (req, res) => {
   const pwHash = await hashPassword(b.password);
   const ip = clientIp(req);
 
-  await createAccount({ id, role: b.role, email: b.email, phone: b.phone, ip, userAgent: String(req.get('user-agent') || '').slice(0, 300) }, async c => {
+  await createAccount({ id, role: b.role, email: b.email, phone: b.phone, ip, userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) }, async c => {
     await c.query(
       `INSERT INTO users (id, first_name, last_name, email, phone, password_hash, preferred_contact, best_time_to_contact, additional_contact, registration_ip)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
@@ -125,7 +126,7 @@ r.post('/login', authLimiter, async (req, res) => {
   await project.query('UPDATE users SET failed_logins=0, locked_until=NULL, last_login_at=now() WHERE id=$1', [u.id]);
   req.user = u;
   const csrf = await createSession(req, res, u);
-  await emit(project, 'ip_seen', { accountId: u.id, event: 'login', ip: clientIp(req), userAgent: String(req.get('user-agent') || '').slice(0, 300) });
+  await emit(project, 'ip_seen', { accountId: u.id, event: 'login', ip: clientIp(req), userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) });
   await audit(req, 'user.login', 'account', u.id);
   res.json(meResponse(u, csrf));
 });

@@ -337,3 +337,41 @@ describe('admin account settings', { skip }, () => {
     for (const k of ['admin.account_update', 'admin.password_change', 'admin.mfa_change']) assert.ok(actions.includes(k), k);
   });
 });
+
+describe('admin location map', { skip }, () => {
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+  });
+
+  test('latest viewing place per visitor and latest sign-in place per member, with VPN flags from the cache', async () => {
+    const seeker = await signUp('caregiver');
+    // Two visits by one visitor: only the latest is shown. One older row has a city but no point (placed at the city centre).
+    await db.website.query(`INSERT INTO site_events (kind, path, visitor, ip, country, region, city, lat, lng, at) VALUES
+      ('view','/jobs.html','visitorAAAA1','203.0.113.7','US','IL','Chicago',41.88,-87.63, now() - interval '2 hours'),
+      ('view','/index.html','visitorAAAA1','203.0.113.7','US','IL','Chicago',41.88,-87.63, now() - interval '1 hour'),
+      ('view','/search.html','visitorBBBB2','198.51.100.9','US','IL','Chicago',NULL,NULL, now())`);
+    await db.website.query("INSERT INTO zip_codes (zip, city, state, lat, lng) VALUES ('60601','Chicago','IL',41.886,-87.618) ON CONFLICT DO NOTHING");
+    await db.admin.query(`INSERT INTO ip_history (account_id, event, ip, city, region, country, lat, lng) VALUES ($1,'login','192.0.2.44','Denver','CO','US',39.74,-104.99)`, [seeker.user.id]);
+    await db.admin.query("INSERT INTO ip_intel (ip, provider, is_vpn, is_proxy, is_tor, is_datacenter) VALUES ('192.0.2.44','test',true,false,false,true)");
+
+    const viewer = await signInAdmin('viewer@example.com', { permissions: ['analytics.view'] });
+    const v = (await viewer.get('/api/admin/locations?days=7')).body;
+    assert.equal(v.showSignIns, false, 'sign-ins need fraud or account permissions');
+    const a = v.points.find(p => p.visitor === 'visitorAAAA1');
+    assert.equal(a.path, '/index.html'); assert.equal(a.views, 2); assert.equal(a.lat, 41.88);
+    const b = v.points.find(p => p.visitor === 'visitorBBBB2');
+    assert.equal(b.precision, 'city centre'); assert.ok(Math.abs(b.lat - 41.85) < 0.2 && Math.abs(b.lng + 87.68) < 0.3, 'placed in Chicago');
+
+    const fraud = await signInAdmin('fraud@example.com', { permissions: ['fraud.review'] });
+    const f = (await fraud.get('/api/admin/locations?days=7')).body;
+    assert.equal(f.showVisitors, false);
+    const s = f.points.find(p => p.kind === 'sign-in');
+    assert.equal(s.place, 'Denver, CO, US'); assert.deepEqual(s.flags, ['VPN', 'Hosting']); assert.equal(s.lat, 39.74);
+    assert.ok(!f.points.some(p => p.kind === 'admin-sign-in'), 'only a Super Admin sees administrators');
+    // No provider in tests: the check is refused with a clear message, not faked.
+    const c = await fraud.post('/api/admin/locations/check', { ips: ['192.0.2.44'] });
+    assert.equal(c.status, 409);
+    assert.equal((await viewer.post('/api/admin/locations/check', { ips: ['192.0.2.44'] })).status, 403);
+  });
+});

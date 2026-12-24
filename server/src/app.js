@@ -147,6 +147,8 @@ export function createAdminApp() {
   // Shared with the public site (one copy, so they can't drift apart): the API helper and the stylesheet.
   app.get('/js/api.js', (_req, res) => res.sendFile(path.join(SITE_DIR, 'js', 'api.js')));
   app.get('/styles.css', (_req, res) => res.sendFile(path.join(SITE_DIR, 'styles.css')));
+  // Map library for Admin → Location map (same copy as the public site).
+  app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
   app.use(express.static(ADMIN_APP_DIR, { extensions: ['html'], maxAge: 0 }));
   app.use((_req, res) => res.status(404).sendFile(path.join(ADMIN_APP_DIR, 'login.html')));
   app.use(errorHandler);

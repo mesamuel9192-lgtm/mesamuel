@@ -29,7 +29,7 @@
   let admin, siteUrl = '';
 
   const SECTIONS = [
-    ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'],
+    ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', null],
     ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
     ['jobs', 'Job moderation', 'jobs.moderate', 'Jobs'], ['collector', 'Job collection', 'collector.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
@@ -46,6 +46,11 @@
   const json = v => (v && Object.keys(v).length ? JSON.stringify(v) : '');
   const site = p => siteUrl.replace(/\/$/, '') + p; // links to the public SkiledJob site
   const act = (btn, fn) => busy(btn, async () => { try { await fn(); } catch (err) { toast(err.message); } });
+  let leafletReady;
+  const loadLeaflet = () => (leafletReady ||= new Promise((ok, fail) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.append(css);
+    const js = document.createElement('script'); js.src = '/vendor/leaflet/leaflet.js'; js.onload = ok; js.onerror = () => { leafletReady = null; fail(new Error('The map could not load.')); }; document.head.append(js);
+  }));
   function wire(map, root = main) { for (const [sel, fn] of Object.entries(map)) $$(sel, root).forEach(el => el.addEventListener('click', e => fn(e.currentTarget))); }
   function openDlg(content, onSubmit) {
     dlg.innerHTML = content; if (!dlg.open) dlg.showModal();
@@ -174,6 +179,7 @@
     dashboard: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
     account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 11-7.4"/><circle cx="18" cy="17" r="2.5"/><path d="M18 13v1.5M18 19.5V21M14 17h1.5M20.5 17H22"/>',
     traffic: '<path d="M3 20h18M6 16V11M11 16V6M16 16v-4M21 16V8"/>',
+    locations: '<path d="M12 21s7-6.4 7-11.5a7 7 0 1 0-14 0C5 14.6 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
     fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
     verifications: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
@@ -505,6 +511,69 @@
           <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></div>`);
         wire(openAccount, dlg);
       }) });
+    },
+
+    async locations(q) {
+      const days = [1, 7, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 7;
+      const show = ['all', 'visitors', 'members', 'signins', 'flagged'].includes(q.get('show')) ? q.get('show') : 'all';
+      const [d] = await Promise.all([api.get(`/api/admin/locations?days=${days}`), loadLeaflet()]);
+      const KIND = {
+        visitor: { label: 'Visitor (not signed in)', color: '#16b4ec' },
+        'member-visit': { label: 'Signed-in member viewing', color: '#f26b3a' },
+        'sign-in': { label: 'Member sign-in', color: '#2f4ff0' },
+        'admin-sign-in': { label: 'Admin sign-in', color: '#0b0b0f' },
+      };
+      const keep = p => show === 'all' || (show === 'visitors' && p.kind === 'visitor') || (show === 'members' && p.kind === 'member-visit')
+        || (show === 'signins' && (p.kind === 'sign-in' || p.kind === 'admin-sign-in')) || (show === 'flagged' && p.flags.length);
+      const pts = d.points.filter(keep);
+      const flagged = d.points.filter(p => p.flags.length).length, unchecked = [...new Set(d.points.filter(p => !p.checked && p.ip).map(p => p.ip))];
+      const providerOff = d.provider === 'none';
+      const link = (k, v) => { const p = new URLSearchParams({ days, show }); p.set(k, v); return '#locations?' + p; };
+      const range = `<div class="seg-ctl" role="group" aria-label="Period">${[1, 7, 30, 90].map(n => `<a href="${link('days', n)}" aria-current="${n === days}">${n === 1 ? '24 hours' : n + ' days'}</a>`).join('')}</div>`;
+      const filters = `<div class="seg-ctl" role="group" aria-label="Show">${[['all', 'Everyone'], ['visitors', 'Visitors'], ['members', 'Members viewing'], ['signins', 'Sign-ins'], ['flagged', 'VPN / proxy']].map(([k, l]) => `<a href="${link('show', k)}" aria-current="${k === show}">${l}</a>`).join('')}</div>`;
+      const who = p => p.accountId ? html`<button type="button" class="linkish" data-acct="${p.accountId}">${p.name}</button>` : html`<b>${p.name}</b>`;
+      const roleWord = r => (r === 'caregiver' ? 'job seeker' : r === 'super_admin' ? 'Super Admin' : r || '');
+      const flagCell = p => p.flags.length ? html`<span class="badge s-rejected">${p.flags.join(', ')}</span>` : p.checked ? '<span class="badge loc-ok">Not flagged</span>' : '<span class="muted">Not checked</span>';
+      const activity = p => p.kind === 'visitor' || p.kind === 'member-visit' ? html`Viewed ${p.path}${p.views > 1 ? ` (${p.views} views)` : ''}` : (p.event === 'register' ? 'Registered' : 'Signed in');
+      main.innerHTML = pageHead('Location map', `Where people last viewed the site and where members last signed in, in the last ${days === 1 ? '24 hours' : days + ' days'}. Locations are approximate (about city level) and come from the internet connection, so a VPN or mobile network can show another city.`, range) +
+        (providerOff ? '<div class="note warn"><b>VPN and proxy checks are off.</b> No IP intelligence provider is chosen, so no address has been checked yet. A Super Admin can turn checks on by setting IPINTEL_DRIVER on the server (for example ipapi_is). VPN or proxy use is a signal to look at, never proof of fraud.</div>' : '') +
+        `<div class="kpis">${kpi('Visitors', num(d.points.filter(p => p.kind === 'visitor').length), 'Not signed in', 'eye')}${kpi('Members viewing', num(d.points.filter(p => p.kind === 'member-visit').length), 'Signed in while browsing', 'admins')}${kpi('Sign-ins', num(d.points.filter(p => p.kind === 'sign-in' || p.kind === 'admin-sign-in').length), 'Latest per person', 'security')}${kpi('VPN / proxy', num(flagged), unchecked.length ? `${num(unchecked.length)} addresses not checked` : 'All addresses checked', 'globe')}</div>` +
+        `<section class="panel">${panelHead('locations', 'Map', `${num(pts.filter(p => p.lat != null).length)} of ${num(pts.length)} shown on the map${d.unmapped ? ' (the rest have no location yet)' : ''}`, filters)}
+          <div class="loc-legend" aria-label="Legend">${Object.values(KIND).map(k => `<span><i style="background:${k.color}"></i>${k.label}</span>`).join('')}<span><i class="ring"></i>VPN / proxy flagged</span></div>
+          <div id="loc-map" class="loc-map" role="region" aria-label="Map of latest locations. The table below lists the same people."></div></section>` +
+        `<section class="panel">${panelHead('globe', 'Latest location per person', 'Newest first', can('fraud.review') && unchecked.length && !providerOff ? `<button type="button" class="btn main sm" id="loc-check">Check ${Math.min(25, unchecked.length)} addresses for VPN / proxy</button>` : '')}` +
+        table(['Who', 'Approx. location', 'IP address', 'VPN / proxy', 'Last activity', 'When', ''], pts.map(p => html`<tr>
+          <td>${raw(who(p))}<br><span class="muted small">${KIND[p.kind].label}${p.role ? ` · ${roleWord(p.role)}` : ''}</span></td>
+          <td>${p.place || 'Unknown'}${p.precision === 'city centre' ? raw(' <span class="muted small">(city centre)</span>') : ''}</td>
+          <td><span class="code-ip">${p.ip || ''}</span></td><td>${raw(flagCell(p))}</td><td>${activity(p)}</td><td>${dateTime(p.at)}</td>
+          <td>${p.ip && can('fraud.review') && !providerOff ? raw(html`<button type="button" class="btn line sm" data-check="${p.ip}">${p.checked ? 'Check again' : 'Check'}</button>`) : ''}</td></tr>`)) + '</section>';
+
+      // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
+      const map = L.map('loc-map', { scrollWheelZoom: false }).setView([39.5, -98.35], 4);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      const bounds = [];
+      // People in the same city share a point: fan them out a little so each can be clicked.
+      const seen = new Map();
+      for (const p of pts.filter(x => x.lat != null)) {
+        const key = p.lat.toFixed(2) + ',' + p.lng.toFixed(2), n = seen.get(key) || 0; seen.set(key, n + 1);
+        const a = n * 2.399, r = n ? 0.012 * Math.sqrt(n) : 0;
+        const ll = [p.lat + r * Math.sin(a), p.lng + r * Math.cos(a)];
+        bounds.push(ll);
+        L.circleMarker(ll, { radius: 8, color: p.flags.length ? '#b42318' : '#fff', weight: p.flags.length ? 4 : 2, fillColor: KIND[p.kind].color, fillOpacity: 0.95 })
+          .bindPopup(html`<b>${p.name}</b><br>${KIND[p.kind].label}<br>${p.place || 'Unknown place'}<br><span class="code-ip">${p.ip || ''}</span> ${p.flags.length ? '· ' + p.flags.join(', ') : p.checked ? '· not flagged' : '· not checked'}<br>${activity(p)}<br>${dateTime(p.at)}`)
+          .addTo(map);
+      }
+      // Measure again once the page has laid out, or Leaflet draws only part of the tiles.
+      const fit = () => { map.invalidateSize(); if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 }); };
+      fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
+
+      const check = async ips => {
+        const r = await api.post('/api/admin/locations/check', { ips });
+        const hits = Object.values(r.results).filter(x => x.flags.length).length;
+        toast(`Checked ${Object.keys(r.results).length} address${Object.keys(r.results).length === 1 ? '' : 'es'}: ${hits} flagged.`);
+        route();
+      };
+      wire({ ...openAccount, '#loc-check': b => act(b, () => check(unchecked.slice(0, 25))), '[data-check]': b => act(b, () => check([b.dataset.check])) });
     },
 
     async collector(q) {

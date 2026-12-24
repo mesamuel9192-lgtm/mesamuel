@@ -9,6 +9,7 @@ import { db, userDb } from '../db.js';
 import { parse, notFound, forbidden, badRequest, conflict, unauthorized, paging, zEmail, zPassword, zReqText, zText } from '../lib/http.js';
 import { hashPassword, verifyPassword, dummyVerify, encrypt, decrypt } from '../lib/crypto.js';
 import { clientIp } from '../lib/ip.js';
+import { requestGeo } from '../lib/geo.js';
 import { config } from '../config.js';
 import {
   createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission,
@@ -28,6 +29,7 @@ import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
 import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
+import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
 
 const r = Router();
@@ -89,7 +91,9 @@ r.post('/auth/mfa', authLimiter, async (req, res) => {
   // A sign-in from an address this admin hasn't used before is recorded as a security event.
   const seen = await A.one("SELECT 1 FROM ip_history WHERE admin_id=$1 AND event='admin_login' AND ip=$2::inet LIMIT 1", [u.id, clientIp(req)]).catch(() => null);
   if (!seen) await securityEvent(req, 'admin_new_ip', { adminId: u.id, meta: { networkMode: await adminNetworkMode() } });
-  await A.query("INSERT INTO ip_history (admin_id, event, ip, user_agent) VALUES ($1,'admin_login',$2,$3)", [u.id, clientIp(req), String(req.get('user-agent') || '').slice(0, 300)]);
+  const g = requestGeo(req);
+  await A.query("INSERT INTO ip_history (admin_id, event, ip, user_agent, country, region, city, lat, lng) VALUES ($1,'admin_login',$2,$3,$4,$5,$6,$7,$8)",
+    [u.id, clientIp(req), String(req.get('user-agent') || '').slice(0, 300), g.country ?? null, g.region ?? null, g.city ?? null, g.lat ?? null, g.lng ?? null]);
   await securityEvent(req, 'admin_login', { adminId: u.id });
   await audit(req, 'admin.login', 'admin', u.id);
   res.json({ ok: true, csrfToken: req.adminSession.csrf_token });
@@ -395,6 +399,29 @@ r.get('/dashboard', async (req, res) => {
   const perms = req.admin.role === 'super_admin' ? null
     : new Set((await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission));
   res.json(await dashboard(req.query.days, p => !perms || perms.has(p)));
+});
+
+// ================= Location map =================
+/** Where visitors last viewed the site and where members last signed in (approximate, city level). */
+r.get('/locations', async (req, res) => {
+  const perms = req.admin.role === 'super_admin' ? null
+    : new Set((await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission));
+  const can = p => !perms || perms.has(p);
+  if (!can('analytics.view') && !can('fraud.review') && !can('users.manage')) throw forbidden('You do not have permission to see locations.');
+  res.json(await locationMap({ days: req.query.days, can, superAdmin: req.admin.role === 'super_admin' }));
+});
+/** Check up to 25 IP addresses for VPN / proxy / Tor / hosting with the IP intelligence provider (cached 7 days). */
+r.post('/locations/check', requirePermission('fraud.review'), async (req, res) => {
+  const { ips } = parse(z.object({ ips: z.array(z.string().trim().min(2).max(45)).min(1).max(25) }), req.body);
+  if (config.ipintel.driver === 'none') throw conflict('VPN and proxy checks are off. Choose an IP intelligence provider (IPINTEL_DRIVER) on the server first.');
+  const results = {};
+  for (const ip of [...new Set(ips)]) {
+    const i = await lookupIp(ip).catch(() => null);
+    results[ip] = i ? { checked: true, flags: [i.is_vpn && 'VPN', i.is_proxy && 'Proxy', i.is_tor && 'Tor', i.is_datacenter && 'Hosting'].filter(Boolean), place: [i.city, i.region, i.country].filter(Boolean).join(', ') || null }
+      : { checked: false, flags: [], place: null };
+  }
+  await audit(req, 'ip.check', 'ip', null, { count: Object.keys(results).length });
+  res.json({ provider: config.ipintel.driver, results });
 });
 
 r.get('/reports', requirePermission('reports.review'), async (req, res) => {

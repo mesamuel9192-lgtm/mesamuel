@@ -31,10 +31,10 @@ const handlers = {
   /** A registration or sign-in from an IP. Also updates the registry and queues risk analysis. */
   async ip_seen(p, eventId) {
     const r = await admin().query(
-      `INSERT INTO ip_history (source_event_id, account_id, event, ip, user_agent, created_at)
-       SELECT $1,$2,$3,$4,$5, coalesce($6::timestamptz, now()) WHERE EXISTS (SELECT 1 FROM accounts WHERE id=$2)
+      `INSERT INTO ip_history (source_event_id, account_id, event, ip, user_agent, created_at, country, region, city, lat, lng)
+       SELECT $1,$2,$3,$4,$5, coalesce($6::timestamptz, now()), $7, $8, $9, $10, $11 WHERE EXISTS (SELECT 1 FROM accounts WHERE id=$2)
        ON CONFLICT (source_event_id) DO NOTHING`,
-      [eventId, p.accountId, p.event, p.ip, p.userAgent, p.at]);
+      [eventId, p.accountId, p.event, p.ip, p.userAgent, p.at, p.geo?.country ?? null, p.geo?.region ?? null, p.geo?.city ?? null, p.geo?.lat ?? null, p.geo?.lng ?? null]);
     if (p.event === 'login') {
       await admin().query('UPDATE accounts SET last_login_at=greatest(coalesce(last_login_at, $3::timestamptz), $3::timestamptz), last_login_ip=$2, updated_at=now() WHERE id=$1',
         [p.accountId, p.ip, p.at || new Date().toISOString()]);

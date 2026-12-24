@@ -42,7 +42,7 @@ async function takenFields(email, phone, exceptId = null) {
  *  3. activate the reservation (retried by the reconciler if the Admin project is briefly unavailable),
  *  4. record the registration IP (parked in the outbox if needed).
  */
-export async function createAccount({ id, role, email, phone, ip, userAgent, isSample = false }, createLocal) {
+export async function createAccount({ id, role, email, phone, ip, userAgent, geo = {}, isSample = false }, createLocal) {
   try {
     await db.admin.query(
       'INSERT INTO accounts (id, role, email_hash, phone_hash, registration_ip, is_sample) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -66,7 +66,7 @@ export async function createAccount({ id, role, email, phone, ip, userAgent, isS
     throw e;
   }
   await deliverNow(project, activation);
-  await emit(project, 'ip_seen', { accountId: id, event: 'register', ip, userAgent });
+  await emit(project, 'ip_seen', { accountId: id, event: 'register', ip, userAgent, geo });
 }
 
 /** Reservations still pending after 10 minutes: activate them if the user exists, release them otherwise. */
