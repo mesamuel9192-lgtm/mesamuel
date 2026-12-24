@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --prefix server --omit=dev",
-  "buildCommand": "mkdir -p vercel-static",
+  "buildCommand": "mkdir -p vercel-static && echo ok > vercel-static/build-ok.txt",
   "outputDirectory": "vercel-static",
   "functions": {
     "api/index.js": {
