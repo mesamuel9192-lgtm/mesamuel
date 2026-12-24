@@ -5,30 +5,41 @@
  *   - public site:  SERVE=site   (pages, member API, background jobs via Vercel Cron)
  *   - admin app:    SERVE=admin  (admin pages and API, approved networks only)
  * See docs/DEPLOY-VERCEL.md. For local development keep using `npm start` in server/.
+ *
+ * Nothing is imported at the top level: the app is loaded on the first request, inside try/catch, so a missing
+ * setting or a failed import shows a plain 503 page and a "[startup]" line in the Vercel logs instead of
+ * crashing the function (FUNCTION_INVOCATION_FAILED).
  */
 import crypto from 'node:crypto';
-import { config, assertConfig } from '../server/src/config.js';
 
-let handler;
-try {
-  assertConfig();
-  const { createApp, createAdminApp } = await import('../server/src/app.js');
-  const app = config.serve === 'admin' ? createAdminApp() : createApp();
-  const { runMaintenance } = await import('../server/src/maintenance.js');
-  handler = (req, res) => (req.url.split('?')[0] === '/api/cron/maintenance' ? cron(req, res, runMaintenance) : app(req, res));
-} catch (e) {
-  // Don't crash the function: log why (Vercel → Logs) and answer with a plain 503.
-  console.error(`[startup] ${e.message}`);
-  handler = (_req, res) => {
-    res.statusCode = 503;
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    res.end('This site is not configured yet. The owner can find the reason in the Vercel project logs.');
-  };
+let ready; // Promise of the request handler, created on the first request
+
+function load() {
+  ready ??= (async () => {
+    try {
+      const { config, assertConfig } = await import('../server/src/config.js');
+      assertConfig();
+      const { createApp, createAdminApp } = await import('../server/src/app.js');
+      const { runMaintenance } = await import('../server/src/maintenance.js');
+      const app = config.serve === 'admin' ? createAdminApp() : createApp();
+      return (req, res) => (req.url.split('?')[0] === '/api/cron/maintenance' ? cron(req, res, config, runMaintenance) : app(req, res));
+    } catch (e) {
+      console.error(`[startup] ${e?.stack || e}`);
+      return notConfigured;
+    }
+  })();
+  return ready;
+}
+
+function notConfigured(_req, res) {
+  res.statusCode = 503;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end('This site is not configured yet. The owner can find the reason in the Vercel project logs (search for "[startup]").');
 }
 
 /** Background jobs (outbox delivery, reconciliation, expiry, retention), called by Vercel Cron with CRON_SECRET. */
-async function cron(req, res, runMaintenance) {
+async function cron(req, res, config, runMaintenance) {
   const send = (status, body) => {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json');
@@ -39,9 +50,21 @@ async function cron(req, res, runMaintenance) {
   const digest = s => crypto.createHash('sha256').update(String(s)).digest();
   const ok = config.cronSecret && crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${config.cronSecret}`));
   if (!ok) return send(401, { error: 'Not authorized.' });
-  const result = await runMaintenance();
-  console.log('[cron] maintenance', JSON.stringify(result));
-  send(200, { ok: true, result });
+  try {
+    const result = await runMaintenance();
+    console.log('[cron] maintenance', JSON.stringify(result));
+    send(200, { ok: true, result });
+  } catch (e) {
+    console.error('[cron] maintenance failed', e);
+    send(500, { error: 'Maintenance failed.' });
+  }
 }
 
-export default (req, res) => handler(req, res);
+export default async function handler(req, res) {
+  try {
+    (await load())(req, res);
+  } catch (e) {
+    console.error(`[request] ${e?.stack || e}`);
+    if (!res.headersSent) notConfigured(req, res);
+  }
+}
