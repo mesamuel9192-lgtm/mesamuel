@@ -38,6 +38,7 @@ tags:
   - name: Messaging
   - name: Notifications
   - name: Reviews
+  - name: Site
   - name: Admin
   - name: Super Admin
 components:
@@ -311,12 +312,37 @@ paths:
         - { name: startsBefore, in: query, schema: { type: string, format: date } }
         - { name: startsAfter, in: query, schema: { type: string, format: date } }
         - { name: q, in: query, schema: { type: string }, description: Text search in title and description. }
+        - { name: jobCategory, in: query, schema: { type: string }, description: 'Marketplace category slug (see /api/job-categories), e.g. restaurant-food-service.' }
+        - { name: source, in: query, schema: { type: string, enum: [employer, aggregated] }, description: 'employer = Direct Employer Jobs (apply here); aggregated = External Job Listings (apply on the company site).' }
+        - { name: postedWithin, in: query, schema: { type: integer, minimum: 1 }, description: Posted in the last N days. }
+        - { name: experienceLevel, in: query, schema: { type: string, enum: [entry, mid, senior] } }
         - { name: sort, in: query, schema: { type: string, enum: [match, distance, newest, pay] } }
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/pageSize'
       responses: { '200': { description: OK, content: { application/json: { schema: { type: object, properties: { results: { type: array, items: { $ref: '#/components/schemas/JobCard' } } } } } } } }
   /api/jobs/map: { get: { tags: [Jobs], summary: Map points for nearby jobs (same filters as /nearby), security: [], responses: { '200': { description: OK } } } }
-  /api/jobs/{id}: { get: { tags: [Jobs], summary: Job details (with match and application status for caregivers), security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/jobs/{id}: { get: { tags: [Jobs], summary: Job details (with match and application status for caregivers; appliesHere is false for external listings), security: [], parameters: [{ $ref: '#/components/parameters/id' }], responses: { '200': { description: OK } } } }
+  /api/jobs/{id}/apply-external:
+    get:
+      tags: [Jobs]
+      summary: Leave for the employer's own application page (External Job Listings only)
+      description: >
+        Redirects (302) to the listing's application URL while the listing is open. Care Job Board does not submit or track
+        external applications. 404 for direct employer jobs and for closed or expired listings.
+      security: []
+      parameters: [{ $ref: '#/components/parameters/id' }]
+      responses: { '302': { description: Redirect to the employer's site }, '404': { description: Not an open external listing } }
+  /api/job-categories: { get: { tags: [Jobs], summary: The enabled marketplace job categories (configurable by admins), security: [], responses: { '200': { description: OK } } } }
+  /api/track:
+    post:
+      tags: [Site]
+      summary: Record page views and clicks (sent by the site with navigator.sendBeacon)
+      description: >
+        Body { visitor, events: [{ kind: view|click, path, target?, referrer? }] } (1-25 events). Stored in the Website project
+        with the caller's IP address and approximate location for 90 days; shown to admins with analytics.view. Always 204.
+        Rate limited to 60 requests a minute per address.
+      security: []
+      responses: { '204': { description: Recorded (or ignored) } }
   /api/jobs/{id}/employer:
     get:
       tags: [Jobs]
@@ -332,13 +358,12 @@ paths:
   /api/external-jobs:
     get:
       tags: [Jobs]
-      summary: Dishwashing listings from other job sites (Jooble, Adzuna) near a ZIP code, nearest first
+      summary: External dishwashing listings near a ZIP code, nearest first
       description: >
-        Public. Imported through Jooble's REST API (JOOBLE_API_KEY) and/or Adzuna's job-search API (ADZUNA_APP_ID,
-        ADZUNA_APP_KEY) into the Website project and kept apart from jobs posted here. Each listing names its source
-        (source, sourceUrl) and links to the original ad, where people apply. inAccounts says whether the source's terms
-        allow showing it inside signed-in accounts (Adzuna: no). Jooble areas are fetched at most once a day (free key:
-        100 requests a day; this site stops at 90), Adzuna areas after 12 hours. configured is false when no key is set.
+        Public. External Job Listings in the dishwashing category, from the unified jobs table in the Employer project.
+        They are collected by the job collector (collector/, run on a schedule) from public job-board APIs (Greenhouse,
+        Lever, Ashby), employer feeds and licensed search APIs (Jooble). Each result names its source and links to
+        /api/jobs/{id}/apply-external, where people apply on the employer's site. configured is false when no source is enabled.
       security: []
       parameters:
         - { name: zip, in: query, required: true, schema: { type: string, pattern: '^[0-9]{5}$' } }

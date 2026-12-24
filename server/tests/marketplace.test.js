@@ -1,0 +1,247 @@
+// One marketplace: direct employer jobs and external (aggregated) listings in the same jobs table, search, map and
+// recommendations; their different application workflows; Admin → Job collection; site traffic; the admin network setting.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { generate } from 'otplib';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { hashPassword } from '../src/lib/crypto.js';
+import { createLocation } from '../src/services/geo.js';
+
+const ok = await dbAvailable();
+const skip = ok ? false : 'test databases not configured or not reachable';
+after(() => closeAll());
+
+const em = () => db.employer;
+
+/** An external listing as the collector stores it (collector/database/job_repository.py). */
+async function externalJob(sourceId, ext, { title = 'Dishwasher', zip = '60657', care = 'dishwashing', category = 'restaurant-food-service', status = 'published',
+  verification = 'active', company = 'Blue Plate Diner', url = `https://jobs.example.com/blue/${ext}`, expires = null, posted = '2026-12-20', reasons = [] } = {}) {
+  return em().tx(async c => {
+    const loc = await createLocation(c, { zip });
+    return (await c.query(
+      `INSERT INTO jobs (title, description, care_category, skills, employment_type, pay_min, pay_max, pay_unit, status, location_id, published_at,
+         source_type, application_type, source_id, external_identifier, company_name, category, application_url, original_job_url,
+         posted_at, expires_at, last_seen_at, verification_status, suspicious_reasons)
+       VALUES ($1,'Wash dishes and pots during dinner service.',$2,'{Dishwashing}','part_time',17,19,'hour',$3::job_status,$4,now(),
+         'aggregated','external',$5,$6,$7,$8,$9,$9,$10,$11,now(),$12,$13) RETURNING id`,
+      [title, care, status, loc, sourceId, ext, company, category, url, posted, expires, verification, reasons])).rows[0].id;
+  });
+}
+
+async function signInAdmin(email, { role = 'admin', permissions = [] } = {}) {
+  const password = 'AdminPassword1';
+  const { id } = await db.admin.one("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ($1,'Ada','Admin',$2,$3) RETURNING id", [role, email, await hashPassword(password)]);
+  for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
+  const a = adminClient();
+  const step1 = a.remember(await a.post('/api/admin/auth/login', { email, password }));
+  assert.equal(step1.status, 200, JSON.stringify(step1.body));
+  assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: step1.body.secret }) })).status, 200);
+  return a;
+}
+
+describe('unified marketplace: direct and external jobs', { skip }, () => {
+  let source, emp, direct, ext, extClosed, extHeld, seeker;
+  before(async () => {
+    await resetDb();
+    source = (await em().one("INSERT INTO job_sources (name, kind, identifier, terms_note) VALUES ('Blue Plate','greenhouse','blueplate','test') RETURNING id")).id;
+    emp = await signUp('employer');
+    direct = await publishedJob(emp, { title: 'Evening dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], schedule: { fri: ['evening'] }, startDate: '2027-01-10', zip: '60614' });
+    ext = await externalJob(source, 'a1');
+    extClosed = await externalJob(source, 'a2', { title: 'Closed dishwasher', verification: 'unavailable' });
+    extHeld = await externalJob(source, 'a3', { title: 'Held dishwasher', status: 'pending_approval', reasons: ['unusual pay'] });
+    await externalJob(source, 'a4', { title: 'Warehouse picker', care: 'other', category: 'warehouse-logistics', zip: '60640', posted: '2026-01-01' });
+    seeker = await caregiverWithProfile({ careCategories: ['dishwashing'], skills: ['Dishwashing'], zip: '60614' });
+  });
+
+  test('search shows both kinds together, each labelled, and only open, approved listings', async () => {
+    const r = await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
+    const byId = new Map(r.body.results.map(j => [j.id, j]));
+    assert.equal(byId.get(direct.id).sourceType, 'employer');
+    assert.equal(byId.get(direct.id).external, null);
+    const e = byId.get(ext);
+    assert.equal(e.sourceType, 'aggregated');
+    assert.equal(e.applicationType, 'external');
+    assert.equal(e.employer.name, 'Blue Plate Diner');
+    assert.equal(e.external.company, 'Blue Plate Diner');
+    assert.equal(e.external.applyDomain, 'jobs.example.com');
+    assert.equal(e.category.slug, 'restaurant-food-service');
+    assert.equal(byId.get(direct.id).category.slug, 'restaurant-food-service', 'direct jobs get a category from their care type');
+    assert.ok(!byId.has(extClosed), 'unavailable listings are hidden');
+    assert.ok(!byId.has(extHeld), 'held listings are hidden');
+  });
+
+  test('filters: source, job category, date posted', async () => {
+    const ids = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
+    assert.deepEqual(await ids('source=employer'), [direct.id]);
+    assert.ok(!(await ids('source=aggregated')).includes(direct.id));
+    assert.deepEqual((await client().get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-logistics')).body.results.map(j => j.title), ['Warehouse picker']);
+    assert.ok(!(await ids('postedWithin=30')).some(Boolean) || !(await ids('postedWithin=30')).includes((await em().one("SELECT id FROM jobs WHERE external_identifier='a4'")).id));
+  });
+
+  test('the map shows both kinds', async () => {
+    const pts = (await client().get('/api/jobs/map?zip=60614&radius=25')).body.points;
+    assert.ok(pts.some(p => p.id === direct.id && p.sourceType === 'employer'));
+    assert.ok(pts.some(p => p.id === ext && p.sourceType === 'aggregated' && p.source === 'Blue Plate'));
+  });
+
+  test('recommendations rank external listings with the same engine', async () => {
+    const r = await seeker.get('/api/caregiver/recommended-jobs?radius=25');
+    const e = r.body.results.find(j => j.id === ext);
+    assert.ok(e, 'external dishwashing listing is recommended');
+    assert.ok(e.match.score > 0);
+    assert.equal(e.match.factors.availability.detail, 'The listing does not give a schedule');
+    assert.ok(r.body.results.some(j => j.id === direct.id));
+  });
+
+  test('external jobs: no application here, a redirect to the employer’s own page instead', async () => {
+    const detail = (await client().get(`/api/jobs/${ext}`)).body.job;
+    assert.equal(detail.appliesHere, false);
+    assert.equal(detail.external.applyUrl, `/api/jobs/${ext}/apply-external`);
+    const apply = await seeker.post(`/api/jobs/${ext}/apply`, {});
+    assert.equal(apply.status, 400);
+    assert.match(apply.body.error, /external listing/);
+    await assert.rejects(em().query("INSERT INTO applications (job_id, caregiver_id) VALUES ($1, $2)", [ext, seeker.user.id]), /external jobs/, 'the database refuses it too');
+    const go = await client().get(`/api/jobs/${ext}/apply-external`);
+    assert.equal(go.status, 302);
+    assert.equal(go.headers.location, 'https://jobs.example.com/blue/a1');
+    assert.equal((await client().get(`/api/jobs/${extClosed}/apply-external`)).status, 404);
+    assert.equal((await client().get(`/api/jobs/${direct.id}/apply-external`)).status, 404);
+    assert.equal((await client().get(`/api/jobs/${ext}/employer`)).status, 404);
+  });
+
+  test('direct jobs: applications through Care Job Board reach the employer', async () => {
+    assert.equal((await client().get(`/api/jobs/${direct.id}`)).body.job.appliesHere, true);
+    const a = await seeker.post(`/api/jobs/${direct.id}/apply`, { coverNote: 'Hi' });
+    assert.equal(a.status, 201);
+    const mine = await emp.get(`/api/employer/applications?jobId=${direct.id}`);
+    assert.equal(mine.status, 200);
+    assert.ok(JSON.stringify(mine.body).includes(a.body.application.id));
+  });
+
+  test('the dishwasher pages list external listings from the same table', async () => {
+    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
+    assert.equal(r.body.configured, true);
+    assert.deepEqual(r.body.results.map(x => x.jobId), [ext]);
+    assert.equal(r.body.results[0].url, `/api/jobs/${ext}/apply-external`);
+    const mine = await seeker.get('/api/caregiver/dishwashing-jobs?radius=25');
+    if (mine.body.ready) assert.ok(!mine.body.results.some(j => j.id === ext), 'the direct list does not repeat external listings');
+  });
+});
+
+describe('Admin → Job collection', { skip }, () => {
+  let staff, other, superA, source, held;
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+    staff = await signInAdmin('collect@example.com', { permissions: ['collector.manage'] });
+    other = await signInAdmin('mod@example.com', { permissions: ['jobs.moderate'] });
+    superA = await signInAdmin('super@example.com', { role: 'super_admin' });
+    source = (await em().one("INSERT INTO job_sources (name, kind, identifier, terms_note) VALUES ('Blue Plate','greenhouse','blueplate','test') RETURNING id")).id;
+    held = await externalJob(source, 'h1', { status: 'pending_approval', reasons: ['unusual pay'] });
+  });
+
+  test('needs the "collector.manage" permission', async () => {
+    assert.equal((await other.get('/api/admin/collector')).status, 403);
+    const r = await staff.get('/api/admin/collector');
+    assert.equal(r.status, 200);
+    assert.ok(r.body.categories.some(c => c.slug === 'restaurant-food-service'));
+    assert.equal(r.body.stats.held, 1);
+    assert.equal(r.body.sources[0].url, 'https://job-boards.greenhouse.io/blueplate');
+  });
+
+  test('sources: a reason for permission is required; bad identifiers are refused; changes are audited', async () => {
+    const noTerms = await staff.post('/api/admin/collector/sources', { name: 'Acme', kind: 'lever', identifier: 'acme' });
+    assert.equal(noTerms.status, 400);
+    assert.ok(noTerms.body.fields.termsNote);
+    assert.equal((await staff.post('/api/admin/collector/sources', { name: 'Feed', kind: 'rss', identifier: 'http://insecure.example/feed', termsNote: 'x' })).status, 400);
+    assert.equal((await staff.post('/api/admin/collector/sources', { name: 'API', kind: 'authorized_api', identifier: 'scrapeit', termsNote: 'x', config: { zips: ['60614'] } })).status, 400);
+    const okSrc = await staff.post('/api/admin/collector/sources', { name: 'Acme', kind: 'lever', identifier: 'acme', termsNote: 'Lever Postings API' });
+    assert.equal(okSrc.status, 201);
+    const off = await staff.put(`/api/admin/collector/sources/${okSrc.body.source.id}`, { name: 'Acme', kind: 'lever', identifier: 'acme', termsNote: 'Lever Postings API', enabled: false });
+    assert.equal(off.body.source.enabled, false);
+    assert.equal((await staff.post(`/api/admin/collector/sources/${okSrc.body.source.id}/run`)).status, 404, 'a switched-off source is not run');
+    assert.equal((await staff.post(`/api/admin/collector/sources/${source}/run`)).status, 200);
+    const logged = await db.admin.many("SELECT action FROM audit_logs WHERE action LIKE 'collector.%' ORDER BY id");
+    assert.deepEqual(logged.map(x => x.action), ['collector.source_add', 'collector.source_update', 'collector.source_run']);
+  });
+
+  test('moderation: held listings are approved or rejected with a reason', async () => {
+    const list = await staff.get('/api/admin/collector/jobs?filter=held');
+    assert.deepEqual(list.body.results.map(j => j.id), [held]);
+    assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'reject' })).status, 400, 'reject needs a reason');
+    assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'approve' })).status, 200);
+    const pub = await client().get(`/api/jobs/${held}`);
+    assert.equal(pub.status, 200);
+    assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'expire', note: 'Filled, the employer told us' })).status, 200);
+    assert.equal((await client().get(`/api/jobs/${held}/apply-external`)).status, 404);
+  });
+
+  test('categories are configurable; global settings are Super Admin only', async () => {
+    const c = await staff.put('/api/admin/collector/categories/warehouse-logistics', { name: 'Warehouse & Logistics', keywords: ['warehouse', 'picker'], enabled: true, sort: 40 });
+    assert.equal(c.status, 200);
+    const s = { enabled: true, moderation: 'all', verify_batch: 100, stale_days: 14, max_age_days: 45 };
+    assert.equal((await staff.put('/api/admin/collector/settings', s)).status, 403);
+    const r = await superA.put('/api/admin/collector/settings', s);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.settings.moderation, 'all');
+  });
+});
+
+describe('site traffic and the admin network setting', { skip }, () => {
+  let analyst, superA;
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+    analyst = await signInAdmin('stats@example.com', { permissions: ['analytics.view'] });
+    superA = await signInAdmin('owner@example.com', { role: 'super_admin' });
+  });
+
+  test('page views and clicks are recorded with the IP address, and nothing malformed is', async () => {
+    const visitor = 'v_1234567890abcdef';
+    const r = await client().post('/api/track', { visitor, events: [
+      { kind: 'view', path: '/dishwashing.html?zip=60614#map', referrer: 'https://www.google.com/search' },
+      { kind: 'click', path: '/dishwashing.html', target: 'Apply on company site → /api/jobs/x/apply-external' },
+    ] });
+    assert.equal(r.status, 204);
+    assert.equal((await client().post('/api/track', { visitor: 'bad id!', events: [{ kind: 'view', path: '/' }] })).status, 204);
+    const rows = await db.website.many('SELECT kind, path, target, ip::text AS ip FROM site_events ORDER BY id');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].path, '/dishwashing.html#map', 'query strings are not kept');
+    assert.ok(rows[0].ip);
+  });
+
+  test('a signed-in member can send events without a CSRF header (beacons can’t send one)', async () => {
+    const m = await signUp('caregiver');
+    const r = await m.agent.post('/api/track').set('Content-Type', 'application/json').send({ visitor: 'v_member_123456', events: [{ kind: 'view', path: '/dashboard.html' }] });
+    assert.equal(r.status, 204);
+    const row = await db.website.one("SELECT user_id, role FROM site_events WHERE visitor='v_member_123456'");
+    assert.equal(row.role, 'caregiver');
+  });
+
+  test('admins with "analytics.view" see the traffic report: by day, pages, clicks and IP addresses', async () => {
+    const r = await analyst.get('/api/admin/traffic?days=7');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.daily.length, 7);
+    assert.equal(r.body.totals.views, 2);
+    assert.equal(r.body.totals.clicks, 1);
+    assert.ok(r.body.topPages.some(p => p.path === '/dishwashing.html'));
+    assert.ok(r.body.ips.length >= 1);
+    const ip = r.body.ips[0].ip;
+    const one = await analyst.get(`/api/admin/traffic/ip/${encodeURIComponent(ip)}`);
+    assert.equal(one.status, 200, ip + ' ' + JSON.stringify(one.body));
+    assert.ok(one.body.events.length >= 1);
+    assert.equal((await analyst.get('/api/admin/traffic/ip/not-an-ip')).status, 400);
+  });
+
+  test('network setting: "any network" for a VPN, Super Admin only, and it cannot lock you out', async () => {
+    assert.equal((await analyst.put('/api/admin/vpn-networks/mode', { mode: 'any' })).status, 403);
+    const r = await superA.put('/api/admin/vpn-networks/mode', { mode: 'any' });
+    assert.equal(r.status, 200);
+    await db.admin.query('DELETE FROM vpn_networks');
+    assert.equal((await superA.get('/api/admin/vpn-networks')).body.mode, 'any', 'still reachable with no approved networks');
+    const back = await superA.put('/api/admin/vpn-networks/mode', { mode: 'approved' });
+    assert.equal(back.status, 409, 'switching back is refused while your own address is not approved');
+    const logged = await db.admin.many("SELECT action FROM audit_logs WHERE action='super.network_mode'");
+    assert.equal(logged.length, 1);
+  });
+});

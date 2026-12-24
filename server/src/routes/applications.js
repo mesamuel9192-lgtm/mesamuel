@@ -50,6 +50,7 @@ r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
   const job = await getJobRow(req.params.id).catch(() => null);
   const today = new Date().toISOString().slice(0, 10);
   if (!job || job.status !== 'published' || (job.deadline && job.deadline < today)) throw notFound('This job is no longer accepting applications.');
+  if (job.application_type !== 'internal') throw badRequest("This is an external listing. Apply on the employer's own site with the Apply button.");
   const app = await em.tx(c => createApplication(c, { job, caregiverId: req.user.id, coverNote, actorId: req.user.id }));
   await audit(req, 'application.create', 'application', app.id, { jobId: job.id });
   await notifySafe('employer', job.employer_id, {

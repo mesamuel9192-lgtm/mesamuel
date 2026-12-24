@@ -28,7 +28,7 @@
     catch (err) { $('#j-title').textContent = 'Job not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This job is no longer available.' : err.message}</p><p><a class="btn main" href="search.html?type=jobs">Search jobs</a></p></div>`; return; }
 
     document.title = `${job.title} | Care Job Board`;
-    $('#j-kicker').textContent = CATEGORY[job.careCategory];
+    $('#j-kicker').textContent = CJB.catLabel(job);
     // A photo of this kind of work (a stock photo, not of the employer).
     const jobPhoto = { 'child-care': 'child-care', 'senior-care': 'adult-senior-care', 'adult-care': 'adult-senior-care', 'pet-care': 'pet-care', housekeeping: 'housekeeping', tutoring: 'tutoring', dishwashing: 'dishwashing' }[job.careCategory];
     if (jobPhoto) Object.assign($('#j-photo'), { src: jobPhoto === 'dishwashing' ? 'images/employer-kitchen.jpg' : `images/flow-jobs-${jobPhoto}.jpg`, hidden: false });
@@ -38,8 +38,11 @@
     const isCaregiver = user?.role === 'caregiver';
     const verified = user && user.emailVerified && user.phoneVerified;
     const app = job.myApplication && job.myApplication.status !== 'withdrawn' ? job.myApplication : null;
+    const ext = job.sourceType === 'aggregated' ? job.external : null;
     let action;
-    if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
+    if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
+      <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. Care Job Board does not receive or track this application.</p>`;
+    else if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
     else if (!user) action = html`<a class="btn main" href="login.html?next=${encodeURIComponent('job.html?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="signup.html?role=caregiver">Create a caregiver account</a></p>`;
     else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="dashboard.html#jobs">Manage this job</a>` : '';
     else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="dashboard.html#applications">Track your application</a>`;
@@ -55,28 +58,34 @@
         <section class="card"><h2>About the job</h2>${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
-        <section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>
-        <section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>
-        <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
+        ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} This job was posted by <b>${ext.company}</b> on their own job board and collected by Care Job Board from ${ext.source} (${ext.sourceKind}).</p>
+          <dl class="facts-list"><div><dt>Company</dt><dd>${ext.company}</dd></div>${ext.postedAt ? raw(html`<div><dt>Originally posted</dt><dd>${date(ext.postedAt)}</dd></div>`) : ''}
+          ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
+          <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
+        : raw(html`<section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>`)}
+        ${ext && !Object.keys(job.schedule || {}).length ? '' : raw(html`<section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>`)}
+        <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}${job.preferredSkills?.length ? raw(html`<h3>Preferred</h3>${list(job.preferredSkills)}`) : ''}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
       </div>
       <aside class="detail-side card">
         <p class="big">${pay(job.pay)}</p>
         <dl class="facts-list">
           <div><dt>Type</dt><dd>${EMPLOYMENT[job.employmentType]}</dd></div>
-          <div><dt>Start date</dt><dd>${job.startDate ? date(job.startDate) : 'Ask the employer'}</dd></div>
-          <div><dt>Positions</dt><dd>${job.positions}</dd></div>
+          <div><dt>Listing</dt><dd>${raw(CJB.kindBadge(job))}</dd></div>
+          <div><dt>Work</dt><dd>${CJB.catLabel(job)}</dd></div>
+          ${ext ? '' : raw(html`<div><dt>Start date</dt><dd>${job.startDate ? date(job.startDate) : 'Ask the employer'}</dd></div>
+          <div><dt>Positions</dt><dd>${job.positions}</dd></div>`)}
           ${job.deadline ? raw(html`<div><dt>Apply by</dt><dd>${date(job.deadline)}</dd></div>`) : ''}
           ${job.distanceMiles != null ? raw(html`<div><dt>Distance</dt><dd>About ${miles(job.distanceMiles)} from you</dd></div>`) : ''}
           <div><dt>Employer</dt><dd>${job.employer.name}${job.employer.verified ? raw(' <span class="tick">Verified</span>') : ''}</dd></div>
         </dl>
         <div class="side-actions">${raw(action)}</div>
         ${isCaregiver ? raw(html`<div class="side-links"><button type="button" class="linkish" id="save-btn" aria-pressed="${job.saved}">${job.saved ? 'Saved' : 'Save job'}</button>
-          ${verified ? raw('<button type="button" class="linkish" id="msg-btn">Message employer</button>') : ''}</div>`) : ''}
+          ${verified && !ext ? raw('<button type="button" class="linkish" id="msg-btn">Message employer</button>') : ''}</div>`) : ''}
         ${user && user.id !== job.employer.id ? raw('<button type="button" class="linkish report" id="report-btn">Report this job</button>') : ''}
       </aside></div>`;
 
     // Who the employer is, their open positions, and the contact details this visitor may see (decided by the server).
-    api.get(`/api/jobs/${encodeURIComponent(id)}/employer`).then(d => {
+    if (!ext) api.get(`/api/jobs/${encodeURIComponent(id)}/employer`).then(d => {
       const sec = $('#employer');
       sec.innerHTML = html`<h2>${d.employer.kind === 'restaurant' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="ei-name"><b>${d.employer.name}</b></p>` + CJB.employerInfoHtml(d) +
         (!user ? html`<p class="fine"><a href="login.html?next=${encodeURIComponent('job.html?id=' + id + '#employer')}">Log in</a> to see the contact details this employer shares.</p>` : '');

@@ -1,0 +1,143 @@
+"""The collector against the test databases (server/.env: EMPLOYER_DB_URL_TEST, WEBSITE_DB_URL_TEST).
+
+Sources are faked (no network): create, update, duplicate detection, closing, moderation, failure backoff, verification.
+Skipped when the test databases aren't reachable.
+"""
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from collector import main as m
+from collector.models import FetchResult, RawJob
+from tests.helpers import FakeClient
+
+ENV = Path(__file__).resolve().parents[2] / "server" / ".env"
+
+
+def make_ctx(client=None):
+    os.environ["COLLECTOR_TEST"] = "1"
+    return m.build(str(ENV), client=client or FakeClient())
+
+
+try:
+    CTX = make_ctx()
+    CTX.repo.db.execute("SELECT 1 FROM job_sources LIMIT 1")
+    SKIP = None
+except Exception as e:  # noqa: BLE001
+    CTX, SKIP = None, f"test databases not reachable: {e}"
+
+DESC = "Wash dishes, pots and pans during dinner service at our busy Lincoln Park restaurant. Pay $17 to $19 per hour."
+
+
+def raw(i, **kw):
+    base = dict(external_id=str(i), title="Dishwasher", company="Rosa's Diner", job_url=f"https://jobs.example.com/rosas/{i}",
+                description_text=DESC, location_text="Chicago, IL")
+    base.update(kw)
+    return RawJob(**base)
+
+
+@unittest.skipIf(SKIP, SKIP)
+class Collector(unittest.TestCase):
+    def setUp(self):
+        db = CTX.repo.db
+        db.execute("DELETE FROM jobs WHERE source_type='aggregated'")
+        db.execute("DELETE FROM job_sources WHERE identifier LIKE 'test-%'")
+        db.execute("DELETE FROM collection_runs")
+        db.execute("UPDATE collection_settings SET value = value || '{\"moderation\":\"suspicious\",\"enabled\":true}' WHERE key='collection'")
+        self.src = db.execute(
+            "INSERT INTO job_sources (name, kind, identifier, terms_note, config) VALUES ('Rosa''s Diner','greenhouse','test-rosas','test','{}') RETURNING *").fetchone()
+        self.other = db.execute(
+            "INSERT INTO job_sources (name, kind, identifier, terms_note, config) VALUES ('Feed','rss','test-https://feed.example/jobs','test','{}') RETURNING *").fetchone()
+
+    def collect(self, source, jobs, complete=True, error=None):
+        def fake(src, client, ctx):
+            if error:
+                raise error
+            return FetchResult(jobs=jobs, complete=complete)
+        with mock.patch.object(m, "fetch_source", fake):
+            fresh = CTX.repo.db.execute("SELECT * FROM job_sources WHERE id=%s", (source["id"],)).fetchone()
+            return m.collect(CTX, fresh, trigger="manual")
+
+    def job(self, ext, source=None):
+        return CTX.repo.db.execute(
+            "SELECT j.*, l.city, l.state, l.zip FROM jobs j JOIN locations l ON l.id=j.location_id WHERE source_id=%s AND external_identifier=%s",
+            ((source or self.src)["id"], ext)).fetchone()
+
+    def test_create_then_update_then_close(self):
+        r = self.collect(self.src, [raw(1), raw(2, title="Line Cook", description_text="Grill and saute. 2 years of cooking experience.")])
+        self.assertEqual((r["created"], r["status"]), (2, "success"))
+        j = self.job("1")
+        self.assertEqual((j["source_type"], j["application_type"], j["status"], j["care_category"], j["category"]),
+                         ("aggregated", "external", "published", "dishwashing", "restaurant-food-service"))
+        self.assertEqual((j["city"], j["state"]), ("Chicago", "IL"))
+        self.assertEqual((float(j["pay_min"]), float(j["pay_max"]), j["pay_unit"]), (17.0, 19.0, "hour"))
+        self.assertIn("Dishwashing", j["skills"])
+        self.assertEqual(j["company_name"], "Rosa's Diner")
+
+        r = self.collect(self.src, [raw(1), raw(2, title="Line Cook", description_text="Grill and saute. 3 years of cooking experience.")])
+        self.assertEqual((r["created"], r["unchanged"], r["updated"]), (0, 1, 1), "same listing is updated, never duplicated")
+        self.assertEqual(float(self.job("2")["experience_years"]), 3.0)
+
+        r = self.collect(self.src, [raw(1)])
+        self.assertEqual(r["closed"], 1)
+        gone = self.job("2")
+        self.assertEqual((gone["status"], gone["verification_status"]), ("expired", "unavailable"))
+
+        r = self.collect(self.src, [raw(1), raw(2, title="Line Cook", description_text="Grill and saute. 3 years of cooking experience.")])
+        self.assertEqual(self.job("2")["status"], "published", "a listing that comes back is reopened")
+
+    def test_duplicates_across_sources(self):
+        self.collect(self.src, [raw(1)])
+        r = self.collect(self.other, [raw("feed-1", job_url="https://jobs.example.com/rosas/1?utm_source=feed")], complete=False)
+        self.assertEqual(r["duplicates"], 1, "same original URL")
+        r = self.collect(self.other, [raw("feed-2", job_url="https://elsewhere.example/9", company="Rosa's Diner LLC")], complete=False)
+        self.assertEqual(r["duplicates"], 1, "same company, title and city")
+        rows = CTX.repo.db.execute("SELECT rule FROM job_duplicates WHERE source_id=%s ORDER BY id", (self.other["id"],)).fetchall()
+        self.assertEqual([x["rule"] for x in rows], ["same_url", "same_company_title_location"])
+        n = CTX.repo.db.execute("SELECT count(*) AS n FROM jobs WHERE source_type='aggregated'").fetchone()["n"]
+        self.assertEqual(n, 1)
+
+    def test_skips_remote_and_foreign(self):
+        r = self.collect(self.src, [raw(1, location_text="Remote"), raw(2, location_text="Toronto, ON"), raw(3, location_text="Nowhere Town, ZZ")])
+        self.assertEqual((r["created"], r["skipped"]), (0, 3))
+
+    def test_suspicious_listings_are_held(self):
+        r = self.collect(self.src, [raw(1, description_text="Earn $500 daily! Pay the processing fee with gift cards to start working today, no interview.")])
+        self.assertEqual(r["held"], 1)
+        j = self.job("1")
+        self.assertEqual(j["status"], "pending_approval")
+        self.assertIn("wording often used in scams", j["suspicious_reasons"])
+
+    def test_failure_backs_off_and_keeps_jobs(self):
+        self.collect(self.src, [raw(1)])
+        r = self.collect(self.src, [], error=m.FetchError("HTTP 503 from boards"))
+        self.assertEqual(r["status"], "failed")
+        s = CTX.repo.db.execute("SELECT consecutive_failures, next_run_at > now() + interval '40 hours' AS later, last_error FROM job_sources WHERE id=%s", (self.src["id"],)).fetchone()
+        self.assertEqual((s["consecutive_failures"], s["later"]), (1, True))
+        self.assertEqual(self.job("1")["status"], "published", "a failed fetch closes nothing")
+        r = self.collect(self.src, [])
+        self.assertEqual(self.job("1")["status"], "published", "an empty list from a board that had jobs closes nothing")
+        errors = CTX.repo.db.execute("SELECT stage FROM collection_errors WHERE source_id=%s", (self.src["id"],)).fetchall()
+        self.assertTrue({"fetch", "verify"} <= {e["stage"] for e in errors})
+
+    def test_search_results_expire_when_stale(self):
+        self.collect(self.other, [raw("s1", job_url="https://feed.example/s1")], complete=False)
+        CTX.repo.db.execute("UPDATE jobs SET last_seen_at = now() - interval '30 days' WHERE external_identifier='s1'")
+        r = m.verify(CTX, trigger="manual")
+        self.assertGreaterEqual(r["closed"], 1)
+        self.assertEqual(self.job("s1", self.other)["verification_status"], "expired")
+
+    def test_verification_checks_application_pages(self):
+        self.collect(self.src, [raw(1), raw(2, title="Prep Cook", description_text="Prep vegetables and sauces for the line before every dinner service, and keep the walk-in cooler organized.")])
+        client = FakeClient({"https://jobs.example.com/rosas/1": (404, "gone"), "https://jobs.example.com/rosas/2": (200, "<button>Apply</button>")})
+        ctx = m.Context(CTX.settings, CTX.repo, client)
+        m.verify(ctx, trigger="manual")
+        self.assertEqual(self.job("1")["verification_status"], "unavailable")
+        two = self.job("2")
+        self.assertEqual((two["status"], two["verification_status"]), ("published", "active"))
+        self.assertIsNotNone(two["last_verified_at"])
+
+
+if __name__ == "__main__":
+    unittest.main()

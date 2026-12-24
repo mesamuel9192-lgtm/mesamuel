@@ -1,0 +1,63 @@
+"""Settings from the environment (GitHub Actions secrets in production, an env file locally).
+
+Database credentials are server-side only: the collector connects directly to the Employer project (which owns all
+job listings) and reads ZIP code centres from the Website project. Nothing here is ever sent to a browser.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _read_env_file(path: str) -> dict[str, str]:
+    """KEY=VALUE lines (the same format as server/.env). Quotes around values are removed."""
+    out: dict[str, str] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[key.strip()] = value
+    return out
+
+
+@dataclass(frozen=True)
+class Settings:
+    employer_db_url: str
+    website_db_url: str
+    jooble_api_key: str
+    user_agent: str
+    http_timeout: float = 20.0
+    min_host_interval: float = 1.0     # seconds between requests to the same host
+    max_runtime: float = 900.0         # stop starting new sources after this many seconds
+    jooble_daily_budget: int = 90      # Jooble allows 100 requests a day per key; keep a margin
+
+
+def load(env_file: str | None = None) -> Settings:
+    env = dict(os.environ)
+    path = env_file or env.get("COLLECTOR_ENV_FILE")
+    if path:
+        env = {**_read_env_file(path), **{k: v for k, v in os.environ.items() if k.startswith("COLLECTOR_")}}
+
+    def pick(*names: str) -> str:
+        for n in names:
+            if env.get(n, "").strip():
+                return env[n].strip()
+        return ""
+
+    test = env.get("COLLECTOR_TEST") == "1"
+    employer = pick("EMPLOYER_DB_URL_TEST") if test else pick("COLLECTOR_EMPLOYER_DB_URL", "EMPLOYER_MIGRATION_DB_URL", "EMPLOYER_DB_URL")
+    website = pick("WEBSITE_DB_URL_TEST") if test else pick("COLLECTOR_WEBSITE_DB_URL", "WEBSITE_MIGRATION_DB_URL", "WEBSITE_DB_URL")
+    site = pick("APP_URL", "COLLECTOR_SITE_URL") or "https://mesamuel.vercel.app"
+    return Settings(
+        employer_db_url=employer,
+        website_db_url=website,
+        jooble_api_key="" if test else pick("JOOBLE_API_KEY"),
+        user_agent=f"CareJobBoardCollector/1.0 (+{site.rstrip('/')}/about.html)",
+        max_runtime=float(pick("COLLECTOR_MAX_RUNTIME") or 900),
+        jooble_daily_budget=int(pick("JOOBLE_DAILY_BUDGET") or 90),
+    )

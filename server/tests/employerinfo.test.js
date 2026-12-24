@@ -2,11 +2,10 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
-import { setExternalSource, toRow, refreshArea, maintainExternal, parseSalary, JOOBLE_DAILY_BUDGET } from '../src/services/externalJobs.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
-after(() => { setExternalSource(null); return closeAll(); });
+after(() => closeAll());
 
 const DISH = { title: 'Dishwasher', careCategory: 'dishwashing', skills: ['Dishwashing'], certifications: [], experienceYears: 0, positions: 2 };
 
@@ -116,119 +115,6 @@ function fakeApi(results) {
   const calls = [];
   return { calls, fetch: async url => { calls.push(String(url)); return { ok: true, json: async () => ({ results }) }; } };
 }
-
-describe('dishwashing jobs from other job sites', { skip }, () => {
-  before(resetDb);
-
-  test('without an API key nothing is imported and the page is told so', async () => {
-    setExternalSource({ keys: { appId: '', appKey: '' } });
-    const r = await client().get('/api/external-jobs?zip=60614');
-    assert.equal(r.status, 200);
-    assert.equal(r.body.configured, false);
-    assert.deepEqual(r.body.results, []);
-  });
-
-  test('turns API results into listings and keeps only dishwashing work that can be mapped', () => {
-    assert.equal(toRow(ad(1, 'Dishwasher')).pay_unit, 'hour');
-    assert.equal(toRow(ad(1, 'Dishwasher')).snippet, 'Dishwasher wanted & trained.');
-    assert.equal(toRow(ad(1, 'Dishwasher')).state, 'IL');
-    assert.equal(toRow(ad(2, 'Dishwasher Repair Technician')), null);
-    assert.equal(toRow(ad(3, 'Flight attendant / steward')), null);
-    assert.equal(toRow(ad(4, 'Dishwasher', { latitude: null })), null);
-    assert.equal(toRow(ad(5, 'Dishwasher', { redirect_url: 'http://insecure.example/x' })), null);
-    assert.equal(toRow(ad(6, 'Kitchen Porter', { salary_min: 31000, salary_max: 35000 })).pay_unit, 'year');
-  });
-
-  test('a search fetches the area once, stores the listings and returns them nearest first', async () => {
-    const api = fakeApi([ad(10, 'Dishwasher'), ad(11, 'Evening Dishwasher', { latitude: 42.046, longitude: -87.694 }), ad(12, 'Appliance installer')]);
-    setExternalSource({ keys: { appId: 'id', appKey: 'key' }, fetch: api.fetch });
-    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
-    assert.equal(r.status, 200);
-    assert.equal(r.body.configured, true);
-    assert.deepEqual(r.body.sources.map(x => x.name), ['Adzuna']);
-    assert.equal(r.body.results[0].source, 'Adzuna');
-    assert.equal(r.body.results[0].inAccounts, false, 'Adzuna listings stay off signed-in pages');
-    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher', 'Evening Dishwasher']);
-    assert.equal(r.body.results[0].location.zip, '60614');
-    assert.equal(r.body.results[0].url, 'https://www.adzuna.com/land/ad/10');
-    assert.ok(r.body.results[0].id.startsWith('web-'));
-    assert.equal(api.calls.length, 1);
-    assert.match(api.calls[0], /\/jobs\/us\/search\/1\?/);
-    assert.match(api.calls[0], /where=60614/);
-
-    // A nearby ZIP in the same area within 12 hours uses what is stored.
-    await client().get('/api/external-jobs?zip=60657');
-    assert.equal(api.calls.length, 1);
-    // Imported listings are not jobs on this site.
-    assert.equal((await db.employer.one('SELECT count(*)::int AS n FROM jobs')).n, 0);
-  });
-
-  test('listings that stop appearing expire and are deleted; an API error is recorded, not thrown', async () => {
-    await db.website.query("UPDATE external_jobs SET expires_at = now() - interval '1 minute' WHERE source_id='11'");
-    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
-    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher']);
-    const m = await maintainExternal();
-    assert.equal(m.deleted, 1);
-
-    setExternalSource({ keys: { appId: 'id', appKey: 'key' }, fetch: async () => ({ ok: false, status: 401 }) });
-    const res = await refreshArea('60614', { force: true });
-    assert.equal(res.reason, 'error');
-    const f = await db.website.one("SELECT error FROM external_job_fetches WHERE area='606'");
-    assert.match(f.error, /401/);
-  });
-});
-
-describe('dishwashing jobs from Jooble', { skip }, () => {
-  const job = (id, title, extra = {}) => ({ title, location: 'Chicago, IL', snippet: '&nbsp;...Hiring <b>Dishwashers.</b>...&nbsp;', salary: '$16.5 - $19.5 per hour',
-    source: 'Lensa.com', type: 'Part-time', link: `https://jooble.org/jdp/${id}`, company: 'PF Diner', updated: '2026-12-24T00:00:00.0000000', id: Number(id), ...extra });
-  let calls;
-  const fakeJooble = jobs => async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return { ok: true, json: async () => ({ totalCount: jobs.length, jobs }) }; };
-  before(async () => { await resetDb(); calls = []; });
-
-  test('salaries in words turn into hourly or yearly pay', () => {
-    assert.deepEqual(parseSalary('$16.5 - $19.5 per hour'), { min: 16.5, max: 19.5, unit: 'hour' });
-    assert.deepEqual(parseSalary('$35k - $40k per year'), { min: 35000, max: 40000, unit: 'year' });
-    assert.deepEqual(parseSalary(''), { min: null, max: null, unit: null });
-  });
-
-  test('a search asks Jooble once for the city, keeps mappable dishwashing jobs, labelled Jooble', async () => {
-    setExternalSource({ keys: {}, jooble: 'test-key', fetch: fakeJooble([
-      job('-2759155569060437060', 'Dishwasher'),
-      job('-111', 'Dishwasher / Kitchen Attendant', { location: 'Evanston, IL', type: 'Full-time', salary: '' }),
-      job('-222', 'Dishwasher Repair Technician'),
-      job('-333', 'Dishwasher', { location: 'Remote' }),
-      job('-444', 'Dishwasher', { link: 'https://evil.example/jdp/-444' }),
-    ]) });
-    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.body.sources.map(x => x.name), ['Jooble']);
-    assert.deepEqual(r.body.results.map(x => x.title), ['Dishwasher', 'Dishwasher / Kitchen Attendant']);
-    const d = r.body.results[0];
-    assert.equal(d.source, 'Jooble');
-    assert.equal(d.inAccounts, true);
-    assert.equal(d.url, 'https://jooble.org/jdp/-2759155569060437060');
-    assert.equal(d.snippet, '...Hiring Dishwashers. ...');
-    assert.deepEqual([d.pay.min, d.pay.max, d.pay.unit], [16.5, 19.5, 'hour']);
-    assert.equal(d.employmentType, 'part_time');
-    assert.equal(d.location.city, 'Chicago');
-    assert.equal(calls.length, 1);
-    assert.match(calls[0].url, /jooble\.org\/api\/test-key$/);
-    assert.equal(calls[0].body.location, 'Chicago, IL');
-    // The same area within a day uses what is stored.
-    await client().get('/api/external-jobs?zip=60657');
-    assert.equal(calls.length, 1);
-    assert.equal((await db.website.one("SELECT requests FROM external_api_usage WHERE source='jooble'")).requests, 1);
-  });
-
-  test('the daily request budget is never passed', async () => {
-    await db.website.query("UPDATE external_api_usage SET requests=$1 WHERE source='jooble'", [JOOBLE_DAILY_BUDGET]);
-    const res = await refreshArea('90210', { force: true });
-    assert.equal(res.bySource.jooble.fetched, false);
-    assert.match(res.bySource.jooble.error, /budget/);
-    assert.equal(calls.length, 1, 'no request was sent');
-    setExternalSource(null);
-  });
-});
 
 describe('dishwasher and restaurant accounts', { skip }, () => {
   before(resetDb);

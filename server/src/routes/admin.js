@@ -12,7 +12,7 @@ import { clientIp } from '../lib/ip.js';
 import { config } from '../config.js';
 import {
   createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission,
-  ipAllowed, ADMIN_PERMISSIONS,
+  ipAllowed, ADMIN_PERMISSIONS, adminNetworkMode, forgetNetworkMode,
 } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/limits.js';
 import { audit, securityEvent } from '../services/audit.js';
@@ -26,9 +26,8 @@ import { ACCOUNT_ACTIONS, performAccountAction } from '../services/accounts.js';
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
-import {
-  autoSearch, areaReport, apiUsageToday, attributions, externalConfigured, AUTO_SEARCH_KEY, AUTO_SEARCH_DEFAULT,
-} from '../services/externalJobs.js';
+import { trafficReport, trafficForIp } from '../services/traffic.js';
+import collectorRoutes from './adminCollector.js';
 
 const r = Router();
 const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
@@ -86,6 +85,9 @@ r.post('/auth/mfa', authLimiter, async (req, res) => {
   }
   await A.query('UPDATE admin_sessions SET mfa_passed=true WHERE id_hash=$1', [req.adminSession.id_hash]);
   await A.query('UPDATE admin_users SET last_login_at=now(), mfa_enabled_at=coalesce(mfa_enabled_at, now()) WHERE id=$1', [u.id]);
+  // A sign-in from an address this admin hasn't used before is recorded as a security event.
+  const seen = await A.one("SELECT 1 FROM ip_history WHERE admin_id=$1 AND event='admin_login' AND ip=$2::inet LIMIT 1", [u.id, clientIp(req)]).catch(() => null);
+  if (!seen) await securityEvent(req, 'admin_new_ip', { adminId: u.id, meta: { networkMode: await adminNetworkMode() } });
   await A.query("INSERT INTO ip_history (admin_id, event, ip, user_agent) VALUES ($1,'admin_login',$2,$3)", [u.id, clientIp(req), String(req.get('user-agent') || '').slice(0, 300)]);
   await securityEvent(req, 'admin_login', { adminId: u.id });
   await audit(req, 'admin.login', 'admin', u.id);
@@ -274,7 +276,7 @@ r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
     `SELECT j.id, j.title, j.status, j.care_category, j.created_at, j.published_at, j.moderation_note, j.description,
             u.id AS employer_id, u.email AS employer_email, coalesce(ep.org_name, u.first_name || ' ' || u.last_name) AS employer_name
        FROM jobs j JOIN users u ON u.id=j.employer_id LEFT JOIN employer_profiles ep ON ep.user_id=u.id
-      WHERE ($1='all' OR j.status::text=$1) ORDER BY j.created_at DESC LIMIT $2 OFFSET $3`, [status, pageSize, offset]);
+      WHERE j.source_type='employer' AND ($1='all' OR j.status::text=$1) ORDER BY j.created_at DESC LIMIT $2 OFFSET $3`, [status, pageSize, offset]);
   const counts = await A.many("SELECT target_id, count(*)::int AS n FROM reports WHERE target_type='job' AND target_id = ANY($1) AND status IN ('open','reviewing') GROUP BY target_id", [rows.map(x => String(x.id))]).catch(() => []);
   const byJob = new Map(counts.map(c => [c.target_id, c.n]));
   res.json({ results: rows.map(x => ({ ...x, open_reports: byJob.get(String(x.id)) || 0 })) });
@@ -282,7 +284,7 @@ r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
 
 r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res) => {
   const b = parse(z.object({ action: z.enum(['approve', 'reject', 'unpublish']), note: zText(500).optional() }), req.body);
-  const j = await em.one('SELECT id, status, employer_id, title FROM jobs WHERE id=$1', [req.params.id]).catch(() => null);
+  const j = await em.one("SELECT id, status, employer_id, title FROM jobs WHERE id=$1 AND source_type='employer'", [req.params.id]).catch(() => null);
   if (!j) throw notFound('Job not found.');
   if (b.action === 'approve' && j.status !== 'pending_approval') throw badRequest('Only jobs waiting for approval can be approved.');
   if (b.action !== 'approve' && !b.note) throw badRequest('Add a note explaining why. The employer will see it.', { note: 'Add a note for the employer.' });
@@ -298,68 +300,18 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
   res.json({ ok: true, status: to });
 });
 
-// ================= Web job search (Website project: external_jobs, settings) =================
-// Dishwashing jobs from other job sites (Jooble, Adzuna). Admins choose the areas searched automatically every day,
-// can search now, and can hide a listing. Every change is recorded in the audit log (Admin project).
-const autoCfg = async () => (await getSetting(AUTO_SEARCH_KEY)) || AUTO_SEARCH_DEFAULT;
-
-r.get('/web-jobs', requirePermission('webjobs.manage'), async (_req, res) => {
-  const cfg = await autoCfg();
-  const [usage, areas, totals] = await Promise.all([apiUsageToday(), areaReport(cfg.zips),
-    web.one(`SELECT count(*) FILTER (WHERE NOT hidden AND expires_at > now())::int AS live, count(*) FILTER (WHERE hidden)::int AS hidden,
-               count(DISTINCT left(zip, 3)) FILTER (WHERE NOT hidden AND expires_at > now())::int AS areas FROM external_jobs`)]);
-  res.json({ settings: cfg, configured: externalConfigured(), sources: attributions(), usage, totals, ...areas,
-    schedule: 'Every day at 07:00 UTC, with the site\'s daily maintenance. Visitors searching an area also trigger a search there.' });
-});
-
-r.put('/web-jobs/settings', requirePermission('webjobs.manage'), async (req, res) => {
-  const b = parse(z.object({
-    enabled: z.boolean(),
-    zips: z.array(z.string().trim().regex(/^\d{5}$/, 'Use 5-digit ZIP codes.')).max(80, 'At most 80 areas (the free Jooble key allows 100 searches a day).'),
-  }), req.body);
-  const zips = [...new Set(b.zips)];
-  const known = new Set((await web.many('SELECT zip FROM zip_codes WHERE zip = ANY($1)', [zips])).map(x => x.zip));
-  const unknown = zips.filter(z => !known.has(z));
-  if (unknown.length) throw badRequest(`Unknown ZIP code${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}`, { zips: 'Check these ZIP codes.' });
-  const before = await autoCfg();
-  const value = { enabled: b.enabled, zips };
-  await setSetting(AUTO_SEARCH_KEY, value, req.admin.id);
-  await audit(req, 'admin.webjobs_settings', 'setting', AUTO_SEARCH_KEY, { before, after: value });
-  res.json({ settings: value });
-});
-
-r.post('/web-jobs/run', requirePermission('webjobs.manage'), async (req, res) => {
-  const b = parse(z.object({ zips: z.array(z.string().regex(/^\d{5}$/)).max(80).optional(), force: z.boolean().default(false) }), req.body);
-  if (!externalConfigured()) throw badRequest('No job-search API key is set (JOOBLE_API_KEY or ADZUNA_APP_ID/ADZUNA_APP_KEY).');
-  const zips = b.zips?.length ? b.zips : (await autoCfg()).zips;
-  const out = await autoSearch(zips, { force: b.force, timeBudgetMs: 40000 });
-  const summary = { areas: out.results.length, searched: out.results.filter(x => x.fetched).length,
-    found: out.results.reduce((n, x) => n + x.found, 0), errors: out.results.filter(x => x.error).length, left: out.skipped.length, stopped: out.reason };
-  await audit(req, 'admin.webjobs_run', 'web_jobs', null, { force: b.force, requested: zips.length, ...summary });
-  res.json({ ...summary, results: out.results, skipped: out.skipped, usage: await apiUsageToday() });
-});
-
-r.get('/web-jobs/listings', requirePermission('webjobs.manage'), async (req, res) => {
-  const q = String(req.query.q || '').trim().slice(0, 100), zip = /^\d{5}$/.test(req.query.zip || '') ? req.query.zip : null;
-  const rows = await web.many(
-    `SELECT id, source, title, company, city, state, zip, url, posted_at, first_seen_at, expires_at, hidden FROM external_jobs
-      WHERE ($1::text IS NULL OR left(zip, 3) = left($1, 3)) AND ($2 = '' OR title ILIKE '%' || $2 || '%' OR company ILIKE '%' || $2 || '%')
-        AND ($3 OR (NOT hidden AND expires_at > now()))
-      ORDER BY hidden DESC, first_seen_at DESC LIMIT 200`, [zip, q, req.query.hidden === '1']);
-  res.json({ results: rows });
-});
-
-r.post('/web-jobs/listings/:id/hide', requirePermission('webjobs.manage'), async (req, res) => {
-  const b = parse(z.object({ hidden: z.boolean(), reason: zText(500).optional() }), req.body);
-  if (!/^\d+$/.test(req.params.id)) throw notFound('Listing not found.');
-  if (b.hidden && !b.reason) throw badRequest('Give a reason. It is kept in the audit log.', { reason: 'Required.' });
-  const row = await web.one('UPDATE external_jobs SET hidden=$2 WHERE id=$1 RETURNING id, source, source_id, title', [req.params.id, b.hidden]);
-  if (!row) throw notFound('Listing not found.');
-  await audit(req, b.hidden ? 'admin.webjob_hide' : 'admin.webjob_unhide', 'external_job', String(row.id), { title: row.title, source: row.source, reason: b.reason });
-  res.json({ ok: true, hidden: b.hidden });
-});
+// ================= Job collection (aggregated jobs) =================
+r.use('/collector', collectorRoutes);
 
 // ================= Reports (Admin project) =================
+// ================= Site traffic =================
+r.get('/traffic', requirePermission('analytics.view'), async (req, res) => res.json(await trafficReport(req.query.days)));
+r.get('/traffic/ip/:ip', requirePermission('analytics.view'), async (req, res) => {
+  const ip = String(req.params.ip);
+  if (!/^[0-9a-f.:]{3,45}$/i.test(ip)) throw badRequest('Not an IP address.');
+  res.json({ ip, events: await trafficForIp(ip).catch(e => { if (e.code === '22P02') throw badRequest('Not an IP address.'); throw e; }) });
+});
+
 r.get('/reports', requirePermission('reports.review'), async (req, res) => {
   const status = req.query.status || 'open';
   const rows = await A.many(
@@ -577,7 +529,23 @@ r.delete('/announcements/:id', async (req, res) => {
 
 // ----- Approved VPN networks -----
 r.get('/vpn-networks', async (req, res) => {
-  res.json({ results: await A.many('SELECT id, cidr::text AS cidr, label, created_at FROM vpn_networks ORDER BY id'), yourIp: clientIp(req) });
+  res.json({ results: await A.many('SELECT id, cidr::text AS cidr, label, created_at FROM vpn_networks ORDER BY id'), yourIp: clientIp(req), mode: await adminNetworkMode(),
+    recentSignIns: await A.many(
+      `SELECT host(h.ip) AS ip, max(h.created_at) AS last_at, count(*)::int AS n, a.email FROM ip_history h JOIN admin_users a ON a.id=h.admin_id
+        WHERE h.event='admin_login' AND h.created_at > now() - interval '30 days' GROUP BY h.ip, a.email ORDER BY last_at DESC LIMIT 50`) });
+});
+/** approved: only approved networks. any: any network (VPNs with changing addresses); password + authenticator code still required. */
+r.put('/vpn-networks/mode', async (req, res) => {
+  const b = parse(z.object({ mode: z.enum(['approved', 'any']) }), req.body);
+  if (b.mode === 'approved' && !(await A.one('SELECT 1 FROM vpn_networks WHERE $1::inet <<= cidr', [clientIp(req)]).catch(() => null))) {
+    throw conflict('Your current address is not on the approved list, so this would lock you out. Add your network first.');
+  }
+  await A.query(`INSERT INTO security_config (key, value, updated_by) VALUES ('admin_network', $1, $2)
+    ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`, [JSON.stringify({ mode: b.mode }), req.admin.id]);
+  forgetNetworkMode();
+  await audit(req, 'super.network_mode', 'security_config', 'admin_network', b);
+  await securityEvent(req, 'admin_network_mode', { adminId: req.admin.id, meta: b });
+  res.json({ ok: true, mode: b.mode });
 });
 r.post('/vpn-networks', async (req, res) => {
   const b = parse(z.object({ cidr: z.string().trim().min(3).max(50), label: zReqText(100) }), req.body);

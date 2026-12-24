@@ -1,0 +1,180 @@
+"""Care Job Board job collector.
+
+    python -m collector.main run [--source ID] [--force] [--no-verify]   collect from due sources, then verify
+    python -m collector.main verify                                     only the availability checks
+    python -m collector.main sources                                    list the configured sources
+
+Runs on a schedule (GitHub Actions, .github/workflows/collector.yml). Sources, settings and results live in the
+Employer project and are managed in the Admin app (Admin → Job collection).
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from dataclasses import dataclass, field
+
+from . import config as config_mod
+from .database.job_repository import JobRepository
+from .database.supabase_client import connect
+from .http import FetchError, PoliteClient
+from .processing import categorize, extract_skills, normalize, screen
+from .processing.deduplicate import decide
+from .processing.verify_jobs import backoff_hours, check_page
+from .sources import fetch as fetch_source
+from .sources.common import SourceError
+
+
+@dataclass
+class Context:
+    settings: config_mod.Settings
+    repo: JobRepository
+    client: PoliteClient
+    started: float = field(default_factory=time.monotonic)
+
+    def out_of_time(self) -> bool:
+        return time.monotonic() - self.started > self.settings.max_runtime
+
+
+def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id, seen, complete=True) -> None:
+    """One listing: normalize, place, categorize, skills, screen, dedupe, save."""
+    job = normalize.normalize(raw, max_age_days=int(cfg.get("max_age_days", 60)), complete=complete)
+    if not job.title or not job.external_id:
+        counts["skipped"] += 1
+        return
+    seen.add(job.external_id)
+    if job.country != "US" or not job.state:
+        counts["skipped"] += 1         # remote-only or outside the US: this board is for local work
+        return
+    place = ctx.repo.place(job.city, job.state, job.zip)
+    if not place:
+        counts["skipped"] += 1
+        ctx.repo.log_error(run_id, source["id"], "geocode", f"No ZIP code found for {job.city}, {job.state}", job.external_id)
+        return
+    job.city, job.state, job.zip = place["city"], place["state"], place["zip"]
+    job.category = categorize.categorize(job.title, job.description, categories, (source.get("config") or {}).get("category"))
+    job.care_category = categorize.care_category(job.title, job.description, job.category)
+    job.skills, job.preferred_skills, job.certifications = extract_skills.extract(job.title, job.description)
+    job.suspicious_reasons = screen.reasons(job, source_kind=source["kind"])
+    job.content_hash = normalize.content_hash(job)
+
+    existing = ctx.repo.by_external(source["id"], job.external_id)
+    d = decide(job, existing=existing,
+               same_url=None if existing else ctx.repo.by_url(job.original_job_url, exclude_source=source["id"]),
+               candidates=[] if existing else ctx.repo.candidates(job, exclude_source=source["id"]))
+    if d.kind == "update":
+        changed = ctx.repo.update(d.job_id, job, place, existing)
+        counts["updated" if changed else "unchanged"] += 1
+    elif d.kind == "duplicate":
+        ctx.repo.record_duplicate(source["id"], job, d.job_id, d.rule, d.similarity)
+        counts["duplicates"] += 1
+    else:
+        held = screen.hold_for_review(job, moderation=cfg.get("moderation", "suspicious"), source_requires_review=source["requires_review"])
+        ctx.repo.create(source["id"], job, place, held=held)
+        counts["created"] += 1
+        if held:
+            counts["held"] += 1
+
+
+def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
+    cfg = ctx.repo.settings()
+    categories = ctx.repo.categories()
+    counts = {k: 0 for k in ("fetched", "created", "updated", "unchanged", "duplicates", "skipped", "held", "closed", "errors")}
+    run_id = ctx.repo.start_run(source["id"], "collect", trigger)
+    try:
+        result = fetch_source(source, ctx.client, ctx)
+    except (FetchError, SourceError) as e:
+        counts["errors"] += 1
+        ctx.repo.log_error(run_id, source["id"], "fetch", str(e))
+        failures = source["consecutive_failures"] + 1
+        ctx.repo.source_done(source, ok=False, error=str(e), next_in_hours=backoff_hours(source["interval_hours"], failures))
+        ctx.repo.finish_run(run_id, "failed", counts, str(e))
+        return {"source": source["name"], "status": "failed", "error": str(e)}
+    counts["fetched"] = len(result.jobs)
+    seen: set[str] = set()
+    for raw in result.jobs:
+        try:
+            process(ctx, source, raw, categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=result.complete)
+        except Exception as e:  # one bad listing must not stop the rest
+            counts["errors"] += 1
+            ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", getattr(raw, "external_id", None))
+    # Only a complete, successful list can say which jobs have closed. An empty list from a board that had jobs is
+    # treated as suspicious (an outage or a changed board name), not as "everything closed".
+    if result.complete and (result.jobs or not ctx.repo.db.execute(
+            "SELECT 1 FROM jobs WHERE source_id=%s AND status='published' LIMIT 1", (source["id"],)).fetchone()):
+        counts["closed"] = ctx.repo.close_missing(source["id"], seen)
+    elif result.complete:
+        ctx.repo.log_error(run_id, source["id"], "verify", "The source returned no jobs; open listings were kept until the next run.")
+    status = "success" if not counts["errors"] else "partial"
+    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=source["interval_hours"])
+    ctx.repo.finish_run(run_id, status, counts, "; ".join(result.notes) or None)
+    return {"source": source["name"], "status": status, **counts}
+
+
+def verify(ctx: Context, *, trigger: str) -> dict:
+    cfg = ctx.repo.settings()
+    counts = {k: 0 for k in ("fetched", "created", "updated", "unchanged", "duplicates", "skipped", "held", "closed", "errors")}
+    run_id = ctx.repo.start_run(None, "verify", trigger)
+    counts["closed"] += ctx.repo.expire_stale(int(cfg.get("stale_days", 21)))
+    for row in ctx.repo.to_check(int(cfg.get("verify_batch", 150))):
+        if ctx.out_of_time():
+            break
+        c = check_page(ctx.client, row["application_url"])
+        counts["fetched"] += 1
+        ctx.repo.mark_checked(row["id"], c.status, c.note)
+        if c.status == "closed":
+            counts["closed"] += 1
+        elif c.status == "unknown":
+            counts["skipped"] += 1
+    ctx.repo.finish_run(run_id, "success", counts, None)
+    return {"verify": True, **counts}
+
+
+def build(env_file: str | None = None, client: PoliteClient | None = None) -> Context:
+    s = config_mod.load(env_file)
+    repo = JobRepository(connect(s.employer_db_url), connect(s.website_db_url, readonly=True))
+    return Context(s, repo, client or PoliteClient(s.user_agent, timeout=s.http_timeout, min_interval=s.min_host_interval))
+
+
+def run(ctx: Context, *, source_id: int | None = None, force: bool = False, do_verify: bool = True) -> list[dict]:
+    cfg = ctx.repo.settings()
+    if not cfg.get("enabled", True) and not source_id:
+        return [{"skipped": "collection is switched off in Admin → Job collection"}]
+    requested = bool(cfg.get("run_requested_at"))
+    trigger = "manual" if (force or source_id or requested) else "schedule"
+    out = []
+    for source in ctx.repo.sources(due_only=not force, source_id=source_id):
+        if ctx.out_of_time():
+            out.append({"stopped": "time budget"})
+            break
+        out.append(collect(ctx, source, trigger=trigger))
+    if requested:
+        ctx.repo.clear_run_request()
+    if do_verify and not ctx.out_of_time():
+        out.append(verify(ctx, trigger=trigger))
+    return out
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="collector")
+    p.add_argument("command", choices=["run", "verify", "sources"])
+    p.add_argument("--source", type=int)
+    p.add_argument("--force", action="store_true", help="collect every enabled source now, due or not")
+    p.add_argument("--no-verify", action="store_true")
+    p.add_argument("--env-file")
+    a = p.parse_args(argv)
+    ctx = build(a.env_file)
+    if a.command == "sources":
+        for s in ctx.repo.sources(due_only=False):
+            print(f"{s['id']:>4}  {s['kind']:<15} {s['name']:<30} next {s['next_run_at']:%Y-%m-%d %H:%M}  failures {s['consecutive_failures']}")
+        return 0
+    results = verify(ctx, trigger="manual") if a.command == "verify" else run(ctx, source_id=a.source, force=a.force, do_verify=not a.no_verify)
+    for r in results if isinstance(results, list) else [results]:
+        print(r)
+    failed = [r for r in (results if isinstance(results, list) else []) if r.get("status") == "failed"]
+    print(f"requests: {ctx.client.requests}")
+    return 1 if failed and len(failed) == len([r for r in results if "status" in r]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

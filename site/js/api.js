@@ -118,6 +118,12 @@
 
   // ---------- Labels and formatting ----------
   const CATEGORY = { 'child-care': 'Child care', 'senior-care': 'Senior care', 'adult-care': 'Adult care', 'pet-care': 'Pet care', housekeeping: 'Housekeeping', tutoring: 'Tutoring', dishwashing: 'Dishwasher / Dish cleaner' };
+  /** The type of work: the care type, or for other work the job category (Warehouse & Logistics...). */
+  const catLabel = j => (j.careCategory && CATEGORY[j.careCategory]) || j.category?.name || 'Other work';
+  /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
+  const kindBadge = j => j.sourceType === 'aggregated'
+    ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
+    : '<span class="kind-badge direct" title="Posted on Care Job Board. Apply here.">Direct Employer Job</span>';
   const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
@@ -540,28 +546,28 @@
   const webPay = p => (p.min == null && p.max == null ? 'Pay not listed' : `${pay({ min: p.min, max: p.max, unit: p.unit })}${p.estimated ? ' (estimated)' : ''}`);
   const srcBadge = x => html`<a class="src-badge" href="${x.sourceUrl}" target="_blank" rel="noopener">Jobs by <b>${x.source}</b></a>`;
   const webCard = x => html`<article class="item dw-job web-job" id="r-${x.id}" data-id="${x.id}">
-      <div class="rhead"><h3><a href="${x.url}" target="_blank" rel="noopener nofollow">${x.title}</a></h3><span class="pay-tag">${webPay(x.pay)}</span></div>
+      <div class="rhead"><h3><a href="${x.detailUrl || x.url}">${x.title}</a> <span class="kind-badge ext">External Job Listing</span></h3><span class="pay-tag">${webPay(x.pay)}</span></div>
       <p class="meta">${x.company || 'Employer not named'} · ${x.location ? `${x.location.city}, ${x.location.state}` : x.locationLabel || ''}${x.distanceMiles != null ? ` · about ${miles(x.distanceMiles)}` : ''}${x.postedAt ? ` · Posted ${date(x.postedAt)}` : ''}</p>
       ${x.snippet ? raw(html`<p class="snip">${x.snippet}</p>`) : ''}
-      <p class="web-src"><a class="btn line sm" href="${x.url}" target="_blank" rel="noopener nofollow">Apply on the original ad ↗</a> ${raw(srcBadge(x))}</p>
-      <p class="fine">Contact details and applications are handled on the original ad, not on Care Job Board.</p></article>`;
+      <p class="web-src"><a class="btn line sm" href="${x.url}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a> <span class="muted small">Listed by ${x.source}</span></p>
+      <p class="fine">You apply on the employer's own site; Care Job Board does not receive this application.</p></article>`;
   /** The "From other job sites" section. In accounts only sources whose terms allow it (inAccounts) are shown. */
   function webList(web, { inAccount = false } = {}) {
     if (!web) return '';
     const results = inAccount ? web.results.filter(x => x.inAccounts) : web.results;
-    const head = html`<div class="web-head" id="web"><h3>From other job sites</h3>${raw((inAccount ? web.sources.filter(s => s.inAccounts) : web.sources).map(s => srcBadge({ source: s.name, sourceUrl: s.url })).join(' '))}</div>`;
+    const head = html`<div class="web-head" id="web"><h3>External job listings</h3><p class="muted small">Collected from employers' public job boards and licensed job APIs, and checked every day.</p></div>`;
     if (!web.configured) return head + '<p class="muted small">Listings from other job sites aren\'t switched on yet.</p>';
     if (!results.length) return head + html`<p class="muted small">None found within ${web.radius} miles right now. We check again every day.</p>`;
     return head + results.map(webCard).join('');
   }
   const webPoint = x => ({ id: x.id, lat: x.mapPoint.lat, lng: x.mapPoint.lng, kind: 'web', title: x.title, w: x });
-  const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the original ad</a> · from ${esc(w.source)}</div>`;
+  const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.detailUrl || w.url)}">View</a> · <a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the company site</a> · ${esc(w.source || '')}</div>`;
 
   window.CJB = {
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker,
+    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

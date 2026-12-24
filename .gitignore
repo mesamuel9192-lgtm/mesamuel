@@ -22,3 +22,5 @@ vercel-static/
 
 # Downloaded open data (npm run import-restaurants)
 server/.cache/
+__pycache__/
+*.pyc

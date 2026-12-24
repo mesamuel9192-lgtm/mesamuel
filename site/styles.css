@@ -967,3 +967,12 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .pagehead.slim.has-photo .pagehead-photo{aspect-ratio:16/9;max-height:230px;border-radius:20px}
 .pagehead.slim .lede{color:#ffffffd9;margin-top:8px}
 .acct .pagehead.slim .lede{color:var(--soft)}.acct .pagehead.slim.has-photo .pagehead-photo{max-height:190px}
+
+/* Job source labels: direct employer jobs (apply here) vs external listings (apply on the company site) */
+.kind-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;line-height:1;border-radius:99px;padding:4px 9px;white-space:nowrap;vertical-align:middle}
+.kind-badge.direct{background:#efeeff;color:#4b43d6}
+.kind-badge.direct::before{content:"";width:6px;height:6px;border-radius:50%;background:#635bff}
+.kind-badge.ext{background:#e7f6ef;color:#0d6b4b}
+.kind-badge.ext::after{content:"\2197";font-size:11px}
+.ext-info{border-left:4px solid #16a879}
+.ext-info p{margin:8px 0}

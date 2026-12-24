@@ -2,7 +2,7 @@
 // Served only by the admin server (ADMIN_PORT). Everything is enforced on the server:
 // approved network, admin account, MFA and permissions.
 (() => {
-  const { $, $$, api, html, raw, toast, busy, showErrors, date, dateTime, STATUS, ApiError } = CJB;
+  const { $, $$, api, html, raw, esc, toast, busy, showErrors, date, dateTime, STATUS, ApiError } = CJB;
   const onLogin = location.pathname.endsWith('/login.html') || location.pathname.endsWith('/login');
 
   // ======================= Sign in =======================
@@ -29,12 +29,12 @@
   let admin, siteUrl = '';
 
   const SECTIONS = [
-    ['overview', 'Overview', null], ['accounts', 'Accounts', 'users.manage'], ['fraud', 'Fraud monitoring', 'fraud.review'],
-    ['jobs', 'Job moderation', 'jobs.moderate'], ['webjobs', 'Web job search', 'webjobs.manage'], ['reports', 'Reports', 'reports.review'],
-    ['verifications', 'Employer verification', 'employers.verify'], ['audit', 'Audit log', 'audit.view'],
-    ['admins', 'Administrators', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
-    ['announcements', 'Announcements', 'super'], ['vpn', 'Approved networks', 'super'],
-    ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
+    ['overview', 'Dashboard', null, 'Overview'], ['traffic', 'Site traffic', 'analytics.view'],
+    ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
+    ['jobs', 'Job moderation', 'jobs.moderate', 'Jobs'], ['collector', 'Job collection', 'collector.manage'],
+    ['audit', 'Audit log', 'audit.view', 'Records'],
+    ['admins', 'Administrators', 'super', 'Super Admin'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
+    ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
   ];
   const allowed = ([, , p]) => !p || (p === 'super' ? admin.role === 'super_admin' : admin.permissions.includes(p));
   const can = p => admin.role === 'super_admin' || admin.permissions.includes(p);
@@ -67,9 +67,14 @@
       if (err.status === 401) { location.href = '/login.html'; return; }
       main.innerHTML = empty(err.message); return;
     }
-    $('#a-who').textContent = `${admin.name} (${admin.role === 'super_admin' ? 'Super Admin' : 'Admin'})`;
+    $('#a-who').textContent = admin.name;
+    $('#a-role').textContent = admin.role === 'super_admin' ? 'Super Admin' : 'Admin';
+    $('#a-avatar').textContent = admin.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    if (siteUrl) $('#a-site').href = siteUrl; else $('#a-site').hidden = true;
+    const side = $('#a-side'), menu = $('#a-menu');
+    menu.addEventListener('click', () => { const open = side.classList.toggle('open'); menu.setAttribute('aria-expanded', String(open)); });
     $('#a-logout').addEventListener('click', async () => { await api.post('/api/admin/auth/logout').catch(() => {}); location.href = '/login.html'; });
-    nav.innerHTML = SECTIONS.filter(allowed).map(([k, l]) => html`<a href="#${k}" data-s="${k}">${l}</a>`).join('');
+    nav.innerHTML = SECTIONS.filter(allowed).map(([k, l, , grp]) => (grp ? html`<p class="grp">${grp}</p>` : '') + html`<a href="#${k}" data-s="${k}">${raw(icon(k))}<span>${l}</span></a>`).join('');
     addEventListener('hashchange', route);
     route();
   }
@@ -77,6 +82,8 @@
     const sec = location.hash.slice(1).split('?')[0];
     const entry = SECTIONS.filter(allowed).find(s => s[0] === sec) || SECTIONS[0];
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === entry[0] ? 'page' : 'false'));
+    $('#a-crumb').textContent = entry[0] === 'overview' ? 'Dashboard' : `Dashboard / ${entry[1]}`;
+    $('#a-side').classList.remove('open'); $('#a-menu').setAttribute('aria-expanded', 'false');
     main.innerHTML = '<p class="loading">Loading...</p>';
     Promise.resolve(VIEWS[entry[0]](qs())).catch(err => {
       if (err.status === 401) { location.href = '/login.html'; return; }
@@ -94,24 +101,305 @@
   const place = x => [x.city, x.region, x.country].filter(Boolean).join(', ');
   const openAccount = { '[data-acct]': b => accountDlg(b.dataset.acct) };
 
-  const VIEWS = {
+  // ---------- Icons (stroke icons, 24x24) ----------
+  const ICON = {
+    dashboard: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+    traffic: '<path d="M3 20h18M6 16V11M11 16V6M16 16v-4M21 16V8"/>',
+    accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
+    fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
+    verifications: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+    jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+    collector: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+    audit: '<path d="M8 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6"/><path d="M8 4a2 2 0 0 0-2 2v3h4M12 9h5M12 13h5"/>',
+    admins: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    rules: '<path d="M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6M17 16v4"/>',
+    announcements: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>',
+    vpn: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+    subscriptions: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>',
+    security: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    click: '<path d="m9 9 11 4-5 2-2 5z"/><path d="M5 3v3M3 5h3M5.5 9.5 3.5 11.5M9.5 5.5l2-2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+    inbox: '<path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-6z"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    chat: '<path d="M4 5h16v11H8l-4 4z"/>', calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  };
+  const icon = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ICON.dashboard}</svg>`;
+  const num = n => Number(n || 0).toLocaleString('en-US');
+  const panelHead = (ic, title, sub = '', right = '') => html`<div class="panel-head"><span class="p-icon">${raw(icon(ic))}</span><div><h2>${title}</h2>${sub ? raw(html`<p>${sub}</p>`) : ''}</div>${right ? raw(html`<div class="p-right">${raw(right)}</div>`) : ''}</div>`;
+  const pageHead = (title, sub = '', right = '') => html`<div class="page-head"><div><h1>${title}</h1>${sub ? raw(html`<p>${sub}</p>`) : ''}</div>${raw(right)}</div>`;
+  const kpi = (label, value, sub, ic, href) => html`<div class="kpi"><span class="k-label">${label}</span><span class="k-icon">${raw(icon(ic))}</span><b class="k-value">${value}</b><span class="k-sub">${href ? raw(html`<a href="${href}">${sub}</a>`) : sub}</span></div>`;
+  const ago = t => {
+    const s = (Date.now() - new Date(t)) / 1000;
+    if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s / 60)} min ago`; if (s < 86400) { const n = Math.floor(s / 3600); return `about ${n} hour${n === 1 ? '' : 's'} ago`; }
+    return date(t);
+  };
+
+  // ---------- Line chart: one y-axis, up to three series, crosshair + tooltip, keyboard, table view ----------
+  // Series colours are the first three validated categorical slots (blue, orange, aqua) on a white surface.
+  const SERIES = ['#257de0', '#f47230', '#00b894'];
+  function lineChart(rows, series, { label, w = 760, h = 250 }) {
+    const W = w, H = h, L = 44, R = 12, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
+    const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s.key])));
+    const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(s => max / s <= 5) || Math.ceil(max / 5);
+    const top = Math.ceil(max / step) * step;
+    const x = i => L + (rows.length < 2 ? iw / 2 : (i * iw) / (rows.length - 1));
+    const y = v => T + ih - (v / top) * ih;
+    const ticks = []; for (let v = 0; v <= top; v += step) ticks.push(v);
+    const every = Math.max(1, Math.ceil(rows.length / 8));
+    const short = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const path = k => rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).join('');
+    const id = 'c' + Math.random().toString(36).slice(2, 8);
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" tabindex="0" id="${id}">
+      <g class="grid">${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
+      <g class="axis">${ticks.map(v => `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`).join('')}
+        ${rows.map((r, i) => (i % every === 0 || i === rows.length - 1 ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${short(r.day)}</text>` : '')).join('')}</g>
+      <line class="baseline" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/>
+      ${series.map((s, k) => `<path class="series" d="${path(s.key)}" stroke="${SERIES[k]}"/>`).join('')}
+      <g class="hover" visibility="hidden"><line class="cross" y1="${T}" y2="${T + ih}"/>${series.map((s, k) => `<circle class="dot" r="4.5" fill="${SERIES[k]}"/>`).join('')}</g>
+      <rect x="${L}" y="${T}" width="${iw}" height="${ih}" fill="transparent" class="hit"/></svg>`;
+    const legend = series.length < 2 ? '' : `<div class="legend">${series.map((s, k) => `<span><i style="background:${SERIES[k]}"></i>${esc(s.label)}</span>`).join('')}</div>`;
+    const tableView = `<details class="table-view"><summary>Show as a table</summary>${table(['Day', ...series.map(s => s.label)], rows.map(r => html`<tr><td>${short(r.day)}</td>${raw(series.map(s => `<td class="num">${num(r[s.key])}</td>`).join(''))}</tr>`))}</details>`;
+    const wireUp = root => {
+      const el = root.querySelector('#' + id); if (!el) return;
+      const box = el.parentElement, hov = el.querySelector('.hover'), cross = hov.querySelector('.cross'), dots = hov.querySelectorAll('.dot');
+      const tip = document.createElement('div'); tip.className = 'chart-tip'; tip.hidden = true; box.appendChild(tip);
+      let cur = -1;
+      const show = i => {
+        cur = Math.max(0, Math.min(rows.length - 1, i)); const r = rows[cur];
+        hov.setAttribute('visibility', 'visible'); cross.setAttribute('x1', x(cur)); cross.setAttribute('x2', x(cur));
+        series.forEach((s, k) => { dots[k].setAttribute('cx', x(cur)); dots[k].setAttribute('cy', y(r[s.key])); });
+        tip.innerHTML = `<b>${short(r.day)}</b><br>${series.map((s, k) => `<span class="sw" style="background:${SERIES[k]}"></span>${esc(s.label)}: <b>${num(r[s.key])}</b>`).join('<br>')}`;
+        const scale = el.getBoundingClientRect().width / W;
+        tip.style.left = `${x(cur) * scale}px`; tip.style.top = `${Math.min(...series.map(s => y(r[s.key]))) * scale}px`; tip.hidden = false;
+      };
+      const hide = () => { hov.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+      el.addEventListener('pointermove', e => { const b = el.getBoundingClientRect(); const px = ((e.clientX - b.left) / b.width) * W; show(Math.round(((px - L) / iw) * (rows.length - 1))); });
+      el.addEventListener('pointerleave', hide);
+      el.addEventListener('blur', hide);
+      el.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur < 0 ? rows.length - 1 : cur) + (e.key === 'ArrowRight' ? 1 : -1)); } });
+    };
+    return { html: `${legend}<div class="chart">${svg}</div>${tableView}`, wire: wireUp };
+  }
+  /** Horizontal bars for one series (no legend needed): label, bar, value. */
+  const barList = (rows, label, value) => {
+    const max = Math.max(1, ...rows.map(value));
+    return rows.length ? `<div class="bars">${rows.map(r => `<div class="bar-row"><div><div class="b-label" title="${esc(label(r))}">${esc(label(r))}</div><div class="b-track"><div class="b-fill" style="width:${(value(r) / max) * 100}%"></div></div></div><span class="b-val">${num(value(r))}</span></div>`).join('')}</div>` : empty('No data yet.');
+  };
+
+  // ======================= New views =======================
+  const NEW_VIEWS = {
     async overview() {
-      const links = SECTIONS.filter(allowed).slice(1);
-      main.innerHTML = h2(`Welcome, ${admin.name.split(' ')[0]}`) + html`<p class="muted">Your access: ${admin.role === 'super_admin' ? 'everything (Super Admin)' : admin.permissions.join(', ') || 'no permissions yet. Ask a Super Admin.'}</p>
-        <div class="cards three">${links.map(([k, l]) => raw(html`<a class="card linkcard" href="#${k}"><h3>${l}</h3></a>`))}</div>`;
-      if (admin.role !== 'super_admin') return;
-      const a = await api.get('/api/admin/analytics');
-      const sum = (rows, f = () => true) => rows.filter(f).reduce((n, r) => n + r.n, 0);
-      main.insertAdjacentHTML('beforeend', html`<h3>Platform activity</h3><p class="hint">${a.note}</p><div class="stats">
-        ${[['Caregivers', sum(a.users, r => r.role === 'caregiver')], ['Employers', sum(a.users, r => r.role === 'employer')], ['Published jobs', sum(a.jobs, r => r.status === 'published')],
-          ['Applications (30 days)', a.totals.applications_30d], ['Interviews (30 days)', a.totals.interviews_30d], ['Invitations (30 days)', a.totals.invitations_30d],
-          ['Messages (30 days)', a.totals.messages_30d], ['Paid employers', a.totals.paid_employers],
-          ['Open fraud alerts', a.totals.open_alerts], ['High-risk accounts', a.totals.high_risk], ['Open reports', a.totals.open_reports]].map(([l, n]) => raw(html`<div class="stat"><b>${n}</b><span>${l}</span></div>`))}</div>
-        <div class="grid2"><div><h4>Jobs by status</h4>${raw(table(['Status', 'Count'], a.jobs.map(r => html`<tr><td>${STATUS[r.status] || r.status}</td><td>${r.n}</td></tr>`)))}</div>
-        <div><h4>Applications by status</h4>${raw(table(['Status', 'Count'], a.applications.map(r => html`<tr><td>${STATUS[r.status] || r.status}</td><td>${r.n}</td></tr>`)))}</div></div>
-        <h4>Sign-ups, last 30 days</h4>${raw(table(['Day', 'Role', 'New accounts'], a.signups.map(r => html`<tr><td>${date(r.day)}</td><td>${r.role}</td><td>${r.n}</td></tr>`)))}`);
+      const first = admin.name.split(' ')[0];
+      const [a, t, logs, col] = await Promise.all([
+        admin.role === 'super_admin' ? api.get('/api/admin/analytics').catch(() => null) : null,
+        can('analytics.view') ? api.get('/api/admin/traffic?days=14').catch(() => null) : null,
+        can('audit.view') ? api.get('/api/admin/audit-logs?pageSize=6').catch(() => null) : null,
+        can('collector.manage') ? api.get('/api/admin/collector').catch(() => null) : null,
+      ]);
+      const sum = (rows, f = () => true) => (rows || []).filter(f).reduce((n, r) => n + r.n, 0);
+      const cards = [];
+      if (a) {
+        cards.push(kpi('Job seekers', num(sum(a.users, r => r.role === 'caregiver')), 'Active member accounts', 'users', '#accounts'));
+        cards.push(kpi('Employers', num(sum(a.users, r => r.role === 'employer')), `${num(a.totals.paid_employers)} on a paid plan`, 'jobs', '#accounts'));
+      }
+      if (col) cards.push(kpi('Active jobs', num(col.stats.direct + col.stats.active), `${num(col.stats.direct)} direct · ${num(col.stats.active)} external`, 'collector', '#collector'));
+      else if (a) cards.push(kpi('Published jobs', num(sum(a.jobs, r => r.status === 'published')), 'Direct employer jobs', 'collector', '#jobs'));
+      if (t) cards.push(kpi('Visitors (14 days)', num(t.totals.visitors), `${num(t.totals.views)} page views · ${num(t.totals.ips)} IPs`, 'traffic', '#traffic'));
+      if (a && cards.length < 4) cards.push(kpi('Applications (30 days)', num(a.totals.applications_30d), `${num(a.totals.interviews_30d)} interviews`, 'inbox'));
+
+      const tasks = [];
+      if (a && can('reports.review') && a.totals.open_reports) tasks.push(['reports', 'Open reports to review', a.totals.open_reports, 'reports', 'red']);
+      if (a && can('fraud.review') && a.totals.open_alerts) tasks.push(['fraud', 'Open fraud alerts', a.totals.open_alerts, 'fraud', 'amber']);
+      if (a && can('fraud.review') && a.totals.high_risk) tasks.push(['fraud', 'High-risk accounts', a.totals.high_risk, 'security', 'amber']);
+      if (col && col.stats.held) tasks.push(['collector?tab=listings&filter=held', 'External listings held for review', col.stats.held, 'collector', '']);
+      if (col && col.stats.failed_runs_7d) tasks.push(['collector?tab=runs', 'Failed collection runs (7 days)', col.stats.failed_runs_7d, 'clock', 'red']);
+      const chart = t ? lineChart(t.daily, [{ key: 'views', label: 'Page views' }, { key: 'clicks', label: 'Clicks' }, { key: 'visitors', label: 'Visitors' }], { label: 'Site traffic, last 14 days' }) : null;
+      const STEPS = [['submitted', 'Applied', 'inbox'], ['reviewed', 'Reviewed', 'eye'], ['shortlisted', 'Shortlisted', 'check'], ['interview', 'Interview', 'calendar'], ['hired', 'Hired', 'users']];
+      const appN = s => sum(a?.applications, r => r.status === s);
+
+      main.innerHTML = pageHead(`Welcome back, ${first}`, 'Here is what is happening on Care Job Board.', `<span class="pill-live"><span class="dot"></span>${esc(admin.role === 'super_admin' ? 'Super Admin' : 'Admin')}</span>`) +
+        (cards.length ? `<div class="kpis">${cards.join('')}</div>` : '') +
+        `<div class="grid-2">` +
+          (chart ? `<section class="panel">${panelHead('traffic', 'Site traffic', 'Page views, clicks and visitors, last 14 days', '<a class="btn line sm" href="#traffic">Details</a>')}${chart.html}</section>`
+            : `<section class="panel">${panelHead('dashboard', 'Your access')}<p class="muted">${esc(admin.permissions.join(', ') || 'No permissions yet. Ask a Super Admin.')}</p></section>`) +
+          `<section class="panel">${panelHead('bell', 'Tasks', 'Things waiting for an admin')}${tasks.length
+            ? tasks.map(([href, label, n, ic, tone]) => html`<a class="task" href="#${href}"><span class="f-icon">${raw(icon(ic))}</span><b>${label}</b><span class="t-count pill ${tone}">${num(n)}</span></a>`).join('')
+            : empty('Nothing is waiting. Nice work.')}</section>` +
+        `</div><div class="grid-2">` +
+          `<section class="panel">${panelHead('audit', 'Recent activity', 'Latest entries in the audit log')}${logs ? (logs.results.length ? `<div class="feed">${logs.results.map(l => html`<div class="feed-item"><span class="f-icon">${raw(icon(l.action.startsWith('collector') ? 'collector' : l.action.startsWith('account') || l.action.startsWith('member') ? 'users' : 'audit'))}</span><div><b>${l.action.replaceAll(/[._]/g, ' ')}${l.target_type ? ` · ${l.target_type.replaceAll('_', ' ')}` : ''}</b><small>${l.actor || l.actor_type} · ${ago(l.created_at)}</small></div></div>`).join('')}</div><a class="more-link" href="#audit">View the audit log</a>` : empty('No activity yet.')) : empty('You need the audit.view permission to see activity.')}</section>` +
+          (col ? `<section class="panel">${panelHead('collector', 'Active jobs', 'Direct employer jobs and external listings', '<a class="btn line sm" href="#collector">Manage</a>')}<div class="bars">${barList([{ l: 'Direct Employer Jobs', n: col.stats.direct }, ...col.sources.filter(s => s.active_jobs).sort((x, y) => y.active_jobs - x.active_jobs).slice(0, 5).map(s => ({ l: s.name, n: s.active_jobs }))], r => r.l, r => r.n)}</div></section>`
+            : `<section class="panel">${panelHead('jobs', 'Jobs by status')}${a ? table(['Status', 'Count'], a.jobs.map(r => html`<tr><td>${STATUS[r.status] || r.status}</td><td class="num">${num(r.n)}</td></tr>`)) : empty('No data.')}</section>`) +
+        `</div>` +
+        (a ? `<section class="panel">${panelHead('inbox', 'Hiring pipeline', 'Applications to direct employer jobs, by stage')}<div class="pipe">${STEPS.map(([s, l, ic]) => html`<div class="pipe-step ${appN(s) ? '' : 'zero'}"><div class="ps-icon">${raw(icon(ic))}</div><b>${num(appN(s))}</b><span>${l}</span></div>`).join('')}</div></section>` : '');
+      chart?.wire(main);
     },
 
+    async traffic(q) {
+      const days = [7, 14, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
+      const t = await api.get(`/api/admin/traffic?days=${days}`);
+      const chart = lineChart(t.daily, [{ key: 'views', label: 'Page views' }, { key: 'clicks', label: 'Clicks' }, { key: 'visitors', label: 'Visitors' }], { label: `Site traffic, last ${days} days`, w: 1240, h: 300 });
+      const ipChart = lineChart(t.daily, [{ key: 'ips', label: 'IP addresses' }], { label: `Distinct IP addresses per day, last ${days} days`, w: 1240, h: 200 });
+      const range = `<div class="seg-ctl" role="group" aria-label="Period">${[7, 14, 30, 90].map(d => `<a href="#traffic?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>`;
+      main.innerHTML = pageHead('Site traffic', `Page views, clicks and visitor IP addresses on the public site. Kept for ${t.retentionDays} days.`, range) +
+        `<div class="kpis">${kpi('Page views', num(t.totals.views), `${num(t.totals.last24h)} events in the last 24 hours`, 'eye')}${kpi('Clicks', num(t.totals.clicks), 'Links and buttons pressed', 'click')}${kpi('Visitors', num(t.totals.visitors), `${num(t.totals.members)} signed-in members`, 'users')}${kpi('IP addresses', num(t.totals.ips), 'Distinct addresses', 'globe')}</div>` +
+        `<section class="panel">${panelHead('traffic', 'Views, clicks and visitors per day', 'Hover or use the arrow keys for daily numbers')}${chart.html}</section>` +
+        `<div class="grid-2 even"><section class="panel">${panelHead('eye', 'Top pages', 'Page views')}${barList(t.topPages, r => r.path, r => r.views)}</section>` +
+        `<section class="panel">${panelHead('click', 'Most clicked', 'Links and buttons')}${barList(t.topClicks, r => `${r.target} (${r.path})`, r => r.n)}</section></div>` +
+        `<section class="panel">${panelHead('globe', 'IP addresses per day')}${ipChart.html}</section>` +
+        `<section class="panel">${panelHead('globe', 'Visitors by IP address', 'Location is approximate. VPN or shared-address flags are signals, not proof of anything.')}` +
+        table(['IP address', 'Approx. location', 'Views', 'Clicks', 'Visitors', 'Members', 'Flags', 'Last seen', ''], t.ips.map(r => html`<tr><td><span class="code-ip">${r.ip}</span></td><td>${r.place || 'Unknown'}</td><td class="num">${num(r.views)}</td><td class="num">${num(r.clicks)}</td><td class="num">${num(r.visitors)}</td>
+          <td>${raw(r.members.map(m => html`<button type="button" class="linkish" data-acct="${m.id}">${m.name}</button>${m.role ? ` (${m.role === 'caregiver' ? 'job seeker' : m.role})` : ''}`).join('<br>') || '<span class="muted">Not signed in</span>')}</td>
+          <td>${r.flags.join(', ')}</td><td>${ago(r.lastAt)}</td><td><button type="button" class="btn line sm" data-ip="${r.ip}">Activity</button></td></tr>`)) + `</section>`;
+      chart.wire(main); ipChart.wire(main);
+      wire({ ...openAccount, '[data-ip]': b => act(b, async () => {
+        const d = await api.get(`/api/admin/traffic/ip/${encodeURIComponent(b.dataset.ip)}`);
+        openDlg(html`<div class="dlg-wide"><h2>Activity from <span class="code-ip">${d.ip}</span></h2><p class="sub">The latest ${d.events.length} events. Times are in your time zone.</p>
+          ${raw(table(['When', 'Event', 'Page', 'Clicked', 'Member', 'Referrer', 'Browser'], d.events.map(e => html`<tr><td>${dateTime(e.at)}</td><td>${e.kind === 'view' ? 'Page view' : 'Click'}</td><td>${e.path}</td><td>${e.target || ''}</td><td>${e.user_id ? raw(html`<button type="button" class="linkish" data-acct="${e.user_id}">${e.role === 'caregiver' ? 'Job seeker' : e.role || 'Member'}</button>`) : ''}</td><td class="small">${e.referrer || ''}</td><td class="small">${(e.user_agent || '').slice(0, 80)}</td></tr>`)))}
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></div>`);
+        wire(openAccount, dlg);
+      }) });
+    },
+
+    async collector(q) {
+      const tab = ['overview', 'sources', 'listings', 'runs', 'duplicates', 'categories', 'settings'].includes(q.get('tab')) ? q.get('tab') : 'overview';
+      const d = await api.get('/api/admin/collector');
+      const s = d.stats, when = x => (x ? dateTime(x) : 'Not yet');
+      const tabs = [['overview', 'Overview'], ['sources', `Sources (${d.sources.length})`], ['listings', 'Imported listings'], ['runs', 'Runs and errors'], ['duplicates', 'Duplicates'], ['categories', 'Categories'], ['settings', 'Settings']];
+      const head = pageHead('Job collection', 'External job listings collected from public job-board APIs and feeds, next to direct employer jobs.', d.settings.enabled ? '<span class="pill-live"><span class="dot"></span>Collection on</span>' : '<span class="pill gray">Collection paused</span>') +
+        `<nav class="tabs" aria-label="Job collection">${tabs.map(([k, l]) => `<a href="#collector?tab=${k}" aria-current="${k === tab ? 'page' : 'false'}">${esc(l)}</a>`).join('')}</nav>`;
+      const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
+      const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
+        <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
+        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}">Run next</button>`) : ''}</td></tr>`;
+
+      if (tab === 'overview') {
+        main.innerHTML = head + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on Care Job Board', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+          `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
+          `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
+          `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +
+          html`<p class="hint">The collector runs on a schedule (GitHub Actions, every 3 hours). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
+      } else if (tab === 'sources') {
+        main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>`;
+        $('#c-add').addEventListener('click', () => sourceDlg(d));
+      } else if (tab === 'listings') {
+        const filter = q.get('filter') || 'held', page = Number(q.get('page')) || 1;
+        const p = new URLSearchParams({ filter, page }); if (q.get('source')) p.set('source', q.get('source')); if (q.get('q')) p.set('q', q.get('q'));
+        const r = await api.get(`/api/admin/collector/jobs?${p}`);
+        const F = [['held', 'Held for review'], ['suspicious', 'Warning signs'], ['active', 'Active'], ['expired', 'Closed or expired'], ['rejected', 'Rejected'], ['all', 'All']];
+        main.innerHTML = head + html`<form class="filters-row" id="lf"><label>Show<select class="field" name="filter">${raw(F.map(([k, l]) => html`<option value="${k}" ${k === filter ? raw('selected') : ''}>${l}</option>`).join(''))}</select></label>
+          <label>Source<select class="field" name="source"><option value="">All sources</option>${raw(d.sources.map(x => html`<option value="${x.id}" ${String(x.id) === q.get('source') ? raw('selected') : ''}>${x.name}</option>`).join(''))}</select></label>
+          <label>Title or company<input class="field" name="q" value="${q.get('q') || ''}"></label><button class="btn line sm">Apply</button></form>` +
+          `<p class="muted">${num(r.total)} listings</p>` +
+          table(['Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
+            <td>${j.source_name}<br><a href="${j.original_job_url || j.application_url}" target="_blank" rel="noopener noreferrer">Original listing ↗</a></td>
+            <td>${raw(badge(j.status === 'published' ? 'accepted' : j.status === 'pending_approval' ? 'under_review' : 'rejected', STATUS[j.status] || j.status))}<br><small class="muted">${j.verification_status}${j.verification_note ? `: ${j.verification_note}` : ''}</small></td>
+            <td><small>Seen ${j.last_seen_at ? date(j.last_seen_at) : '-'}<br>Checked ${j.last_verified_at ? date(j.last_verified_at) : '-'}</small></td>
+            <td>${raw([j.status === 'pending_approval' && html`<button type="button" class="btn main sm" data-mod="approve" data-id="${j.id}">Approve</button>`, j.status !== 'rejected' && html`<button type="button" class="btn line sm" data-mod="reject" data-id="${j.id}">Reject</button>`, j.status === 'published' && html`<button type="button" class="btn line sm" data-mod="expire" data-id="${j.id}">Close</button>`, ['rejected', 'expired'].includes(j.status) && html`<button type="button" class="btn line sm" data-mod="restore" data-id="${j.id}">Restore</button>`].filter(Boolean).join(' '))}</td></tr>`)) +
+          pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'listings'); return n; })());
+        $('#lf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'listings' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
+        wire({ '[data-mod]': b => {
+          const run = note => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}) }).then(() => { toast('Saved.'); route(); });
+          if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
+          else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);
+        } });
+      } else if (tab === 'runs') {
+        const [runs, errs] = await Promise.all([api.get('/api/admin/collector/runs'), api.get('/api/admin/collector/errors')]);
+        main.innerHTML = head + `<section class="panel">${panelHead('clock', 'Run history')}${table(['Started', 'Source', 'Type', 'Status', 'Fetched', 'New', 'Updated', 'Held', 'Closed', 'Errors', 'Time'], runs.results.map(r => html`<tr><td>${dateTime(r.started_at)}</td><td>${r.source_name || 'All'}</td><td>${r.kind}</td><td>${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))}${r.message ? raw(html`<br><small class="muted">${r.message}</small>`) : ''}</td><td class="num">${r.fetched}</td><td class="num">${r.created}</td><td class="num">${r.updated}</td><td class="num">${r.held}</td><td class="num">${r.closed}</td><td class="num">${r.errors}</td><td class="num">${r.seconds ?? ''}s</td></tr>`))}</section>` +
+          `<section class="panel">${panelHead('fraud', 'Errors and failed tasks')}${table(['When', 'Source', 'Stage', 'Message'], errs.results.map(e => html`<tr><td>${dateTime(e.created_at)}</td><td>${e.source_name || ''}</td><td>${e.stage || ''}</td><td class="small">${e.message}</td></tr>`))}</section>`;
+      } else if (tab === 'duplicates') {
+        const r = await api.get('/api/admin/collector/duplicates');
+        main.innerHTML = head + `<section class="panel">${panelHead('check', 'Duplicates skipped', 'A listing that matched one already on the board was not added again.')}${table(['When', 'From source', 'Skipped listing', 'Kept listing', 'Rule', 'Similarity'], r.results.map(x => html`<tr><td>${dateTime(x.detected_at)}</td><td>${x.source_name}</td><td>${x.title || x.external_identifier || ''}</td><td>${x.kept_title}<br><small class="muted">${x.kept_company || ''} · ${x.kept_source || 'Direct employer'}</small></td><td>${(x.rule || '').replaceAll('_', ' ')}</td><td class="num">${x.similarity != null ? Math.round(x.similarity * 100) + '%' : ''}</td></tr>`))}</section>`;
+      } else if (tab === 'categories') {
+        main.innerHTML = head + `<section class="panel">${panelHead('dashboard', 'Job categories', 'Listings are sorted by title and description keywords. Keywords in the title count most.', '<button type="button" class="btn main sm" id="cat-add">Add a category</button>')}${table(['Category', 'Keywords', 'Jobs', 'Shown', ''], d.categories.map(c => html`<tr><td><b>${c.name}</b><br><small class="muted">${c.slug}</small></td><td class="small">${c.keywords.join(', ')}</td><td class="num">${num(c.jobs)}</td><td>${c.enabled ? 'Yes' : 'No'}</td><td><button type="button" class="btn line sm" data-cat="${c.slug}">Edit</button></td></tr>`))}</section>`;
+        const catDlg = c => openDlg(html`<form novalidate><h2>${c ? `Edit ${c.name}` : 'Add a category'}</h2>
+          ${c ? '' : raw('<div class="fieldwrap"><label class="lab" for="ct-slug">Id (lowercase, dashes)</label><input class="field" id="ct-slug" name="slug" maxlength="40"></div>')}
+          <div class="fieldwrap"><label class="lab" for="ct-name">Name</label><input class="field" id="ct-name" name="name" maxlength="60" value="${c?.name || ''}"></div>
+          <div class="fieldwrap"><label class="lab" for="ct-kw">Keywords (comma-separated)</label><textarea class="field" id="ct-kw" name="keywords" rows="4">${(c?.keywords || []).join(', ')}</textarea></div>
+          <div class="grid2"><div class="fieldwrap"><label class="lab" for="ct-sort">Order</label><input class="field" id="ct-sort" name="sort" type="number" min="0" max="1000" value="${c?.sort ?? 100}"></div><label class="check"><input type="checkbox" name="enabled" ${!c || c.enabled ? raw('checked') : ''}> Show in search filters</label></div>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`, async f => {
+          const body = { name: f.elements.name.value.trim(), keywords: f.elements.keywords.value.split(',').map(x => x.trim()).filter(Boolean), sort: Number(f.elements.sort.value) || 0, enabled: f.elements.enabled.checked };
+          if (c) await api.put(`/api/admin/collector/categories/${c.slug}`, body); else await api.post('/api/admin/collector/categories', { ...body, slug: f.elements.slug.value.trim() });
+          toast('Saved.'); route();
+        });
+        $('#cat-add').addEventListener('click', () => catDlg(null));
+        wire({ '[data-cat]': b => catDlg(d.categories.find(c => c.slug === b.dataset.cat)) });
+      } else {
+        const st = d.settings, sup = admin.role === 'super_admin';
+        main.innerHTML = head + html`<form class="panel" id="cs" novalidate>${raw(panelHead('settings', 'Global collection settings', sup ? 'Only a Super Admin can change these.' : 'Only a Super Admin can change these. You can view them.'))}
+          <label class="check"><input type="checkbox" name="enabled" ${st.enabled ? raw('checked') : ''} ${sup ? '' : raw('disabled')}> Collect new listings</label>
+          <div class="grid2"><div class="fieldwrap"><label class="lab" for="cs-mod">Hold listings for review</label><select class="field" id="cs-mod" name="moderation" ${sup ? '' : raw('disabled')}>${raw([['none', 'Never (publish right away)'], ['suspicious', 'Only listings with warning signs'], ['all', 'Every new listing']].map(([k, l]) => html`<option value="${k}" ${k === st.moderation ? raw('selected') : ''}>${l}</option>`).join(''))}</select></div>
+          <div class="fieldwrap"><label class="lab" for="cs-vb">Links checked per run</label><input class="field" id="cs-vb" name="verify_batch" type="number" min="0" max="2000" value="${st.verify_batch}" ${sup ? '' : raw('disabled')}></div>
+          <div class="fieldwrap"><label class="lab" for="cs-sd">Close a listing not seen for (days)</label><input class="field" id="cs-sd" name="stale_days" type="number" min="3" max="120" value="${st.stale_days}" ${sup ? '' : raw('disabled')}></div>
+          <div class="fieldwrap"><label class="lab" for="cs-ma">Search-API listings expire after (days)</label><input class="field" id="cs-ma" name="max_age_days" type="number" min="7" max="365" value="${st.max_age_days}" ${sup ? '' : raw('disabled')}></div></div>
+          ${sup ? raw('<button class="btn main">Save settings</button>') : ''}</form>`;
+        if (sup) CJB.onSubmit($('#cs'), async f => {
+          await api.put('/api/admin/collector/settings', { enabled: f.elements.enabled.checked, moderation: f.elements.moderation.value, verify_batch: Number(f.elements.verify_batch.value), stale_days: Number(f.elements.stale_days.value), max_age_days: Number(f.elements.max_age_days.value) });
+          toast('Settings saved.'); route();
+        });
+      }
+      wire({
+        '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
+        '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast('This source runs first at the next collector run.'); }),
+      });
+    },
+
+    async vpn() {
+      const { results, yourIp, mode, recentSignIns } = await api.get('/api/admin/vpn-networks');
+      const anyMode = mode === 'any';
+      main.innerHTML = pageHead('Sign-in networks', 'Choose where admins can sign in from. Job seekers and employers are not affected.') +
+        html`<section class="panel">${raw(panelHead('vpn', 'Where admins can sign in', yourIp ? `Your current address: ${yourIp}` : ''))}
+          <div class="seg-ctl" role="group" aria-label="Sign-in mode"><button type="button" data-mode="any" aria-pressed="${anyMode}">Any network (VPN friendly)</button><button type="button" data-mode="approved" aria-pressed="${!anyMode}">Approved networks only</button></div>
+          <p class="muted">${anyMode
+            ? 'Admins can sign in from any IP address, so a VPN that changes address works. The password and authenticator code are still required, and the first sign-in from a new address is logged as a security event.'
+            : 'Admin sign-in and every admin request only work from the networks below. Use this when your VPN has fixed exit addresses.'}</p></section>` +
+        `<section class="panel">${panelHead('globe', 'Recent admin sign-ins', 'Last 30 days, by address')}${table(['Admin', 'IP address', 'Sign-ins', 'Last'], recentSignIns.map(x => html`<tr><td>${x.email}</td><td><span class="code-ip">${x.ip}</span></td><td class="num">${x.n}</td><td>${dateTime(x.last_at)}</td></tr>`))}</section>` +
+        `<section class="panel">${panelHead('vpn', 'Approved networks', anyMode ? 'Not enforced while "Any network" is on.' : 'Enforced now.')}${table(['Network', 'Label', 'Added', ''], results.map(n => html`<tr><td><span class="code-ip">${n.cidr}</span></td><td>${n.label}</td><td>${date(n.created_at)}</td><td><button type="button" class="btn line sm" data-del="${n.id}">Remove</button></td></tr>`))}` +
+        html`<form id="vf" novalidate><h3>Add a network</h3><div class="grid2"><div class="fieldwrap"><label class="lab" for="v-cidr">Network (CIDR)</label><input class="field" id="v-cidr" name="cidr" placeholder="203.0.113.0/24"></div>
+        <div class="fieldwrap"><label class="lab" for="v-label">Label</label><input class="field" id="v-label" name="label" placeholder="Office VPN"></div></div><button class="btn main">Add network</button></form></section>`;
+      CJB.onSubmit($('#vf'), async f => { await api.post('/api/admin/vpn-networks', { cidr: f.elements.cidr.value.trim(), label: f.elements.label.value.trim() }); toast('Network added.'); route(); });
+      wire({
+        '[data-del]': b => { if (confirm('Remove this network? Admins on it lose access right away when "Approved networks only" is on.')) act(b, async () => { await api.del(`/api/admin/vpn-networks/${b.dataset.del}`); route(); }); },
+        '[data-mode]': b => { if (b.getAttribute('aria-pressed') === 'true') return; reasonDlg(b.dataset.mode === 'any' ? 'Allow sign-in from any network' : 'Allow approved networks only', 'Reason (kept in the audit log)', async () => { await api.put('/api/admin/vpn-networks/mode', { mode: b.dataset.mode }); toast('Saved.'); route(); }, false); },
+      });
+    },
+  };
+
+  /** Add or edit a collection source. */
+  function sourceDlg(d, x) {
+    const c = x?.config || {};
+    openDlg(html`<form novalidate class="dlg-wide"><h2>${x ? `Edit ${x.name}` : 'Add a source'}</h2>
+      <p class="sub">Use only public job-board APIs (Greenhouse, Lever, Ashby), feeds the employer publishes, or an API you are licensed to use.</p>
+      <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-name">Company or feed name</label><input class="field" id="sd-name" name="name" maxlength="120" value="${x?.name || ''}"></div>
+      <div class="fieldwrap"><label class="lab" for="sd-kind">Type</label><select class="field" id="sd-kind" name="kind">${raw(d.kinds.map(k => html`<option value="${k}" ${k === x?.kind ? raw('selected') : ''}>${{ greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API' }[k] || k}</option>`).join(''))}</select></div></div>
+      <div class="fieldwrap"><label class="lab" for="sd-id">Board name, feed URL or API name</label><input class="field" id="sd-id" name="identifier" maxlength="500" value="${x?.identifier || ''}" placeholder="acme  ·  https://example.com/jobs.rss  ·  ${d.authorizedApis.join(', ')}"></div>
+      <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-cat">Default category (optional)</label><select class="field" id="sd-cat" name="category"><option value="">Decide from each listing</option>${raw(d.categories.map(k => html`<option value="${k.slug}" ${k.slug === c.category ? raw('selected') : ''}>${k.name}</option>`).join(''))}</select></div>
+      <div class="fieldwrap"><label class="lab" for="sd-int">Collect every (hours)</label><input class="field" id="sd-int" name="intervalHours" type="number" min="1" max="720" value="${x?.interval_hours || 24}"></div></div>
+      <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-kw">Search keywords (search APIs)</label><input class="field" id="sd-kw" name="keywords" value="${(c.keywords || []).join(', ')}"></div>
+      <div class="fieldwrap"><label class="lab" for="sd-zips">ZIP codes to search around (search APIs)</label><input class="field" id="sd-zips" name="zips" value="${(c.zips || []).join(', ')}"></div></div>
+      <div class="fieldwrap"><label class="lab" for="sd-terms">Why collecting from this source is permitted</label><textarea class="field" id="sd-terms" name="termsNote" rows="2" maxlength="1000" placeholder="Public job board API; or licence / written permission">${x?.terms_note || ''}</textarea></div>
+      <label class="check"><input type="checkbox" name="enabled" ${!x || x.enabled ? raw('checked') : ''}> Collect from this source</label>
+      <label class="check"><input type="checkbox" name="requiresReview" ${x?.requires_review ? raw('checked') : ''}> Hold every new listing for review</label>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save source</button></div></form>`, async f => {
+      const list = v => v.split(',').map(s => s.trim()).filter(Boolean);
+      const config = { ...c };
+      for (const k of ['category', 'keywords', 'zips']) delete config[k];
+      if (f.elements.category.value) config.category = f.elements.category.value;
+      if (list(f.elements.keywords.value).length) config.keywords = list(f.elements.keywords.value);
+      if (list(f.elements.zips.value).length) config.zips = list(f.elements.zips.value);
+      const body = { name: f.elements.name.value.trim(), kind: f.elements.kind.value, identifier: f.elements.identifier.value.trim(), config, termsNote: f.elements.termsNote.value.trim() || null, enabled: f.elements.enabled.checked, requiresReview: f.elements.requiresReview.checked, intervalHours: Number(f.elements.intervalHours.value) || 24 };
+      if (x) await api.put(`/api/admin/collector/sources/${x.id}`, body); else await api.post('/api/admin/collector/sources', body);
+      toast('Source saved.'); route();
+    });
+  }
+
+
+  const VIEWS = {
     async accounts(q) {
       const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
       for (const k of ['q', 'role', 'status', 'minRisk', 'sort']) if (q.get(k)) p.set(k, q.get(k));
@@ -182,64 +470,6 @@
           reasonDlg(action === 'reject' ? 'Reject this job' : 'Take this job down', 'Note for the employer (they will see it)', async note => { await api.post(`/api/admin/jobs/${id}/moderate`, { action, note }); toast('Done. The employer has been told.'); route(); });
         },
       });
-    },
-
-    async webjobs(q) {
-      const d = await api.get('/api/admin/web-jobs');
-      const used = d.usage.bySource.jooble || 0;
-      const when = t => (t ? dateTime(t) : 'Not yet');
-      const areaRow = a => html`<tr><td><code>${a.zip}</code></td><td>${a.label || ''}</td><td>${when(a.lastSearchedAt)}</td><td>${a.found ?? ''}</td><td>${a.liveListings}</td>
-        <td>${a.error ? raw(html`<span class="badge s-rejected" title="${a.error}">${a.error.slice(0, 40)}</span>`) : a.lastSearchedAt ? raw(badge('accepted', 'OK')) : ''}</td>
-        <td class="ractions"><button type="button" class="btn line sm" data-run="${a.zip}">Search now</button><a class="btn line sm" href="#webjobs?zip=${a.zip}">Listings</a></td></tr>`;
-      main.innerHTML = h2('Web job search') + html`<p class="muted">Dishwashing jobs from other job sites (${d.sources.map(x => x.name).join(', ') || 'no source switched on'}), shown on the public Dishwasher jobs page and in dishwasher accounts. People apply on the original ad. ${d.schedule}</p>
-        ${d.configured ? '' : raw(html`<p class="note">No job-search API key is set on the server (JOOBLE_API_KEY), so nothing can be searched.</p>`)}
-        <div class="stats">${[['Live listings', d.totals.live], ['Areas with listings', d.totals.areas], ['Hidden by admins', d.totals.hidden],
-          [`Jooble searches today (UTC), of ${d.usage.joobleBudget}`, used]].map(([l, n]) => raw(html`<div class="stat"><b>${n}</b><span>${l}</span></div>`))}</div>
-        <form class="card form-card" id="wf" novalidate><h3>Automatic search</h3>
-          <label class="check"><input type="checkbox" name="enabled" ${d.settings.enabled ? raw('checked') : ''}> Search these areas automatically every day</label>
-          <div class="fieldwrap"><label class="lab" for="w-zips">Areas (5-digit ZIP codes; each one covers about 50 miles around it)</label>
-          <textarea class="field" id="w-zips" name="zips" rows="4">${d.settings.zips.join(' ')}</textarea>
-          <p class="hint">${d.settings.zips.length} areas. Each area uses one Jooble search a day; the free key allows 100 a day and the site stops at ${d.usage.joobleBudget}, keeping room for visitors searching new areas.</p></div>
-          <div class="ractions"><button class="btn main">Save</button><button type="button" class="btn line" id="w-run">Search all areas now</button><button type="button" class="btn line" id="w-force">Search all again, even if searched today</button></div>
-          <div id="w-result" aria-live="polite"></div></form>
-        <h3>Automatic areas</h3>` +
-        table(['ZIP', 'Area', 'Last searched', 'Found then', 'Live now', 'Status', ''], d.areas.map(areaRow)) +
-        (d.visitors.length ? html`<h3>Also searched because visitors looked there</h3>` + table(['ZIP', 'Area', 'Last searched', 'Found then', 'Live now', 'Status', ''], d.visitors.map(areaRow)) : '') +
-        html`<h3 id="wl">Listings${q.get('zip') ? ` near ${q.get('zip')}` : ''}</h3>
-        <form class="filters-row" id="wlf"><label>ZIP <input class="field" name="zip" value="${q.get('zip') || ''}" maxlength="5" inputmode="numeric"></label>
-        <label>Title or company <input class="field" name="q" value="${q.get('q') || ''}"></label>
-        <label class="check"><input type="checkbox" name="hidden" value="1" ${q.get('hidden') ? raw('checked') : ''}> Include hidden and expired</label><button class="btn main sm">Show</button></form><div id="wlist"><p class="loading">Loading...</p></div>`;
-
-      const zipsOf = f => f.elements.zips.value.split(/[^0-9]+/).filter(Boolean);
-      CJB.onSubmit($('#wf'), async f => {
-        await api.put('/api/admin/web-jobs/settings', { enabled: f.elements.enabled.checked, zips: zipsOf(f) });
-        toast('Automatic search saved.'); route();
-      });
-      const run = (btn, body) => act(btn, async () => {
-        const box = $('#w-result');
-        box.innerHTML = '<p class="loading">Searching... this can take up to a minute.</p>';
-        const r = await api.post('/api/admin/web-jobs/run', body);
-        const why = { time: 'Stopped after about 40 seconds; run it again for the rest.', budget: "Stopped: today's Jooble searches are used up. The rest run tomorrow." }[r.stopped] || '';
-        box.innerHTML = html`<p class="note">Searched ${r.searched} of ${r.areas} areas, ${r.found} listings found or refreshed${r.errors ? `, ${r.errors} errors` : ''}. Areas searched within the last day were skipped${body.force ? ' (not this time: forced)' : ''}. ${r.left ? `${r.left} areas not reached. ` : ''}${why}</p>`;
-        toast('Search finished.');
-        setTimeout(route, 2500);
-      });
-      $('#w-run').addEventListener('click', e => run(e.currentTarget, {}));
-      $('#w-force').addEventListener('click', e => { if (confirm('Search every area again now? Each area uses one of today\'s Jooble searches.')) run(e.currentTarget, { force: true }); });
-      wire({ '[data-run]': b => run(b, { zips: [b.dataset.run], force: true }) });
-      $('#wlf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams(); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('webjobs', n); });
-
-      const lp = new URLSearchParams(); for (const k of ['zip', 'q', 'hidden']) if (q.get(k)) lp.set(k, q.get(k));
-      const { results } = await api.get(`/api/admin/web-jobs/listings?${lp}`);
-      $('#wlist').innerHTML = table(['Title', 'Company', 'Place', 'Source', 'First seen', 'Status', ''], results.map(x => html`<tr>
-        <td><a href="${x.url}" target="_blank" rel="noopener nofollow">${x.title}</a></td><td>${x.company || ''}</td><td>${[x.city, x.state].filter(Boolean).join(', ')} ${x.zip || ''}</td><td>${x.source}</td><td>${date(x.first_seen_at)}</td>
-        <td>${x.hidden ? raw(badge('rejected', 'Hidden')) : new Date(x.expires_at) < new Date() ? raw(badge('draft', 'Expired')) : raw(badge('accepted', 'Shown'))}</td>
-        <td>${x.hidden ? raw(html`<button type="button" class="btn line sm" data-unhide="${x.id}">Show again</button>`) : raw(html`<button type="button" class="btn line sm" data-hide="${x.id}">Hide</button>`)}</td></tr>`));
-      wire({
-        '[data-hide]': b => reasonDlg('Hide this listing', 'Why? (kept in the audit log)', async reason => { await api.post(`/api/admin/web-jobs/listings/${b.dataset.hide}/hide`, { hidden: true, reason }); toast('Listing hidden.'); route(); }),
-        '[data-unhide]': b => act(b, async () => { await api.post(`/api/admin/web-jobs/listings/${b.dataset.unhide}/hide`, { hidden: false }); toast('Listing shown again.'); route(); }),
-      }, $('#wlist'));
-      if (q.get('zip') || q.get('q')) $('#wl').scrollIntoView();
     },
 
     async reports(q) {
@@ -381,16 +611,6 @@
       });
     },
 
-    async vpn() {
-      const { results, yourIp } = await api.get('/api/admin/vpn-networks');
-      main.innerHTML = h2('Approved networks') + html`<p class="muted">The admin app and every admin request only work from these networks (your VPN's exit addresses). Caregivers and employers are not affected.${yourIp ? raw(html` Your current address: <code>${yourIp}</code>.`) : ''}</p>` +
-        table(['Network', 'Label', 'Added', ''], results.map(n => html`<tr><td><code>${n.cidr}</code></td><td>${n.label}</td><td>${date(n.created_at)}</td><td><button type="button" class="btn line sm" data-del="${n.id}">Remove</button></td></tr>`)) +
-        html`<form class="card form-card" id="vf" novalidate><h3>Add a network</h3><div class="grid2"><div class="fieldwrap"><label class="lab" for="v-cidr">Network (CIDR)</label><input class="field" id="v-cidr" name="cidr" placeholder="203.0.113.0/24"></div>
-        <div class="fieldwrap"><label class="lab" for="v-label">Label</label><input class="field" id="v-label" name="label" placeholder="Office VPN"></div></div><button class="btn main">Add network</button></form>`;
-      CJB.onSubmit($('#vf'), async f => { await api.post('/api/admin/vpn-networks', { cidr: f.elements.cidr.value.trim(), label: f.elements.label.value.trim() }); toast('Network added.'); route(); });
-      wire({ '[data-del]': b => { if (confirm('Remove this network? Admins on it will lose access right away.')) act(b, async () => { await api.del(`/api/admin/vpn-networks/${b.dataset.del}`); route(); }); } });
-    },
-
     async subscriptions() {
       const { results } = await api.get('/api/admin/subscriptions');
       main.innerHTML = h2('Subscriptions', '<button type="button" class="btn main sm" id="new-sub">Set an employer\'s plan</button>') +
@@ -423,6 +643,8 @@
       wire(openAccount);
     },
   };
+
+  Object.assign(VIEWS, NEW_VIEWS);
 
   function input(key, k, v) {
     const id = `s-${key}-${k}`;

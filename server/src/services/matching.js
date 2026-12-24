@@ -136,7 +136,10 @@ export function scoreMatch(job, caregiver, { distanceMiles, radius = 25, weights
     distance: distanceFactor(distanceMiles, radius, caregiver.max_travel_miles),
     skills: skillsFactor(job.skills, caregiver.skills),
     experience: experienceFactor(job.experience_years, caregiver.experience_years),
-    availability: availabilityFactor(job.schedule, job.start_date, caregiver.availability, caregiver.available_from),
+    // A collected listing without a schedule says nothing about shifts: neutral, not a perfect fit.
+    availability: job.source_type === 'aggregated' && !Object.keys(job.schedule || {}).length && !job.start_date
+      ? { score: 0.5, detail: 'The listing does not give a schedule' }
+      : availabilityFactor(job.schedule, job.start_date, caregiver.availability, caregiver.available_from),
     certifications: certificationsFactor(job.certifications, caregiver.certifications),
     pay: payFactor(job, caregiver),
   };

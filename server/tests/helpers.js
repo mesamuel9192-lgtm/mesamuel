@@ -8,6 +8,7 @@ const { createApp, createAdminApp } = await import('../src/app.js');
 const { testOutbox } = await import('../src/services/mailer.js');
 const { testSms } = await import('../src/services/sms.js');
 const { clearSettingsCache } = await import('../src/services/settings.js');
+const { forgetNetworkMode } = await import('../src/middleware/auth.js');
 const request = (await import('supertest')).default;
 
 export { db, closeAll, testOutbox, testSms };
@@ -29,7 +30,7 @@ const ZIPS = [
   ['90210', 'Beverly Hills', 'CA', 34.0901, -118.4065],
 ];
 // Seeded configuration that stays between tests.
-const KEEP = ['schema_migrations', 'settings', 'security_config', 'care_categories', 'job_categories', 'spatial_ref_sys'];
+const KEEP = ['schema_migrations', 'settings', 'security_config', 'care_categories', 'job_categories', 'collection_settings', 'spatial_ref_sys'];
 
 /** Let fire-and-forget work (risk analysis, emails) from the previous test finish before wiping tables. */
 const settle = () => new Promise(r => setTimeout(r, 50));
@@ -47,7 +48,8 @@ export async function resetDb() {
       WHEN 'invitation_limits' THEN '{"free":2,"paid":50,"window_days":15,"expires_after_days":14}'::jsonb
       WHEN 'jobs' THEN '{"require_approval":false,"default_days_open":60,"new_match_notify_threshold":70}'::jsonb
       ELSE value END`);
-  await db.website.query("DELETE FROM settings WHERE key='web_job_search'");
+  await db.admin.query("DELETE FROM security_config WHERE key='admin_network'");
+  forgetNetworkMode();
   clearSettingsCache();
   for (const [zip, city, state, lat, lng] of ZIPS) {
     await db.website.query('INSERT INTO zip_codes (zip, city, state, lat, lng) VALUES ($1,$2,$3,$4,$5)', [zip, city, state, lat, lng]);

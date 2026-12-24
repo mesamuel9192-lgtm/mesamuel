@@ -1,0 +1,188 @@
+"""Normalization, categorization, skills, screening, duplicate detection and availability checks (no network, no database)."""
+import unittest
+from datetime import datetime, timezone
+
+from collector.models import RawJob
+from collector.processing import categorize, extract_skills, normalize, screen
+from collector.processing.deduplicate import decide, similarity
+from collector.processing.verify_jobs import backoff_hours, check_page
+from tests.helpers import FakeClient
+
+CATS = [
+    {"slug": "restaurant-food-service", "keywords": ["dishwasher", "line cook", "cook", "kitchen", "barista", "coffee"], "enabled": True, "sort": 10},
+    {"slug": "cleaning-housekeeping", "keywords": ["housekeeper", "cleaner", "janitor"], "enabled": True, "sort": 20},
+    {"slug": "warehouse-logistics", "keywords": ["warehouse", "forklift", "picker", "inventory", "shipping"], "enabled": True, "sort": 40},
+    {"slug": "transportation", "keywords": ["driver"], "enabled": False, "sort": 60},
+]
+
+
+def raw(**kw):
+    base = dict(external_id="1", title="Dishwasher", company="Acme", job_url="https://x.example/1")
+    base.update(kw)
+    return RawJob(**base)
+
+
+class Normalize(unittest.TestCase):
+    def test_html_to_text_keeps_structure(self):
+        t = normalize.html_to_text("<p>Hello&nbsp;there</p><ul><li>One</li><li>Two</li></ul><script>x()</script>")
+        self.assertIn("Hello there", t)
+        self.assertIn("• One", t)
+        self.assertNotIn("x()", t)
+
+    def test_locations(self):
+        p = normalize.parse_location
+        self.assertEqual(p(raw(location_text="Chicago, IL"))["state"], "IL")
+        loc = p(raw(location_text="1601 Pearl St, Boulder, CO 80302"))
+        self.assertEqual((loc["city"], loc["state"], loc["zip"]), ("Boulder", "CO", "80302"))
+        self.assertEqual(p(raw(location_text="Austin, Texas"))["state"], "TX")
+        self.assertEqual(p(raw(location_text="Oakland, CA; San Jose, CA"))["city"], "Oakland")
+        self.assertIsNone(p(raw(location_text="Remote Position"))["state"])
+        self.assertTrue(p(raw(location_text="Remote Position"))["remote"])
+        self.assertNotEqual(p(raw(location_text="London, UK"))["country"], "US")
+        self.assertNotEqual(p(raw(location_text="Toronto, ON"))["country"], "US")
+        self.assertEqual(p(raw(city="Denver", state="Colorado", country="United States"))["state"], "CO")
+
+    def test_salary(self):
+        self.assertEqual(normalize.parse_salary("$17 - $19 per hour"), (17.0, 19.0, "hour"))
+        self.assertEqual(normalize.parse_salary("$45,000-$55,000 a year"), (45000.0, 55000.0, "year"))
+        self.assertEqual(normalize.parse_salary("Up to $60K annually")[1:], (60000.0, "year"))
+        self.assertEqual(normalize.to_hour_or_year(800, 1000, "week"), (20.0, 25.0, "hour"))
+        self.assertEqual(normalize.to_hour_or_year(4000, None, "month"), (48000.0, None, "year"))
+
+    def test_employment_type_and_experience(self):
+        self.assertEqual(normalize.employment_type("Part-time", "Cook", ""), "part_time")
+        self.assertEqual(normalize.employment_type("FullTime", "Cook", ""), "full_time")
+        self.assertEqual(normalize.employment_type(None, "Seasonal Cook", ""), "temporary")
+        self.assertEqual(normalize.experience("Requires 3+ years of cooking experience.", "Cook"), (3.0, "mid"))
+        self.assertEqual(normalize.experience("No experience required.", "Dishwasher")[1], "entry")
+        self.assertEqual(normalize.experience("", "Kitchen Manager")[1], "senior")
+
+    def test_normalize_expiry_depends_on_source(self):
+        now = datetime(2026, 12, 20, tzinfo=timezone.utc)
+        old = datetime(2024, 1, 1, tzinfo=timezone.utc)
+        full = normalize.normalize(raw(location_text="Chicago, IL", posted_at=old), complete=True, now=now)
+        self.assertIsNone(full.expires_at, "a full-list source closes jobs itself")
+        search = normalize.normalize(raw(location_text="Chicago, IL", posted_at=old), complete=False, max_age_days=30, now=now)
+        self.assertEqual((search.expires_at - now).days, 30)
+
+    def test_urls_and_titles(self):
+        self.assertEqual(normalize.normalize_url("https://www.Example.com/jobs/1/?utm_source=x&id=5#top"), "https://example.com/jobs/1?id=5")
+        self.assertEqual(normalize.normalize_title("Dishwasher (Nights) - Req #123"), "dishwasher")
+
+
+class Categorize(unittest.TestCase):
+    def test_title_beats_description(self):
+        self.assertEqual(categorize.categorize("Dishwasher", "Keep the kitchen clean; some inventory work.", CATS), "restaurant-food-service")
+        self.assertEqual(categorize.categorize("Warehouse Associate", "Forklift, shipping and receiving.", CATS), "warehouse-logistics")
+
+    def test_disabled_and_unknown(self):
+        self.assertIsNone(categorize.categorize("Driver", "Drive the van.", CATS))
+        self.assertIsNone(categorize.categorize("Accountant", "Ledgers.", CATS))
+
+    def test_source_default_breaks_weak_matches(self):
+        self.assertEqual(categorize.categorize("General Manager", "Inventory and shipping for our coffee shops.", CATS, "restaurant-food-service"), "restaurant-food-service")
+
+    def test_care_category(self):
+        self.assertEqual(categorize.care_category("Dishwasher / Porter", "", None), "dishwashing")
+        self.assertEqual(categorize.care_category("Home Health Aide", "", None), "senior-care")
+        self.assertEqual(categorize.care_category("Housekeeper", "", None), "housekeeping")
+        self.assertEqual(categorize.care_category("Line Cook", "", "restaurant-food-service"), "other")
+
+
+class Skills(unittest.TestCase):
+    def test_required_and_preferred(self):
+        text = "Wash dishes and keep the kitchen sanitized.\nRequirements\n• Food handler card\n• Lift up to 50 lbs\nPreferred\n• Spanish\n• Forklift experience"
+        req, pref, certs = extract_skills.extract("Dishwasher", text)
+        self.assertIn("Dishwashing", req)
+        self.assertIn("Heavy lifting", req)
+        self.assertIn("Spanish", pref)
+        self.assertIn("Forklift", pref)
+        self.assertNotIn("Spanish", req)
+        self.assertIn("Food Handler", certs)
+
+    def test_no_false_friends(self):
+        req, _, _ = extract_skills.extract("Manager", "An excellent team, driving results every day.")
+        self.assertNotIn("Microsoft Office", req)
+        self.assertNotIn("Driving", req)
+
+
+class Screen(unittest.TestCase):
+    def job(self, **kw):
+        j = normalize.normalize(raw(location_text="Chicago, IL", description_text="A normal job washing dishes in a busy restaurant kitchen, nights and weekends, with a friendly team.", apply_url="https://x.example/apply"))
+        for k, v in kw.items():
+            setattr(j, k, v)
+        return j
+
+    def test_flags(self):
+        self.assertEqual(screen.reasons(self.job(), source_kind="greenhouse"), [])
+        self.assertIn("wording often used in scams", screen.reasons(self.job(description="Earn fast! Pay the processing fee by gift card to start. " * 3), source_kind="rss"))
+        self.assertIn("unusual pay", screen.reasons(self.job(pay_max=400.0, pay_unit="hour"), source_kind="rss"))
+        self.assertIn("application link goes to a link shortener or form service", screen.reasons(self.job(application_url="https://bit.ly/abc"), source_kind="rss"))
+
+    def test_scam_warnings_are_not_scams(self):
+        warn = "We will never ask you to pay a fee, send money by wire transfer or buy gift cards. Beware of scams. " * 2
+        self.assertNotIn("wording often used in scams", screen.reasons(self.job(description=warn), source_kind="greenhouse"))
+
+    def test_hold_rules(self):
+        flagged = self.job(suspicious_reasons=["unusual pay"])
+        clean = self.job()
+        self.assertTrue(screen.hold_for_review(flagged, moderation="suspicious", source_requires_review=False))
+        self.assertFalse(screen.hold_for_review(clean, moderation="suspicious", source_requires_review=False))
+        self.assertTrue(screen.hold_for_review(clean, moderation="all", source_requires_review=False))
+        self.assertTrue(screen.hold_for_review(clean, moderation="none", source_requires_review=True))
+        self.assertFalse(screen.hold_for_review(flagged, moderation="none", source_requires_review=False))
+
+
+class Dedupe(unittest.TestCase):
+    def job(self, **kw):
+        j = normalize.normalize(raw(location_text="Chicago, IL", description_text="Wash dishes, pots and pans during dinner service at our busy Lincoln Park restaurant.", **kw))
+        return j
+
+    def test_rules(self):
+        j = self.job(company="Rosa's Diner")
+        self.assertEqual(decide(j, existing={"id": "e1"}, same_url=None, candidates=[]).kind, "update")
+        d = decide(j, existing=None, same_url={"id": "u1"}, candidates=[])
+        self.assertEqual((d.kind, d.rule), ("duplicate", "same_url"))
+        same = {"id": "c1", "title": "Dishwasher", "company_name": "Rosa's Diner LLC", "description": j.description}
+        d = decide(j, existing=None, same_url=None, candidates=[same])
+        self.assertEqual((d.kind, d.rule), ("duplicate", "same_company_title_location"))
+        other_company = {"id": "c2", "title": "Dishwasher", "company_name": "Blue Plate", "description": "Totally different restaurant with its own wording for the job ad here."}
+        self.assertEqual(decide(j, existing=None, same_url=None, candidates=[other_company]).kind, "new")
+        near = {"id": "c3", "title": "Dishwasher", "company_name": "Rosas Diner Chicago", "description": j.description}
+        d = decide(j, existing=None, same_url=None, candidates=[near])
+        self.assertEqual((d.kind, d.rule), ("duplicate", "similar_description"))
+
+    def test_two_openings_same_company_are_kept(self):
+        j = self.job(company="Rosa's Diner")
+        diff = {"id": "c4", "title": "Dishwasher", "company_name": "Rosa's Diner", "description": "Morning shift at the airport location: unload deliveries, prep vegetables, mop floors before opening."}
+        self.assertEqual(decide(j, existing=None, same_url=None, candidates=[diff]).kind, "new")
+
+    def test_similarity(self):
+        self.assertEqual(similarity("a b c d e f", "a b c d e f"), 1.0)
+        self.assertLess(similarity("one two three four five six", "seven eight nine ten eleven twelve"), 0.1)
+
+
+class Verify(unittest.TestCase):
+    def test_page_checks(self):
+        c = FakeClient({
+            "https://a.example/gone": (404, "nope"),
+            "https://a.example/closed": (200, "<h1>Sorry, this job is no longer accepting applications</h1>"),
+            "https://a.example/open": (200, "<h1>Dishwasher</h1><button>Apply</button>"),
+            "https://a.example/error": (503, "busy"),
+        }, disallow=("https://a.example/private",))
+        self.assertEqual(check_page(c, "https://a.example/gone").status, "closed")
+        self.assertEqual(check_page(c, "https://a.example/closed").status, "closed")
+        self.assertEqual(check_page(c, "https://a.example/open").status, "open")
+        self.assertEqual(check_page(c, "https://a.example/error").status, "unknown")
+        self.assertEqual(check_page(c, "https://a.example/private").status, "unknown")
+        self.assertEqual(check_page(c, "https://b.example/unreachable").status, "unknown")
+
+    def test_backoff_grows_and_caps(self):
+        self.assertEqual(backoff_hours(24, 0), 24)
+        self.assertEqual(backoff_hours(24, 1), 48)
+        self.assertEqual(backoff_hours(24, 2), 96)
+        self.assertEqual(backoff_hours(24, 6), 168)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,12 +20,28 @@ const em = () => db.employer, js = () => db.jobseeker;
 
 export const JOB_FROM = `
   FROM jobs j
-  JOIN users eu ON eu.id = j.employer_id
+  LEFT JOIN users eu ON eu.id = j.employer_id
   LEFT JOIN employer_profiles ep ON ep.user_id = j.employer_id
+  LEFT JOIN job_sources src ON src.id = j.source_id
+  LEFT JOIN job_categories jc ON jc.slug = j.category
   LEFT JOIN locations l ON l.id = j.location_id`;
 
-/** A job is open to the public when published, its employer is active, and its deadline hasn't passed. */
-export const OPEN_JOB = "j.status='published' AND eu.status='active' AND (j.deadline IS NULL OR j.deadline >= current_date)";
+/**
+ * A job is open to the public when published and its deadline hasn't passed, and
+ *  - direct employer jobs: the employer's account is active;
+ *  - external listings: the source still lists it (not unavailable or expired) and it hasn't reached its expiry date.
+ */
+export const OPEN_JOB = `j.status='published' AND (j.deadline IS NULL OR j.deadline >= current_date)
+  AND ((j.source_type='employer' AND eu.status='active')
+    OR (j.source_type='aggregated' AND j.verification_status IN ('active','unverified') AND (j.expires_at IS NULL OR j.expires_at > now())))`;
+
+/** The same rule for a row already loaded with JOB_CARD_SQL. */
+export function jobIsOpen(r) {
+  if (!r || r.status !== 'published') return false;
+  if (r.deadline && r.deadline < new Date().toISOString().slice(0, 10)) return false;
+  if (r.source_type === 'aggregated') return ['active', 'unverified'].includes(r.listing_status) && (!r.expires_at || new Date(r.expires_at) > new Date());
+  return r.emp_status === 'active';
+}
 
 export const getJobRow = id => em().one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1`, [id]);
 
@@ -36,9 +52,18 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
   const cats = [].concat(q.category || []).flatMap(c => String(c).split(',')).filter(c => CARE_CATEGORIES.includes(c));
   if (cats.length) add('j.care_category = ANY(?)', cats);
+  // Marketplace filters: job category, where the job comes from, how recent, experience level.
+  const jobCats = [].concat(q.jobCategory || []).flatMap(c => String(c).split(',')).filter(c => /^[a-z0-9-]{2,40}$/.test(c));
+  if (jobCats.length) add('j.category = ANY(?)', jobCats);
+  if (q.source === 'employer' || q.source === 'aggregated') add('j.source_type = ?', q.source);
+  if (Number(q.postedWithin) > 0) add("coalesce(j.posted_at, j.published_at) >= now() - make_interval(days => ?::int)", Math.min(365, Math.floor(Number(q.postedWithin))));
+  if (['entry', 'mid', 'senior'].includes(q.experienceLevel)) {
+    add("(j.experience_level = ? OR (j.experience_level IS NULL AND CASE WHEN j.experience_years < 2 THEN 'entry' WHEN j.experience_years < 5 THEN 'mid' ELSE 'senior' END = ?))", q.experienceLevel);
+  }
+  if (q.maxExperience !== undefined && q.maxExperience !== '' && Number(q.maxExperience) >= 0) add('j.experience_years <= ?', Number(q.maxExperience));
   if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('j.employment_type = ?', q.employmentType);
   if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
-  if (q.skills) add('lower(j.skills::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  if (q.skills) add('lower((j.skills || j.preferred_skills)::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.day && DAYS.includes(q.day)) add('jsonb_exists(j.schedule, ?)', q.day);
   if (q.startsBefore) add('j.show_start_date AND j.start_date <= ?::date', q.startsBefore);
   if (q.startsAfter) add('j.show_start_date AND j.start_date >= ?::date', q.startsAfter);
@@ -49,7 +74,7 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
     `SELECT ${JOB_CARD_SQL},
             ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
      ${JOB_FROM} WHERE ${where.join(' AND ')}
-     ORDER BY distance_miles, j.published_at DESC LIMIT $${params.length}`,
+     ORDER BY distance_miles, coalesce(j.posted_at, j.published_at) DESC LIMIT $${params.length}`,
     params,
   );
 }

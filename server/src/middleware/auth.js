@@ -89,7 +89,8 @@ export function csrf(req, _res, next) {
     return next(new HttpError(415, 'Unsupported request.'));
   }
   const s = req.adminSession || req.session;
-  if (s && !safeEqual(req.get('x-csrf-token') || '', s.csrf_token)) {
+  // Page-view beacons can't carry headers; they only record traffic (same-site Origin is still required above).
+  if (s && !(req.path === '/track' && !req.adminSession) && !safeEqual(req.get('x-csrf-token') || '', s.csrf_token)) {
     return next(forbidden('Your session has expired. Refresh the page and try again.'));
   }
   next();
@@ -153,7 +154,20 @@ export async function loadAdmin(req, _res, next) {
   next();
 }
 
+// Super Admin setting (Admin project, security_config 'admin_network'):
+//   approved: only from networks on the approved list (default)
+//   any:      from any network (for VPNs whose address changes); password and authenticator code are still required
+let networkCache = { at: 0, mode: 'approved' };
+export async function adminNetworkMode() {
+  if (Date.now() - networkCache.at < 30_000) return networkCache.mode;
+  const row = await db.admin.one("SELECT value FROM security_config WHERE key='admin_network'").catch(() => null);
+  networkCache = { at: Date.now(), mode: row?.value?.mode === 'any' ? 'any' : 'approved' };
+  return networkCache.mode;
+}
+export const forgetNetworkMode = () => { networkCache.at = 0; };
+
 export async function ipAllowed(ip) {
+  if (await adminNetworkMode() === 'any') return true;
   if (!ip) return false;
   return !!(await db.admin.one('SELECT 1 FROM vpn_networks WHERE $1::inet <<= cidr LIMIT 1', [ip]).catch(() => null));
 }
@@ -175,7 +189,7 @@ export function requireAdmin(req, _res, next) {
 
 export const requireSuperAdmin = (req, _res, next) => (req.admin?.role === 'super_admin' ? next() : next(forbidden('Only a Super Admin can do this.')));
 
-export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage'];
+export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage', 'analytics.view', 'collector.manage'];
 
 export const requirePermission = perm => async (req, _res, next) => {
   if (req.admin?.role === 'super_admin') return next();

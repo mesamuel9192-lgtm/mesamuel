@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=1798140554">
+<link rel="stylesheet" href="styles.css?v=1798143693">
 </head>
 <body class="acct search-full">
 <header class="top"><a class="logo" href="index.html"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3L37 17V33a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V17Z" fill="currentColor"/><path d="M20 31C8 23 10 14 16 15.500Q19.500 16.500 20 20Q20.500 16.500 24 15.500C30 14 32 23 20 31Z" fill="var(--markin)"/></svg>Care Job Board</a>
@@ -34,6 +34,10 @@
 <div class="fieldwrap only-jobs"><label class="lab" for="s-paymin">Minimum pay ($/hr)</label><input class="field" id="s-paymin" name="payMin" type="number" min="0" step="0.5"></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-startsBefore">Starts by</label><input class="field" id="s-startsBefore" name="startsBefore" type="date"></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-q">Keywords</label><input class="field" id="s-q" name="q" maxlength="80"></div>
+<div class="fieldwrap only-jobs"><label class="lab" for="s-jobcat">Job category</label><select class="field" id="s-jobcat" name="jobCategory"><option value="">All categories</option></select></div>
+<div class="fieldwrap only-jobs"><label class="lab" for="s-source">Job source</label><select class="field" id="s-source" name="source"><option value="">Direct and external</option><option value="employer">Direct Employer Jobs only</option><option value="aggregated">External Job Listings only</option></select></div>
+<div class="fieldwrap only-jobs"><label class="lab" for="s-posted">Date posted</label><select class="field" id="s-posted" name="postedWithin"><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+<div class="fieldwrap only-jobs"><label class="lab" for="s-explevel">Experience</label><select class="field" id="s-explevel" name="experienceLevel"><option value="">Any level</option><option value="entry">Entry level</option><option value="mid">Some experience</option><option value="senior">Experienced / lead</option></select></div>
 <div class="fieldwrap only-caregivers"><label class="lab" for="s-exp">Minimum experience (years)</label><input class="field" id="s-exp" name="minExperience" type="number" min="0" max="40"></div>
 <div class="fieldwrap only-caregivers"><label class="lab" for="s-certs">Certifications (comma-separated)</label><input class="field" id="s-certs" name="certifications" placeholder="e.g. CNA, CPR"></div>
 <div class="fieldwrap only-caregivers"><label class="lab" for="s-maxrate">Maximum rate ($/hr)</label><input class="field" id="s-maxrate" name="maxRate" type="number" min="0" step="0.5"></div>
@@ -54,7 +58,7 @@
 <p class="legal">© 2026 Care Job Board</p></div></footer>
 <div class="toast" role="status" hidden></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
-<script src="js/api.js?v=1798140554"></script>
+<script src="js/api.js?v=1798143693"></script>
 <script src="script.js?v=1798116920"></script>
 <script src="js/search.js"></script>
 </body>

@@ -266,9 +266,9 @@
   // Caregiver sections
   // =====================================================================
   const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
-    <p class="meta">${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]}</p>
+    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
-    <p class="meta">Schedule: ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
+    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${scheduleText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
 
   const CG = {
     async profile() {
@@ -504,7 +504,7 @@
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
     <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${COVER[j.careCategory] || 'images/hero.jpg'}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
     <div class="tile-body"><div class="tile-top"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
-    <p class="meta"><button type="button" class="emp-link" data-emp="${j.id}">${j.employer.name}</button> · ${CATEGORY[j.careCategory] || ''}</p>
+    <p class="meta">${j.sourceType === 'aggregated' ? raw(html`${raw(CJB.kindBadge(j))} ${j.employer.name}`) : raw(html`<button type="button" class="emp-link" data-emp="${j.id}">${j.employer.name}</button>`)} · ${CJB.catLabel(j)}</p>
     <p class="meta">${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''} · ${EMPLOYMENT[j.employmentType] || ''}</p>
     <p class="meta">${shortSchedule(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     <p class="tile-price"><b>${pay(j.pay)}</b></p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></div></article>`;

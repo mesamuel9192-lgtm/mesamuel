@@ -15,7 +15,8 @@
   async function load(q) {
     count.textContent = 'Looking for dishwashing jobs...';
     try {
-      const p = new URLSearchParams({ ...q, category: 'dishwashing', pageSize: 20 });
+      // With a ZIP the external listings come in their own list below, so this list keeps to direct employer jobs.
+      const p = new URLSearchParams({ ...q, category: 'dishwashing', pageSize: 20, ...(q.zip ? { source: 'employer' } : {}) });
       const [r, pts, web] = await Promise.all([api.get(`/api/jobs/nearby?${p}`), api.get(`/api/jobs/map?${p}`),
         q.zip ? api.get(`/api/external-jobs?${new URLSearchParams({ zip: q.zip, radius: q.radius })}`).catch(() => null) : null]);
       const nWeb = web?.results.length || 0;

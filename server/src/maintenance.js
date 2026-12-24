@@ -1,10 +1,10 @@
+import { pruneTraffic } from './services/traffic.js';
 import { config } from './config.js';
 import { db, PROJECTS_WITH_USERS } from './db.js';
 import { getSetting } from './services/settings.js';
 import { notifySafe } from './services/notify.js';
 import { flushOutbox } from './services/sync.js';
 import { reconcilePendingAccounts, reconcileActions } from './services/accounts.js';
-import { maintainExternal, autoSearch, AUTO_SEARCH_KEY, AUTO_SEARCH_DEFAULT } from './services/externalJobs.js';
 
 /**
  * Periodic housekeeping. Safe to run any number of times, and each part runs on its own,
@@ -28,8 +28,7 @@ export async function runMaintenance() {
   await step('jobs', expireJobs);
   await step('reminders', sendReminders);
   await step('retention', applyRetention);
-  await step('web_job_search', runAutoSearch);
-  await step('external_jobs', () => maintainExternal());
+  await step('traffic_retention', pruneTraffic);
   return out;
 }
 
@@ -38,21 +37,12 @@ export async function runMaintenance() {
  * Only on the live site (NODE_ENV=production) unless AUTO_WEB_SEARCH=1: a developer's computer starting the server
  * must not spend the shared daily requests of the API key.
  */
-export async function runAutoSearch({ force = false } = {}) {
-  if (!force && !config.isProd && process.env.AUTO_WEB_SEARCH !== '1') return { skipped: 'not production' };
-  const cfg = (await getSetting(AUTO_SEARCH_KEY)) || AUTO_SEARCH_DEFAULT;
-  if (!cfg.enabled) return { enabled: false };
-  const r = await autoSearch(cfg.zips, { timeBudgetMs: 30000 });
-  return { enabled: true, searched: r.results.filter(x => x.fetched).length, found: r.results.reduce((n, x) => n + x.found, 0),
-    errors: r.results.filter(x => x.error).length, left: r.skipped.length, stopped: r.reason };
-}
-
 async function expireJobs() {
   const em = db.employer;
   const jobsCfg = (await getSetting('jobs')) || { default_days_open: 60 };
   const expired = await em.many(
     `UPDATE jobs SET status='expired', updated_at=now()
-      WHERE status IN ('published','paused')
+      WHERE status IN ('published','paused') AND source_type='employer'
         AND ((deadline IS NOT NULL AND deadline < current_date)
           OR (deadline IS NULL AND published_at < now() - make_interval(days => $1)))
       RETURNING id, employer_id, title`, [jobsCfg.default_days_open]);

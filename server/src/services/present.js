@@ -50,15 +50,36 @@ export const JOB_CARD_SQL = `
   j.schedule, j.schedule_note, j.start_date, j.show_start_date, j.positions, j.deadline, j.status,
   j.published_at, j.created_at, j.updated_at, j.allow_reapply, j.employer_id,
   l.city, l.state, l.zip, l.public_lat, l.public_lng,
-  eu.first_name AS emp_first, eu.last_name AS emp_last,
-  ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status`;
+  eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
+  ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
+  j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level,
+  j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
+  src.name AS source_name, src.kind AS source_kind`;
+
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
+const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', rss: 'RSS feed', authorized_api: 'Job search API' };
 
 export function jobCard(r, { full = false } = {}) {
   const card = {
     id: r.id,
     title: r.title,
     careCategory: r.care_category,
-    employer: {
+    category: r.category ? { slug: r.category, name: r.category_name } : null,
+    // Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site).
+    sourceType: r.source_type || 'employer',
+    applicationType: r.application_type || 'internal',
+    external: r.source_type === 'aggregated' ? {
+      company: r.company_name,
+      source: r.source_name,
+      sourceKind: SOURCE_LABEL[r.source_kind] || r.source_kind,
+      applyUrl: `/api/jobs/${r.id}/apply-external`,
+      applyDomain: host(r.application_url),
+      originalUrl: r.original_job_url,
+      postedAt: r.posted_at,
+      lastVerifiedAt: r.last_verified_at,
+      status: r.listing_status,
+    } : null,
+    employer: r.source_type === 'aggregated' ? { id: null, name: r.company_name, type: 'external', logoUrl: null, verified: false } : {
       id: r.employer_id,
       name: r.org_name || displayName(r.emp_first, r.emp_last),
       type: r.org_type,
@@ -78,8 +99,10 @@ export function jobCard(r, { full = false } = {}) {
     skills: r.skills,
     certifications: r.certifications,
     experienceYears: r.experience_years,
+    experienceLevel: r.experience_level ?? null,
+    preferredSkills: r.preferred_skills ?? [],
     status: r.status,
-    publishedAt: r.published_at,
+    publishedAt: r.posted_at || r.published_at,
   };
   if (full) Object.assign(card, { description: r.description, responsibilities: r.responsibilities, benefits: r.benefits });
   return card;

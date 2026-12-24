@@ -1,0 +1,256 @@
+"""All database work for the collector (Employer project, plus ZIP lookups in the Website project)."""
+from __future__ import annotations
+
+
+from ..models import NormalizedJob
+from ..processing.normalize import normalize_title, normalize_url
+
+
+ALIASES = {("new york city", "NY"): "New York", ("nyc", "NY"): "New York", ("manhattan", "NY"): "New York",
+           ("washington dc", "DC"): "Washington", ("washington d.c.", "DC"): "Washington", ("la", "CA"): "Los Angeles",
+           ("sf", "CA"): "San Francisco", ("philly", "PA"): "Philadelphia"}
+
+
+def _alias(city: str, state: str) -> str:
+    return ALIASES.get((city.lower().strip(), state), city)
+
+
+def _variants(city: str) -> list[str]:
+    """St. Louis / Saint Louis / St Louis, Ft. Worth / Fort Worth."""
+    out = []
+    for short, long in (("st. ", "saint "), ("st ", "saint "), ("ft. ", "fort "), ("mt. ", "mount ")):
+        low = city.lower()
+        if low.startswith(short):
+            out.append(long + city[len(short):])
+        if low.startswith(long):
+            out.append(short + city[len(long):])
+    return out
+
+
+class JobRepository:
+    def __init__(self, employer, website):
+        self.db = employer
+        self.web = website
+        self._places: dict[tuple, dict | None] = {}
+
+    # ---------- settings and sources ----------
+    def settings(self) -> dict:
+        row = self.db.execute("SELECT value FROM collection_settings WHERE key='collection'").fetchone()
+        return (row or {}).get("value") or {}
+
+    def clear_run_request(self) -> None:
+        self.db.execute("UPDATE collection_settings SET value = jsonb_set(value, '{run_requested_at}', 'null') WHERE key='collection'")
+
+    def categories(self) -> list[dict]:
+        return self.db.execute("SELECT slug, name, keywords, enabled, sort FROM job_categories ORDER BY sort").fetchall()
+
+    def sources(self, *, due_only: bool, source_id: int | None = None) -> list[dict]:
+        where = ["enabled"]
+        params: list = []
+        if source_id:
+            where.append("id = %s")
+            params.append(source_id)
+        elif due_only:
+            where.append("next_run_at <= now()")
+        return self.db.execute(f"SELECT * FROM job_sources WHERE {' AND '.join(where)} ORDER BY next_run_at, id", params).fetchall()
+
+    def source_done(self, source: dict, *, ok: bool, error: str | None, next_in_hours: float) -> None:
+        self.db.execute(
+            """UPDATE job_sources SET last_run_at=now(), last_success_at = CASE WHEN %s THEN now() ELSE last_success_at END,
+                   consecutive_failures = CASE WHEN %s THEN 0 ELSE consecutive_failures + 1 END,
+                   last_error = %s, next_run_at = now() + make_interval(secs => %s), updated_at=now()
+                 WHERE id=%s""",
+            (ok, ok, (error or None) and error[:1000], next_in_hours * 3600, source["id"]))
+
+    # ---------- runs ----------
+    def start_run(self, source_id: int | None, kind: str, trigger: str) -> int:
+        return self.db.execute("INSERT INTO collection_runs (source_id, kind, trigger) VALUES (%s,%s,%s) RETURNING id",
+                               (source_id, kind, trigger)).fetchone()["id"]
+
+    def finish_run(self, run_id: int, status: str, counts: dict, message: str | None) -> None:
+        cols = ["fetched", "created", "updated", "unchanged", "duplicates", "skipped", "held", "closed", "errors"]
+        sets = ", ".join(f"{c}=%s" for c in cols)
+        self.db.execute(f"UPDATE collection_runs SET status=%s, finished_at=now(), message=%s, {sets} WHERE id=%s",
+                        [status, (message or None) and message[:2000], *[int(counts.get(c, 0)) for c in cols], run_id])
+
+    def log_error(self, run_id: int | None, source_id: int | None, stage: str, message: str, external_id: str | None = None) -> None:
+        self.db.execute("INSERT INTO collection_errors (run_id, source_id, stage, external_identifier, message) VALUES (%s,%s,%s,%s,%s)",
+                        (run_id, source_id, stage, external_id, str(message)[:2000]))
+
+    # ---------- metered APIs ----------
+    def spend_api(self, api: str, budget: int) -> bool:
+        """Count one request against today's (UTC) budget; False when it is used up."""
+        row = self.db.execute(
+            """INSERT INTO collection_api_usage (api, day, requests) VALUES (%s, (now() AT TIME ZONE 'utc')::date, 1)
+               ON CONFLICT (api, day) DO UPDATE SET requests = collection_api_usage.requests + 1
+                 WHERE collection_api_usage.requests < %s
+               RETURNING requests""", (api, budget)).fetchone()
+        return row is not None
+
+    # ---------- places (Website project) ----------
+    def zip_places(self, zips: list[str]) -> dict:
+        rows = self.web.execute("SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip = ANY(%s)", (list(zips),)).fetchall()
+        return {r["zip"]: r for r in rows}
+
+    def place(self, city: str | None, state: str | None, zip_code: str | None) -> dict | None:
+        """The ZIP centre for a listing: its own ZIP if known, else the most central ZIP of its city."""
+        key = (city or "").lower(), state, zip_code
+        if key in self._places:
+            return self._places[key]
+        found = None
+        if zip_code:
+            found = self.web.execute("SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=%s", (zip_code,)).fetchone()
+        for name in ([_alias(city, state)] + _variants(_alias(city, state))) if city and state and not found else []:
+            found = self.web.execute(
+                """WITH c AS (SELECT zip, city, state, lat, lng FROM zip_codes WHERE lower(city)=lower(%s) AND state=%s),
+                        m AS (SELECT avg(lat) AS lat, avg(lng) AS lng FROM c)
+                   SELECT c.* FROM c, m ORDER BY (c.lat-m.lat)^2 + (c.lng-m.lng)^2 LIMIT 1""", (name, state)).fetchone()
+            if found:
+                break
+        self._places[key] = found
+        return found
+
+    # ---------- jobs ----------
+    def by_external(self, source_id: int, external_id: str) -> dict | None:
+        return self.db.execute("SELECT id, content_hash, status, verification_status FROM jobs WHERE source_id=%s AND external_identifier=%s",
+                               (source_id, external_id)).fetchone()
+
+    def by_url(self, url: str, *, exclude_source: int) -> dict | None:
+        """Another source's listing with the same original URL (normalized)."""
+        n = normalize_url(url)
+        if not n:
+            return None
+        rows = self.db.execute(
+            "SELECT id, original_job_url FROM jobs WHERE source_type='aggregated' AND source_id <> %s AND status IN ('published','pending_approval') AND original_job_url IS NOT NULL AND original_job_url ILIKE %s",
+            (exclude_source, "%" + n.split("://", 1)[1].split("?")[0].split("/")[-1] + "%")).fetchall()
+        return next((r for r in rows if normalize_url(r["original_job_url"]) == n), None)
+
+    def candidates(self, job: NormalizedJob, *, exclude_source: int) -> list[dict]:
+        """Open jobs (direct or aggregated) in the same city and state whose normalized title is the same."""
+        rows = self.db.execute(
+            """SELECT j.id, j.title, j.description, coalesce(j.company_name, ep.org_name) AS company_name
+                 FROM jobs j JOIN locations l ON l.id=j.location_id LEFT JOIN employer_profiles ep ON ep.user_id=j.employer_id
+                WHERE j.status IN ('published','pending_approval') AND (j.source_id IS NULL OR j.source_id <> %s)
+                  AND lower(l.city)=lower(%s) AND l.state=%s
+                  AND lower(regexp_replace(j.title, '[^A-Za-z0-9]+', ' ', 'g')) ILIKE %s
+                LIMIT 50""",
+            (exclude_source, job.city or "", job.state or "", "%" + normalize_title(job.title)[:60] + "%")).fetchall()
+        return [r for r in rows if normalize_title(r["title"]) == normalize_title(job.title)]
+
+    def record_duplicate(self, source_id: int, job: NormalizedJob, duplicate_of: str, rule: str, similarity: float | None) -> None:
+        self.db.execute(
+            """INSERT INTO job_duplicates (source_id, external_identifier, title, original_job_url, duplicate_of, rule, similarity)
+               VALUES (%s,%s,%s,%s,%s,%s,%s)
+               ON CONFLICT (source_id, external_identifier) DO UPDATE SET duplicate_of=EXCLUDED.duplicate_of, rule=EXCLUDED.rule,
+                 similarity=EXCLUDED.similarity, detected_at=now()""",
+            (source_id, job.external_id, job.title, job.original_job_url, duplicate_of, rule, similarity))
+
+    def _location(self, cur, place: dict) -> int:
+        return cur.execute(
+            """INSERT INTO locations (zip, city, state, lat, lng, geog, public_lat, public_lng, public_geog, precision)
+               VALUES (%(zip)s, %(city)s, %(state)s, %(lat)s, %(lng)s, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326)::geography,
+                       %(lat)s, %(lng)s, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326)::geography, 'zip') RETURNING id""", place).fetchone()["id"]
+
+    def _values(self, job: NormalizedJob) -> dict:
+        return {
+            "title": job.title, "description": job.description, "care_category": job.care_category, "skills": job.skills,
+            "certifications": job.certifications, "experience_years": job.experience_years, "employment_type": job.employment_type,
+            "pay_min": job.pay_min, "pay_max": job.pay_max, "pay_unit": job.pay_unit, "company_name": job.company, "category": job.category,
+            "preferred_skills": job.preferred_skills, "experience_level": job.experience_level, "country": job.country,
+            "application_url": job.application_url, "original_job_url": job.original_job_url, "posted_at": job.posted_at,
+            "expires_at": job.expires_at, "content_hash": job.content_hash, "suspicious_reasons": job.suspicious_reasons,
+        }
+
+    def create(self, source_id: int, job: NormalizedJob, place: dict, *, held: bool) -> str:
+        v = {**self._values(job), "source_id": source_id, "external_identifier": job.external_id,
+             "status": "pending_approval" if held else "published",
+             "note": ("Held for review: " + "; ".join(job.suspicious_reasons)) if held and job.suspicious_reasons else ("Held for review" if held else None)}
+        with self.db.transaction():
+            with self.db.cursor() as cur:
+                v["location_id"] = self._location(cur, place)
+                row = cur.execute(
+                    """INSERT INTO jobs (title, description, care_category, skills, certifications, experience_years, employment_type,
+                         pay_min, pay_max, pay_unit, schedule, status, location_id, published_at, source_type, application_type, source_id,
+                         external_identifier, company_name, category, preferred_skills, experience_level, country, application_url,
+                         original_job_url, posted_at, expires_at, last_seen_at, last_verified_at, verification_status, content_hash,
+                         suspicious_reasons, moderation_note)
+                       VALUES (%(title)s, %(description)s, %(care_category)s, %(skills)s, %(certifications)s, %(experience_years)s, %(employment_type)s,
+                         %(pay_min)s, %(pay_max)s, %(pay_unit)s, '{}', %(status)s::job_status, %(location_id)s,
+                         CASE WHEN %(status)s = 'published' THEN now() END, 'aggregated', 'external', %(source_id)s,
+                         %(external_identifier)s, %(company_name)s, %(category)s, %(preferred_skills)s, %(experience_level)s, %(country)s, %(application_url)s,
+                         %(original_job_url)s, %(posted_at)s, %(expires_at)s, now(), now(), 'active', %(content_hash)s,
+                         %(suspicious_reasons)s, %(note)s)
+                       RETURNING id""", v).fetchone()
+                cur.execute("INSERT INTO job_status_history (job_id, to_status, note) VALUES (%s, %s::job_status, 'collected')", (row["id"], v["status"]))
+        return str(row["id"])
+
+    def update(self, job_id: str, job: NormalizedJob, place: dict | None, existing: dict) -> bool:
+        """Refresh a listing the source still has. Returns True when its content changed."""
+        if existing["content_hash"] == job.content_hash:
+            self.db.execute(
+                """UPDATE jobs SET last_seen_at=now(), last_verified_at=now(),
+                       verification_status = CASE WHEN verification_status IN ('unavailable','expired','unverified') AND status <> 'rejected' THEN 'active' ELSE verification_status END,
+                       status = CASE WHEN status='expired' AND verification_status IN ('unavailable','expired') THEN 'published'::job_status ELSE status END,
+                       expires_at = greatest(expires_at, %s)
+                     WHERE id=%s""", (job.expires_at, job_id))
+            return False
+        v = {**self._values(job), "id": job_id}
+        with self.db.transaction():
+            with self.db.cursor() as cur:
+                if place:
+                    v["location_id"] = self._location(cur, place)
+                    cur.execute("UPDATE jobs SET location_id=%(location_id)s WHERE id=%(id)s", v)
+                cur.execute(
+                    """UPDATE jobs SET title=%(title)s, description=%(description)s, care_category=%(care_category)s, skills=%(skills)s,
+                         certifications=%(certifications)s, experience_years=%(experience_years)s, employment_type=%(employment_type)s,
+                         pay_min=%(pay_min)s, pay_max=%(pay_max)s, pay_unit=%(pay_unit)s, company_name=%(company_name)s, category=%(category)s,
+                         preferred_skills=%(preferred_skills)s, experience_level=%(experience_level)s, country=%(country)s,
+                         application_url=%(application_url)s, original_job_url=%(original_job_url)s, posted_at=coalesce(%(posted_at)s, posted_at),
+                         expires_at=%(expires_at)s, content_hash=%(content_hash)s, suspicious_reasons=%(suspicious_reasons)s,
+                         last_seen_at=now(), last_verified_at=now(), updated_at=now(),
+                         verification_status = CASE WHEN status <> 'rejected' THEN 'active' ELSE verification_status END,
+                         status = CASE WHEN status='expired' THEN 'published'::job_status ELSE status END
+                       WHERE id=%(id)s""", v)
+        return True
+
+    def close_missing(self, source_id: int, seen_ids: set[str]) -> int:
+        """Full-list sources: listings missing from a successful fetch are no longer open."""
+        rows = self.db.execute(
+            """UPDATE jobs SET status='expired', verification_status='unavailable', verification_note='No longer listed by the source',
+                   last_verified_at=now(), updated_at=now()
+                 WHERE source_id=%s AND status IN ('published','pending_approval') AND NOT (external_identifier = ANY(%s))
+               RETURNING id""", (source_id, list(seen_ids))).fetchall()
+        self._history(rows, "no longer listed by the source")
+        return len(rows)
+
+    def expire_stale(self, stale_days: int) -> int:
+        """Listings not seen for stale_days (search APIs) or past their expiry date."""
+        rows = self.db.execute(
+            """UPDATE jobs SET status='expired', verification_status='expired', updated_at=now(),
+                   verification_note = CASE WHEN expires_at <= now() THEN 'Past its expiry date' ELSE 'Not seen at the source recently' END
+                 WHERE source_type='aggregated' AND status IN ('published','pending_approval')
+                   AND (expires_at <= now() OR last_seen_at < now() - make_interval(days => %s))
+               RETURNING id""", (stale_days,)).fetchall()
+        self._history(rows, "expired")
+        return len(rows)
+
+    def to_check(self, limit: int) -> list[dict]:
+        return self.db.execute(
+            """SELECT id, application_url FROM jobs WHERE source_type='aggregated' AND status='published'
+                ORDER BY last_verified_at NULLS FIRST LIMIT %s""", (limit,)).fetchall()
+
+    def mark_checked(self, job_id: str, status: str, note: str) -> None:
+        if status == "closed":
+            rows = self.db.execute(
+                """UPDATE jobs SET status='expired', verification_status='unavailable', verification_note=%s, last_verified_at=now(), updated_at=now()
+                     WHERE id=%s RETURNING id""", (note, job_id)).fetchall()
+            self._history(rows, note)
+        elif status == "open":
+            self.db.execute("UPDATE jobs SET last_verified_at=now(), verification_note=%s WHERE id=%s", (note, job_id))
+        else:
+            self.db.execute("UPDATE jobs SET verification_note=%s WHERE id=%s", (note, job_id))
+
+    def _history(self, rows, note: str) -> None:
+        for r in rows:
+            self.db.execute("INSERT INTO job_status_history (job_id, from_status, to_status, note) VALUES (%s,'published','expired',%s)", (r["id"], note[:300]))
+

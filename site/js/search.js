@@ -8,12 +8,18 @@
   let page = 1;
 
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.type === type ? 'page' : 'false'));
-  $('#s-title').textContent = type === 'jobs' ? 'Find care jobs near you' : 'Find caregivers near you';
+  $('#s-title').textContent = type === 'jobs' ? 'Find jobs near you' : 'Find caregivers near you';
   document.title = (type === 'jobs' ? 'Find care jobs' : 'Find caregivers') + ' | Care Job Board';
   $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
   const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
   $('#s-sort').innerHTML = sorts.map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
 
+  // Job categories are configurable by admins: fill the filter from the server, then restore the URL's choice.
+  const catSel = form.elements.jobCategory;
+  const catsReady = catSel ? api.get('/api/job-categories').then(r => {
+    catSel.insertAdjacentHTML('beforeend', r.results.map(c => html`<option value="${c.slug}">${c.name}</option>`).join(''));
+    if (params.get('jobCategory')) catSel.value = params.get('jobCategory');
+  }).catch(() => {}) : Promise.resolve();
   // Restore the search from the URL so it can be shared or bookmarked.
   for (const [k, v] of params) { const el = form.elements[k]; if (el && el.type !== 'checkbox') el.value = v; else if (el) el.checked = v === 'true'; }
   if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
@@ -34,9 +40,9 @@
 
   const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
     <div class="rhead"><h2><a href="job.html?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
-    <p class="meta">${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]}</p>
+    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''} · ${miles(j.distanceMiles)}</p>
-    <p class="meta">Schedule: ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
+    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${scheduleText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
     <div class="ractions"><a class="btn main sm" href="job.html?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
 

@@ -1,0 +1,230 @@
+/**
+ * Admin → Job collection: the automatic job aggregation module (Employer project tables, written by collector/).
+ * Sources, collection history and errors, imported listings, moderation, duplicates, categories and settings.
+ * Permission "collector.manage"; global settings are Super Admin only. Every change is in the audit log (Admin project).
+ */
+import { Router } from 'express';
+import { z } from 'zod';
+import { db } from '../db.js';
+import { parse, notFound, badRequest, conflict, paging, zText, zReqText } from '../lib/http.js';
+import { requirePermission, requireSuperAdmin } from '../middleware/auth.js';
+import { audit } from '../services/audit.js';
+import { sourceUrl } from '../services/externalJobs.js';
+
+const r = Router();
+const em = db.employer;
+r.use(requirePermission('collector.manage'));
+
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'rss', 'authorized_api'];
+export const AUTHORIZED_APIS = ['jooble'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+
+const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
+
+r.get('/', async (_req, res) => {
+  const [settings, sources, stats, categories, apiUsage] = await Promise.all([
+    getSettings(),
+    em.many(
+      `SELECT s.*, (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status='published' AND j.verification_status IN ('active','unverified')) AS active_jobs,
+              (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status='pending_approval') AS held_jobs,
+              (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status IN ('expired','rejected')) AS closed_jobs,
+              (SELECT row_to_json(x) FROM (SELECT id, status, started_at, finished_at, fetched, created, updated, duplicates, errors, message
+                 FROM collection_runs WHERE source_id=s.id ORDER BY started_at DESC LIMIT 1) x) AS last_run
+         FROM job_sources s ORDER BY s.enabled DESC, s.name`),
+    em.one(
+      `SELECT count(*) FILTER (WHERE source_type='aggregated' AND status='published' AND verification_status IN ('active','unverified'))::int AS active,
+              count(*) FILTER (WHERE source_type='aggregated' AND status='pending_approval')::int AS held,
+              count(*) FILTER (WHERE source_type='aggregated' AND status='expired')::int AS expired,
+              count(*) FILTER (WHERE source_type='aggregated' AND cardinality(suspicious_reasons) > 0 AND status IN ('published','pending_approval'))::int AS suspicious,
+              count(*) FILTER (WHERE source_type='employer' AND status='published')::int AS direct,
+              (SELECT count(*)::int FROM job_duplicates WHERE detected_at > now() - interval '7 days') AS duplicates_7d,
+              (SELECT count(*)::int FROM collection_errors WHERE created_at > now() - interval '7 days') AS errors_7d,
+              (SELECT count(*)::int FROM collection_runs WHERE status='failed' AND started_at > now() - interval '7 days') AS failed_runs_7d
+         FROM jobs`),
+    em.many(`SELECT c.*, (SELECT count(*)::int FROM jobs j WHERE j.category=c.slug AND j.status='published') AS jobs FROM job_categories c ORDER BY c.sort, c.name`),
+    em.many("SELECT api, day, requests FROM collection_api_usage WHERE day > current_date - 7 ORDER BY day DESC"),
+  ]);
+  res.json({
+    settings, stats, categories, apiUsage, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
+    sources: sources.map(s => ({ ...s, url: sourceUrl(s.kind, s.identifier, s.config) })),
+  });
+});
+
+// ---------- Sources ----------
+const sourceSchema = z.object({
+  name: zReqText(120, 'Enter the company or feed name.'),
+  kind: z.enum(SOURCE_KINDS),
+  identifier: zReqText(500, 'Enter the board name, feed URL or API name.'),
+  config: z.object({
+    zips: z.array(z.string().regex(/^\d{5}$/)).max(80).optional(),
+    keywords: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
+    url: z.string().url().max(300).optional(),
+    company: z.string().trim().max(120).optional(),
+    category: z.string().regex(/^[a-z0-9-]{2,40}$/).optional(),
+    complete: z.boolean().optional(),
+    location: z.string().trim().max(120).optional(),
+  }).default({}),
+  termsNote: zText(1000).nullable().optional(),
+  enabled: z.boolean().default(true),
+  requiresReview: z.boolean().default(false),
+  intervalHours: z.number().int().min(1).max(720).default(24),
+}).superRefine((b, ctx) => {
+  const id = b.identifier.trim();
+  if (['greenhouse', 'lever', 'ashby'].includes(b.kind) && !/^[A-Za-z0-9._-]{2,100}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the board name only, for example "acme" from boards.greenhouse.io/acme.' });
+  if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
+  if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
+  if (b.kind === 'authorized_api' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
+  if (b.enabled && !b.termsNote) ctx.addIssue({ code: 'custom', path: ['termsNote'], message: 'Say why collecting from this source is permitted (public job board API, licence or written permission).' });
+});
+
+async function checkZips(zips) {
+  if (!zips?.length) return;
+  const found = await db.website.many('SELECT zip FROM zip_codes WHERE zip = ANY($1)', [zips]);
+  const missing = zips.filter(z => !found.some(f => f.zip === z));
+  if (missing.length) throw badRequest(`Unknown ZIP codes: ${missing.join(', ')}.`, { identifier: `Unknown ZIP codes: ${missing.join(', ')}.` });
+}
+
+r.post('/sources', async (req, res) => {
+  const b = parse(sourceSchema, req.body);
+  await checkZips(b.config.zips);
+  const row = await em.one(
+    `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, requires_review, interval_hours, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [b.name, b.kind, b.identifier.trim(), b.config, b.termsNote || null, b.enabled, b.requiresReview, b.intervalHours, req.admin.id],
+  ).catch(e => { if (e.code === '23505') throw conflict('That source is already on the list.'); throw e; });
+  await audit(req, 'collector.source_add', 'job_source', row.id, b);
+  res.status(201).json({ source: row });
+});
+
+r.put('/sources/:id', async (req, res) => {
+  const b = parse(sourceSchema, req.body);
+  await checkZips(b.config.zips);
+  const before = await em.one('SELECT * FROM job_sources WHERE id=$1', [Number(req.params.id) || 0]);
+  if (!before) throw notFound('Source not found.');
+  const row = await em.one(
+    `UPDATE job_sources SET name=$2, kind=$3, identifier=$4, config=$5, terms_note=$6, enabled=$7, requires_review=$8, interval_hours=$9,
+        consecutive_failures = CASE WHEN $7 AND NOT enabled THEN 0 ELSE consecutive_failures END,
+        next_run_at = CASE WHEN $7 AND NOT enabled THEN now() ELSE next_run_at END, updated_at=now()
+      WHERE id=$1 RETURNING *`,
+    [before.id, b.name, b.kind, b.identifier.trim(), b.config, b.termsNote || null, b.enabled, b.requiresReview, b.intervalHours],
+  ).catch(e => { if (e.code === '23505') throw conflict('That source is already on the list.'); throw e; });
+  await audit(req, 'collector.source_update', 'job_source', row.id, { before: { name: before.name, enabled: before.enabled, identifier: before.identifier }, after: b });
+  res.json({ source: row });
+});
+
+/** Run a source at the next collector run (the collector runs on a schedule; see collector/README.md). */
+r.post('/sources/:id/run', async (req, res) => {
+  const row = await em.one("UPDATE job_sources SET next_run_at=now(), consecutive_failures=0, updated_at=now() WHERE id=$1 AND enabled RETURNING id, name", [Number(req.params.id) || 0]);
+  if (!row) throw notFound('Enabled source not found.');
+  await em.query(`UPDATE collection_settings SET value = jsonb_set(value, '{run_requested_at}', to_jsonb(now())), updated_at=now() WHERE key='collection'`);
+  await audit(req, 'collector.source_run', 'job_source', row.id);
+  res.json({ ok: true, queued: true });
+});
+
+// ---------- History ----------
+r.get('/runs', async (req, res) => {
+  const where = [], params = [];
+  if (req.query.source) { params.push(Number(req.query.source) || 0); where.push(`r.source_id=$${params.length}`); }
+  if (['success', 'partial', 'failed', 'running'].includes(req.query.status)) { params.push(req.query.status); where.push(`r.status=$${params.length}`); }
+  res.json({ results: await em.many(
+    `SELECT r.*, s.name AS source_name, s.kind AS source_kind, extract(epoch FROM (r.finished_at - r.started_at))::int AS seconds
+       FROM collection_runs r LEFT JOIN job_sources s ON s.id=r.source_id
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY r.started_at DESC LIMIT 150`, params) });
+});
+r.get('/errors', async (req, res) => {
+  const run = Number(req.query.run) || null;
+  res.json({ results: await em.many(
+    `SELECT e.*, s.name AS source_name FROM collection_errors e LEFT JOIN job_sources s ON s.id=e.source_id
+      WHERE ($1::bigint IS NULL OR e.run_id=$1) ORDER BY e.created_at DESC LIMIT 200`, [run]) });
+});
+r.get('/duplicates', async (_req, res) => {
+  res.json({ results: await em.many(
+    `SELECT d.*, s.name AS source_name, j.title AS kept_title, j.company_name AS kept_company, js.name AS kept_source
+       FROM job_duplicates d JOIN job_sources s ON s.id=d.source_id JOIN jobs j ON j.id=d.duplicate_of LEFT JOIN job_sources js ON js.id=j.source_id
+      ORDER BY d.detected_at DESC LIMIT 200`) });
+});
+
+// ---------- Imported listings and moderation ----------
+const LISTING_FILTERS = {
+  held: "j.status='pending_approval'",
+  active: "j.status='published' AND j.verification_status IN ('active','unverified')",
+  suspicious: "cardinality(j.suspicious_reasons) > 0 AND j.status IN ('published','pending_approval')",
+  expired: "(j.status='expired' OR j.verification_status IN ('unavailable','expired'))",
+  rejected: "j.status='rejected'",
+  all: 'true',
+};
+r.get('/jobs', async (req, res) => {
+  const filter = LISTING_FILTERS[req.query.filter] ? req.query.filter : 'held';
+  const { pageSize, offset } = paging(req.query, 100);
+  const params = [pageSize, offset];
+  const where = ["j.source_type='aggregated'", LISTING_FILTERS[filter]];
+  if (req.query.source) { params.push(Number(req.query.source) || 0); where.push(`j.source_id=$${params.length}`); }
+  if (req.query.q) { params.push(String(req.query.q).slice(0, 80).replace(/[%_\\]/g, '')); where.push(`(j.title ILIKE '%'||$${params.length}||'%' OR j.company_name ILIKE '%'||$${params.length}||'%')`); }
+  const rows = await em.many(
+    `SELECT j.id, j.title, j.company_name, j.status, j.category, j.care_category, j.verification_status, j.verification_note, j.suspicious_reasons,
+            j.application_url, j.original_job_url, j.posted_at, j.last_seen_at, j.last_verified_at, j.expires_at, j.moderation_note, j.created_at,
+            j.pay_min, j.pay_max, j.pay_unit, left(j.description, 600) AS description, s.name AS source_name, l.city, l.state,
+            count(*) OVER ()::int AS total_count
+       FROM jobs j JOIN job_sources s ON s.id=j.source_id LEFT JOIN locations l ON l.id=j.location_id
+      WHERE ${where.join(' AND ')} ORDER BY j.created_at DESC LIMIT $1 OFFSET $2`, params);
+  res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => x) });
+});
+
+r.post('/jobs/:id/moderate', async (req, res) => {
+  const b = parse(z.object({ action: z.enum(['approve', 'reject', 'expire', 'restore']), note: zText(500).optional() }), req.body);
+  const j = await em.one("SELECT id, status, title, verification_status FROM jobs WHERE id=$1 AND source_type='aggregated'", [req.params.id]).catch(() => null);
+  if (!j) throw notFound('Listing not found.');
+  if (b.action !== 'approve' && b.action !== 'restore' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
+  const to = { approve: 'published', restore: 'published', reject: 'rejected', expire: 'expired' }[b.action];
+  if (b.action === 'approve' && j.status !== 'pending_approval') throw badRequest('Only held listings can be approved.');
+  await em.tx(async c => {
+    await c.query(
+      `UPDATE jobs SET status=$2::job_status, moderation_note=$3, updated_at=now(),
+          published_at = CASE WHEN $2::job_status='published' THEN coalesce(published_at, now()) ELSE published_at END,
+          verification_status = CASE WHEN $4 THEN 'active' WHEN $2::job_status='expired' THEN 'expired' ELSE verification_status END,
+          suspicious_reasons = CASE WHEN $5 THEN '{}' ELSE suspicious_reasons END
+        WHERE id=$1`, [j.id, to, b.note || null, b.action === 'restore', b.action === 'approve']);
+    await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || `admin: ${b.action}`]);
+  });
+  await audit(req, `collector.listing_${b.action}`, 'job', j.id, { note: b.note, title: j.title });
+  res.json({ ok: true, status: to });
+});
+
+// ---------- Categories ----------
+const categorySchema = z.object({
+  name: zReqText(60, 'Enter a name.'),
+  keywords: z.array(z.string().trim().toLowerCase().min(2).max(60)).max(80).default([]),
+  enabled: z.boolean().default(true),
+  sort: z.number().int().min(0).max(1000).default(100),
+});
+r.post('/categories', async (req, res) => {
+  const b = parse(categorySchema.extend({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,39}$/, 'Lowercase letters, numbers and dashes.') }), req.body);
+  const row = await em.one('INSERT INTO job_categories (slug, name, keywords, enabled, sort) VALUES ($1,$2,$3,$4,$5) RETURNING *', [b.slug, b.name, b.keywords, b.enabled, b.sort])
+    .catch(e => { if (e.code === '23505') throw conflict('A category with that id exists.'); throw e; });
+  await audit(req, 'collector.category_add', 'job_category', row.slug, b);
+  res.status(201).json({ category: row });
+});
+r.put('/categories/:slug', async (req, res) => {
+  const b = parse(categorySchema, req.body);
+  const row = await em.one('UPDATE job_categories SET name=$2, keywords=$3, enabled=$4, sort=$5, updated_at=now() WHERE slug=$1 RETURNING *', [req.params.slug, b.name, b.keywords, b.enabled, b.sort]);
+  if (!row) throw notFound('Category not found.');
+  await audit(req, 'collector.category_update', 'job_category', row.slug, b);
+  res.json({ category: row });
+});
+
+// ---------- Global settings (Super Admin) ----------
+r.put('/settings', requireSuperAdmin, async (req, res) => {
+  const b = parse(z.object({
+    enabled: z.boolean(),
+    moderation: z.enum(['none', 'suspicious', 'all']),
+    verify_batch: z.number().int().min(0).max(2000),
+    stale_days: z.number().int().min(3).max(120),
+    max_age_days: z.number().int().min(7).max(365),
+  }), req.body);
+  const before = await getSettings();
+  const value = { ...before, ...b };
+  await em.query("UPDATE collection_settings SET value=$1, updated_by=$2, updated_at=now() WHERE key='collection'", [value, req.admin.id]);
+  await audit(req, 'collector.settings_update', 'collection_settings', 'collection', { before, after: value });
+  res.json({ settings: value });
+});
+
+export default r;

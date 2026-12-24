@@ -185,3 +185,15 @@ const draw=()=>roots.forEach(drawOne);
 addEventListener('hashchange',()=>{if(!roots.length)return;draw();scrollTo(0,0);roots.forEach(x=>{if(!x.closest('[hidden]'))$('section:not([hidden]) h1',x).focus({preventScroll:true})})});
 draw();
 }
+// Site traffic for the admin dashboard: page views and clicks on links and buttons (their labels only, never what is typed).
+(()=>{if(!navigator.sendBeacon||!window.Blob)return;let v;try{v=localStorage.getItem('cjb_vid');if(!v){v=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem('cjb_vid',v)}}catch{v='s'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
+const q=[],here=()=>location.pathname+(location.hash.length<40?location.hash:'');
+const send=()=>{while(q.length)navigator.sendBeacon('/api/track',new Blob([JSON.stringify({visitor:v,events:q.splice(0,25)})],{type:'application/json'}))};
+let ref=null;try{const r=new URL(document.referrer);if(r.origin!==location.origin)ref=r.origin+r.pathname}catch{}
+q.push({kind:'view',path:here(),referrer:ref});
+addEventListener('hashchange',()=>q.push({kind:'view',path:here()}));
+document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('a,button,summary,[role=button],[role=tab]');if(!el)return;
+const label=(el.getAttribute('aria-label')||el.textContent||'').replace(/\s+/g,' ').trim().slice(0,80)||el.tagName.toLowerCase();
+const href=el.tagName==='A'?(el.getAttribute('href')||'').split('?')[0].slice(0,100):'';
+q.push({kind:'click',path:here(),target:href&&!/^javascript:/i.test(href)?label+' → '+href:label});if(q.length>=10)send()},true);
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')send()});addEventListener('pagehide',send);setInterval(send,15000)})();

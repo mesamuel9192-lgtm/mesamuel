@@ -8,7 +8,7 @@ import { searchJobs, caregiverForMatching, storeScores } from '../services/jobs.
 import { background } from '../lib/background.js';
 import { ipArea, milesBetween } from './geo.js';
 import { searchOrigin } from '../services/geo.js';
-import { refreshArea, nearbyExternal, externalConfigured, attributions } from '../services/externalJobs.js';
+import { nearbyExternal, externalOut, sourceCredits } from '../services/externalJobs.js';
 import { nearbyRestaurants, RESTAURANT_SOURCE } from '../services/restaurants.js';
 
 /**
@@ -60,7 +60,8 @@ r.get('/caregiver/dishwashing-jobs', requireRole('caregiver'), async (req, res) 
   const radius = await searchRadius({ radius: req.query.radius ?? cg.max_travel_miles });
   const shift = SHIFTS.includes(req.query.shift) ? req.query.shift : null;
 
-  const rows = (await searchJobs({ category: 'dishwashing' }, { origin, radius, excludeAppliedBy: req.user.id }))
+  // Direct employer jobs here; external listings come from /api/external-jobs (shown in their own section).
+  const rows = (await searchJobs({ category: 'dishwashing', source: 'employer' }, { origin, radius, excludeAppliedBy: req.user.id }))
     .filter(j => !shift || DAYS.some(d => (j.schedule?.[d] || []).includes(shift)));
   const weights = await getWeights('jobs');
   const results = rows.map(row => {
@@ -89,20 +90,14 @@ r.get('/caregiver/dishwashing-jobs', requireRole('caregiver'), async (req, res) 
 
 /**
  * GET /api/external-jobs?zip=&radius=   (public, no sign-in)
- * Dishwashing jobs from other job sites (Jooble, Adzuna) near a ZIP code, nearest first. They are listings, not
- * jobs on this site: each one links to the original ad, where people apply. If the area isn't fresh it is fetched now (waiting a few seconds at most; the rest finishes in the background).
+ * External dishwashing listings near a ZIP code, nearest first: collected from authorized sources into the unified
+ * jobs table (see collector/). Each one is applied to on the employer's own site, never here.
  */
 r.get('/external-jobs', async (req, res) => {
   const origin = await searchOrigin({ zip: req.query.zip });
   const radius = await searchRadius({ radius: req.query.radius });
-  const configured = externalConfigured();
-  if (configured) {
-    const work = background(() => refreshArea(req.query.zip), 'external jobs refresh');
-    await Promise.race([work, new Promise(ok => setTimeout(ok, 6000))]);
-  }
-  const results = configured ? await nearbyExternal(origin, radius) : [];
-  res.set('Cache-Control', 'no-store');
-  res.json({ configured, sources: attributions(), origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: results.length, results });
+  const [rows, sources] = await Promise.all([nearbyExternal(origin, radius), sourceCredits()]);
+  res.json({ configured: sources.length > 0, sources, origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: rows.length, results: rows.map(externalOut) });
 });
 
 /**

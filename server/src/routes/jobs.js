@@ -11,7 +11,7 @@ import { jobCard, ownJob, JOB_CARD_SQL } from '../services/present.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
 import {
   searchJobs, getJobRow, caregiverForMatching, storeScores, rankCaregiversForJob,
-  notifyMatchingCaregivers, jobRowsByIds, JOB_FROM, OPEN_JOB,
+  notifyMatchingCaregivers, jobRowsByIds, JOB_FROM, OPEN_JOB, jobIsOpen,
 } from '../services/jobs.js';
 import { getSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
@@ -56,6 +56,11 @@ async function defaultOrigin(user) {
 }
 
 // ---------- Public job search ----------
+/** GET /api/job-categories: the enabled job categories (configurable in Admin → Job collection), for the search filter. */
+r.get('/job-categories', async (_req, res) => {
+  res.json({ results: await em.many('SELECT slug, name FROM job_categories WHERE enabled ORDER BY sort, name') });
+});
+
 r.get('/jobs/nearby', async (req, res) => {
   const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
   const radius = await searchRadius(req.query);
@@ -71,7 +76,7 @@ r.get('/jobs/map', async (req, res) => {
   const rows = await searchJobs(req.query, { origin, radius, limit: 500 });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
-    points: rows.map(x => { const c = jobCard(x); return { id: c.id, title: c.title, employer: c.employer.name, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, pay: c.pay }; }),
+    points: rows.map(x => { const c = jobCard(x); return { id: c.id, title: c.title, employer: c.employer.name, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, pay: c.pay, sourceType: c.sourceType, source: c.external?.source || null }; }),
   });
 });
 
@@ -79,10 +84,12 @@ r.get('/jobs/:id', async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
   const row = await getJobRow(req.params.id);
   const isOwner = row && req.user?.id === row.employer_id;
-  const open = row && row.status === 'published' && (!row.deadline || row.deadline >= new Date().toISOString().slice(0, 10));
+  const open = jobIsOpen(row);
   if (!row || (!open && !isOwner && !['paused', 'filled', 'expired'].includes(row.status))) throw notFound('Job not found.');
   const job = isOwner ? ownJob(row) : jobCard(row, { full: true });
   job.acceptingApplications = !!open;
+  // External listings are applied to on the employer's own site, never through Care Job Board.
+  job.appliesHere = row.application_type === 'internal';
   if (req.user?.role === 'caregiver') {
     const cg = await caregiverForMatching(req.user.id);
     if (cg?.lat != null) {
@@ -99,6 +106,17 @@ r.get('/jobs/:id', async (req, res) => {
 });
 
 /**
+ * GET /api/jobs/:id/apply-external: an external listing's application page on the employer's own site.
+ * A redirect (not a form): Care Job Board does not submit or record external applications.
+ */
+r.get('/jobs/:id/apply-external', async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
+  const row = await getJobRow(req.params.id);
+  if (!row || row.application_type !== 'external' || !jobIsOpen(row) || !/^https?:\/\//.test(row.application_url || '')) throw notFound('This listing is no longer available.');
+  res.redirect(302, row.application_url);
+});
+
+/**
  * The employer behind a job: who they are, their open positions, and the contact details this viewer may see
  * (decided on the server, see services/employerInfo.js). Open jobs only, or the employer's own.
  */
@@ -108,6 +126,7 @@ r.get('/jobs/:id/employer', async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const open = row && row.status === 'published' && (!row.deadline || row.deadline >= today);
   if (!row || (!open && req.user?.id !== row.employer_id)) throw notFound('Job not found.');
+  if (row.source_type === 'aggregated') throw notFound('This is an external listing: contact details are on the employer\'s own site.');
   if (!(await em.one("SELECT 1 FROM users WHERE id=$1 AND status='active'", [row.employer_id]))) throw notFound('Job not found.');
   res.json(await employerInfo(row, req.user));
 });
