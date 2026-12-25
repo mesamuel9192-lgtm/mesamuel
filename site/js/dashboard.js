@@ -591,8 +591,8 @@
   const CAT_COVER = {
     'restaurant-food-service': 'images/cat-restaurant.jpg', 'cleaning-janitorial': 'images/cat-cleaning.jpg', 'warehouse-distribution': 'images/cat-warehouse.jpg',
     'retail-grocery': 'images/cat-retail.jpg', 'hotel-hospitality': 'images/cat-hotel.jpg', 'general-labor-construction': 'images/cat-construction.jpg',
-    'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/care-child.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg',
-    'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/care-pet.jpg',
+    'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/cat-education.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg', 'manufacturing-production': 'images/cat-manufacturing.jpg', 'security-building-services': 'images/cat-security.jpg', 'office-administrative': 'images/cat-office.jpg', 'automotive-car-services': 'images/cat-automotive.jpg', 'waste-recycling': 'images/cat-waste.jpg',
+    'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/cat-personal.jpg',
   };
   const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'images/hero-poster.jpg';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">

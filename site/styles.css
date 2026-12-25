@@ -1201,3 +1201,20 @@ body:not(.acct) .top.solid{background:linear-gradient(90deg,#1f4bd8,#2a3cc4);box
 @media(max-width:700px){.hero.cover.hero-video{min-height:max(560px,100svh)}}
 html:has(body:not(.acct) header.top){scroll-padding-top:88px}
 body:not(.acct) :is(.toc,.map,.detail-side){top:84px}
+
+/* Job category description (home page) */
+.dlg.jc-about{padding:0;width:min(720px,calc(100vw - 24px));overflow:auto}
+.jc-about-img{display:block;width:100%;aspect-ratio:16/7;object-fit:cover}
+.jc-about-body{padding:22px 26px 24px}
+.jc-about-body h2{margin:0 0 10px;font-size:28px}
+.jc-about-body h3{font-size:17px;margin:18px 0 8px}
+.jc-about-body p{margin:0;line-height:1.6}
+.jc-about-tags{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.jc-about-tags li{background:var(--primary-soft);color:var(--green-dark);border-radius:99px;padding:5px 12px;font-size:14px;font-weight:600}
+.jc-about-list{margin:0;padding-left:20px;line-height:1.7}
+.jc-about-body .hint{margin-top:16px}
+.jc-media{position:relative}
+.jc-blurb{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:14px;background:linear-gradient(180deg,rgba(11,22,68,.25),rgba(11,22,68,.92));color:#fff;font-size:13.5px;line-height:1.4;opacity:0;transition:opacity .2s}
+.jc-blurb em{font-style:normal;font-weight:700;font-size:12.5px;color:#ffb38a}
+.jc:hover .jc-blurb,.jc:focus-visible .jc-blurb{opacity:1}
+@media(hover:none){.jc-blurb{display:none}}

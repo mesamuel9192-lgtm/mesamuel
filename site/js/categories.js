@@ -10,7 +10,9 @@
     'restaurant-food-service': 'cat-restaurant.jpg', 'cleaning-janitorial': 'cat-cleaning.jpg',
     'warehouse-distribution': 'cat-warehouse.jpg', 'retail-grocery': 'cat-retail.jpg', 'hotel-hospitality': 'cat-hotel.jpg',
     'general-labor-construction': 'cat-construction.jpg', 'healthcare-support': 'cat-healthcare.jpg',
-    'childcare-education': 'care-child.jpg', 'agriculture-outdoor': 'cat-outdoor.jpg', 'personal-community-services': 'care-pet.jpg',
+    'childcare-education': 'cat-education.jpg', 'agriculture-outdoor': 'cat-outdoor.jpg', 'personal-community-services': 'cat-personal.jpg',
+    'manufacturing-production': 'cat-manufacturing.jpg', 'security-building-services': 'cat-security.jpg', 'office-administrative': 'cat-office.jpg',
+    'automotive-car-services': 'cat-automotive.jpg', 'waste-recycling': 'cat-waste.jpg',
   };
   const DRIVE = ['drive-taxi.jpg', 'drive-van.jpg', 'drive-shuttle.jpg'];
   const ICON = {
@@ -54,9 +56,41 @@
     }, 3000);
   }
 
+  /** Clicking a category card first explains the job type, with a button to the live search. Ctrl/middle click still
+   *  opens the search directly (the card stays a normal link). */
+  function aboutDialog(results) {
+    const ABOUT = window.CJB_CATEGORY_ABOUT || {};
+    let dlg = $('#jc-about');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'jc-about'; dlg.className = 'dlg jc-about'; dlg.setAttribute('aria-labelledby', 'jc-about-h'); document.body.append(dlg); }
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+    grid.addEventListener('click', e => {
+      const card = e.target.closest('a.jc[data-cat]');
+      if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      const c = results.find(x => x.slug === card.dataset.cat), a = ABOUT[card.dataset.cat];
+      if (!c || !a) return;
+      e.preventDefault();
+      const photo = c.slug === 'transportation-delivery' ? DRIVE[1] : PHOTO[c.slug];
+      dlg.innerHTML = html`<div class="jc-about-in">
+        ${photo ? raw(html`<img class="jc-about-img" src="images/${photo}" alt="" decoding="async">`) : ''}
+        <div class="jc-about-body">
+          <h2 id="jc-about-h">${c.name}</h2>
+          <p>${a.text}</p>
+          <h3>Common jobs</h3><ul class="jc-about-tags">${a.jobs.map(j => raw(html`<li>${j}</li>`))}</ul>
+          <h3>What employers often look for</h3><ul class="jc-about-list">${a.skills.map(s => raw(html`<li>${s}</li>`))}</ul>
+          <p class="hint">Pay, schedule and requirements are different for every job. Check each job listing for the details.</p>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button><a class="btn main" href="${jobsUrl(c.slug)}">See open ${c.name} jobs</a></div>
+        </div></div>`;
+      dlg.showModal();
+    });
+  }
+
   api.get('/api/job-categories').then(({ results }) => {
-    grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}">${raw(media(c))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
+    const ABOUT = window.CJB_CATEGORY_ABOUT || {};
+    // Hovering (or keyboard focus) shows the first sentence of the description over the photo.
+    const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
+    grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}" data-cat="${c.slug}">${raw(media(c).replace(/<\/span>$/, blurb(c) + '</span>'))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
     slider();
+    aboutDialog(results);
     const t = results.find(c => c.slug === 'transportation-delivery');
     if (!drive || !t || !t.jobTypes.length) return;
     $('#drive-list').innerHTML = t.jobTypes.map(j => html`<li><a href="${jobsUrl(t.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');

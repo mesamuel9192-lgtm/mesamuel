@@ -140,3 +140,15 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 ## Job category photos (supplied by the site owner)
 
 cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-outdoor.jpg, cat-construction.jpg, cat-hotel.jpg, cat-healthcare.jpg, drive-taxi.jpg, drive-van.jpg, drive-shuttle.jpg: sample photos provided by the site owner (Dec 2026), cropped and saved as JPEG.
+
+## More job category photos (added Dec 25, 2026)
+
+| File | Photo | Photographer | License |
+| --- | --- | --- | --- |
+| `cat-personal.jpg` | [barber uses clippers to line up hair](https://www.shopify.com/stock-photos/photos/barber-uses-clippers-to-line-up-hair) | see photo page | Burst (free commercial use) |
+| `cat-education.jpg` | [canada learning code instructor](https://www.shopify.com/stock-photos/photos/canada-learning-code-instructor) | see photo page | Burst (free commercial use) |
+| `cat-office.jpg` | [business meeting in office for team](https://www.shopify.com/stock-photos/photos/business-meeting-in-office-for-team) | see photo page | Burst (free commercial use) |
+| `cat-security.jpg` | [key in hand unlocking door](https://www.shopify.com/stock-photos/photos/key-in-hand-unlocking-door) | see photo page | Burst (free commercial use) |
+| `cat-waste.jpg` | [a mix of public recycling bins at the side of a steep road](https://www.shopify.com/stock-photos/photos/a-mix-of-public-recycling-bins-at-the-side-of-a-steep-road) | see photo page | Burst (free commercial use) |
+| `cat-manufacturing.jpg` | [Tools People](https://stocksnap.io/photo/ERNYCFWP8I) | m0851 | CC0 (StockSnap) |
+| `cat-automotive.jpg` | [Car Garage](https://stocksnap.io/photo/D3AFE4D6F8) | Leeroy | CC0 (StockSnap) |
