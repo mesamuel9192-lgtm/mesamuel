@@ -1218,3 +1218,6 @@ body:not(.acct) :is(.toc,.map,.detail-side){top:84px}
 .jc-blurb em{font-style:normal;font-weight:700;font-size:12.5px;color:#ffb38a}
 .jc:hover .jc-blurb,.jc:focus-visible .jc-blurb{opacity:1}
 @media(hover:none){.jc-blurb{display:none}}
+/* Logo shows the icon only; the name stays for screen readers. */
+.wm{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.logo .mark,a .mark{height:44px}
