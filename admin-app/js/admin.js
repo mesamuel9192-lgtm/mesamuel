@@ -287,7 +287,7 @@
     const id = 'pb' + Math.random().toString(36).slice(2, 8);
     const bar = (r, i) => {
       const hgt = Math.max(bw, (r.n / top) * ih), y0 = T + ih - hgt;
-      const fill = i === peak ? '#0b0b0f' : pale ? '#fbd9ef' : color;
+      const fill = i === peak ? '#ff9a6e' : pale ? '#4a3346' : color;
       return `<rect class="bar" data-i="${i}" x="${(x(i) - bw / 2).toFixed(1)}" y="${y0.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="${(bw / 2).toFixed(1)}" fill="${fill}" ${!r.n ? 'opacity=".35"' : ''}/>`;
     };
     const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" id="${id}" tabindex="0">
@@ -469,7 +469,7 @@
       const visitors = d.traffic ? pillBars(d.traffic.visitors.points.map(p => ({ label: shortDay(p.day), full: shortDay(p.day), n: p.n })), { label: `Visitors per day, last ${days} days`, pale: true, valueLabel: 'Visitors', w: 560 }) : null;
       const kinds = d.jobs ? donut([{ label: 'Direct', n: d.jobs.kinds.direct, color: '#2f4ff0' }, { label: 'External', n: d.jobs.kinds.external, color: '#16b4ec' }, { label: 'Held', n: d.jobs.kinds.held, color: '#f26b3a' }], { label: 'Jobs on the board' }) : null;
       const pairs = d.traffic ? pairBars(d.traffic.views.points.map((p, i) => ({ day: p.day, views: p.n, clicks: d.traffic.clicks.points[i].n })), [{ key: 'views', label: 'Page views', color: '#2f4ff0' }, { key: 'clicks', label: 'Clicks', color: '#16b4ec' }], { label: `Page views and clicks per day, last ${days} days` }) : null;
-      const AV = ['#2f4ff0', '#16b4ec', '#f26b3a', '#0b0b0f'];
+      const AV = ['#2f4ff0', '#16b4ec', '#f26b3a', '#8b5cf6'];
       const initials = t => String(t || '?').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
       const color = t => AV[[...String(t)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
       const panel = (title, sub, body, right = '') => `<section class="panel">${panelHead('dashboard', title, sub, right)}${body}</section>`;
@@ -522,7 +522,7 @@
         visitor: { label: 'Visitor (not signed in)', color: '#16b4ec' },
         'member-visit': { label: 'Signed-in member viewing', color: '#f26b3a' },
         'sign-in': { label: 'Member sign-in', color: '#2f4ff0' },
-        'admin-sign-in': { label: 'Admin sign-in', color: '#0b0b0f' },
+        'admin-sign-in': { label: 'Admin sign-in', color: '#c9ccd6' },
       };
       const keep = p => show === 'all' || (show === 'visitors' && p.kind === 'visitor') || (show === 'members' && p.kind === 'member-visit')
         || (show === 'signins' && (p.kind === 'sign-in' || p.kind === 'admin-sign-in')) || (show === 'flagged' && p.flags.length);
