@@ -18,7 +18,7 @@
     form.elements.special.value = mode === 'special' ? '1' : '';
     form.elements.care.value = mode === 'care' ? '1' : '';
     form.elements.payMax.innerHTML = (mode === 'special'
-      ? [['', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr'], ['any', 'Any pay']]
+      ? [['', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr'], ['unlisted', 'Pay not listed'], ['any', 'Any pay']]
       : [['', 'Any pay'], ['25', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr']]).map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
     // Special Jobs: the job category takes the place of "Type of care" in the main row.
     if (mode === 'special') {
@@ -104,7 +104,7 @@
       const base = type === 'jobs' ? '/api/jobs' : '/api/caregivers';
       const [list, pts] = await Promise.all([api.get(`${base}/nearby?${q}`), api.get(`${base}/map?${q}`)]);
       $('#s-count').textContent = `${list.total} ${type === 'jobs' ? (list.total === 1 ? 'job' : 'jobs') : (list.total === 1 ? 'caregiver' : 'caregivers')} within ${list.radius} miles of ${list.origin.label}`;
-      results.innerHTML = list.results.length ? list.results.map(type === 'jobs' ? jobCardHtml : cgCardHtml).join('')
+      results.innerHTML = list.results.length ? (type === 'jobs' ? CJB.payGroups(list.results, jobCardHtml, { apart: q.get('special') === '1' && q.get('payMax') !== 'unlisted' }) : list.results.map(cgCardHtml).join(''))
         : html`<div class="empty"><p><b>No ${type === 'jobs' ? 'jobs' : 'caregivers'} found here yet.</b></p><p>Try a larger distance or fewer filters.</p></div>`;
       map?.show(list.origin, list.radius, pts.points,
         p => type === 'jobs'

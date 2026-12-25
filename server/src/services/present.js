@@ -57,7 +57,7 @@ export const JOB_CARD_SQL = `
   src.name AS source_name, src.kind AS source_kind`;
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
-const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', rss: 'RSS feed', authorized_api: 'Job search API' };
+const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API' };
 
 export function jobCard(r, { full = false } = {}) {
   const card = {

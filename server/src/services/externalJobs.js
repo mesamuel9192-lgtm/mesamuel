@@ -14,6 +14,7 @@ export function sourceUrl(kind, identifier, config = {}) {
     case 'greenhouse': return `https://job-boards.greenhouse.io/${encodeURIComponent(identifier)}`;
     case 'lever': return `https://jobs.lever.co/${encodeURIComponent(identifier)}`;
     case 'ashby': return `https://jobs.ashbyhq.com/${encodeURIComponent(identifier)}`;
+    case 'smartrecruiters': return `https://careers.smartrecruiters.com/${encodeURIComponent(identifier)}`;
     case 'rss': try { return new URL(identifier).origin; } catch { return null; }
     case 'authorized_api': return { jooble: 'https://jooble.org', usajobs: 'https://www.usajobs.gov' }[identifier] || null;
     default: return null;

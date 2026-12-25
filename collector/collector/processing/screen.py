@@ -51,3 +51,35 @@ def hold_for_review(job: NormalizedJob, *, moderation: str, source_requires_revi
     if source_requires_review or moderation == "all":
         return True
     return moderation == "suspicious" and bool(job.suspicious_reasons)
+
+
+# ---------- Special Jobs screen: US, onsite, non-IT, pay up to the cap ----------
+IT_TITLE = re.compile(r"\b(software|developer|programmer|devops|sre|cloud|data (?:engineer|scientist|analyst)|machine learning|"
+                      r"\bml\b|\bai\b|artificial intelligence|cyber ?security|information security|network engineer|systems? engineer|"
+                      r"systems? administrator|sysadmin|full[ -]?stack|front[ -]?end|back[ -]?end|web developer|it support|it specialist|"
+                      r"help ?desk|\bit\b(?= (?:technician|manager|analyst|administrator|director))|database|architect|qa engineer|"
+                      r"product manager|scrum|salesforce|sap |erp |\.net|java|python|kubernetes|firmware|embedded)\b", re.I)
+
+
+def looks_like_it(title: str) -> bool:
+    """Software, data and IT job titles: not Special Jobs (onsite, non-IT work)."""
+    return bool(IT_TITLE.search(title or ""))
+
+
+def outside_special(job: NormalizedJob, *, pay_cap: float = 25.0) -> str | None:
+    """Why a listing is not a Special Job (None if it is). Jobs that don't show their pay are kept: the site lists
+    them apart as "Pay not listed"."""
+    if job.country != "US" or not job.state:
+        return "outside the US"
+    if job.remote:
+        return "remote"
+    if looks_like_it(job.title):
+        return "IT job"
+    if not job.category:
+        return "no matching job category"
+    low = job.pay_min if job.pay_min is not None else job.pay_max
+    if low is not None:
+        hourly = low / 2080 if job.pay_unit == "year" else low
+        if hourly > pay_cap:
+            return f"pay starts above ${pay_cap:g}/hour"
+    return None

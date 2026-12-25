@@ -48,6 +48,10 @@ function sortJobs(cards, sort) {
   return by ? cards.sort(by) : cards;
 }
 
+/** Special Jobs: jobs that show pay first, then the ones that don't (kept apart, in the same order otherwise). */
+const noPay = c => c.pay.min == null && c.pay.max == null;
+const payListedFirst = (cards, q) => (q.special === '1' || q.special === 'true' ? [...cards.filter(c => !noPay(c)), ...cards.filter(noPay)] : cards);
+
 /** Where a signed-in caregiver's searches start when they don't give a ZIP. */
 async function defaultOrigin(user) {
   if (user?.role !== 'caregiver') return null;
@@ -68,7 +72,7 @@ r.get('/jobs/nearby', async (req, res) => {
   const radius = await searchRadius(req.query);
   const { page, pageSize, offset } = paging(req.query);
   const rows = await searchJobs(req.query, { origin, radius });
-  const cards = sortJobs(await withMatches(rows, req.user, radius), req.query.sort || (req.user?.role === 'caregiver' ? 'match' : 'distance'));
+  const cards = payListedFirst(sortJobs(await withMatches(rows, req.user, radius), req.query.sort || (req.user?.role === 'caregiver' ? 'match' : 'distance')), req.query);
   res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
 });
 
@@ -144,10 +148,10 @@ r.get('/caregiver/recommended-jobs', caregiverOnly, async (req, res) => {
   if (q.allCategories !== 'true' && !q.category && cg.care_categories.length) q.category = cg.care_categories;
   const rows = await searchJobs(q, { origin, radius, excludeAppliedBy: req.user.id });
   const weights = await getWeights('jobs');
-  const results = rows.map(row => {
+  const results = payListedFirst(rows.map(row => {
     const m = scoreMatch(row, cg, { distanceMiles: row.distance_miles, radius, weights });
     return { ...jobCard(row), match: { score: m.score, reasons: m.reasons, gaps: m.gaps, factors: m.factors } };
-  }).sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles);
+  }).sort((a, b) => b.match.score - a.match.score || a.distanceMiles - b.distanceMiles), q);
   background(storeScores(results.map(j => ({ jobId: j.id, caregiverId: req.user.id, score: j.match.score, factors: j.match.factors }))), 'store scores');
   const { page, pageSize, offset } = paging(req.query);
   res.json({

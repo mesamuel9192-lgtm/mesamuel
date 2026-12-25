@@ -1,5 +1,5 @@
 """Source adapters: each returns a FetchResult of RawJob listings from one authorized source."""
-from . import ashby, authorized_api, greenhouse, lever, rss
+from . import ashby, authorized_api, greenhouse, lever, rss, smartrecruiters
 
 
 def fetch(source: dict, client, ctx):
@@ -10,6 +10,8 @@ def fetch(source: dict, client, ctx):
         return lever.fetch(source, client)
     if kind == "ashby":
         return ashby.fetch(source, client)
+    if kind == "smartrecruiters":
+        return smartrecruiters.fetch(source, client)
     if kind == "rss":
         return rss.fetch(source, client)
     if kind == "authorized_api":

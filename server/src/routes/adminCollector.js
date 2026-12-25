@@ -15,7 +15,10 @@ const r = Router();
 const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'rss', 'authorized_api'];
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api'];
+/** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
+const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
+const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
 export const AUTHORIZED_APIS = ['jooble', 'usajobs'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
 
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
@@ -62,6 +65,8 @@ const sourceSchema = z.object({
     category: z.string().regex(/^[a-z0-9-]{2,40}$/).optional(),
     complete: z.boolean().optional(),
     location: z.string().trim().max(120).optional(),
+    specialOnly: z.boolean().optional(),
+    maxDetails: z.number().int().min(10).max(1000).optional(),
   }).default({}),
   termsNote: zText(1000).nullable().optional(),
   enabled: z.boolean().default(true),
@@ -70,6 +75,12 @@ const sourceSchema = z.object({
 }).superRefine((b, ctx) => {
   const id = b.identifier.trim();
   if (['greenhouse', 'lever', 'ashby'].includes(b.kind) && !/^[A-Za-z0-9._-]{2,100}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the board name only, for example "acme" from boards.greenhouse.io/acme.' });
+  if (b.kind === 'smartrecruiters') {
+    const ids = srIds(id);
+    const bad = ids.filter(x => !SR_ID.test(x));
+    if (!ids.length || bad.length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Enter SmartRecruiters company identifiers, for example "AcmeFoods" from jobs.smartrecruiters.com/AcmeFoods${bad.length ? ` (not valid: ${bad.join(', ')})` : ''}.` });
+    if (ids.length > 50) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Add at most 50 companies at a time.' });
+  }
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
   if (b.kind === 'authorized_api' && id === 'usajobs' && !(b.config.keywords || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
@@ -87,6 +98,20 @@ async function checkZips(zips) {
 r.post('/sources', async (req, res) => {
   const b = parse(sourceSchema, req.body);
   await checkZips(b.config.zips);
+  // SmartRecruiters: one source per employer identifier, so each has its own status, errors and backoff.
+  const ids = b.kind === 'smartrecruiters' ? srIds(b.identifier) : [];
+  if (ids.length > 1) {
+    const created = [], existing = [];
+    for (const id of ids) {
+      const row = await em.one(
+        `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, requires_review, interval_hours, created_by)
+         VALUES ($1,'smartrecruiters',$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (kind, identifier) DO NOTHING RETURNING *`,
+        [`${b.name} (${id})`.slice(0, 120), id, b.config, b.termsNote || null, b.enabled, b.requiresReview, b.intervalHours, req.admin.id]);
+      if (row) { created.push(row); await audit(req, 'collector.source_add', 'job_source', row.id, { ...b, identifier: id }); } else existing.push(id);
+    }
+    return res.status(201).json({ sources: created, existing });
+  }
+  if (ids.length === 1) b.identifier = ids[0];
   const row = await em.one(
     `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, requires_review, interval_hours, created_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
@@ -101,6 +126,11 @@ r.put('/sources/:id', async (req, res) => {
   await checkZips(b.config.zips);
   const before = await em.one('SELECT * FROM job_sources WHERE id=$1', [Number(req.params.id) || 0]);
   if (!before) throw notFound('Source not found.');
+  if (b.kind === 'smartrecruiters') {
+    const ids = srIds(b.identifier);
+    if (ids.length !== 1) throw badRequest('A saved source is one SmartRecruiters company. Add other companies as new sources.', { identifier: 'Enter one company identifier.' });
+    b.identifier = ids[0];
+  }
   const row = await em.one(
     `UPDATE job_sources SET name=$2, kind=$3, identifier=$4, config=$5, terms_note=$6, enabled=$7, requires_review=$8, interval_hours=$9,
         consecutive_failures = CASE WHEN $7 AND NOT enabled THEN 0 ELSE consecutive_failures END,

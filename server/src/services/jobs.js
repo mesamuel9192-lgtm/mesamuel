@@ -73,7 +73,9 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   if (special) where.push(`j.category IS NOT NULL AND NOT (j.source_type = 'employer' AND j.care_category::text = ANY('{${FAMILY_CARE.join(',')}}'::text[]))`);
   if (q.care === '1' || q.care === 'true') where.push(`j.source_type = 'employer' AND j.care_category::text = ANY('{${[...FAMILY_CARE, 'housekeeping'].join(',')}}'::text[])`);
   // Pay cap (hourly; yearly pay / 2080): hides jobs whose listed pay starts above it. Jobs without pay stay.
-  const payCap = q.payMax === 'any' ? null : Number(q.payMax) > 0 ? Number(q.payMax) : special ? 25 : null;
+  // payMax=unlisted: only the jobs that don't show pay (the site lists them apart from jobs with pay).
+  if (q.payMax === 'unlisted') where.push('j.pay_min IS NULL AND j.pay_max IS NULL');
+  const payCap = ['any', 'unlisted'].includes(q.payMax) ? null : Number(q.payMax) > 0 ? Number(q.payMax) : special ? 25 : null;
   if (payCap) add(`(${HOURLY_LOW} IS NULL OR ${HOURLY_LOW} <= ?)`, payCap);
   if (q.skills) add('lower((j.skills || j.preferred_skills)::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.day && DAYS.includes(q.day)) add('jsonb_exists(j.schedule, ?)', q.day);

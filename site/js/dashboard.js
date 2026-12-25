@@ -308,7 +308,7 @@
     ['ft', 'Full-time', { employmentType: 'full_time' }], ['pt', 'Part-time', { employmentType: 'part_time' }],
     ['drive', 'Driving jobs', { jobCategory: 'transportation-delivery' }],
   ];
-  const PAY = [['', 'Pay to $25/hr'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['any', 'Any pay']];
+  const PAY = [['', 'Pay to $25/hr'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['unlisted', 'Pay not listed'], ['any', 'Any pay']];
   const jbPopup = p => `<div class="pop jb-pop"><span class="jb-pop-ic">${BRIEF}</span><div><b>${esc(p.j.title)}</b><span class="jb-pop-co">${esc(p.j.employer?.name || '')}</span>
     <span class="jb-pop-meta">${p.j.distanceMiles != null ? `<i>${esc(miles(p.j.distanceMiles))}</i>` : ''}<i>${esc(pay(p.j.pay))}</i>${p.j.employmentType ? `<i>${esc(EMPLOYMENT[p.j.employmentType] || '')}</i>` : ''}</span>
     <a class="btn sun sm" href="job.html?id=${esc(p.id)}">View job ›</a></div></div>`;
@@ -342,11 +342,11 @@
         ? html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`
         : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`);
       const none = empty('No jobs match here yet.', '<a class="btn line" href="#home?radius=100">Search 100 miles</a>');
-      let body;
+      let body; const apart = q.get('payMax') !== 'unlisted';
       if (!r.results.length) body = none;
-      else if (look.layout === 'cards') body = `<div class="jb-grid">${r.results.map(j => jobTile(j, actions(j))).join('')}</div>`;
-      else if (look.layout === 'list') body = `<div class="jb-list">${r.results.map(j => jbRow(j, actions(j))).join('')}</div>`;
-      else body = splitView(r.results.map(j => jobTile(j, actions(j))).join(''), 'Map of jobs near you');
+      else if (look.layout === 'cards') body = `<div class="jb-grid">${CJB.payGroups(r.results, j => jobTile(j, actions(j)), { apart })}</div>`;
+      else if (look.layout === 'list') body = `<div class="jb-list">${CJB.payGroups(r.results, j => jbRow(j, actions(j)), { apart })}</div>`;
+      else body = splitView(CJB.payGroups(r.results, j => jobTile(j, actions(j)), { apart }), 'Map of jobs near you');
       main.innerHTML = hero + sum + body;
       main.dataset.layout = look.layout;
       if (r.results.length && look.layout === 'map') {

@@ -267,6 +267,14 @@
   const fitClass = s => (s >= 75 ? 'hi' : s >= 50 ? 'mid' : 'lo');
   const pinHtml = p => `<span class="pin ${p.score != null ? fitClass(p.score) : 'dot'}${p.kind === 'web' ? ' web' : p.kind === 'place' ? ' place' : ''}">${p.score != null ? p.score + '%' : ''}</span>`;
   // Job board pins (job seeker's Find jobs): an orange briefcase, like a map of local jobs.
+  /** Job cards, with the jobs that don't show pay set apart under their own heading (Special Jobs). */
+  const noPay = j => j.pay && j.pay.min == null && j.pay.max == null;
+  const payGroups = (jobs, card, { apart = true } = {}) => {
+    const i = apart ? jobs.findIndex(noPay) : -1;
+    if (i < 0) return jobs.map(card).join('');
+    const head = '<div class="pay-apart" role="heading" aria-level="3"><b>Pay not listed</b><span>These employers didn\'t publish a wage. Check the pay before you apply.</span></div>';
+    return jobs.slice(0, i).map(card).join('') + head + jobs.slice(i).map(card).join('');
+  };
   const BRIEF_PIN = '<span class="pin brief"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M4 13h16"/></svg></span>';
   const pinFor = p => (p.kind === 'brief' ? BRIEF_PIN : pinHtml(p));
   // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
@@ -576,7 +584,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker,
+    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

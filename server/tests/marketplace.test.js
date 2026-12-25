@@ -70,6 +70,20 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     } finally { await em().query('DELETE FROM jobs WHERE id = ANY($1)', [[extra, unsorted]]); }
   });
 
+  test('Special Jobs: jobs that show pay come first; jobs without pay are kept apart and can be listed alone', async () => {
+    const nopay = await externalJob(source, 'a8', { title: 'Prep cook', care: 'other', category: 'restaurant-food-service', zip: '60614' });
+    await em().query('UPDATE jobs SET pay_min=NULL, pay_max=NULL WHERE id=$1', [nopay]);
+    try {
+      const r = (await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&sort=distance')).body.results;
+      const firstNoPay = r.findIndex(j => j.pay.min == null && j.pay.max == null);
+      assert.ok(firstNoPay > 0, 'some jobs show pay, and they come first');
+      assert.ok(r.slice(firstNoPay).every(j => j.pay.min == null && j.pay.max == null), 'every job after the first without pay also has none');
+      const only = (await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=unlisted')).body.results;
+      assert.ok(only.length && only.every(j => j.pay.min == null && j.pay.max == null));
+      assert.ok(only.some(j => j.title === 'Prep cook'));
+    } finally { await em().query('DELETE FROM jobs WHERE id=$1', [nopay]); }
+  });
+
   test('search shows both kinds together, each labelled, and only open, approved listings', async () => {
     const r = await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
     const byId = new Map(r.body.results.map(j => [j.id, j]));
@@ -187,6 +201,23 @@ describe('Admin → Job collection', { skip }, () => {
     assert.equal((await staff.post(`/api/admin/collector/sources/${source}/run`)).status, 200);
     const logged = await db.admin.many("SELECT action FROM audit_logs WHERE action LIKE 'collector.%' ORDER BY id");
     assert.deepEqual(logged.map(x => x.action), ['collector.source_add', 'collector.source_update', 'collector.source_run']);
+  });
+
+  test('SmartRecruiters: several employer identifiers at once, one source each; duplicates and bad identifiers are refused', async () => {
+    const terms = 'SmartRecruiters public Posting API; employer allows reuse of its postings';
+    const bad = await staff.post('/api/admin/collector/sources', { name: 'SR', kind: 'smartrecruiters', identifier: 'Good, bad/one', termsNote: terms });
+    assert.equal(bad.status, 400); assert.match(bad.body.fields.identifier, /bad\/one/);
+    const many = await staff.post('/api/admin/collector/sources', { name: 'SmartRecruiters', kind: 'smartrecruiters', identifier: 'AcmeFoods, BlueMart\nAcmeFoods', termsNote: terms });
+    assert.equal(many.status, 201);
+    assert.deepEqual(many.body.sources.map(x => [x.identifier, x.name]).sort(), [['AcmeFoods', 'SmartRecruiters (AcmeFoods)'], ['BlueMart', 'SmartRecruiters (BlueMart)']]);
+    const again = await staff.post('/api/admin/collector/sources', { name: 'SmartRecruiters', kind: 'smartrecruiters', identifier: 'BlueMart, CornerShop', termsNote: terms });
+    assert.deepEqual([again.body.sources.map(x => x.identifier), again.body.existing], [['CornerShop'], ['BlueMart']]);
+    const one = await staff.post('/api/admin/collector/sources', { name: 'Solo', kind: 'smartrecruiters', identifier: 'SoloCo,', termsNote: terms });
+    assert.equal(one.body.source.identifier, 'SoloCo', 'a stray comma is not stored');
+    assert.equal((await staff.put(`/api/admin/collector/sources/${one.body.source.id}`, { name: 'Solo', kind: 'smartrecruiters', identifier: 'SoloCo, Other', termsNote: terms })).status, 400);
+    const d = (await staff.get('/api/admin/collector')).body;
+    assert.ok(d.kinds.includes('smartrecruiters'));
+    await em().query("DELETE FROM job_sources WHERE kind='smartrecruiters'");
   });
 
   test('moderation: held listings are approved or rejected with a reason', async () => {

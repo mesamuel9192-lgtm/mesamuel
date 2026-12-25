@@ -98,6 +98,20 @@ class Collector(unittest.TestCase):
         n = CTX.repo.db.execute("SELECT count(*) AS n FROM jobs WHERE source_type='aggregated'").fetchone()["n"]
         self.assertEqual(n, 1)
 
+    def test_smartrecruiters_keeps_only_special_jobs(self):
+        sr = CTX.repo.db.execute(
+            "INSERT INTO job_sources (name, kind, identifier, terms_note, config) VALUES ('Acme Foods','smartrecruiters','test-acme','test','{}') RETURNING *").fetchone()
+        r = self.collect(sr, [
+            raw("sr-1"),  # dishwasher, $17-19/hr: kept
+            raw("sr-2", title="Prep Cook", description_text="Prep vegetables and sauces for dinner service in our kitchen. Weekend shifts."),  # no pay: kept
+            raw("sr-3", title="Kitchen Manager", description_text="Run the kitchen team at our restaurant. Pay $70,000 - $80,000 a year."),  # pay above the cap
+            raw("sr-4", title="Software Engineer, Kitchen Systems", description_text="Build restaurant ordering software. Pay $20 per hour."),  # IT
+            raw("sr-5", remote=True),  # remote
+        ])
+        self.assertEqual((r["created"], r["skipped"]), (2, 3))
+        self.assertIsNone(self.job("sr-2", sr)["pay_min"], "jobs without pay are kept (listed apart on the site)")
+        self.assertIsNotNone(self.job("sr-1", sr))
+
     def test_skips_remote_and_foreign(self):
         r = self.collect(self.src, [raw(1, location_text="Remote"), raw(2, location_text="Toronto, ON"), raw(3, location_text="Nowhere Town, ZZ")])
         self.assertEqual((r["created"], r["skipped"]), (0, 3))

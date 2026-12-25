@@ -30,8 +30,33 @@
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
 
+  /** One sliding row: arrow buttons move a screenful; it also slides on its own, slowly, until the visitor touches it. */
+  function slider() {
+    const box = grid.closest('.jc-slider'); if (!box) return;
+    const prev = $('.jc-nav.prev', box), next = $('.jc-nav.next', box);
+    const step = () => grid.clientWidth * 0.9;
+    const atEnd = () => grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+    const update = () => { prev.disabled = grid.scrollLeft <= 4; next.disabled = atEnd(); box.classList.toggle('fits', grid.scrollWidth <= grid.clientWidth + 4); };
+    prev.addEventListener('click', () => { stop(); grid.scrollBy({ left: -step(), behavior: 'smooth' }); });
+    next.addEventListener('click', () => { stop(); grid.scrollBy({ left: step(), behavior: 'smooth' }); });
+    grid.addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    update();
+    let timer = null;
+    const stop = () => { clearInterval(timer); timer = null; };
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      timer = setInterval(() => {
+        if (document.hidden || box.matches(':hover') || box.contains(document.activeElement)) return;
+        const card = grid.firstElementChild; if (!card) return;
+        grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
+      }, 3500);
+      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => grid.addEventListener(e, stop, { passive: true, once: true }));
+    }
+  }
+
   api.get('/api/job-categories').then(({ results }) => {
     grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}">${raw(media(c))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
+    slider();
     const t = results.find(c => c.slug === 'transportation-delivery');
     if (!drive || !t || !t.jobTypes.length) return;
     $('#drive-list').innerHTML = t.jobTypes.map(j => html`<li><a href="${jobsUrl(t.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');

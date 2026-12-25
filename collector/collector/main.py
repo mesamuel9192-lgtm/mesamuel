@@ -54,6 +54,12 @@ def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id,
     job.city, job.state, job.zip = place["city"], place["state"], place["zip"]
     job.category = categorize.categorize(job.title, job.description, categories, (source.get("config") or {}).get("category"))
     job.care_category = categorize.care_category(job.title, job.description, job.category)
+    # Special-Jobs-only sources (SmartRecruiters always; others with config "specialOnly"): keep US, onsite, non-IT
+    # work paying up to the cap. Jobs without pay are kept and shown apart on the site.
+    if source["kind"] == "smartrecruiters" or (source.get("config") or {}).get("specialOnly"):
+        if screen.outside_special(job, pay_cap=float(cfg.get("special_pay_cap", 25))):
+            counts["skipped"] += 1
+            return
     job.skills, job.preferred_skills, job.certifications = extract_skills.extract(job.title, job.description)
     job.suspicious_reasons = screen.reasons(job, source_kind=source["kind"])
     job.content_hash = normalize.content_hash(job)
