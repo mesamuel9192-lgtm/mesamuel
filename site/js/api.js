@@ -124,7 +124,7 @@
   const kindBadge = j => j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
     : '<span class="kind-badge direct" title="Posted on SkiledJob. Apply here.">Direct Employer Job</span>';
-  const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary' };
+  const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary', contract: 'Contract' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
   const STATUS = {

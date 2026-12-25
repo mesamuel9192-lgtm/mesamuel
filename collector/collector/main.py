@@ -10,19 +10,25 @@ Employer project and are managed in the Admin app (Admin → Job collection).
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from dataclasses import dataclass, field
 
 from . import config as config_mod
+from . import discovery
 from .database.job_repository import JobRepository
 from .database.supabase_client import connect
 from .http import FetchError, PoliteClient
-from .processing import categorize, extract_skills, normalize, screen
+from .processing import categorize, extract_skills, normalize, requirements, screen
 from .processing.deduplicate import decide
 from .processing.verify_jobs import backoff_hours, check_page
 from .sources import fetch as fetch_source
 from .sources.common import SourceError
+
+
+# Sources that only ever feed Special Jobs (US, onsite, non-IT, pay up to the cap), whatever their config says.
+SPECIAL_ONLY_KINDS = ("smartrecruiters", "remoteok", "arbeitnow")
 
 
 @dataclass
@@ -56,11 +62,16 @@ def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id,
     job.care_category = categorize.care_category(job.title, job.description, job.category)
     # Special-Jobs-only sources (SmartRecruiters always; others with config "specialOnly"): keep US, onsite, non-IT
     # work paying up to the cap. Jobs without pay are kept and shown apart on the site.
-    if source["kind"] == "smartrecruiters" or (source.get("config") or {}).get("specialOnly"):
+    if source["kind"] in SPECIAL_ONLY_KINDS or (source.get("config") or {}).get("specialOnly"):
         if screen.outside_special(job, pay_cap=float(cfg.get("special_pay_cap", 25))):
             counts["skipped"] += 1
             return
     job.skills, job.preferred_skills, job.certifications = extract_skills.extract(job.title, job.description)
+    req = requirements.detect(job.title, job.description)
+    job.experience_required, job.education_required = req["experience_required"], req["education_required"]
+    job.entry_level, job.skilled_trade = req["entry_level"], req["skilled_trade"]
+    currency = str((getattr(raw, "extra", None) or {}).get("currency") or "USD").upper()
+    job.salary_currency = currency if re.fullmatch(r"[A-Z]{3}", currency) else "USD"
     job.suspicious_reasons = screen.reasons(job, source_kind=source["kind"])
     job.content_hash = normalize.content_hash(job)
 
@@ -156,6 +167,15 @@ def run(ctx: Context, *, source_id: int | None = None, force: bool = False, do_v
         out.append(collect(ctx, source, trigger=trigger))
     if requested:
         ctx.repo.clear_run_request()
+    if cfg.get("discovery", True) and not ctx.out_of_time():
+        try:
+            out.append(discovery.discover(ctx, budget=max(0, min(200, int(cfg.get("discovery_checks") or 40)))))
+        except Exception as e:  # discovery must never stop collection or verification
+            out.append({"discover": False, "error": f"{type(e).__name__}: {e}"})
+    # Listings collected before the requirement flags existed get them once.
+    if int(cfg.get("requirements_version") or 0) < requirements.VERSION and not ctx.out_of_time():
+        out.append({"requirements_backfill": recategorize(ctx)})
+        ctx.repo.set_setting("requirements_version", requirements.VERSION)
     if do_verify and not ctx.out_of_time():
         out.append(verify(ctx, trigger=trigger))
     return out
@@ -167,6 +187,7 @@ def recategorize(ctx) -> dict:
     changed, seen = 0, 0
     for j in ctx.repo.listings_for_recategorize():
         seen += 1
+        ctx.repo.set_requirements(j["id"], requirements.detect(j["title"], j["description"] or ""))
         cat = categorize.categorize(j["title"], j["description"] or "", cats, j["default_category"])
         care = categorize.care_category(j["title"], j["description"] or "", cat)
         if cat != j["category"] or care != j["care_category"]:

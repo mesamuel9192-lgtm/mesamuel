@@ -578,10 +578,10 @@
     },
 
     async collector(q) {
-      const tab = ['overview', 'sources', 'listings', 'runs', 'duplicates', 'categories', 'settings'].includes(q.get('tab')) ? q.get('tab') : 'overview';
+      const tab = ['overview', 'sources', 'companies', 'listings', 'runs', 'duplicates', 'categories', 'settings'].includes(q.get('tab')) ? q.get('tab') : 'overview';
       const d = await api.get('/api/admin/collector');
       const s = d.stats, when = x => (x ? dateTime(x) : 'Not yet');
-      const tabs = [['overview', 'Overview'], ['sources', `Sources (${d.sources.length})`], ['listings', 'Imported listings'], ['runs', 'Runs and errors'], ['duplicates', 'Duplicates'], ['categories', 'Categories'], ['settings', 'Settings']];
+      const tabs = [['overview', 'Overview'], ['sources', `Sources (${d.sources.length})`], ['companies', `Companies${d.companies ? ` (${d.companies.total})` : ''}`], ['listings', 'Imported listings'], ['runs', 'Runs and errors'], ['duplicates', 'Duplicates'], ['categories', 'Categories'], ['settings', 'Settings']];
       const head = pageHead('Job collection', 'External job listings collected from public job-board APIs and feeds, next to direct employer jobs.', d.settings.enabled ? '<span class="pill-live"><span class="dot"></span>Collection on</span>' : '<span class="pill gray">Collection paused</span>') +
         `<nav class="tabs" aria-label="Job collection">${tabs.map(([k, l]) => `<a href="#collector?tab=${k}" aria-current="${k === tab ? 'page' : 'false'}">${esc(l)}</a>`).join('')}</nav>`;
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
@@ -592,12 +592,50 @@
       if (tab === 'overview') {
         main.innerHTML = head + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
           `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
+          `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
           `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +
           html`<p class="hint">The collector runs on a schedule (GitHub Actions, every 3 hours). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
       } else if (tab === 'sources') {
         main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>`;
         $('#c-add').addEventListener('click', () => sourceDlg(d));
+      } else if (tab === 'companies') {
+        const page = Number(q.get('page')) || 1, p = new URLSearchParams({ page });
+        for (const k of ['q', 'type', 'status']) if (q.get(k)) p.set(k, q.get(k));
+        const r = await api.get(`/api/admin/collector/companies?${p}`);
+        const o = (k, v, l) => raw(html`<option value="${v}" ${(q.get(k) || '') === v ? raw('selected') : ''}>${l}</option>`);
+        const board = (kind, id, on) => id ? html`<a href="${kind === 'greenhouse' ? `https://job-boards.greenhouse.io/${id}` : `https://jobs.lever.co/${id}`}" target="_blank" rel="noopener noreferrer">${kind === 'greenhouse' ? 'Greenhouse' : 'Lever'}: ${id}</a>${on === false ? ' (off)' : ''}` : '';
+        const chk = { valid: ['accepted', 'Valid'], not_found: ['rejected', 'Board gone'], error: ['under_review', 'Check failed'], pending: ['draft', 'Waiting for check'] };
+        main.innerHTML = head + html`<section class="panel">${raw(panelHead('collector', 'Company registry', 'Greenhouse and Lever job boards. The collector also finds boards on its own: from application links in collected listings, and from employer names (accepted only when the board carries the same company name). Every board is validated through its public API and re-checked weekly.', '<button type="button" class="btn main sm" id="co-add">Add a company</button>'))}
+          <p class="muted">Discovery has tried ${num(r.checks?.tried || 0)} board names and found ${num(r.checks?.found || 0)}${r.checks?.last ? `; last check ${dateTime(r.checks.last)}` : ''}. ${d.settings.discovery === false ? 'Automatic discovery is off (Settings).' : `Up to ${d.settings.discovery_checks ?? 40} checks per collector run.`}</p>
+          <form class="filters-row" id="cof"><label>Search<input class="field" name="q" value="${q.get('q') || ''}" placeholder="Company or board name"></label>
+          <label>Added<select class="field" name="type">${o('type', '', 'Any way')}${o('type', 'manual', 'By an admin')}${o('type', 'discovered', 'Found automatically')}</select></label>
+          <label>Status<select class="field" name="status">${o('status', '', 'Any')}${o('status', 'active', 'Collected')}${o('status', 'off', 'Removed / off')}${o('status', 'valid', 'Valid board')}${o('status', 'not_found', 'Board gone')}${o('status', 'pending', 'Waiting for check')}${o('status', 'error', 'Check failed')}</select></label><button class="btn line sm">Show</button></form>
+          <p class="count">${num(r.total)} companies</p></section>` +
+          table(['Company', 'Job boards', 'Added', 'Check', 'Open jobs', ''], r.results.map(c => html`<tr><td><b>${c.company_name}</b>${c.website ? raw(html`<br><a class="small" href="${c.website}" target="_blank" rel="noopener noreferrer">${c.website.replace(/^https?:\/\//, '')}</a>`) : ''}</td>
+            <td>${raw([board('greenhouse', c.greenhouse_board_token, c.greenhouse_enabled), board('lever', c.lever_site_identifier, c.lever_enabled)].filter(Boolean).join('<br>'))}</td>
+            <td>${c.source_type === 'discovered' ? 'Found automatically' : 'By an admin'}<br><small class="muted">${c.discovered_from || ''} ${date(c.created_at)}</small></td>
+            <td>${raw(badge(...(chk[c.check_status] || ['draft', c.check_status])))}<br><small class="muted">${c.last_checked_at ? dateTime(c.last_checked_at) : ''}${c.check_note ? ` · ${c.check_note}` : ''}</small></td>
+            <td class="num">${num(c.active_jobs)}${c.open_jobs != null ? raw(html`<br><small class="muted">${num(c.open_jobs)} on the board</small>`) : ''}</td>
+            <td>${c.is_active ? raw(html`<button type="button" class="btn line sm" data-co-del="${c.id}" data-name="${c.company_name}">Remove</button>`) : raw(html`<button type="button" class="btn line sm" data-co-on="${c.id}">Collect again</button>`)}</td></tr>`)) +
+          pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'companies'); return n; })());
+        $('#cof').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'companies' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
+        $('#co-add').addEventListener('click', () => openDlg(html`<form novalidate><h2>Add a company</h2>
+          <p class="sub">Enter the company's Greenhouse board token or Lever site name: the part after boards.greenhouse.io/ or jobs.lever.co/ (you can paste the whole address). The board is checked through its public API right away. Only onsite US jobs in the job categories, paying up to $25/hour (or not showing pay), are kept.</p>
+          <div class="fieldwrap"><label class="lab" for="co-name">Company name</label><input class="field" id="co-name" name="companyName" maxlength="160"></div>
+          <div class="grid2"><div class="fieldwrap"><label class="lab" for="co-gh">Greenhouse board</label><input class="field" id="co-gh" name="greenhouse" placeholder="acme"></div>
+          <div class="fieldwrap"><label class="lab" for="co-lv">Lever site</label><input class="field" id="co-lv" name="lever" placeholder="acme"></div></div>
+          <div class="fieldwrap"><label class="lab" for="co-web">Website (optional)</label><input class="field" id="co-web" name="website" placeholder="https://"></div>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Check and add</button></div></form>`, async f => {
+          const v = n => f.elements[n].value.trim() || undefined;
+          const res = await api.post('/api/admin/collector/companies', { companyName: f.elements.companyName.value.trim(), greenhouse: v('greenhouse'), lever: v('lever'), website: v('website') });
+          toast(res.company.check_status === 'valid' ? `Added. ${num(res.company.open_jobs || 0)} jobs on the board; they are collected at the next run.` : 'Added. The board could not be reached just now; the collector checks it again at the next run.');
+          route();
+        }));
+        wire({
+          '[data-co-del]': b => { if (confirm(`Remove ${b.dataset.name}? Its job boards stop being collected and its open listings close. You can collect it again later.`)) act(b, async () => { const r2 = await api.del(`/api/admin/collector/companies/${b.dataset.coDel}`); toast(`Removed. ${r2.closed} open listings closed.`); route(); }); },
+          '[data-co-on]': b => act(b, async () => { await api.post(`/api/admin/collector/companies/${b.dataset.coOn}/activate`); toast('It is collected again at the next run.'); route(); }),
+        });
       } else if (tab === 'listings') {
         const filter = q.get('filter') || 'held', page = Number(q.get('page')) || 1;
         const p = new URLSearchParams({ filter, page }); if (q.get('source')) p.set('source', q.get('source')); if (q.get('q')) p.set('q', q.get('q'));
@@ -648,9 +686,11 @@
           <div class="fieldwrap"><label class="lab" for="cs-vb">Links checked per run</label><input class="field" id="cs-vb" name="verify_batch" type="number" min="0" max="2000" value="${st.verify_batch}" ${sup ? '' : raw('disabled')}></div>
           <div class="fieldwrap"><label class="lab" for="cs-sd">Close a listing not seen for (days)</label><input class="field" id="cs-sd" name="stale_days" type="number" min="3" max="120" value="${st.stale_days}" ${sup ? '' : raw('disabled')}></div>
           <div class="fieldwrap"><label class="lab" for="cs-ma">Search-API listings expire after (days)</label><input class="field" id="cs-ma" name="max_age_days" type="number" min="7" max="365" value="${st.max_age_days}" ${sup ? '' : raw('disabled')}></div></div>
+          <label class="check"><input type="checkbox" name="discovery" ${st.discovery !== false ? raw('checked') : ''} ${sup ? '' : raw('disabled')}> Find Greenhouse and Lever company job boards automatically</label>
+          <div class="grid2"><div class="fieldwrap"><label class="lab" for="cs-dc">Board checks per run</label><input class="field" id="cs-dc" name="discovery_checks" type="number" min="0" max="200" value="${st.discovery_checks ?? 40}" ${sup ? '' : raw('disabled')}></div></div>
           ${sup ? raw('<button class="btn main">Save settings</button>') : ''}</form>`;
         if (sup) CJB.onSubmit($('#cs'), async f => {
-          await api.put('/api/admin/collector/settings', { enabled: f.elements.enabled.checked, moderation: f.elements.moderation.value, verify_batch: Number(f.elements.verify_batch.value), stale_days: Number(f.elements.stale_days.value), max_age_days: Number(f.elements.max_age_days.value) });
+          await api.put('/api/admin/collector/settings', { enabled: f.elements.enabled.checked, moderation: f.elements.moderation.value, verify_batch: Number(f.elements.verify_batch.value), stale_days: Number(f.elements.stale_days.value), max_age_days: Number(f.elements.max_age_days.value), discovery: f.elements.discovery.checked, discovery_checks: Number(f.elements.discovery_checks.value) || 0 });
           toast('Settings saved.'); route();
         });
       }
@@ -681,6 +721,9 @@
     },
   };
 
+  const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
+  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
+
   /** Add or edit a collection source. */
   function sourceDlg(d, x) {
     const c = x?.config || {};
@@ -688,7 +731,7 @@
       <p class="sub">Use only public job-board APIs (Greenhouse, Lever, Ashby, SmartRecruiters), feeds the employer publishes, or an API you are licensed to use.</p>
       <p class="note" id="sd-sr-note" ${x?.kind === 'smartrecruiters' ? '' : raw('hidden')}><b>SmartRecruiters:</b> enter each employer's company identifier (the name after jobs.smartrecruiters.com/). Separate several with commas: each becomes its own source with its own status. Only published US postings are read, through the public Posting API (no key). Only onsite, non-IT jobs paying up to $25/hour are kept; jobs that don't show pay are kept and listed apart. The listing text belongs to the employer: add a company only if its terms allow the reuse, and say so below.</p>
       <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-name">Company or feed name</label><input class="field" id="sd-name" name="name" maxlength="120" value="${x?.name || ''}"></div>
-      <div class="fieldwrap"><label class="lab" for="sd-kind">Type</label><select class="field" id="sd-kind" name="kind">${raw(d.kinds.map(k => html`<option value="${k}" ${k === x?.kind ? raw('selected') : ''}>${{ greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API' }[k] || k}</option>`).join(''))}</select></div></div>
+      <div class="fieldwrap"><label class="lab" for="sd-kind">Type</label><select class="field" id="sd-kind" name="kind">${raw(d.kinds.map(k => html`<option value="${k}" ${k === x?.kind ? raw('selected') : ''}>${KIND_OPTION[k] || k}</option>`).join(''))}</select></div></div>
       <div class="fieldwrap"><label class="lab" for="sd-id">Board name, feed URL or API name</label><input class="field" id="sd-id" name="identifier" maxlength="500" value="${x?.identifier || ''}" placeholder="acme  ·  AcmeFoods, OtherCo  ·  https://example.com/jobs.rss  ·  ${d.authorizedApis.join(', ')}"></div>
       <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-cat">Default category (optional)</label><select class="field" id="sd-cat" name="category"><option value="">Decide from each listing</option>${raw(d.categories.map(k => html`<option value="${k.slug}" ${k.slug === c.category ? raw('selected') : ''}>${k.name}</option>`).join(''))}</select></div>
       <div class="fieldwrap"><label class="lab" for="sd-int">Collect every (hours)</label><input class="field" id="sd-int" name="intervalHours" type="number" min="1" max="720" value="${x?.interval_hours || 24}"></div></div>

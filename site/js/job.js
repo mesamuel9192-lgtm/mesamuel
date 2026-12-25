@@ -4,6 +4,14 @@
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#job');
 
+  // What the listing itself says about requirements (collected jobs); nothing is shown when it doesn't say.
+  const reqChips = r => {
+    if (!r) return '';
+    const chips = [r.entryLevel && 'Entry level', r.experience === 'none' ? 'No experience needed' : r.experience === 'little' ? 'Little experience needed' : null,
+      ['none', 'high_school'].includes(r.education) ? 'No college degree needed' : r.education === 'degree' ? 'College degree required' : null,
+      r.skilledTrade && 'Skilled trade'].filter(Boolean);
+    return chips.length ? html`<ul class="tags req-tags" aria-label="Requirements the listing states">${chips.map(c => raw(html`<li>${c}</li>`))}</ul>` : '';
+  };
   const list = xs => (xs?.length ? raw(html`<ul class="tags">${xs.map(x => raw(html`<li>${x}</li>`))}</ul>`) : raw('<p class="muted">None listed</p>'));
   // Description text (already clean plain text from the server): paragraphs, line breaks and "• " bullet lists.
   // Every piece goes through html`` and is escaped, so nothing in a description is ever run as HTML.
@@ -77,13 +85,13 @@
           ${job.match.reasons.length ? raw(html`<ul class="good">${job.match.reasons.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
           ${job.match.gaps.length ? raw(html`<ul class="gap">${job.match.gaps.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
           <p class="fine">Based on your profile. <a href="dashboard.html#profile">Update your profile</a> to improve matches.</p></section>`) : ''}
-        <section class="card"><h2>About the job</h2>${para(job.description)}
+        <section class="card"><h2>About the job</h2>${raw(reqChips(job.requirements))}${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
         ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).</p>
           <dl class="facts-list"><div><dt>Company</dt><dd>${ext.company}</dd></div>${ext.postedAt ? raw(html`<div><dt>Originally posted</dt><dd>${date(ext.postedAt)}</dd></div>`) : ''}
           ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
-          <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
+          <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(ext.followOriginal ? html`<a href="${ext.originalUrl}" target="_blank" rel="noopener">View this job on Remote OK ↗</a>` : html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
         : raw(html`<section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>`)}
         ${ext && !Object.keys(job.schedule || {}).length ? '' : raw(html`<section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>`)}
         <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}${job.preferredSkills?.length ? raw(html`<h3>Preferred</h3>${list(job.preferredSkills)}`) : ''}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>

@@ -67,3 +67,9 @@ class NormalizedJob:
     certifications: list[str] = field(default_factory=list)
     suspicious_reasons: list[str] = field(default_factory=list)
     content_hash: str = ""
+    salary_currency: str = "USD"
+    # What the listing itself says (processing/requirements.py); None = it does not say.
+    experience_required: str | None = None
+    education_required: str | None = None
+    entry_level: bool = False
+    skilled_trade: bool = False

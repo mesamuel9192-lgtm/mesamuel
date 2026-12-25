@@ -54,11 +54,12 @@ export const JOB_CARD_SQL = `
   eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
   ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
   j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
+  j.entry_level, j.experience_required, j.education_required, j.skilled_trade, j.is_remote,
   j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
   src.name AS source_name, src.kind AS source_kind`;
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
-const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API' };
+const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
 
 export function jobCard(r, { full = false } = {}) {
   const card = {
@@ -76,6 +77,8 @@ export function jobCard(r, { full = false } = {}) {
       applyUrl: `/api/jobs/${r.id}/apply-external`,
       applyDomain: host(r.application_url),
       originalUrl: r.original_job_url,
+      // Remote OK's terms ask for a followed link back to its job page, naming Remote OK as the source.
+      followOriginal: r.source_kind === 'remoteok',
       postedAt: r.posted_at,
       lastVerifiedAt: r.last_verified_at,
       status: r.listing_status,
@@ -94,6 +97,14 @@ export function jobCard(r, { full = false } = {}) {
     distanceMiles: round1(r.distance_miles),
     pay: { min: r.pay_min, max: r.pay_max, unit: r.pay_unit },
     employmentType: r.employment_type,
+    // What the listing itself says (null = it does not say). Set by the collector for collected jobs.
+    requirements: {
+      entryLevel: !!r.entry_level,
+      experience: r.experience_required || null,
+      education: r.education_required || null,
+      skilledTrade: !!r.skilled_trade,
+      remote: !!r.is_remote,
+    },
     schedule: r.schedule,
     scheduleNote: r.schedule_note,
     startDate: r.show_start_date ? r.start_date : null,

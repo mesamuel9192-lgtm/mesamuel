@@ -1,6 +1,8 @@
 """All database work for the collector (Employer project, plus ZIP lookups in the Website project)."""
 from __future__ import annotations
 
+import json
+
 
 from ..models import NormalizedJob
 from ..processing.normalize import normalize_title, normalize_url
@@ -51,6 +53,15 @@ class JobRepository:
                  FROM jobs j JOIN job_sources s ON s.id = j.source_id
                 WHERE j.source_type = 'aggregated' AND j.status IN ('published', 'pending_approval')""").fetchall()
 
+    def set_requirements(self, job_id, req: dict) -> None:
+        self.db.execute(
+            """UPDATE jobs SET experience_required=%(experience_required)s, education_required=%(education_required)s,
+                   entry_level=%(entry_level)s, skilled_trade=%(skilled_trade)s WHERE id=%(id)s""", {**req, "id": job_id})
+
+    def set_setting(self, key: str, value) -> None:
+        self.db.execute("UPDATE collection_settings SET value = jsonb_set(value, %s, %s::jsonb) WHERE key='collection'",
+                        ("{" + key + "}", json.dumps(value)))
+
     def set_category(self, job_id, category: str | None, care_category: str) -> None:
         self.db.execute("UPDATE jobs SET category=%s, care_category=%s, updated_at=now() WHERE id=%s", (category, care_category, job_id))
 
@@ -86,6 +97,100 @@ class JobRepository:
     def log_error(self, run_id: int | None, source_id: int | None, stage: str, message: str, external_id: str | None = None) -> None:
         self.db.execute("INSERT INTO collection_errors (run_id, source_id, stage, external_identifier, message) VALUES (%s,%s,%s,%s,%s)",
                         (run_id, source_id, stage, external_id, str(message)[:2000]))
+
+    # ---------- company discovery (discovery.py) ----------
+    def board_candidates(self, *, limit: int) -> list[tuple[str, str, str | None, str]]:
+        """(platform, identifier, company name, where it came from), new identifiers only: links first, then names."""
+        from ..discovery import from_links, token_for
+        known = set()
+        for r in self.db.execute("SELECT lower(greenhouse_board_token) g, lower(lever_site_identifier) l FROM companies").fetchall():
+            if r["g"]: known.add(("greenhouse", r["g"]))
+            if r["l"]: known.add(("lever", r["l"]))
+        for r in self.db.execute("SELECT kind, lower(identifier) i FROM job_sources WHERE kind IN ('greenhouse','lever')").fetchall():
+            known.add((r["kind"], r["i"]))
+        for r in self.db.execute("SELECT platform, lower(identifier) i FROM company_board_checks WHERE checked_at > now() - interval '30 days'").fetchall():
+            known.add((r["platform"], r["i"]))
+        out, seen = [], set(known)
+        rows = self.db.execute(
+            """SELECT j.application_url, j.original_job_url, j.company_name, s.name AS source_name
+                 FROM jobs j JOIN job_sources s ON s.id = j.source_id
+                WHERE j.source_type='aggregated' AND s.kind NOT IN ('greenhouse','lever')
+                  AND (j.application_url ~* '(greenhouse\\.io|lever\\.co)' OR j.original_job_url ~* '(greenhouse\\.io|lever\\.co)')
+                ORDER BY j.created_at DESC LIMIT 5000""").fetchall()
+        for r in rows:
+            for key in from_links([r["application_url"], r["original_job_url"]]):
+                if key not in seen:
+                    seen.add(key)
+                    out.append((key[0], key[1], r["company_name"], f"application link on {r['source_name']}"))
+        names = self.db.execute(
+            """SELECT j.company_name, count(*) n FROM jobs j JOIN job_sources s ON s.id = j.source_id
+                WHERE j.source_type='aggregated' AND j.status='published' AND s.kind NOT IN ('greenhouse','lever','ashby','smartrecruiters')
+                  AND j.company_name NOT ILIKE '%%not named%%'
+                GROUP BY j.company_name ORDER BY n DESC LIMIT 1000""").fetchall()
+        for r in names:
+            t = token_for(r["company_name"])
+            if t and ("greenhouse", t) not in seen:
+                seen.add(("greenhouse", t))
+                out.append(("greenhouse", t, r["company_name"], "company name"))
+        return out[:limit]
+
+    def board_checked(self, platform: str, ident: str, found: bool, name: str | None) -> None:
+        self.db.execute(
+            """INSERT INTO company_board_checks (platform, identifier, found, board_name) VALUES (%s, lower(%s), %s, %s)
+               ON CONFLICT (platform, identifier) DO UPDATE SET found=EXCLUDED.found, board_name=EXCLUDED.board_name, checked_at=now()""",
+            (platform, ident, found, (name or "")[:160] or None))
+
+    def _source_for(self, cur, platform: str, ident: str, company: str, terms: str) -> int:
+        row = cur.execute(
+            """INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, interval_hours)
+               VALUES (%s, %s, %s, jsonb_build_object('company', %s::text, 'specialOnly', true, 'discovered', true), %s, true, 24)
+               ON CONFLICT (kind, identifier) DO UPDATE SET updated_at=now() RETURNING id""",
+            (company[:120] if len(company) >= 2 else ident, platform, ident, company, terms)).fetchone()
+        return row["id"]
+
+    def register_company(self, platform: str, ident: str, company: str, origin: str, jobs: int | None, terms: str) -> bool:
+        """A validated board joins the registry and becomes a source. False if it was already there."""
+        col, src = ("greenhouse_board_token", "greenhouse_source_id") if platform == "greenhouse" else ("lever_site_identifier", "lever_source_id")
+        with self.db.transaction():
+            with self.db.cursor() as cur:
+                if cur.execute(f"SELECT 1 FROM companies WHERE lower({col}) = lower(%s)", (ident,)).fetchone():
+                    return False
+                sid = self._source_for(cur, platform, ident, company, terms)
+                cur.execute(
+                    f"""INSERT INTO companies (company_name, {col}, source_type, discovered_from, check_status, open_jobs, last_checked_at, {src})
+                        VALUES (%s, %s, 'discovered', %s, 'valid', %s, now(), %s)""",
+                    (company[:160], ident, origin[:200], jobs, sid))
+        return True
+
+    def companies_to_check(self, *, limit: int) -> list[dict]:
+        return self.db.execute(
+            """SELECT id, company_name, greenhouse_board_token, lever_site_identifier FROM companies
+                WHERE is_active AND (check_status = 'pending' OR last_checked_at IS NULL OR last_checked_at < now() - interval '7 days')
+                ORDER BY check_status = 'pending' DESC, last_checked_at NULLS FIRST LIMIT %s""", (limit,)).fetchall()
+
+    def company_checked(self, company_id: int, *, status: str, note: str | None, jobs: int | None) -> None:
+        self.db.execute("UPDATE companies SET check_status=%s, check_note=%s, open_jobs=coalesce(%s, open_jobs), last_checked_at=now() WHERE id=%s",
+                        (status, note, jobs, company_id))
+
+    def ensure_company_source(self, company_id: int, platform: str, ident: str, company: str, terms: str) -> None:
+        """A valid registered company (e.g. added by an admin) is collected as a source."""
+        src = "greenhouse_source_id" if platform == "greenhouse" else "lever_source_id"
+        with self.db.transaction():
+            with self.db.cursor() as cur:
+                row = cur.execute(f"SELECT {src} AS sid FROM companies WHERE id=%s", (company_id,)).fetchone()
+                if row and row["sid"]:
+                    return
+                sid = self._source_for(cur, platform, ident, company, terms)
+                cur.execute(f"UPDATE companies SET {src}=%s WHERE id=%s", (sid, company_id))
+
+    def switch_off_company(self, company_id: int) -> int:
+        """The board is gone: stop collecting it (its listings close at their next check). Never deletes."""
+        rows = self.db.execute(
+            """UPDATE job_sources SET enabled=false, last_error='The job board no longer exists (company registry check).', updated_at=now()
+                WHERE id IN (SELECT greenhouse_source_id FROM companies WHERE id=%s UNION SELECT lever_source_id FROM companies WHERE id=%s)
+                  AND enabled RETURNING id""", (company_id, company_id)).fetchall()
+        self.db.execute("UPDATE companies SET is_active=false WHERE id=%s", (company_id,))
+        return len(rows)
 
     # ---------- metered APIs ----------
     def spend_api(self, api: str, budget: int) -> bool:
@@ -169,7 +274,14 @@ class JobRepository:
             "preferred_skills": job.preferred_skills, "experience_level": job.experience_level, "country": job.country,
             "application_url": job.application_url, "original_job_url": job.original_job_url, "posted_at": job.posted_at,
             "expires_at": job.expires_at, "content_hash": job.content_hash, "suspicious_reasons": job.suspicious_reasons,
+            **self._requirements(job),
         }
+
+    @staticmethod
+    def _requirements(job: NormalizedJob) -> dict:
+        return {"is_remote": bool(job.remote), "salary_currency": job.salary_currency or "USD", "entry_level": job.entry_level,
+                "experience_required": job.experience_required, "education_required": job.education_required,
+                "skilled_trade": job.skilled_trade}
 
     def create(self, source_id: int, job: NormalizedJob, place: dict, *, held: bool) -> str:
         v = {**self._values(job), "source_id": source_id, "external_identifier": job.external_id,
@@ -183,13 +295,15 @@ class JobRepository:
                          pay_min, pay_max, pay_unit, schedule, status, location_id, published_at, source_type, application_type, source_id,
                          external_identifier, company_name, category, preferred_skills, experience_level, country, application_url,
                          original_job_url, posted_at, expires_at, last_seen_at, last_verified_at, verification_status, content_hash,
-                         suspicious_reasons, moderation_note)
+                         suspicious_reasons, moderation_note, is_remote, salary_currency, entry_level, experience_required,
+                         education_required, skilled_trade)
                        VALUES (%(title)s, %(description)s, %(care_category)s, %(skills)s, %(certifications)s, %(experience_years)s, %(employment_type)s,
                          %(pay_min)s, %(pay_max)s, %(pay_unit)s, '{}', %(status)s::job_status, %(location_id)s,
                          CASE WHEN %(status)s = 'published' THEN now() END, 'aggregated', 'external', %(source_id)s,
                          %(external_identifier)s, %(company_name)s, %(category)s, %(preferred_skills)s, %(experience_level)s, %(country)s, %(application_url)s,
                          %(original_job_url)s, %(posted_at)s, %(expires_at)s, now(), now(), 'active', %(content_hash)s,
-                         %(suspicious_reasons)s, %(note)s)
+                         %(suspicious_reasons)s, %(note)s, %(is_remote)s, %(salary_currency)s, %(entry_level)s, %(experience_required)s,
+                         %(education_required)s, %(skilled_trade)s)
                        RETURNING id""", v).fetchone()
                 cur.execute("INSERT INTO job_status_history (job_id, to_status, note) VALUES (%s, %s::job_status, 'collected')", (row["id"], v["status"]))
         return str(row["id"])
@@ -201,8 +315,10 @@ class JobRepository:
                 """UPDATE jobs SET last_seen_at=now(), last_verified_at=now(),
                        verification_status = CASE WHEN verification_status IN ('unavailable','expired','unverified') AND status <> 'rejected' THEN 'active' ELSE verification_status END,
                        status = CASE WHEN status='expired' AND verification_status IN ('unavailable','expired') THEN 'published'::job_status ELSE status END,
-                       expires_at = greatest(expires_at, %s)
-                     WHERE id=%s""", (job.expires_at, job_id))
+                       expires_at = greatest(expires_at, %(expires_at)s),
+                       is_remote=%(is_remote)s, salary_currency=%(salary_currency)s, entry_level=%(entry_level)s,
+                       experience_required=%(experience_required)s, education_required=%(education_required)s, skilled_trade=%(skilled_trade)s
+                     WHERE id=%(id)s""", {"expires_at": job.expires_at, "id": job_id, **self._requirements(job)})
             return False
         v = {**self._values(job), "id": job_id}
         with self.db.transaction():
@@ -218,6 +334,8 @@ class JobRepository:
                          application_url=%(application_url)s, original_job_url=%(original_job_url)s, posted_at=coalesce(%(posted_at)s, posted_at),
                          expires_at=%(expires_at)s, content_hash=%(content_hash)s, suspicious_reasons=%(suspicious_reasons)s,
                          last_seen_at=now(), last_verified_at=now(), updated_at=now(),
+                         is_remote=%(is_remote)s, salary_currency=%(salary_currency)s, entry_level=%(entry_level)s,
+                         experience_required=%(experience_required)s, education_required=%(education_required)s, skilled_trade=%(skilled_trade)s,
                          verification_status = CASE WHEN status <> 'rejected' THEN 'active' ELSE verification_status END,
                          status = CASE WHEN status='expired' THEN 'published'::job_status ELSE status END
                        WHERE id=%(id)s""", v)

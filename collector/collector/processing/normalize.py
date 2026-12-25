@@ -215,14 +215,18 @@ def employment_type(hint: str | None, title: str, text: str) -> str:
     h = (hint or "").lower().replace("-", "").replace("_", "").replace(" ", "")
     if "parttime" in h:
         return "part_time"
-    if any(x in h for x in ("temp", "contract", "seasonal", "intern")):
+    if "contract" in h or "freelance" in h:
+        return "contract"
+    if any(x in h for x in ("temp", "seasonal", "intern")):
         return "temporary"
     if "fulltime" in h:
         return "full_time"
     blob = f"{title}\n{text[:3000]}".lower()
     if re.search(r"\bpart[- ]time\b", blob):
         return "part_time"
-    if re.search(r"\b(seasonal|temporary|temp|contract)\b", blob):
+    if re.search(r"\b(contract|contractor|freelance)\b", blob[:300]):
+        return "contract"
+    if re.search(r"\b(seasonal|temporary|temp)\b", blob):
         return "temporary"
     return "full_time"
 

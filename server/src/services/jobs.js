@@ -14,7 +14,7 @@ import { scoreMatch, getWeights } from './matching.js';
 import { getSetting } from './settings.js';
 import { notify } from './notify.js';
 import { background } from '../lib/background.js';
-import { CARE_CATEGORIES, EMPLOYMENT_TYPES, DAYS } from '../lib/http.js';
+import { CARE_CATEGORIES, EMPLOYMENT_TYPES, JOB_SEARCH_TYPES, DAYS } from '../lib/http.js';
 
 const em = () => db.employer, js = () => db.jobseeker;
 
@@ -65,7 +65,16 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
     add("(j.experience_level = ? OR (j.experience_level IS NULL AND CASE WHEN j.experience_years < 2 THEN 'entry' WHEN j.experience_years < 5 THEN 'mid' ELSE 'senior' END = ?))", q.experienceLevel);
   }
   if (q.maxExperience !== undefined && q.maxExperience !== '' && Number(q.maxExperience) >= 0) add('j.experience_years <= ?', Number(q.maxExperience));
-  if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('j.employment_type = ?', q.employmentType);
+  if (q.employmentType && JOB_SEARCH_TYPES.includes(q.employmentType)) add('j.employment_type = ?', q.employmentType);
+  // What the listing says about requirements (only listings that say so match; "not stated" never counts as "none").
+  for (const f of [].concat(q.requirement || []).flatMap(x => String(x).split(','))) {
+    if (f === 'entry') where.push('j.entry_level');
+    if (f === 'no-experience') where.push("j.experience_required = 'none'");
+    if (f === 'little-experience') where.push("j.experience_required IN ('none','little')");
+    if (f === 'no-degree') where.push("j.education_required IN ('none','high_school')");
+    if (f === 'trade') where.push('j.skilled_trade');
+    if (f === 'pay') where.push('(j.pay_min IS NOT NULL OR j.pay_max IS NOT NULL)');
+  }
   if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
   // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites),
   // aimed at jobs paying up to $25/hour; family care jobs stay out. Care Jobs: caregiving jobs posted here only.

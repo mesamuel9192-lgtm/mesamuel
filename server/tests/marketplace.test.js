@@ -6,6 +6,7 @@ import { generate } from 'otplib';
 import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
 import { hashPassword } from '../src/lib/crypto.js';
 import { createLocation } from '../src/services/geo.js';
+import { setBoardFetcher } from '../src/services/boardCheck.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -469,5 +470,80 @@ describe('admin: all jobs', { skip }, () => {
     const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
     assert.equal((await viewer.get('/api/admin/jobs/all')).status, 403);
     assert.equal((await viewer.get('/api/admin/jobs/map')).status, 403);
+  });
+});
+
+describe('job collection: requirement filters and the company registry', { skip }, () => {
+  let source;
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+    source = (await em().one("INSERT INTO job_sources (name, kind, identifier, terms_note) VALUES ('Blue Plate','greenhouse','blueplate','test') RETURNING id")).id;
+  });
+  after(() => setBoardFetcher(null));
+
+  test('search filters use only what the listing says', async () => {
+    const a = await externalJob(source, 'r-1', { title: 'Dishwasher' });
+    const b = await externalJob(source, 'r-2', { title: 'Journeyman Electrician', category: 'general-labor-construction', care: 'other' });
+    const c = await externalJob(source, 'r-3', { title: 'Prep Cook' });
+    await em().query("UPDATE jobs SET entry_level=true, experience_required='none', education_required='high_school', employment_type='contract' WHERE id=$1", [a]);
+    await em().query("UPDATE jobs SET skilled_trade=true, experience_required='some', education_required='degree', pay_min=NULL, pay_max=NULL WHERE id=$1", [b]);
+    const titles = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=any&${q}`)).body.results.map(j => j.title).sort();
+    assert.deepEqual(await titles('requirement=entry'), ['Dishwasher']);
+    assert.deepEqual(await titles('requirement=no-experience'), ['Dishwasher']);
+    assert.deepEqual(await titles('requirement=no-degree'), ['Dishwasher'], 'a listing that does not say is not counted as "no degree"');
+    assert.deepEqual(await titles('requirement=trade'), ['Journeyman Electrician']);
+    assert.deepEqual(await titles('requirement=pay'), ['Dishwasher', 'Prep Cook']);
+    assert.deepEqual(await titles('employmentType=contract'), ['Dishwasher']);
+    const job = (await client().get(`/api/jobs/${a}`)).body.job;
+    assert.deepEqual(job.requirements, { entryLevel: true, experience: 'none', education: 'high_school', skilledTrade: false, remote: false });
+    assert.equal((await client().get(`/api/jobs/${c}`)).body.job.requirements.education, null);
+  });
+
+  test('an admin registers a company: the board is checked through its public API, then collected', async () => {
+    const asked = [];
+    setBoardFetcher(async url => {
+      asked.push(url);
+      if (url.endsWith('/boards/acmefoods')) return { data: { name: 'Acme Foods' } };
+      if (url.endsWith('/boards/acmefoods/jobs')) return { data: { jobs: [{ id: 1 }, { id: 2 }] } };
+      if (url.includes('/boards/nosuch')) return { notFound: true };
+      if (url.includes('api.lever.co/v0/postings/flaky')) throw new Error('HTTP 503');
+      throw new Error('unexpected ' + url);
+    });
+    const col = await signInAdmin('companies@example.com', { permissions: ['collector.manage'] });
+    const r = await col.post('/api/admin/collector/companies', { companyName: 'Acme Foods', greenhouse: 'https://boards.greenhouse.io/acmefoods/jobs/123' });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.company.greenhouse_board_token, 'acmefoods', 'the board token is taken from a pasted address');
+    assert.equal(r.body.company.check_status, 'valid'); assert.equal(r.body.company.open_jobs, 2);
+    assert.ok(asked.every(u => u.startsWith('https://boards-api.greenhouse.io/v1/boards/')));
+    const src = await em().one('SELECT * FROM job_sources WHERE id=$1', [r.body.company.greenhouse_source_id]);
+    assert.equal(src.kind, 'greenhouse'); assert.equal(src.identifier, 'acmefoods'); assert.equal(src.enabled, true); assert.equal(src.config.specialOnly, true);
+    assert.equal((await col.post('/api/admin/collector/companies', { companyName: 'Acme again', greenhouse: 'acmefoods' })).status, 409);
+    const missing = await col.post('/api/admin/collector/companies', { companyName: 'Nobody', greenhouse: 'nosuch' });
+    assert.equal(missing.status, 400); assert.match(missing.body.error || missing.body.message, /no Greenhouse job board/i);
+    assert.equal((await col.post('/api/admin/collector/companies', { companyName: 'Bad', greenhouse: 'bad name!' })).status, 400);
+    const flaky = await col.post('/api/admin/collector/companies', { companyName: 'Flaky', lever: 'flaky' });
+    assert.equal(flaky.status, 201); assert.equal(flaky.body.company.check_status, 'pending', 'a network problem leaves it for the collector to re-check');
+    assert.equal(flaky.body.company.lever_source_id, null, 'nothing is collected before the board is confirmed');
+
+    const list = (await col.get('/api/admin/collector/companies?q=acme')).body;
+    assert.equal(list.total, 1); assert.equal(list.results[0].company_name, 'Acme Foods');
+
+    // Remove: collection stops, open listings close, records stay.
+    const listing = await externalJob(src.id, 'acme-1');
+    const del = await col.del(`/api/admin/collector/companies/${r.body.company.id}`);
+    assert.equal(del.status, 200); assert.equal(del.body.closed, 1);
+    assert.equal((await em().one('SELECT enabled FROM job_sources WHERE id=$1', [src.id])).enabled, false);
+    assert.equal((await em().one('SELECT status FROM jobs WHERE id=$1', [listing])).status, 'expired');
+    assert.equal((await col.post(`/api/admin/collector/companies/${r.body.company.id}/activate`)).status, 200);
+    assert.equal((await em().one('SELECT enabled FROM job_sources WHERE id=$1', [src.id])).enabled, true);
+    const log = await db.admin.many("SELECT action FROM audit_logs WHERE action LIKE 'collector.company%' ORDER BY id");
+    assert.deepEqual(log.map(x => x.action), ['collector.company_add', 'collector.company_add', 'collector.company_remove', 'collector.company_activate']);
+
+    const overview = (await col.get('/api/admin/collector')).body;
+    assert.ok(overview.kinds.includes('remoteok') && overview.kinds.includes('arbeitnow'));
+    assert.ok(overview.providers.some(p => p.kind === 'greenhouse'));
+    const viewer = await signInAdmin('view2@example.com', { permissions: ['analytics.view'] });
+    assert.equal((await viewer.get('/api/admin/collector/companies')).status, 403);
   });
 });

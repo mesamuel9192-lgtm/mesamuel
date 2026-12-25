@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from collector import discovery
 from collector import main as m
 from collector.models import FetchResult, RawJob
 from tests.helpers import FakeClient
@@ -111,6 +112,50 @@ class Collector(unittest.TestCase):
         self.assertEqual((r["created"], r["skipped"]), (2, 3))
         self.assertIsNone(self.job("sr-2", sr)["pay_min"], "jobs without pay are kept (listed apart on the site)")
         self.assertIsNotNone(self.job("sr-1", sr))
+
+    def test_requirement_flags_are_saved(self):
+        self.collect(self.src, [raw("rq-1", description_text=DESC + " No experience required. High school diploma or GED."),
+                                raw("rq-2", title="Electrician", description_text=DESC + " 3+ years of electrical experience.")])
+        a, b = self.job("rq-1"), self.job("rq-2")
+        self.assertEqual((a["experience_required"], a["education_required"], a["entry_level"], a["skilled_trade"]), ("none", "high_school", True, False))
+        self.assertEqual((b["experience_required"], b["education_required"], b["entry_level"], b["skilled_trade"]), ("some", None, False, True))
+
+    def test_remoteok_keeps_only_onsite_us_jobs(self):
+        ro = CTX.repo.db.execute(
+            "INSERT INTO job_sources (name, kind, identifier, terms_note, config) VALUES ('Remote OK test','remoteok','test-remoteok','test','{}') RETURNING *").fetchone()
+        r = self.collect(ro, [raw("ro-1", remote=True, location_text="US Only"), raw("ro-2", remote=True, location_text="Chicago, IL")], complete=False)
+        self.assertEqual((r["created"], r["skipped"]), (0, 2), "every Remote OK listing is remote: none are kept under the onsite rule")
+
+    def test_discovery_registers_validated_boards(self):
+        db = CTX.repo.db
+        for sql in ("DELETE FROM companies", "DELETE FROM company_board_checks"):     # the test database only
+            db.execute(sql)
+        self.collect(self.other, [raw("d-1", job_url="https://boards.greenhouse.io/test-acme/jobs/1"),
+                                  raw("d-2", job_url="https://jobs.lever.co/test-gone/xyz", title="Prep Cook")], complete=False)
+        fake = FakeClient({"https://boards-api.greenhouse.io/v1/boards/test-acme/jobs": (200, {"jobs": [{"id": 1}]}),
+                           "https://boards-api.greenhouse.io/v1/boards/test-acme": (200, {"name": "Acme Foods"}),
+                           "https://api.lever.co/v0/postings/test-gone": (404, {"ok": False})})
+        old, CTX.client = CTX.client, fake
+        try:
+            r = discovery.discover(CTX, budget=2)
+        finally:
+            CTX.client = old
+        self.assertEqual((r["checked"], r["registered"]), (2, 1))
+        c = db.execute("SELECT * FROM companies WHERE greenhouse_board_token='test-acme'").fetchone()
+        self.assertEqual((c["company_name"], c["source_type"], c["check_status"], c["open_jobs"]), ("Acme Foods", "discovered", "valid", 1))
+        s = db.execute("SELECT * FROM job_sources WHERE id=%s", (c["greenhouse_source_id"],)).fetchone()
+        self.assertEqual((s["kind"], s["identifier"], s["enabled"], s["config"]["specialOnly"]), ("greenhouse", "test-acme", True, True))
+        self.assertFalse(db.execute("SELECT found FROM company_board_checks WHERE identifier='test-gone'").fetchone()["found"])
+        # The board disappears: the weekly re-check switches it off (never deletes).
+        db.execute("UPDATE companies SET last_checked_at = now() - interval '8 days' WHERE id=%s", (c["id"],))
+        fake = FakeClient({"https://boards-api.greenhouse.io/v1/boards/test-acme": (404, {})})
+        old, CTX.client = CTX.client, fake
+        try:
+            discovery.discover(CTX, budget=4)
+        finally:
+            CTX.client = old
+        self.assertFalse(db.execute("SELECT enabled FROM job_sources WHERE id=%s", (s["id"],)).fetchone()["enabled"])
+        self.assertEqual(db.execute("SELECT check_status FROM companies WHERE id=%s", (c["id"],)).fetchone()["check_status"], "not_found")
 
     def test_skips_remote_and_foreign(self):
         r = self.collect(self.src, [raw(1, location_text="Remote"), raw(2, location_text="Toronto, ON"), raw(3, location_text="Nowhere Town, ZZ")])

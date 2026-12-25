@@ -11,12 +11,13 @@ import { parse, notFound, badRequest, conflict, paging, zText, zReqText } from '
 import { requirePermission, requireSuperAdmin } from '../middleware/auth.js';
 import { audit } from '../services/audit.js';
 import { sourceUrl } from '../services/externalJobs.js';
+import { checkBoard, BOARD_TERMS } from '../services/boardCheck.js';
 
 const r = Router();
 const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api'];
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow'];
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
@@ -25,7 +26,7 @@ export const AUTHORIZED_APIS = ['jooble', 'usajobs'];   // APIs the collector ha
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 
 r.get('/', async (_req, res) => {
-  const [settings, sources, stats, categories, apiUsage] = await Promise.all([
+  const [settings, sources, stats, categories, apiUsage, providers, companies] = await Promise.all([
     getSettings(),
     em.many(
       `SELECT s.*, (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status='published' AND j.verification_status IN ('active','unverified')) AS active_jobs,
@@ -46,9 +47,18 @@ r.get('/', async (_req, res) => {
          FROM jobs`),
     em.many(`SELECT c.*, (SELECT count(*)::int FROM jobs j WHERE j.category=c.slug AND j.status='published') AS jobs FROM job_categories c ORDER BY c.sort, c.name`),
     em.many("SELECT api, day, requests FROM collection_api_usage WHERE day > current_date - 7 ORDER BY day DESC"),
+    // Jobs by provider (source type), with the last successful sync of any source of that type.
+    em.many(
+      `SELECT s.kind, count(DISTINCT s.id)::int AS sources, count(DISTINCT s.id) FILTER (WHERE s.enabled)::int AS enabled,
+              count(j.id) FILTER (WHERE j.status='published' AND j.verification_status IN ('active','unverified'))::int AS active_jobs,
+              count(j.id)::int AS all_jobs, max(s.last_success_at) AS last_success_at,
+              count(DISTINCT s.id) FILTER (WHERE s.consecutive_failures > 0)::int AS failing
+         FROM job_sources s LEFT JOIN jobs j ON j.source_id = s.id GROUP BY s.kind ORDER BY active_jobs DESC`),
+    em.one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE source_type='discovered')::int AS discovered,
+                   count(*) FILTER (WHERE is_active AND check_status='valid')::int AS valid FROM companies`).catch(() => null),
   ]);
   res.json({
-    settings, stats, categories, apiUsage, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
+    settings, stats, categories, apiUsage, providers, companies, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
     sources: sources.map(s => ({ ...s, url: sourceUrl(s.kind, s.identifier, s.config) })),
   });
 });
@@ -68,6 +78,7 @@ const sourceSchema = z.object({
     location: z.string().trim().max(120).optional(),
     specialOnly: z.boolean().optional(),
     maxDetails: z.number().int().min(10).max(1000).optional(),
+    maxPages: z.number().int().min(1).max(20).optional(),
   }).default({}),
   termsNote: zText(1000).nullable().optional(),
   enabled: z.boolean().default(true),
@@ -82,6 +93,8 @@ const sourceSchema = z.object({
     if (!ids.length || bad.length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Enter SmartRecruiters company identifiers, for example "AcmeFoods" from jobs.smartrecruiters.com/AcmeFoods${bad.length ? ` (not valid: ${bad.join(', ')})` : ''}.` });
     if (ids.length > 50) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Add at most 50 companies at a time.' });
   }
+  if (b.kind === 'remoteok' && id !== 'remoteok') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "remoteok".' });
+  if (b.kind === 'arbeitnow' && id !== 'arbeitnow') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "arbeitnow".' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
   if (b.kind === 'authorized_api' && id === 'usajobs' && !(b.config.keywords || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
@@ -243,6 +256,99 @@ r.put('/categories/:slug', async (req, res) => {
   res.json({ category: row });
 });
 
+// ---------- Company registry (Greenhouse and Lever boards) ----------
+// The collector also finds boards on its own (collector/discovery.py) and re-checks every company weekly.
+const BOARD_ID = /^[A-Za-z0-9_-]{2,80}$/;
+/** "boards.greenhouse.io/acme/jobs/1" or "acme" -> "acme". */
+const boardId = (v, host) => {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  const m = s.match(host === 'greenhouse' ? /greenhouse\.io\/(?:embed\/[^?]*\?(?:.*&)?for=)?([A-Za-z0-9_-]+)/i : /lever\.co\/([A-Za-z0-9_-]+)/i);
+  return m ? m[1] : s;
+};
+const COMPANY_SQL = `SELECT c.*, gs.enabled AS greenhouse_enabled, ls.enabled AS lever_enabled,
+    (SELECT count(*)::int FROM jobs j WHERE j.source_id IN (c.greenhouse_source_id, c.lever_source_id) AND j.status='published') AS active_jobs
+  FROM companies c LEFT JOIN job_sources gs ON gs.id=c.greenhouse_source_id LEFT JOIN job_sources ls ON ls.id=c.lever_source_id`;
+
+r.get('/companies', async (req, res) => {
+  const { pageSize, offset } = paging(req.query, 100);
+  const where = [], params = [pageSize, offset];
+  if (req.query.q) { params.push(String(req.query.q).slice(0, 80).replace(/[%_\\]/g, '')); where.push(`(c.company_name ILIKE '%'||$${params.length}||'%' OR c.greenhouse_board_token ILIKE '%'||$${params.length}||'%' OR c.lever_site_identifier ILIKE '%'||$${params.length}||'%')`); }
+  if (['manual', 'discovered'].includes(req.query.type)) { params.push(req.query.type); where.push(`c.source_type=$${params.length}`); }
+  if (req.query.status === 'active') where.push('c.is_active');
+  if (req.query.status === 'off') where.push('NOT c.is_active');
+  if (['valid', 'not_found', 'error', 'pending'].includes(req.query.status)) { params.push(req.query.status); where.push(`c.check_status=$${params.length}`); }
+  const rows = await em.many(`SELECT *, count(*) OVER ()::int AS total_count FROM (${COMPANY_SQL}) c ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY c.is_active DESC, c.active_jobs DESC NULLS LAST, c.company_name LIMIT $1 OFFSET $2`, params);
+  const checks = await em.one(`SELECT count(*)::int AS tried, count(*) FILTER (WHERE found)::int AS found, max(checked_at) AS last FROM company_board_checks`);
+  res.json({ total: rows[0]?.total_count ?? 0, checks, results: rows.map(({ total_count, ...x }) => x) });
+});
+
+r.post('/companies', async (req, res) => {
+  const b = parse(z.object({
+    companyName: zReqText(160, 'Enter the company name.'),
+    greenhouse: z.string().trim().max(300).optional(),
+    lever: z.string().trim().max(300).optional(),
+    website: z.string().trim().url('Enter a full address, starting with https://.').max(300).optional().or(z.literal('')),
+  }), req.body);
+  const gh = boardId(b.greenhouse, 'greenhouse'), lv = boardId(b.lever, 'lever');
+  if (!gh && !lv) throw badRequest('Enter a Greenhouse board token or a Lever site name.', { greenhouse: 'Enter at least one board.' });
+  for (const [k, v] of [['greenhouse', gh], ['lever', lv]]) if (v && !BOARD_ID.test(v)) throw badRequest('That board name is not valid.', { [k]: 'Letters, numbers, "-" and "_" only, for example "acme" from boards.greenhouse.io/acme.' });
+  // Validate each board through its public API now; a network problem leaves it "pending" for the collector to re-check.
+  const checks = {};
+  for (const [k, v] of [['greenhouse', gh], ['lever', lv]]) if (v) {
+    checks[k] = await checkBoard(k, v);
+    if (checks[k].found === false) throw badRequest(`There is no ${k === 'greenhouse' ? 'Greenhouse' : 'Lever'} job board called "${v}".`, { [k]: 'No such job board. Check the name in the company\'s job board address.' });
+  }
+  const ok = Object.values(checks).every(c => c.found);
+  const company = await em.tx(async c => {
+    const mk = async (kind, ident) => (await c.query(
+      `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, interval_hours, created_by)
+       VALUES ($1,$2,$3,jsonb_build_object('company',$1::text,'specialOnly',true),$4,true,24,$5)
+       ON CONFLICT (kind, identifier) DO UPDATE SET enabled=true, updated_at=now() RETURNING id`,
+      [b.companyName, kind, ident, BOARD_TERMS[kind], req.admin.id])).rows[0].id;
+    const ghSrc = gh && checks.greenhouse.found ? await mk('greenhouse', gh) : null;
+    const lvSrc = lv && checks.lever.found ? await mk('lever', lv) : null;
+    return (await c.query(
+      `INSERT INTO companies (company_name, greenhouse_board_token, lever_site_identifier, website, source_type, check_status, check_note,
+                              open_jobs, last_checked_at, greenhouse_source_id, lever_source_id, created_by)
+       VALUES ($1,$2,$3,$4,'manual',$5,$6,$7,CASE WHEN $5='valid' THEN now() END,$8,$9,$10) RETURNING *`,
+      [b.companyName, gh, lv, b.website || null, ok ? 'valid' : 'pending', ok ? null : Object.values(checks).find(x => x.error)?.error,
+       Object.values(checks).reduce((n, x) => n + (x.jobs || 0), 0) || null, ghSrc, lvSrc, req.admin.id])).rows[0];
+  }).catch(e => { if (e.code === '23505') throw conflict('That job board is already registered.'); throw e; });
+  await audit(req, 'collector.company_add', 'company', company.id, { companyName: b.companyName, greenhouse: gh, lever: lv, status: company.check_status });
+  res.status(201).json({ company, checks });
+});
+
+/** Remove: stop collecting the company's boards and close its open listings. The records are kept. */
+r.delete('/companies/:id', async (req, res) => {
+  const c = await em.one('SELECT * FROM companies WHERE id=$1', [Number(req.params.id) || 0]);
+  if (!c) throw notFound('Company not found.');
+  const srcs = [c.greenhouse_source_id, c.lever_source_id].filter(Boolean);
+  const closed = await em.tx(async t => {
+    await t.query('UPDATE companies SET is_active=false WHERE id=$1', [c.id]);
+    if (!srcs.length) return 0;
+    await t.query('UPDATE job_sources SET enabled=false, updated_at=now() WHERE id = ANY($1)', [srcs]);
+    const rows = (await t.query(
+      `UPDATE jobs SET status='expired', verification_status='unavailable', verification_note='Company removed from collection by an admin', updated_at=now()
+        WHERE source_id = ANY($1) AND status IN ('published','pending_approval') RETURNING id, status`, [srcs])).rows;
+    for (const j of rows) await t.query("INSERT INTO job_status_history (job_id, to_status, changed_by, note) VALUES ($1,'expired',$2,'company removed from collection')", [j.id, req.admin.id]);
+    return rows.length;
+  });
+  await audit(req, 'collector.company_remove', 'company', c.id, { companyName: c.company_name, closedListings: closed });
+  res.json({ ok: true, closed });
+});
+
+/** Turn a removed company back on: its boards are collected again at the next run (and re-checked). */
+r.post('/companies/:id/activate', async (req, res) => {
+  const c = await em.one("UPDATE companies SET is_active=true, check_status='pending' WHERE id=$1 RETURNING *", [Number(req.params.id) || 0]);
+  if (!c) throw notFound('Company not found.');
+  const srcs = [c.greenhouse_source_id, c.lever_source_id].filter(Boolean);
+  if (srcs.length) await em.query('UPDATE job_sources SET enabled=true, next_run_at=now(), consecutive_failures=0, updated_at=now() WHERE id = ANY($1)', [srcs]);
+  await audit(req, 'collector.company_activate', 'company', c.id, { companyName: c.company_name });
+  res.json({ company: c });
+});
+
 // ---------- Global settings (Super Admin) ----------
 r.put('/settings', requireSuperAdmin, async (req, res) => {
   const b = parse(z.object({
@@ -251,6 +357,8 @@ r.put('/settings', requireSuperAdmin, async (req, res) => {
     verify_batch: z.number().int().min(0).max(2000),
     stale_days: z.number().int().min(3).max(120),
     max_age_days: z.number().int().min(7).max(365),
+    discovery: z.boolean().optional(),
+    discovery_checks: z.number().int().min(0).max(200).optional(),
   }), req.body);
   const before = await getSettings();
   const value = { ...before, ...b };

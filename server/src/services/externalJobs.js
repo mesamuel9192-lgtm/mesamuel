@@ -17,6 +17,8 @@ export function sourceUrl(kind, identifier, config = {}) {
     case 'ashby': return `https://jobs.ashbyhq.com/${encodeURIComponent(identifier)}`;
     case 'smartrecruiters': return `https://careers.smartrecruiters.com/${encodeURIComponent(identifier)}`;
     case 'rss': try { return new URL(identifier).origin; } catch { return null; }
+    case 'remoteok': return 'https://remoteok.com';
+    case 'arbeitnow': return 'https://www.arbeitnow.com';
     case 'authorized_api': return { jooble: 'https://jooble.org', usajobs: 'https://www.usajobs.gov' }[identifier] || null;
     default: return null;
   }

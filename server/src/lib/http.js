@@ -88,3 +88,5 @@ export const zResumeUrl = z.union([z.literal(''), z.null(),
 
 export const CARE_CATEGORIES = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring', 'dishwashing'];
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'occasional', 'live_in', 'temporary'];
+/** Job search also knows contract jobs (collected listings); employers and caregivers still pick from EMPLOYMENT_TYPES. */
+export const JOB_SEARCH_TYPES = [...EMPLOYMENT_TYPES, 'contract'];

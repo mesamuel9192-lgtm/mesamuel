@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=1798270000">
+<link rel="stylesheet" href="styles.css?v=1798360000">
 </head>
 <body class="acct search-full">
 <header class="top"><a class="logo" href="index.html"><img class="mark" src="images/logo-mark.png" alt="" width="45" height="34"><span class="wm">Skiled<span>Job</span></span></a>
@@ -31,13 +31,14 @@
 <details class="more"><summary>More filters</summary><div class="filters-grid">
 <div class="fieldwrap "><label class="lab" for="s-day">Day needed</label><select class="field" id="s-day" name="day"><option value="">Any day</option><option value="mon">Monday</option><option value="tue">Tuesday</option><option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option><option value="sat">Saturday</option><option value="sun">Sunday</option></select></div>
 <div class="fieldwrap "><label class="lab" for="s-skills">Skills (comma-separated)</label><input class="field" id="s-skills" name="skills" placeholder="e.g. CPR, Meal prep"></div>
-<div class="fieldwrap "><label class="lab" for="s-emp">Employment type</label><select class="field" id="s-emp" name="employmentType"><option value="">Any</option><option value="full_time">Full-time</option><option value="part_time">Part-time</option><option value="occasional">Occasional</option><option value="live_in">Live-in</option><option value="temporary">Temporary</option></select></div>
+<div class="fieldwrap "><label class="lab" for="s-emp">Employment type</label><select class="field" id="s-emp" name="employmentType"><option value="">Any</option><option value="full_time">Full-time</option><option value="part_time">Part-time</option><option value="occasional">Occasional</option><option value="live_in">Live-in</option><option value="temporary">Temporary</option><option value="contract" class="only-jobs">Contract</option></select></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-paymin">Minimum pay ($/hr)</label><input class="field" id="s-paymin" name="payMin" type="number" min="0" step="0.5"></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-startsBefore">Starts by</label><input class="field" id="s-startsBefore" name="startsBefore" type="date"></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-q">Keywords</label><input class="field" id="s-q" name="q" maxlength="80"></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-jobcat">Job category</label><select class="field" id="s-jobcat" name="jobCategory"><option value="">All categories</option></select></div><div class="fieldwrap only-jobs"><label class="lab" for="s-pay">Pay</label><select class="field" id="s-pay" name="payMax"></select></div><input type="hidden" name="special" class="only-jobs"><input type="hidden" name="care" class="only-jobs">
 <div class="fieldwrap only-jobs"><label class="lab" for="s-source">Job source</label><select class="field" id="s-source" name="source"><option value="">Direct and external</option><option value="employer">Direct Employer Jobs only</option><option value="aggregated">External Job Listings only</option></select></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-posted">Date posted</label><select class="field" id="s-posted" name="postedWithin"><option value="">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+<div class="fieldwrap only-jobs"><label class="lab" for="s-req">Requirements</label><select class="field" id="s-req" name="requirement" aria-describedby="s-req-hint"><option value="">Any</option><option value="entry">Entry level</option><option value="no-experience">No experience needed</option><option value="little-experience">Little or no experience</option><option value="no-degree">No college degree needed</option><option value="trade">Skilled trades</option><option value="pay">Shows pay</option></select><small class="hint" id="s-req-hint">Only jobs whose listing says so</small></div>
 <div class="fieldwrap only-jobs"><label class="lab" for="s-explevel">Experience</label><select class="field" id="s-explevel" name="experienceLevel"><option value="">Any level</option><option value="entry">Entry level</option><option value="mid">Some experience</option><option value="senior">Experienced / lead</option></select></div>
 <div class="fieldwrap only-caregivers"><label class="lab" for="s-exp">Minimum experience (years)</label><input class="field" id="s-exp" name="minExperience" type="number" min="0" max="40"></div>
 <div class="fieldwrap only-caregivers"><label class="lab" for="s-certs">Certifications (comma-separated)</label><input class="field" id="s-certs" name="certifications" placeholder="e.g. CNA, CPR"></div>
@@ -59,8 +60,8 @@
 <p class="legal">© 2026 SkiledJob</p></div></footer>
 <div class="toast" role="status" hidden></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
-<script src="js/api.js?v=1798270000"></script>
-<script src="script.js?v=1798270000"></script>
-<script src="js/search.js?v=1798270000"></script>
+<script src="js/api.js?v=1798360000"></script>
+<script src="script.js?v=1798360000"></script>
+<script src="js/search.js?v=1798360000"></script>
 </body>
 </html>
