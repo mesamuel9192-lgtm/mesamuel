@@ -691,7 +691,7 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 .pop{font:14px/1.45 var(--body)}.pop a{color:#2453D6;font-weight:700}
 
 @media (max-width:1100px){.rec-split{grid-template-columns:1fr}.rec-mapcol{position:relative;top:auto;order:-1}.map.rec-map{height:52vh;min-height:320px}}
-@media (max-width:860px){.acct .dash{grid-template-columns:1fr}.acct .top{position:relative}}
+@media (max-width:860px){.acct .dash{grid-template-columns:1fr}}
 .tile-top h3,.dash-main .tile-top h3{margin:0}
 .tile-top .tick{flex:none;margin-top:2px}
 .acct .burger{background:var(--acc-soft);color:var(--acc)}
@@ -1188,3 +1188,16 @@ body.acct[data-theme=forest] #verify-banner{background:#0f3a2d}
 .job-kind .pick-chip span{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
 .job-kind .pick-chip small{font-weight:500;opacity:.8;font-size:12.5px}
 .form-card fieldset.job-kind,fieldset.job-kind{border:0;padding:0;margin:0 0 8px;min-width:0}.job-kind legend{padding:0;margin-bottom:8px;font-weight:800}
+
+/* The header stays on screen on every page. Public pages: it starts transparent over the hero and becomes a solid
+   bar once the page scrolls (script.js adds .solid). Account pages already keep it at the top. */
+body:not(.acct) .top{position:fixed;inset:0 0 auto;transition:background-color .25s ease,box-shadow .25s ease,padding .25s ease}
+body:not(.acct) .top.solid{background:linear-gradient(90deg,#1f4bd8,#2a3cc4);box-shadow:0 6px 24px #0b16443d;padding-block:10px}
+.acct .top{position:sticky;top:0;z-index:40}
+/* Care Jobs on the home page: heading, text and cards stack (the section shares .cats, whose wrapper is a grid). */
+.cats.care-jobs .wrap{display:block}
+/* The home hero fills the browser window. */
+.hero.cover.hero-video{min-height:max(600px,100vh);min-height:max(600px,100svh)}
+@media(max-width:700px){.hero.cover.hero-video{min-height:max(560px,100svh)}}
+html:has(body:not(.acct) header.top){scroll-padding-top:88px}
+body:not(.acct) :is(.toc,.map,.detail-side){top:84px}

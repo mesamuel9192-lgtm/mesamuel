@@ -213,3 +213,11 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
     btn.querySelector('path').setAttribute('d',pause?'M8 5l11 7-11 7z':'M8 5v14M16 5v14');
   });
 })();
+
+// The header stays on screen; on public pages it turns into a solid bar once the page scrolls.
+(()=>{
+  const top=document.querySelector('header.top');
+  if(!top||document.body.classList.contains('acct'))return;
+  const sync=()=>top.classList.toggle('solid',scrollY>8);
+  addEventListener('scroll',sync,{passive:true});sync();
+})();
