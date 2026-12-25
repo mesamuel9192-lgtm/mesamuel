@@ -199,13 +199,13 @@ const href=el.tagName==='A'?(el.getAttribute('href')||'').split('?')[0].slice(0,
 q.push({kind:'click',path:here(),target:href&&!/^javascript:/i.test(href)?label+' → '+href:label});if(q.length>=10)send()},true);
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')send()});addEventListener('pagehide',send);setInterval(send,15000)})();
 
-// Home hero: 20-second background video (job photos, slow zoom). Not loaded when the visitor prefers reduced motion
-// or saves data; the still poster shows instead. A visible button pauses and resumes it.
+// Home hero: 15-second background video (a city at night), 720p on small screens and 1080p on larger ones. Not loaded
+// when the visitor prefers reduced motion or saves data; the still poster shows instead. A visible button pauses it.
 (()=>{
   const v=document.getElementById('hero-video'),btn=document.getElementById('hero-pause');if(!v)return;
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.connection?.saveData;
-  if(still||!v.canPlayType('video/webm'))return;
-  v.src=v.dataset.src;v.preload='auto';
+  if(still||!v.canPlayType('video/mp4'))return;
+  v.src=(v.dataset.srcSmall&&Math.max(screen.width,screen.height)*Math.min(devicePixelRatio||1,2)<1500)?v.dataset.srcSmall:v.dataset.src;v.preload='auto';
   v.play().then(()=>{v.classList.add('on');btn.hidden=false}).catch(()=>{});
   btn.addEventListener('click',()=>{
     const pause=!v.paused;pause?v.pause():v.play();

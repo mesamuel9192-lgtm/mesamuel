@@ -1236,3 +1236,4 @@ body:not(.acct) :is(.toc,.map,.detail-side){top:84px}
 @media(max-width:700px){.hero.cover.hero-video .hero-in{padding-block:clamp(80px,13vh,220px) 16px}}
 @media(max-width:860px){.hero-pause{top:auto;bottom:16px;right:12px;width:40px;height:40px;min-height:40px;padding:0;justify-content:center}.hero-pause span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 .ini.logo{background:#fff;box-shadow:0 0 0 1px var(--line);overflow:hidden}.ini.logo img{width:72%;height:72%;object-fit:contain;display:block}
+.hero.cover video.hero-bg{object-position:50% 45%}
