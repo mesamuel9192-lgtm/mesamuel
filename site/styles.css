@@ -14,7 +14,7 @@ h1,h2,h3{font-family:var(--head);font-weight:800;line-height:1.08;margin:0;text-
 .btn.sun{background:var(--butter);color:var(--green-dark)}.btn.sun:hover{background:var(--butter-dark)}
 .btn.line{background:#fff;border-color:var(--green);color:var(--green)}.btn.line:hover{background:#eef4ef}
 .logo{display:inline-flex;align-items:center;gap:10px;min-height:44px;font:800 23px/1 var(--head);white-space:nowrap}
-.mark{width:34px;height:34px;flex:none}
+.mark{width:auto;height:34px;flex:none;display:block}
 
 /* Header */
 .top{position:absolute;inset:0 0 auto;z-index:20;color:#fff;padding:14px max(16px,2vw);display:flex;align-items:center;justify-content:space-between;gap:16px}

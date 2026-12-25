@@ -406,3 +406,35 @@ describe('admin location map', { skip }, () => {
     assert.equal((await viewer.post('/api/admin/locations/check', { ips: ['192.0.2.44'] })).status, 403);
   });
 });
+
+describe('admin: all jobs', { skip }, () => {
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+  });
+
+  test('every posted job in one list, with filters and paging; needs job moderation or collection access', async () => {
+    const employer = await signUp('employer');
+    const job = await publishedJob(employer, { title: 'Weekend companion', zip: '60657' });
+    const draft = (await employer.post('/api/employer/jobs', { title: 'Draft job', description: 'Not posted yet.', careCategory: 'senior-care', skills: [], certifications: [], experienceYears: 0, employmentType: 'part_time', payUnit: 'hour', schedule: {}, zip: '60657' })).body.job;
+
+    const mod = await signInAdmin('mod@example.com', { permissions: ['jobs.moderate'] });
+    const r = (await mod.get('/api/admin/jobs/all')).body;
+    assert.deepEqual(r.results.map(j => j.id), [job.id], 'published jobs by default');
+    const j = r.results[0];
+    assert.equal(j.source_type, 'employer'); assert.equal(j.city, 'Chicago'); assert.ok(j.company);
+    assert.equal(r.counts.employer, 1); assert.equal(r.counts.all, 2);
+    assert.equal((await mod.get('/api/admin/jobs/all?status=all')).body.total, 2);
+    assert.deepEqual((await mod.get('/api/admin/jobs/all?status=draft')).body.results.map(x => x.id), [draft.id]);
+    assert.equal((await mod.get('/api/admin/jobs/all?q=companion')).body.total, 1);
+    assert.equal((await mod.get('/api/admin/jobs/all?q=60657')).body.total, 1, 'search by ZIP');
+    assert.equal((await mod.get('/api/admin/jobs/all?source=aggregated')).body.total, 0);
+    assert.equal((await mod.get('/api/admin/jobs/all?state=IL')).body.total, 1);
+    assert.equal((await mod.get('/api/admin/jobs/all?status=bad;drop')).status, 400);
+
+    const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });
+    assert.equal((await collector.get('/api/admin/jobs/all')).status, 200);
+    const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
+    assert.equal((await viewer.get('/api/admin/jobs/all')).status, 403);
+  });
+});

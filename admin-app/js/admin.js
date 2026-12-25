@@ -29,15 +29,15 @@
   let admin, siteUrl = '';
 
   const SECTIONS = [
-    ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', null],
+    ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', ['analytics.view', 'fraud.review', 'users.manage']],
     ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
-    ['jobs', 'Job moderation', 'jobs.moderate', 'Jobs'], ['collector', 'Job collection', 'collector.manage'],
+    ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
     ['admins', 'Administrators', 'super', 'Super Admin'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
-  const allowed = ([, , p]) => !p || (p === 'super' ? admin.role === 'super_admin' : admin.permissions.includes(p));
+  const allowed = ([, , p]) => !p || admin.role === 'super_admin' || (p !== 'super' && [].concat(p).some(x => admin.permissions.includes(x)));
   const can = p => admin.role === 'super_admin' || admin.permissions.includes(p);
 
   const h2 = (t, extra = '') => html`<div class="sec-head"><h2>${t}</h2>${raw(extra)}</div>`;
@@ -179,6 +179,7 @@
     dashboard: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
     account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 11-7.4"/><circle cx="18" cy="17" r="2.5"/><path d="M18 13v1.5M18 19.5V21M14 17h1.5M20.5 17H22"/>',
     traffic: '<path d="M3 20h18M6 16V11M11 16V6M16 16v-4M21 16V8"/>',
+    alljobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>',
     locations: '<path d="M12 21s7-6.4 7-11.5a7 7 0 1 0-14 0C5 14.6 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
     fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
@@ -767,6 +768,46 @@
           reasonDlg({ acknowledged: 'Acknowledge alert', resolved: 'Resolve alert', dismissed: 'Dismiss alert' }[s], 'Note (optional)', async note => { await api.post(`/api/admin/fraud/alerts/${id}`, { status: s, note: note || undefined }); route(); }, false);
         },
       });
+    },
+
+    async alljobs(q) {
+      const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
+      for (const k of ['q', 'source', 'status', 'category', 'state', 'sort']) if (q.get(k)) p.set(k, q.get(k));
+      const [r, cats] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
+      const opt = (k, v, l, dflt = '') => raw(html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`);
+      const link = (k, v) => { const n = new URLSearchParams(q); v ? n.set(k, v) : n.delete(k); n.delete('page'); return '#alljobs?' + n; };
+      const payText = j => {
+        if (j.pay_min == null && j.pay_max == null) return 'Not listed';
+        const f = v => (j.pay_unit === 'year' ? '$' + Math.round(v / 1000) + 'k' : '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0));
+        return [j.pay_min, j.pay_max].filter(v => v != null).map(f).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr');
+      };
+      const sourceText = j => (j.source_type === 'employer' ? 'Posted here' : `Web · ${j.source_name || 'job site'}`);
+      const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
+      main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.') +
+        `<div class="kpis">${kpi('Open jobs', num(r.counts.published), 'Published now', 'jobs', link('status', ''))}${kpi('Posted here', num(r.counts.employer), 'Open jobs from employers on SkiledJob', 'admins', '#alljobs?source=employer')}${kpi('From job sites', num(r.counts.aggregated), 'Open jobs collected from the web', 'globe', '#alljobs?source=aggregated')}${kpi('Waiting for approval', num(r.counts.waiting), `${num(r.counts.all)} jobs in total, any status`, 'shield', '#alljobs?status=pending_approval')}</div>` +
+        html`<section class="panel"><form class="filters-row" id="aj-f">
+          <label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Title, company, city or ZIP"></label>
+          <label>Source <select class="field" name="source">${opt('source', '', 'All sources')}${opt('source', 'employer', 'Posted here')}${opt('source', 'aggregated', 'From job sites')}</select></label>
+          <label>Status <select class="field" name="status">${opt('status', 'published', 'Published', 'published')}${opt('status', 'pending_approval', 'Waiting for approval', 'published')}${opt('status', 'paused', 'Paused', 'published')}${opt('status', 'filled', 'Filled', 'published')}${opt('status', 'expired', 'Expired / closed', 'published')}${opt('status', 'rejected', 'Rejected', 'published')}${opt('status', 'draft', 'Draft', 'published')}${opt('status', 'all', 'Any status', 'published')}</select></label>
+          <label>Category <select class="field" name="category">${opt('category', '', 'All categories')}${raw(cats.results.map(c => opt('category', c.slug, c.name)).join(''))}${opt('category', 'none', 'No category')}</select></label>
+          <label>State <select class="field" name="state">${opt('state', '', 'All states')}${raw(r.states.map(s => opt('state', s, s)).join(''))}</select></label>
+          <label>Sort <select class="field" name="sort">${opt('sort', '', 'Newest')}${opt('sort', 'oldest', 'Oldest')}${opt('sort', 'pay', 'Highest pay')}${opt('sort', 'title', 'Title A–Z')}</select></label>
+          <button class="btn main sm">Show</button></form>
+          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${pages > 1 ? ` · page ${r.page} of ${pages}` : ''}</p>` +
+        table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
+          <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
+          <td>${j.company || ''}</td><td>${sourceText(j)}</td><td>${j.category_name || raw('<span class="muted">None</span>')}</td>
+          <td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : ''}</td><td>${payText(j)}</td><td>${raw(badge(j.status))}</td>
+          <td>${date(j.posted_at || j.published_at || j.created_at)}</td>
+          <td class="nowrap">${j.status === 'published' ? raw(html`<a class="btn line sm" href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">View</a> `) : ''}${j.source_type === 'aggregated' && j.original_job_url ? raw(html`<a class="btn line sm" href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original</a> `) : ''}${j.source_type === 'employer' && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${j.employer_id}">Employer</button>`) : ''}</td></tr>`)) +
+        (pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';
+      $('#aj-f').addEventListener('submit', e => {
+        e.preventDefault();
+        const n = new URLSearchParams();
+        for (const [k, v] of new FormData(e.target)) if (String(v).trim() && !(k === 'status' && v === 'published')) n.set(k, String(v).trim());
+        location.hash = 'alljobs' + (String(n) ? '?' + n : '');
+      });
+      wire(openAccount);
     },
 
     async jobs(q) {

@@ -11,7 +11,7 @@ body.adm{background:var(--ad-bg);color:var(--ad-ink);font-family:var(--ad-font);
 /* ---------- Sidebar ---------- */
 .adm-side{position:sticky;top:0;height:100vh;overflow:auto;background:var(--ad-black);color:#fff;display:flex;flex-direction:column;padding:26px 18px 20px}
 .adm-logo{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none;font:700 13.5px/1 var(--ad-font);letter-spacing:.05em;padding:0 8px 28px;white-space:nowrap}
-.adm-logo .mark{width:26px;height:26px;color:var(--ad-orange)}
+.adm-logo .mark{width:auto;height:30px;display:block}
 .adm-nav{display:flex;flex-direction:column;gap:1px}
 .adm-nav .grp{font:600 14px var(--ad-font);color:#fff;margin:18px 8px 8px}
 .adm-nav .grp:first-child{margin-top:0}
@@ -209,3 +209,7 @@ body.adm-login{min-height:100vh;display:grid;place-items:center;background:var(-
 .adm .note.warn{margin:0 0 16px;padding:14px 16px;border-radius:14px;background:#fff4ec;border:1px solid #f7c7a8;color:#5a2a0c}
 @media(max-width:720px){.loc-map{height:380px}}
 .badge.loc-ok{background:#e7f6ef;color:#0e6b47}
+
+/* All jobs */
+.adm .pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:16px;color:#4a4a55}
+.adm td.nowrap{white-space:nowrap}

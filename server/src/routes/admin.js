@@ -351,6 +351,54 @@ r.get('/fraud/ip/:ip', requirePermission('fraud.review'), async (req, res) => {
 });
 
 // ================= Job moderation (Employer project) =================
+/** GET /api/admin/jobs/all: every job on the site in one list: posted by employers here and collected from job sites.
+ *  Filters: source (employer | aggregated), status (default published; 'all' for every status), category, state, q. */
+r.get('/jobs/all', async (req, res) => {
+  if (req.admin.role !== 'super_admin' && !(await A.one("SELECT 1 FROM admin_permissions WHERE admin_id=$1 AND permission IN ('jobs.moderate','collector.manage') LIMIT 1", [req.admin.id]))) {
+    throw forbidden('You need job moderation or job collection access.');
+  }
+  const { page, pageSize, offset } = paging(req.query, 50);
+  const params = [];
+  const where = [];
+  const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  if (['employer', 'aggregated'].includes(req.query.source)) add('j.source_type = ?', req.query.source);
+  const status = req.query.status || 'published';
+  if (status !== 'all') {
+    if (!/^[a-z_]{3,30}$/.test(status)) throw badRequest('Unknown status.');
+    add('j.status::text = ?', status);
+  }
+  if (req.query.category === 'none') where.push('j.category IS NULL');
+  else if (/^[a-z0-9-]{2,40}$/.test(req.query.category || '')) add('j.category = ?', req.query.category);
+  if (/^[A-Za-z]{2}$/.test(req.query.state || '')) add('l.state = ?', req.query.state.toUpperCase());
+  if (req.query.q) {
+    const q = String(req.query.q).slice(0, 80).replace(/[%_\\]/g, '');
+    add("(j.title ILIKE '%'||?||'%' OR j.company_name ILIKE '%'||?||'%' OR ep.org_name ILIKE '%'||?||'%' OR (u.first_name||' '||u.last_name) ILIKE '%'||?||'%' OR l.city ILIKE '%'||?||'%' OR l.zip = ?)", q);
+  }
+  const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST" };
+  const order = sorts[req.query.sort] || sorts.newest;
+  const from = `FROM jobs j LEFT JOIN locations l ON l.id = j.location_id LEFT JOIN users u ON u.id = j.employer_id
+       LEFT JOIN employer_profiles ep ON ep.user_id = j.employer_id LEFT JOIN job_sources s ON s.id = j.source_id
+       LEFT JOIN job_categories c ON c.slug = j.category`;
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const [rows, totals, states] = await Promise.all([
+    em.many(`SELECT j.id, j.title, j.status, j.source_type, j.category, c.name AS category_name, j.care_category, j.employment_type,
+            j.pay_min, j.pay_max, j.pay_unit, j.posted_at, j.published_at, j.created_at, j.application_url, j.original_job_url,
+            j.verification_status, l.city, l.state, l.zip, s.name AS source_name, s.kind AS source_kind,
+            coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, j.employer_id,
+            count(*) OVER ()::int AS total_count
+       ${from} ${w} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset}`, params),
+    em.many(`SELECT j.source_type, j.status::text AS status, count(*)::int AS n FROM jobs j GROUP BY 1, 2`),
+    em.many("SELECT DISTINCT l.state FROM jobs j JOIN locations l ON l.id = j.location_id WHERE j.status = 'published' ORDER BY 1"),
+  ]);
+  const sum = f => totals.filter(f).reduce((a, r) => a + r.n, 0);
+  res.json({
+    page, pageSize, total: rows[0]?.total_count ?? 0,
+    counts: { all: sum(() => true), published: sum(r => r.status === 'published'), employer: sum(r => r.source_type === 'employer' && r.status === 'published'), aggregated: sum(r => r.source_type === 'aggregated' && r.status === 'published'), waiting: sum(r => r.status === 'pending_approval') },
+    states: states.map(r => r.state),
+    results: rows.map(({ total_count, ...x }) => x),
+  });
+});
+
 r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
   const { pageSize, offset } = paging(req.query, 100);
   const status = req.query.status || 'pending_approval';
