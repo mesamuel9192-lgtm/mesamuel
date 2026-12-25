@@ -773,9 +773,10 @@
     async alljobs(q) {
       const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
       for (const k of ['q', 'source', 'status', 'category', 'state', 'sort']) if (q.get(k)) p.set(k, q.get(k));
-      const asMap = q.get('view') === 'map';
+      const asMap = q.get('view') !== 'table';
       const [r, cats, mp] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/job-categories').catch(() => ({ results: [] })),
-        asMap ? Promise.all([api.get(`/api/admin/jobs/map?${p}`), loadLeaflet()]).then(([m]) => m) : null]);
+        asMap ? Promise.all([api.get(`/api/admin/jobs/map?${p}`), loadLeaflet()]).then(([m]) => m).catch(() => ({ points: [], failed: true })) : null]);
+      const onMap = new Set(asMap ? mp.points.map(x => x.id) : []);
       const opt = (k, v, l, dflt = '') => raw(html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`);
       const link = (k, v) => { const n = new URLSearchParams(q); v ? n.set(k, v) : n.delete(k); n.delete('page'); return '#alljobs?' + n; };
       const payText = j => {
@@ -785,7 +786,7 @@
       };
       const sourceText = j => (j.source_type === 'employer' ? 'Posted here' : `Web · ${j.source_name || 'job site'}`);
       const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
-      const views = `<div class="seg-ctl" role="group" aria-label="View"><a href="${link('view', '')}" aria-current="${!asMap}">Table</a><a href="${link('view', 'map')}" aria-current="${asMap}">Map</a></div>`;
+      const views = `<div class="seg-ctl" role="group" aria-label="View"><a href="${link('view', '')}" aria-current="${asMap}">Map and table</a><a href="${link('view', 'table')}" aria-current="${!asMap}">Table only</a></div>`;
       main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.', views) +
         `<div class="kpis">${kpi('Open jobs', num(r.counts.published), 'Published now', 'jobs', link('status', ''))}${kpi('Posted here', num(r.counts.employer), 'Open jobs from employers on SkiledJob', 'admins', '#alljobs?source=employer')}${kpi('From job sites', num(r.counts.aggregated), 'Open jobs collected from the web', 'globe', '#alljobs?source=aggregated')}${kpi('Waiting for approval', num(r.counts.waiting), `${num(r.counts.all)} jobs in total, any status`, 'shield', '#alljobs?status=pending_approval')}</div>` +
         html`<section class="panel"><form class="filters-row" id="aj-f">
@@ -796,34 +797,40 @@
           <label>State <select class="field" name="state">${opt('state', '', 'All states')}${raw(r.states.map(s => opt('state', s, s)).join(''))}</select></label>
           <label>Sort <select class="field" name="sort">${opt('sort', '', 'Newest')}${opt('sort', 'oldest', 'Oldest')}${opt('sort', 'pay', 'Highest pay')}${opt('sort', 'title', 'Title A–Z')}</select></label>
           <button class="btn main sm">Show</button></form>
-          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${asMap ? ` · ${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}` : pages > 1 ? ` · page ${r.page} of ${pages}` : ''}</p>` +
-        (asMap ? `<div class="loc-legend"><span><i style="background:#f26b3a"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table view lists the same jobs."></div>` : '') +
-        (asMap ? '' : table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
+          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
+        (asMap ? `<div class="loc-legend"><span><i style="background:#f26b3a"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
+        (table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
           <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
           <td>${j.company || ''}</td><td>${sourceText(j)}</td><td>${j.category_name || raw('<span class="muted">None</span>')}</td>
           <td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : ''}</td><td>${payText(j)}</td><td>${raw(badge(j.status))}</td>
           <td>${date(j.posted_at || j.published_at || j.created_at)}</td>
-          <td class="nowrap">${j.status === 'published' ? raw(html`<a class="btn line sm" href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">View</a> `) : ''}${j.source_type === 'aggregated' && j.original_job_url ? raw(html`<a class="btn line sm" href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original</a> `) : ''}${j.source_type === 'employer' && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${j.employer_id}">Employer</button>`) : ''}</td></tr>`))) +
-        (asMap ? '' : pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';
+          <td class="nowrap">${onMap.has(j.id) ? raw(html`<button type="button" class="btn line sm" data-pin="${j.id}">Map</button> `) : ''}${j.status === 'published' ? raw(html`<a class="btn line sm" href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">View</a> `) : ''}${j.source_type === 'aggregated' && j.original_job_url ? raw(html`<a class="btn line sm" href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original</a> `) : ''}${j.source_type === 'employer' && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${j.employer_id}">Employer</button>`) : ''}</td></tr>`))) +
+        (pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';
       if (asMap) {
         const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true }).setView([39.5, -98.35], 4);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
-        const bounds = [];
+        const bounds = [], pins = new Map();
         for (const j of mp.points) {
           const color = j.source_type === 'employer' ? '#f26b3a' : '#2f4ff0', live = j.status === 'published';
           bounds.push([j.lat, j.lng]);
-          L.circleMarker([j.lat, j.lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
+          const m = L.circleMarker([j.lat, j.lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
             .bindPopup(html`<b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · ${date(j.posted)}<br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>`)
             .addTo(map);
+          pins.set(String(j.id), m);
         }
         const fit = () => { map.invalidateSize(); if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 }); };
         fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
+        main.querySelectorAll('[data-pin]').forEach(b => b.addEventListener('click', () => {
+          const m = pins.get(b.dataset.pin); if (!m) return;
+          $('#aj-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup();
+        }));
       }
       $('#aj-f').addEventListener('submit', e => {
         e.preventDefault();
         const n = new URLSearchParams();
-        if (asMap) n.set('view', 'map');
+        if (!asMap) n.set('view', 'table');
         for (const [k, v] of new FormData(e.target)) if (String(v).trim() && !(k === 'status' && v === 'published')) n.set(k, String(v).trim());
         location.hash = 'alljobs' + (String(n) ? '?' + n : '');
       });
