@@ -1,6 +1,6 @@
 // Job details: apply, save, message the employer, report.
 (() => {
-  const { $, api, html, raw, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, statusBadge, toast, me, showErrors, busy } = CJB;
+  const { $, api, html, raw, esc, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, statusBadge, toast, me, showErrors, busy } = CJB;
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#job');
 
@@ -40,9 +40,20 @@
 
     document.title = `${job.title} | SkiledJob`;
     $('#j-kicker').textContent = CJB.catLabel(job);
-    // A photo of this kind of work (a stock photo, not of the employer).
-    const jobPhoto = { 'child-care': 'child-care', 'senior-care': 'adult-senior-care', 'adult-care': 'adult-senior-care', 'pet-care': 'pet-care', housekeeping: 'housekeeping', tutoring: 'tutoring', dishwashing: 'dishwashing' }[job.careCategory];
-    if (jobPhoto) Object.assign($('#j-photo'), { src: jobPhoto === 'dishwashing' ? 'images/employer-kitchen.jpg' : `images/flow-jobs-${jobPhoto}.jpg`, hidden: false });
+    // The employer's own picture (the image its job page publishes, or its logo). Without one: the company's initial
+    // over a map of the job's area, never a stock photo that could be mistaken for the employer.
+    const photo = $('#j-photo');
+    const identity = () => {
+      const box = document.createElement('div');
+      box.className = 'pagehead-photo j-ident';
+      box.innerHTML = `${CJB.areaMap(job.mapPoint, { w: 420, h: 280 })}<span class="j-ident-card">${CJB.initialBadge(job.employer.name)}<span><b>${esc(job.employer.name)}</b>${job.location ? `<small>${esc(job.location.city)}, ${esc(job.location.state)} ${esc(job.location.zip)} · approximate area</small>` : ''}</span></span>`;
+      photo.replaceWith(box);
+    };
+    if (job.imageUrl) {
+      Object.assign(photo, { src: job.imageUrl, alt: `${job.employer.name}`, hidden: false });
+      photo.classList.add('employer-img');
+      photo.addEventListener('error', identity, { once: true });
+    } else identity();
     $('#j-title').textContent = job.title;
     $('#j-lede').textContent = `${job.employer.name}${job.location ? ` · ${job.location.city}, ${job.location.state} ${job.location.zip}` : ''}`;
 

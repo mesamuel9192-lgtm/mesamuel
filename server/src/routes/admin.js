@@ -352,35 +352,43 @@ r.get('/fraud/ip/:ip', requirePermission('fraud.review'), async (req, res) => {
 });
 
 // ================= Job moderation (Employer project) =================
-/** GET /api/admin/jobs/all: every job on the site in one list: posted by employers here and collected from job sites.
- *  Filters: source (employer | aggregated), status (default published; 'all' for every status), category, state, q. */
-r.get('/jobs/all', async (req, res) => {
-  if (req.admin.role !== 'super_admin' && !(await A.one("SELECT 1 FROM admin_permissions WHERE admin_id=$1 AND permission IN ('jobs.moderate','collector.manage') LIMIT 1", [req.admin.id]))) {
-    throw forbidden('You need job moderation or job collection access.');
-  }
-  const { page, pageSize, offset } = paging(req.query, 50);
-  const params = [];
-  const where = [];
+/** The All jobs filters (source, status, category, state, q), shared by the table and the map. */
+function allJobsFilter(q) {
+  const params = [], where = [];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
-  if (['employer', 'aggregated'].includes(req.query.source)) add('j.source_type = ?', req.query.source);
-  const status = req.query.status || 'published';
+  if (['employer', 'aggregated'].includes(q.source)) add('j.source_type = ?', q.source);
+  const status = q.status || 'published';
   if (status !== 'all') {
     if (!/^[a-z_]{3,30}$/.test(status)) throw badRequest('Unknown status.');
     add('j.status::text = ?', status);
   }
-  if (req.query.category === 'none') where.push('j.category IS NULL');
-  else if (/^[a-z0-9-]{2,40}$/.test(req.query.category || '')) add('j.category = ?', req.query.category);
-  if (/^[A-Za-z]{2}$/.test(req.query.state || '')) add('l.state = ?', req.query.state.toUpperCase());
-  if (req.query.q) {
-    const q = String(req.query.q).slice(0, 80).replace(/[%_\\]/g, '');
-    add("(j.title ILIKE '%'||?||'%' OR j.company_name ILIKE '%'||?||'%' OR ep.org_name ILIKE '%'||?||'%' OR (u.first_name||' '||u.last_name) ILIKE '%'||?||'%' OR l.city ILIKE '%'||?||'%' OR l.zip = ?)", q);
+  if (q.category === 'none') where.push('j.category IS NULL');
+  else if (/^[a-z0-9-]{2,40}$/.test(q.category || '')) add('j.category = ?', q.category);
+  if (/^[A-Za-z]{2}$/.test(q.state || '')) add('l.state = ?', q.state.toUpperCase());
+  if (q.q) {
+    const text = String(q.q).slice(0, 80).replace(/[%_\\]/g, '');
+    add("(j.title ILIKE '%'||?||'%' OR j.company_name ILIKE '%'||?||'%' OR ep.org_name ILIKE '%'||?||'%' OR (u.first_name||' '||u.last_name) ILIKE '%'||?||'%' OR l.city ILIKE '%'||?||'%' OR l.zip = ?)", text);
   }
-  const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST" };
-  const order = sorts[req.query.sort] || sorts.newest;
   const from = `FROM jobs j LEFT JOIN locations l ON l.id = j.location_id LEFT JOIN users u ON u.id = j.employer_id
        LEFT JOIN employer_profiles ep ON ep.user_id = j.employer_id LEFT JOIN job_sources s ON s.id = j.source_id
        LEFT JOIN job_categories c ON c.slug = j.category`;
-  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  return { from, where: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
+}
+async function canSeeAllJobs(req) {
+  if (req.admin.role === 'super_admin') return;
+  if (!(await A.one("SELECT 1 FROM admin_permissions WHERE admin_id=$1 AND permission IN ('jobs.moderate','collector.manage') LIMIT 1", [req.admin.id]))) {
+    throw forbidden('You need job moderation or job collection access.');
+  }
+}
+
+/** GET /api/admin/jobs/all: every job on the site in one list: posted by employers here and collected from job sites.
+ *  Filters: source (employer | aggregated), status (default published; 'all' for every status), category, state, q. */
+r.get('/jobs/all', async (req, res) => {
+  await canSeeAllJobs(req);
+  const { page, pageSize, offset } = paging(req.query, 50);
+  const { from, where: w, params } = allJobsFilter(req.query);
+  const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST" };
+  const order = sorts[req.query.sort] || sorts.newest;
   const [rows, totals, states] = await Promise.all([
     em.many(`SELECT j.id, j.title, j.status, j.source_type, j.category, c.name AS category_name, j.care_category, j.employment_type,
             j.pay_min, j.pay_max, j.pay_unit, j.posted_at, j.published_at, j.created_at, j.application_url, j.original_job_url,
@@ -398,6 +406,18 @@ r.get('/jobs/all', async (req, res) => {
     states: states.map(r => r.state),
     results: rows.map(({ total_count, ...x }) => x),
   });
+});
+
+/** GET /api/admin/jobs/map: the same jobs as points (approximate area, as on the public map), at most 10,000. */
+r.get('/jobs/map', async (req, res) => {
+  await canSeeAllJobs(req);
+  const { from, where: w, params } = allJobsFilter(req.query);
+  const rows = await em.many(
+    `SELECT j.id, j.title, j.status, j.source_type, c.name AS category_name, j.pay_min, j.pay_max, j.pay_unit,
+            coalesce(j.posted_at, j.published_at, j.created_at) AS posted, l.city, l.state, l.zip, l.public_lat AS lat, l.public_lng AS lng,
+            coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, s.name AS source_name
+       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL ORDER BY posted DESC LIMIT 10001`, params);
+  res.json({ truncated: rows.length > 10000, points: rows.slice(0, 10000) });
 });
 
 r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
@@ -614,7 +634,7 @@ const SETTING_SCHEMAS = {
   match_weights_caregivers: weights,
   map: z.object({
     provider: z.enum(['openstreetmap']).default('openstreetmap'),
-    default_radius: z.number().int().min(1).max(200), max_radius: z.number().int().min(5).max(500),
+    default_radius: z.number().int().min(1).max(200), max_radius: z.number().int().min(5).max(3000),
     radius_options: z.array(z.number().int().min(1).max(500)).min(1).max(8),
   }).refine(m => m.default_radius <= m.max_radius, 'The default radius must not exceed the maximum.'),
   invitation_limits: z.object({ free: z.number().int().min(0).max(1000), paid: z.number().int().min(0).max(10000), window_days: z.number().int().min(1).max(365), expires_after_days: z.number().int().min(1).max(90) }),

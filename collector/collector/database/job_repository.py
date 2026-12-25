@@ -249,14 +249,15 @@ class JobRepository:
             """SELECT id, application_url FROM jobs WHERE source_type='aggregated' AND status='published'
                 ORDER BY last_verified_at NULLS FIRST LIMIT %s""", (limit,)).fetchall()
 
-    def mark_checked(self, job_id: str, status: str, note: str) -> None:
+    def mark_checked(self, job_id: str, status: str, note: str, image: str | None = None) -> None:
         if status == "closed":
             rows = self.db.execute(
                 """UPDATE jobs SET status='expired', verification_status='unavailable', verification_note=%s, last_verified_at=now(), updated_at=now()
                      WHERE id=%s RETURNING id""", (note, job_id)).fetchall()
             self._history(rows, note)
         elif status == "open":
-            self.db.execute("UPDATE jobs SET last_verified_at=now(), verification_note=%s WHERE id=%s", (note, job_id))
+            self.db.execute("UPDATE jobs SET last_verified_at=now(), verification_note=%s, image_url=coalesce(%s, image_url) WHERE id=%s",
+                            (note, image, job_id))
         else:
             self.db.execute("UPDATE jobs SET verification_note=%s WHERE id=%s", (note, job_id))
 

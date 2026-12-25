@@ -113,6 +113,21 @@ class DescriptionCleaning(unittest.TestCase):
                 self.assertNotIn("&amp;", d)
 
 
+class PageImage(unittest.TestCase):
+    def test_reads_the_preview_image(self):
+        from collector.processing.verify_jobs import page_image
+        self.assertEqual(page_image('<meta property="og:image" content="/img/a.jpg">', "https://jobs.example.com/x/y"), "https://jobs.example.com/img/a.jpg")
+        self.assertEqual(page_image("<meta content='https://cdn.example/b.png' name='twitter:image'>", "https://a.example"), "https://cdn.example/b.png")
+        self.assertEqual(page_image('<meta property="og:image" content="https://cdn.example/a&amp;b.jpg">', "https://a.example"), "https://cdn.example/a&b.jpg")
+
+    def test_ignores_unsafe_or_useless_images(self):
+        from collector.processing.verify_jobs import page_image
+        self.assertIsNone(page_image('<meta property="og:image" content="http://insecure.example/a.jpg">', "https://a.example"))
+        self.assertIsNone(page_image('<meta property="og:image" content="https://cdn.example/logo.svg">', "https://a.example"))
+        self.assertIsNone(page_image('<meta property="og:image" content="https://cdn.example/pixel.gif">', "https://a.example"))
+        self.assertIsNone(page_image("<p>No preview image</p>", "https://a.example"))
+
+
 class Categorize(unittest.TestCase):
     def test_title_beats_description(self):
         self.assertEqual(categorize.categorize("Dishwasher", "Keep the kitchen clean; some inventory work.", CATS), "restaurant-food-service")

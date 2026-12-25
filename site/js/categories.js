@@ -30,28 +30,28 @@
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
 
-  /** One sliding row: arrow buttons move a screenful; it also slides on its own, slowly, until the visitor touches it. */
+  /** One sliding row: it slides on its own, one card every few seconds, round and round. It pauses while the pointer
+   *  or keyboard focus is on it, and for a few seconds after someone scrolls or presses an arrow, then carries on. */
   function slider() {
     const box = grid.closest('.jc-slider'); if (!box) return;
     const prev = $('.jc-nav.prev', box), next = $('.jc-nav.next', box);
     const step = () => grid.clientWidth * 0.9;
     const atEnd = () => grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
-    const update = () => { prev.disabled = grid.scrollLeft <= 4; next.disabled = atEnd(); box.classList.toggle('fits', grid.scrollWidth <= grid.clientWidth + 4); };
-    prev.addEventListener('click', () => { stop(); grid.scrollBy({ left: -step(), behavior: 'smooth' }); });
-    next.addEventListener('click', () => { stop(); grid.scrollBy({ left: step(), behavior: 'smooth' }); });
+    const update = () => { prev.disabled = grid.scrollLeft <= 4; next.disabled = false; box.classList.toggle('fits', grid.scrollWidth <= grid.clientWidth + 4); };
+    let resumeAt = 0;
+    const touched = () => { resumeAt = Date.now() + 6000; };
+    prev.addEventListener('click', () => { touched(); grid.scrollBy({ left: -step(), behavior: 'smooth' }); });
+    next.addEventListener('click', () => { touched(); atEnd() ? grid.scrollTo({ left: 0, behavior: 'smooth' }) : grid.scrollBy({ left: step(), behavior: 'smooth' }); });
+    ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => grid.addEventListener(e, touched, { passive: true }));
     grid.addEventListener('scroll', update, { passive: true });
     addEventListener('resize', update);
     update();
-    let timer = null;
-    const stop = () => { clearInterval(timer); timer = null; };
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      timer = setInterval(() => {
-        if (document.hidden || box.matches(':hover') || box.contains(document.activeElement)) return;
-        const card = grid.firstElementChild; if (!card) return;
-        grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
-      }, 3500);
-      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => grid.addEventListener(e, stop, { passive: true, once: true }));
-    }
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    setInterval(() => {
+      if (reduce.matches || document.hidden || Date.now() < resumeAt || box.matches(':hover') || box.contains(document.activeElement)) return;
+      const card = grid.firstElementChild; if (!card || box.classList.contains('fits')) return;
+      grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
+    }, 3000);
   }
 
   api.get('/api/job-categories').then(({ results }) => {

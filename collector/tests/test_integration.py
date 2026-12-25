@@ -144,13 +144,14 @@ class Collector(unittest.TestCase):
 
     def test_verification_checks_application_pages(self):
         self.collect(self.src, [raw(1), raw(2, title="Prep Cook", description_text="Prep vegetables and sauces for the line before every dinner service, and keep the walk-in cooler organized.")])
-        client = FakeClient({"https://jobs.example.com/rosas/1": (404, "gone"), "https://jobs.example.com/rosas/2": (200, "<button>Apply</button>")})
+        client = FakeClient({"https://jobs.example.com/rosas/1": (404, "gone"), "https://jobs.example.com/rosas/2": (200, '<head><meta property="og:image" content="/img/rosas-kitchen.jpg"></head><button>Apply</button>')})
         ctx = m.Context(CTX.settings, CTX.repo, client)
         m.verify(ctx, trigger="manual")
         self.assertEqual(self.job("1")["verification_status"], "unavailable")
         two = self.job("2")
         self.assertEqual((two["status"], two["verification_status"]), ("published", "active"))
         self.assertIsNotNone(two["last_verified_at"])
+        self.assertEqual(two["image_url"], "https://jobs.example.com/img/rosas-kitchen.jpg", "the page's own preview image is kept")
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ export const JOB_CARD_SQL = `
   l.city, l.state, l.zip, l.public_lat, l.public_lng,
   eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
   ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
-  j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level,
+  j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
   j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
   src.name AS source_name, src.kind AS source_kind`;
 
@@ -88,6 +88,8 @@ export function jobCard(r, { full = false } = {}) {
       verified: r.verification_status === 'verified',
     },
     location: r.city ? { city: r.city, state: r.state, zip: r.zip } : null,
+    // The employer's own picture: the image its job page publishes (collected jobs, served through this server) or its logo.
+    imageUrl: r.image_url ? `/api/jobs/${r.id}/image` : (r.source_type === 'aggregated' ? null : fileUrl('employer', r.logo_file_id)),
     mapPoint: r.public_lat != null ? { lat: r.public_lat, lng: r.public_lng, approximate: true } : null,
     distanceMiles: round1(r.distance_miles),
     pay: { min: r.pay_min, max: r.pay_max, unit: r.pay_unit },

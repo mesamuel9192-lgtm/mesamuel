@@ -127,7 +127,7 @@ def verify(ctx: Context, *, trigger: str) -> dict:
             break
         c = check_page(ctx.client, row["application_url"])
         counts["fetched"] += 1
-        ctx.repo.mark_checked(row["id"], c.status, c.note)
+        ctx.repo.mark_checked(row["id"], c.status, c.note, c.image)
         if c.status == "closed":
             counts["closed"] += 1
         elif c.status == "unknown":

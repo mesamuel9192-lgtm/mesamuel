@@ -84,6 +84,22 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     } finally { await em().query('DELETE FROM jobs WHERE id=$1', [nopay]); }
   });
 
+  test('search radius goes up to 3,000 miles; map points carry what the popup shows; job images are served only when safe', async () => {
+    const wide = (await client().get('/api/jobs/nearby?zip=60614&radius=1000&special=1')).body;
+    assert.equal(wide.radius, 1000, 'a 1,000-mile search is not cut to 100');
+    assert.equal((await client().get('/api/jobs/nearby?zip=60614&radius=10000')).body.radius, 3000, 'capped at the maximum');
+    const pts = (await client().get('/api/jobs/map?zip=60614&radius=25&special=1')).body.points;
+    const p = pts.find(x => x.id === ext);
+    assert.ok(p.location.city && p.category && 'postedAt' in p && 'imageUrl' in p && 'employmentType' in p && p.applyDomain);
+    assert.equal(p.imageUrl, null);
+    assert.equal((await client().get(`/api/jobs/${ext}/image`)).status, 404, 'no image yet');
+    await em().query("UPDATE jobs SET image_url='https://127.0.0.1/secret.png' WHERE id=$1", [ext]);
+    try {
+      assert.equal((await client().get(`/api/jobs/${ext}`)).body.job.imageUrl, `/api/jobs/${ext}/image`);
+      assert.equal((await client().get(`/api/jobs/${ext}/image`)).status, 404, 'an address inside the network is never fetched');
+    } finally { await em().query('UPDATE jobs SET image_url=NULL WHERE id=$1', [ext]); }
+  });
+
   test('job details show clean description text; the stored record is not changed', async () => {
     const raw = '<div><p>Join our team &amp; grow.</p><ul><li>Wash dishes</li><li>Keep the kitchen clean</li></ul><script>alert(1)</script></div>';
     const id = await externalJob(source, 'a9', { title: 'Kitchen helper', care: 'other', category: 'restaurant-food-service', zip: '60614' });
@@ -444,9 +460,14 @@ describe('admin: all jobs', { skip }, () => {
     assert.equal((await mod.get('/api/admin/jobs/all?state=IL')).body.total, 1);
     assert.equal((await mod.get('/api/admin/jobs/all?status=bad;drop')).status, 400);
 
+    const m = (await mod.get('/api/admin/jobs/map')).body;
+    assert.deepEqual(m.points.map(x => x.id), [job.id]);
+    assert.equal(m.points[0].city, 'Chicago'); assert.ok(m.points[0].lat && m.points[0].lng);
+    assert.equal((await mod.get('/api/admin/jobs/map?status=all')).body.points.length, 2);
     const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });
     assert.equal((await collector.get('/api/admin/jobs/all')).status, 200);
     const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
     assert.equal((await viewer.get('/api/admin/jobs/all')).status, 403);
+    assert.equal((await viewer.get('/api/admin/jobs/map')).status, 403);
   });
 });

@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=1798260000">
+<link rel="stylesheet" href="styles.css?v=1798270000">
 </head>
 <body class="acct search-full">
 <header class="top"><a class="logo" href="index.html"><img class="mark" src="images/logo-mark.png" alt="" width="45" height="34"><span class="wm">Skiled<span>Job</span></span></a>
@@ -24,7 +24,7 @@
 <div class="fieldwrap "><label class="lab" for="s-zip">ZIP code</label><input class="field" id="s-zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code"></div>
 <button type="button" class="btn line" id="s-locate">Use my location</button>
 <div class="fieldwrap "><label class="lab" for="s-radius">Distance</label><select class="field" id="s-radius" name="radius"><option value="5">Within 5 miles</option><option value="10">Within 10 miles</option><option value="25" selected>Within 25 miles</option><option value="50">Within 50 miles</option><option value="custom">Custom distance</option></select></div>
-<div class="fieldwrap custom-wrap"><label class="lab" for="s-custom">Miles</label><input class="field" id="s-custom" name="custom" type="number" min="1" max="100" value="15"></div>
+<div class="fieldwrap custom-wrap"><label class="lab" for="s-custom">Miles</label><input class="field" id="s-custom" name="custom" type="number" min="1" max="3000" value="15" aria-describedby="s-custom-hint"><small class="hint" id="s-custom-hint">Up to 3,000 miles</small></div>
 <div class="fieldwrap "><label class="lab" for="s-cat">Type of care</label><select class="field" id="s-cat" name="category"><option value="">All types</option><option value="child-care">Child care</option><option value="senior-care">Senior care</option><option value="adult-care">Adult care</option><option value="pet-care">Pet care</option><option value="housekeeping">Housekeeping</option><option value="tutoring">Tutoring</option><option value="dishwashing">Dishwasher / Dish cleaner</option></select></div>
 <button class="btn main">Search</button>
 </div>
@@ -59,8 +59,8 @@
 <p class="legal">© 2026 SkiledJob</p></div></footer>
 <div class="toast" role="status" hidden></div>
 <script src="/vendor/leaflet/leaflet.js"></script>
-<script src="js/api.js?v=1798260000"></script>
-<script src="script.js?v=1798260000"></script>
-<script src="js/search.js?v=1798260000"></script>
+<script src="js/api.js?v=1798270000"></script>
+<script src="script.js?v=1798270000"></script>
+<script src="js/search.js?v=1798270000"></script>
 </body>
 </html>

@@ -309,9 +309,8 @@
     ['drive', 'Driving jobs', { jobCategory: 'transportation-delivery' }],
   ];
   const PAY = [['', 'Pay to $25/hr'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['unlisted', 'Pay not listed'], ['any', 'Any pay']];
-  const jbPopup = p => `<div class="pop jb-pop"><span class="jb-pop-ic">${BRIEF}</span><div><b>${esc(p.j.title)}</b><span class="jb-pop-co">${esc(p.j.employer?.name || '')}</span>
-    <span class="jb-pop-meta">${p.j.distanceMiles != null ? `<i>${esc(miles(p.j.distanceMiles))}</i>` : ''}<i>${esc(pay(p.j.pay))}</i>${p.j.employmentType ? `<i>${esc(EMPLOYMENT[p.j.employmentType] || '')}</i>` : ''}</span>
-    <a class="btn sun sm" href="job.html?id=${esc(p.id)}">View job ›</a></div></div>`;
+  const jbPopup = p => CJB.jobPopup({ ...p.j, id: p.id }, lastOrigin);
+  let lastOrigin = '';
   const jbRow = (j, extra) => html`<article class="jb-row" id="r-${j.id}" data-id="${j.id}"><span class="jb-row-ic">${raw(BRIEF)}</span>
     <div class="jb-row-main"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3><p class="meta">${j.sourceType === 'aggregated' ? raw(CJB.kindBadge(j) + ' ') : ''}${j.employer.name} · ${CJB.catLabel(j)}</p>
     <p class="jb-row-meta"><span>${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</span><span><b>${pay(j.pay)}</b></span><span>${EMPLOYMENT[j.employmentType] || ''}</span>${j.match ? raw(html`<span class="fit ${j.match.score >= 75 ? 'hi' : j.match.score >= 50 ? 'mid' : 'lo'}">${j.match.score}% fit</span>`) : ''}</p></div>
@@ -351,6 +350,7 @@
       main.dataset.layout = look.layout;
       if (r.results.length && look.layout === 'map') {
         const m = makeMap($('#dmap'));
+        lastOrigin = r.origin?.label || '';
         m.show(r.origin, r.radius, r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j, kind: 'brief' })), jbPopup, pinClick);
         linkMap(m);
       }
@@ -593,7 +593,7 @@
     'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/care-child.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg',
     'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/care-pet.jpg',
   };
-  const coverFor = j => COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'images/hero-poster.jpg';
+  const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'images/hero-poster.jpg';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
     <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${coverFor(j)}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
     <div class="tile-body"><div class="tile-top"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>

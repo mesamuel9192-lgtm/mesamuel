@@ -1,3 +1,4 @@
+import { fetchJobImage } from '../services/jobImage.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -82,8 +83,24 @@ r.get('/jobs/map', async (req, res) => {
   const rows = await searchJobs(req.query, { origin, radius, limit: 500 });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
-    points: rows.map(x => { const c = jobCard(x); return { id: c.id, title: c.title, employer: c.employer.name, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, pay: c.pay, sourceType: c.sourceType, source: c.external?.source || null }; }),
+    // Everything the map popup shows: who, where (area only), how far, pay, type, category, posting date, picture.
+    points: rows.map(x => { const c = jobCard(x); return {
+      id: c.id, title: c.title, employer: c.employer.name, employerVerified: c.employer.verified, lat: c.mapPoint.lat, lng: c.mapPoint.lng,
+      distanceMiles: c.distanceMiles, pay: c.pay, sourceType: c.sourceType, source: c.external?.source || null,
+      applyDomain: c.external?.applyDomain || null, location: c.location, category: c.category, careCategory: c.careCategory,
+      employmentType: c.employmentType, postedAt: c.external?.postedAt || c.publishedAt, imageUrl: c.imageUrl,
+    }; }),
   });
+});
+
+/** The employer's own image for a collected job, fetched and served by this server (see services/jobImage.js). */
+r.get('/jobs/:id/image', async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('No image.');
+  const row = await em.one("SELECT image_url FROM jobs WHERE id=$1 AND status='published' AND image_url IS NOT NULL", [req.params.id]);
+  const img = row && await fetchJobImage(row.image_url);
+  if (!img) { res.set('Cache-Control', 'public, max-age=3600'); throw notFound('No image.'); }
+  res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=86400, s-maxage=604800', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.send(img.body);
 });
 
 r.get('/jobs/:id', async (req, res) => {

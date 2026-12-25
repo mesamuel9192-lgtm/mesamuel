@@ -275,6 +275,61 @@
     const head = '<div class="pay-apart" role="heading" aria-level="3"><b>Pay not listed</b><span>These employers didn\'t publish a wage. Check the pay before you apply.</span></div>';
     return jobs.slice(0, i).map(card).join('') + head + jobs.slice(i).map(card).join('');
   };
+  // ---------- Job pictures and the map popup ----------
+  /** The company's initial in a coloured circle (the colour follows the name, so it stays the same everywhere). */
+  const initialBadge = (name, cls = '') => {
+    const n = String(name || '?').trim(); let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 360;
+    return `<span class="ini ${cls}" style="--ini-h:${h}" aria-hidden="true">${esc((n.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`;
+  };
+  /** A picture of the job's area from OpenStreetMap tiles (3 × 2 around the point), with a pin. Always the real area. */
+  const areaMap = (pt, { w = 420, h = 280, zoom = 13 } = {}) => {
+    if (!pt || pt.lat == null) return '';
+    const n = 256 * 2 ** zoom, rad = pt.lat * Math.PI / 180;
+    const px = (pt.lng + 180) / 360 * n, py = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * n;
+    const left = px - w / 2, top = py - h / 2, tiles = [];
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
+      for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) {
+        tiles.push(`<img src="https://tile.openstreetmap.org/${zoom}/${((tx % 2 ** zoom) + 2 ** zoom) % 2 ** zoom}/${ty}.png" alt="" style="left:${Math.round(tx * 256 - left)}px;top:${Math.round(ty * 256 - top)}px" loading="lazy" decoding="async">`);
+      }
+    }
+    return `<span class="area-map" style="width:${w}px;height:${h}px">${tiles.join('')}<i class="area-pin"></i><small>© OpenStreetMap</small></span>`;
+  };
+  const daysAgo = t => { if (!t) return ''; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? 'Posted today' : d === 1 ? 'Posted yesterday' : d < 31 ? `Posted ${d} days ago` : `Posted ${date(t)}`; };
+  /** The job popup on every jobs map: picture, who, where (area only), how far, pay, type, posting date, contact.
+   *  Contact details load when the popup opens, from the server, which decides what this viewer may see. */
+  const jobPopup = (p, originLabel = '') => {
+    const name = typeof p.employer === 'string' ? p.employer : p.employer?.name || '';
+    const img = p.imageUrl ? `<img class="jp-img" src="${esc(p.imageUrl)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    const where = p.location ? `${p.location.city}, ${p.location.state} ${p.location.zip}` : '';
+    const ext = p.sourceType === 'aggregated';
+    const domain = p.applyDomain || p.external?.applyDomain || '';
+    const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : '');
+    return `<div class="pop jp"><div class="jp-head">${img}${initialBadge(name, img ? 'over' : '')}</div>
+      <div class="jp-body"><b class="jp-title">${esc(p.title)}</b><span class="jp-co">${esc(name)}${p.employerVerified || p.employer?.verified ? ' <span class="tick">Verified</span>' : ''}</span>
+      <dl class="jp-facts">${row('Pay', `<b>${esc(pay(p.pay))}</b>`)}${row('Where', esc(where) + ' <span class="muted">(approximate area)</span>')}
+      ${p.distanceMiles != null ? row('Distance', `${esc(miles(p.distanceMiles))}${originLabel ? ` from ${esc(originLabel)}` : ''}`) : ''}
+      ${row('Type', esc([EMPLOYMENT[p.employmentType], catLabel(p)].filter(Boolean).join(' · ')))}${row('Posted', esc(daysAgo(p.postedAt || p.publishedAt)))}</dl>
+      <div class="jp-contact" data-job-contact="${esc(p.id)}" data-ext="${ext ? 1 : 0}" data-domain="${esc(domain)}">${ext ? `<b>Contact</b><span>Apply and contact the employer on <b>${esc(domain || 'their own site')}</b>.</span>` : '<span class="muted">Loading contact details…</span>'}</div>
+      <a class="btn main sm" href="job.html?id=${esc(p.id)}">View job ›</a></div></div>`;
+  };
+  const CONTACT_WHY = { sign_in: 'Sign in as a job seeker to see it', after_applying: 'Shown after you apply', after_interview: 'Shown once an interview is scheduled', not_shared: null };
+  /** Fill in a popup's contact details (direct employer jobs only; external jobs are contacted on the employer's site). */
+  async function hydrateContact(root) {
+    const el = root?.querySelector?.('[data-job-contact]:not([data-done])'); if (!el) return;
+    el.dataset.done = '1';
+    if (el.dataset.ext === '1') return;
+    try {
+      const d = await request('GET', `/api/jobs/${encodeURIComponent(el.dataset.jobContact)}/employer`);
+      const c = d.contact || {}, hid = c.hidden || {};
+      const line = (label, key, link) => c[key] ? `<div><dt>${label}</dt><dd>${link ? `<a href="${esc(link)}">${esc(c[key])}</a>` : esc(c[key])}</dd></div>`
+        : CONTACT_WHY[hid[key]] ? `<div><dt>${label}</dt><dd class="muted">${CONTACT_WHY[hid[key]]}</dd></div>` : '';
+      const rows = [d.employer?.contactPerson ? `<div><dt>Contact</dt><dd>${esc(d.employer.contactPerson)}</dd></div>` : '',
+        line('Phone', 'phone', c.phone && 'tel:' + c.phone.replace(/[^\d+]/g, '')), line('Email', 'email', c.email && 'mailto:' + c.email),
+        line('Address', 'address'), d.employer?.hiringHours ? `<div><dt>Hiring hours</dt><dd>${esc(d.employer.hiringHours)}</dd></div>` : ''].join('');
+      el.innerHTML = rows ? `<dl class="jp-facts">${rows}</dl>` : `<span class="muted">${d.canMessage ? 'Message the employer from the job page.' : 'Sign in to contact the employer.'}</span>`;
+    } catch { el.innerHTML = '<span class="muted">Contact details are on the job page.</span>'; }
+  }
+
   const BRIEF_PIN = '<span class="pin brief"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M4 13h16"/></svg></span>';
   const pinFor = p => (p.kind === 'brief' ? BRIEF_PIN : pinHtml(p));
   // Several results can share a ZIP centre: fan them out slightly so each can be clicked.
@@ -293,6 +348,7 @@
     const map = L.map(el, { scrollWheelZoom: false }).setView([39.8, -98.6], 4);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
     const layer = L.layerGroup().addTo(map);
+    map.on('popupopen', e => hydrateContact(e.popup.getElement()));
     let circle = null, byId = {};
     return {
       focus(id) { const m = byId[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); } },
@@ -307,11 +363,12 @@
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
         }
         const placed = spread(points);
-        if (placed.length > 1) map.fitBounds(L.latLngBounds(placed.map(x => [x.lat, x.lng])), { padding: [48, 48], maxZoom: 13 });
-        else if (placed.length === 1) map.setView([placed[0].lat, placed[0].lng], 12);
+        // A search with a centre shows the whole area searched (the circle, fitted above); the pins are inside it.
+        if (!origin && placed.length > 1) map.fitBounds(L.latLngBounds(placed.map(x => [x.lat, x.lng])), { padding: [48, 48], maxZoom: 13 });
+        else if (!origin && placed.length === 1) map.setView([placed[0].lat, placed[0].lng], 12);
         for (const { p, lat, lng } of placed) {
           const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinFor(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(layer);
-          m.bindPopup(popup(p), { offset: [0, -10] }); byId[p.id] = m;
+          m.bindPopup(popup(p), { offset: [0, -10], maxWidth: 320, autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 20] }); byId[p.id] = m;
           if (onClick) m.on('click', () => onClick(p));
         }
         setTimeout(() => map.invalidateSize(), 50);
@@ -334,6 +391,7 @@
       onRemove() { this.div.remove(); }
     }
     let shapes = [], byId = {};
+    info.addListener('domready', () => hydrateContact(document.querySelector('.gm-style-iw')));
     const open = e => { info.setContent(e.html); info.setPosition(e.pos); info.open({ map }); };
     return {
       focus(id) { const e = byId[id]; if (e) { map.setCenter(e.pos); map.setZoom(Math.max(map.getZoom(), 12)); open(e); } },
@@ -347,7 +405,7 @@
           shapes.push(c); map.fitBounds(c.getBounds(), 10);
         }
         const placed = spread(points);
-        if (placed.length) {
+        if (placed.length && !origin) {
           const b = new maps.LatLngBounds(); placed.forEach(x => b.extend({ lat: x.lat, lng: x.lng }));
           map.fitBounds(b, 56);
           maps.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > 13) map.setZoom(13); });
@@ -584,7 +642,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups,
+    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

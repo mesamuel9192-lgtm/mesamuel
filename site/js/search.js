@@ -59,6 +59,14 @@
   if (type === 'jobs' && (params.get('jobCategory') || params.get('q'))) { const more = $('details.more', form); if (more) more.open = true; }
   if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
   const customWrap = $('.custom-wrap', form);
+  let maxRadius = 3000;
+  api.get('/api/meta').then(m => {
+    if (m?.map?.maxRadius > 0) {
+      maxRadius = m.map.maxRadius;
+      form.elements.custom.max = maxRadius;
+      const hint = $('#s-custom-hint'); if (hint) hint.textContent = `Up to ${maxRadius.toLocaleString('en-US')} miles`;
+    }
+  }).catch(() => {});
   const syncCustom = () => { customWrap.hidden = form.elements.radius.value !== 'custom'; };
   form.elements.radius.addEventListener('change', syncCustom); syncCustom();
 
@@ -68,7 +76,12 @@
     const q = new URLSearchParams();
     const f = new FormData(form);
     for (const [k, v] of f) if (v !== '' && !['custom', 'radius'].includes(k)) q.set(k, v);
-    q.set('radius', form.elements.radius.value === 'custom' ? String(Math.max(1, Number(form.elements.custom.value) || 15)) : form.elements.radius.value);
+    // Custom distance: 1 mile up to the site's maximum (Admin → Platform settings), so the search and the map agree.
+    if (form.elements.radius.value === 'custom') {
+      const miles = Math.min(maxRadius, Math.max(1, Math.round(Number(form.elements.custom.value) || 15)));
+      form.elements.custom.value = miles;
+      q.set('radius', String(miles));
+    } else q.set('radius', form.elements.radius.value);
     if (device) { q.delete('zip'); q.set('lat', device.lat); q.set('lng', device.lng); }
     return q;
   }
@@ -108,7 +121,7 @@
         : html`<div class="empty"><p><b>No ${type === 'jobs' ? 'jobs' : 'caregivers'} found here yet.</b></p><p>Try a larger distance or fewer filters.</p></div>`;
       map?.show(list.origin, list.radius, pts.points,
         p => type === 'jobs'
-          ? `<b>${esc(p.title)}</b><br>${esc(p.employer)}<br>${esc(pay(p.pay))} · ${esc(miles(p.distanceMiles))}<br><a href="job.html?id=${esc(p.id)}">View job</a>`
+          ? CJB.jobPopup(p, list.origin.label)
           : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a>`,
         p => { const card = $(`#r-${CSS.escape(p.id)}`); if (card) { $$('.rcard.hl').forEach(c => c.classList.remove('hl')); card.classList.add('hl'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
       $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => {
