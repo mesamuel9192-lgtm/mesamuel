@@ -32,6 +32,8 @@ import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
 import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
+import { jobSchema, createEmployerJob } from './jobs.js';
+import { checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
@@ -418,6 +420,34 @@ r.get('/jobs/map', async (req, res) => {
             coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, s.name AS source_name
        ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL ORDER BY posted DESC LIMIT 10001`, params);
   res.json({ truncated: rows.length > 10000, points: rows.slice(0, 10000) });
+});
+
+/** Employers an admin can post a job for (search by name, organization, email or ZIP). */
+r.get('/jobs/employers', requirePermission('jobs.moderate'), async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 80).replace(/[%_\\]/g, '');
+  const rows = await em.many(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.status, p.org_name, p.org_type, p.care_categories, p.job_categories, l.zip, l.city, l.state
+       FROM users u JOIN employer_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
+      WHERE ($1 = '' OR u.first_name ILIKE '%'||$1||'%' OR u.last_name ILIKE '%'||$1||'%' OR p.org_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%' OR l.zip = $1)
+      ORDER BY (u.status = 'active') DESC, coalesce(p.org_name, u.first_name) LIMIT 30`, [q]);
+  res.json({ results: rows.map(x => ({ id: x.id, name: x.org_name || displayName(x.first_name, x.last_name), contact: displayName(x.first_name, x.last_name),
+    email: x.email, status: x.status, orgType: x.org_type, careCategories: x.care_categories, jobCategories: x.job_categories, zip: x.zip, city: x.city, state: x.state })) });
+});
+
+/** POST /api/admin/jobs/post: an admin posts a Care or Special job on an employer's behalf. The job belongs to that
+ *  employer (applications go to them), is published at once, and the action is in the audit log. */
+r.post('/jobs/post', requirePermission('jobs.moderate'), async (req, res) => {
+  const { employerId } = parse(z.object({ employerId: z.string().uuid('Choose an employer.') }), req.body);
+  const { employerId: _ignored, ...rest } = req.body || {};
+  const b = parse(jobSchema, rest);
+  if (b.careCategory === 'other') [b.jobCategory] = await checkJobCategories([b.jobCategory], 'jobCategory');
+  const emp = await em.one("SELECT u.id, u.status FROM users u JOIN employer_profiles p ON p.user_id=u.id WHERE u.id=$1", [employerId]);
+  if (!emp) throw notFound('Employer not found.');
+  if (emp.status !== 'active') throw badRequest('This employer account is not active, so it cannot have open jobs.');
+  const id = await createEmployerJob(employerId, b, { adminId: req.admin.id });
+  await audit(req, 'job.post_for_employer', 'job', id, { employerId, title: b.title, careCategory: b.careCategory, jobCategory: b.jobCategory || null });
+  background(notifyMatchingCaregivers(id), 'match notify');
+  res.status(201).json({ job: { id, status: 'published' } });
 });
 
 r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {

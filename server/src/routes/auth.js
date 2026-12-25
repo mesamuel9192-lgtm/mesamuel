@@ -15,6 +15,7 @@ import { audit, securityEvent } from '../services/audit.js';
 import { createLocation } from '../services/geo.js';
 import { createAccount, changeContact } from '../services/accounts.js';
 import { emit } from '../services/sync.js';
+import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const MAX_FAILS = 5, LOCK_MIN = 15;
@@ -62,11 +63,25 @@ const registerSchema = z.object({
   preferredContact: z.enum(['email', 'phone', 'both'], { message: 'Choose how you prefer to be contacted.' }),
   bestTimeToContact: zText(100).optional(),
   additionalContact: zText(300).optional(),
-  onboarding: z.object({ careType: z.enum(CARE_CATEGORIES).optional(), zip: zZip.optional(), orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional() }).optional(),
+  onboarding: z.object({
+    careType: z.enum(CARE_CATEGORIES).optional(),
+    // The kinds of jobs a job seeker is looking for, or an employer plans to post (at least one is required).
+    careTypes: zCareTypes.optional(),
+    jobCategories: zJobCategories.optional(),
+    zip: zZip.optional(),
+    orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional(),
+  }).optional(),
+}).superRefine((b, ctx) => {
+  const o = b.onboarding || {};
+  if (!o.careType && !o.careTypes?.length && !o.jobCategories?.length) {
+    ctx.addIssue({ code: 'custom', path: ['jobTypes'], message: b.role === 'employer' ? 'Choose the kinds of jobs you will post.' : 'Choose the kinds of jobs you are looking for.' });
+  }
 });
 
 r.post('/register', authLimiter, async (req, res) => {
   const b = parse(registerSchema, req.body);
+  const careTypes = [...new Set([...(b.onboarding?.careTypes || []), ...(b.onboarding?.careType ? [b.onboarding.careType] : [])])];
+  const jobCategories = await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
   const id = crypto.randomUUID();
   const pwHash = await hashPassword(b.password);
   const ip = clientIp(req);
@@ -80,11 +95,11 @@ r.post('/register', authLimiter, async (req, res) => {
     const zip = b.onboarding?.zip;
     const locationId = zip ? await createLocation(c, { zip }).catch(() => null) : null;
     if (b.role === 'caregiver') {
-      await c.query('INSERT INTO caregiver_profiles (user_id, care_categories, location_id) VALUES ($1,$2,$3)',
-        [id, b.onboarding?.careType ? [b.onboarding.careType] : [], locationId]);
+      await c.query('INSERT INTO caregiver_profiles (user_id, care_categories, job_categories, location_id) VALUES ($1,$2,$3,$4)',
+        [id, careTypes, jobCategories, locationId]);
     } else {
-      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, phone, location_id, org_type) VALUES ($1,$2,$3,$4,$5,$6)',
-        [id, `${b.firstName} ${b.lastName}`, b.email, b.phone, locationId, b.onboarding?.orgType || 'family']);
+      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, phone, location_id, org_type, care_categories, job_categories) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [id, `${b.firstName} ${b.lastName}`, b.email, b.phone, locationId, b.onboarding?.orgType || 'family', careTypes, jobCategories]);
     }
   });
 

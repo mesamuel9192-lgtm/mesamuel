@@ -11,6 +11,7 @@ import { caregiverCard, CAREGIVER_CARD_SQL, attachRatings } from '../services/pr
 import { searchCaregivers } from '../services/jobs.js';
 import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
+import { zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const js = db.jobseeker, em = db.employer; // caregiver data / employer-side data
@@ -32,7 +33,7 @@ async function ownProfile(userId) {
     photoUrl: p.photo_file_id ? `/api/files/jobseeker/${p.photo_file_id}` : null,
     headline: p.headline, intro: p.intro,
     experienceYears: p.experience_years, experienceText: p.experience_text,
-    careCategories: p.care_categories, skills: p.skills, certifications: p.certifications,
+    careCategories: p.care_categories, jobCategories: p.job_categories || [], skills: p.skills, certifications: p.certifications,
     education: p.education, languages: p.languages,
     availability: p.availability, availableFrom: p.available_from, hoursPerWeek: p.hours_per_week,
     shareAvailability: p.share_availability,
@@ -57,7 +58,8 @@ const profileSchema = z.object({
   intro: zText(2000).nullable().optional(),
   experienceYears: z.number().min(0, 'Enter 0 or more.').max(70).optional(),
   experienceText: zText(4000).nullable().optional(),
-  careCategories: z.array(z.enum(CARE_CATEGORIES)).max(6).optional(),
+  careCategories: z.array(z.enum(CARE_CATEGORIES)).max(CARE_CATEGORIES.length).optional(),
+  jobCategories: zJobCategories.optional(),
   skills: zTags(40).optional(),
   certifications: zTags(20).optional(),
   education: zText(1000).nullable().optional(),
@@ -97,7 +99,8 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
   const col = (name, v) => { if (v !== undefined) { vals.push(v); set.push(`${name}=$${vals.length}`); } };
   col('headline', b.headline); col('intro', b.intro);
   col('experience_years', b.experienceYears); col('experience_text', b.experienceText);
-  col('care_categories', b.careCategories); col('skills', b.skills); col('certifications', b.certifications);
+  col('care_categories', b.careCategories); col('job_categories', b.jobCategories === undefined ? undefined : await checkJobCategories(b.jobCategories));
+  col('skills', b.skills); col('certifications', b.certifications);
   col('education', b.education); col('languages', b.languages);
   col('availability', b.availability === undefined ? undefined : JSON.stringify(b.availability));
   col('available_from', b.availableFrom); col('hours_per_week', b.hoursPerWeek); col('share_availability', b.shareAvailability);

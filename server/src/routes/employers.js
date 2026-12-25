@@ -12,6 +12,7 @@ import { currentPlan, invitationQuota } from '../services/plans.js';
 import { getSetting } from '../services/settings.js';
 import { createApplication } from './applications.js';
 import { getJobRow, OPEN_JOB, JOB_FROM, caregiverRowsByIds, memberNames } from '../services/jobs.js';
+import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const employerOnly = requireRole('employer');
@@ -28,6 +29,7 @@ async function profileOut(userId) {
   return {
     orgName: p.org_name, contactPerson: p.contact_person, logoUrl: logo(p.logo_file_id),
     description: p.description, phone: p.phone, email: p.email, website: p.website, orgType: p.org_type,
+    careCategories: p.care_categories || [], jobCategories: p.job_categories || [],
     streetAddress: p.street_address, hiringHours: p.hiring_hours,
     share: { phone: p.show_phone, email: p.show_email, address: p.show_address },
     // The exact point is shown only to its owner (this is their own profile), so they can move it.
@@ -47,6 +49,8 @@ const profileSchema = z.object({
   email: zEmail.nullable().optional(),
   website: z.string().trim().max(200).url('Enter a full web address, like https://example.com.').refine(u => /^https?:\/\//.test(u), 'Use an http or https address.').nullable().optional().or(z.literal('').transform(() => null)),
   orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional(),
+  careCategories: zCareTypes.optional(),
+  jobCategories: zJobCategories.optional(),
   zip: zZip.optional(),
   // The exact spot the employer placed on the map (their restaurant or home). Private: used for distances only.
   manualLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
@@ -57,6 +61,7 @@ const profileSchema = z.object({
 
 r.put('/employer/profile', employerOnly, async (req, res) => {
   const b = parse(profileSchema, req.body);
+  if (b.jobCategories) b.jobCategories = await checkJobCategories(b.jobCategories);
   await em.tx(async c => {
     // Same ZIP and no manualLocation sent (left out, not null): keep the current location and its pin.
     const cur = b.zip ? (await c.query('SELECT l.zip FROM employer_profiles p JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [req.user.id])).rows[0] : null;
@@ -65,7 +70,8 @@ r.put('/employer/profile', employerOnly, async (req, res) => {
     const set = [], vals = [req.user.id];
     const col = (n, v) => { if (v !== undefined) { vals.push(v); set.push(`${n}=$${vals.length}`); } };
     col('org_name', b.orgName); col('contact_person', b.contactPerson); col('description', b.description);
-    col('phone', b.phone); col('email', b.email); col('website', b.website); col('org_type', b.orgType); col('location_id', loc);
+    col('phone', b.phone); col('email', b.email); col('website', b.website); col('org_type', b.orgType);
+    col('care_categories', b.careCategories); col('job_categories', b.jobCategories); col('location_id', loc);
     col('street_address', b.streetAddress); col('hiring_hours', b.hiringHours);
     col('show_phone', b.share?.phone); col('show_email', b.share?.email); col('show_address', b.share?.address);
     set.push('updated_at=now()');

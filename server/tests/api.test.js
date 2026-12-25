@@ -21,7 +21,7 @@ describe('registration and verification', { skip }, () => {
     const c = client();
     const res = c.remember(await c.post('/api/auth/register', {
       role: 'caregiver', firstName: 'Ana', lastName: 'Lee', email: 'Ana@Example.com', phone: '(312) 555-1000',
-      password: 'Password123', preferredContact: 'phone', bestTimeToContact: 'Weekday mornings',
+      password: 'Password123', preferredContact: 'phone', bestTimeToContact: 'Weekday mornings', onboarding: { careTypes: ['child-care'] },
     }));
     assert.equal(res.status, 201);
     assert.equal(res.body.user.email, 'ana@example.com');
@@ -37,7 +37,7 @@ describe('registration and verification', { skip }, () => {
     const c = client();
     const res = await c.post('/api/auth/register', {
       role: 'employer', firstName: 'B', lastName: 'C', email: 'ana@example.com', phone: '312-555-1000',
-      password: 'Password123', preferredContact: 'email',
+      password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(res.status, 409);
     assert.ok(res.body.fields.email);
@@ -55,7 +55,7 @@ describe('registration and verification', { skip }, () => {
 
   test('verifies email and phone only with the right codes', async () => {
     const c = client();
-    c.remember(await c.post('/api/auth/register', { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both' }));
+    c.remember(await c.post('/api/auth/register', { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both', onboarding: { careTypes: ['child-care'] } }));
     const wrong = await c.post('/api/auth/verify/email', { code: '000000' });
     assert.equal(wrong.status, 400);
     const code = lastCode(testOutbox.find(m => m.to === 'eve@example.com').text);
@@ -137,7 +137,7 @@ describe('login, sessions and access control', { skip }, () => {
 
   test('the admin API is not served by the public site, and member cookies mean nothing to the admin app', async () => {
     const reg = await client().post('/api/auth/register', {
-      role: 'caregiver', firstName: 'A', lastName: 'B', email: 'cookie@example.com', phone: '3125550777', password: 'Password123', preferredContact: 'email',
+      role: 'caregiver', firstName: 'A', lastName: 'B', email: 'cookie@example.com', phone: '3125550777', password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(reg.status, 201);
     const cookie = reg.headers['set-cookie'].map(c => c.split(';')[0]).join('; ');
@@ -708,7 +708,7 @@ describe('four projects working together', { skip }, () => {
   test('one person, one identity: an email used as a caregiver cannot register as an employer', async () => {
     const cg = await signUp('caregiver', { verify: false });
     const res = await client().post('/api/auth/register', {
-      role: 'employer', firstName: 'A', lastName: 'B', email: cg.user.email, phone: '3125550999', password: 'Password123', preferredContact: 'email',
+      role: 'employer', firstName: 'A', lastName: 'B', email: cg.user.email, phone: '3125550999', password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(res.status, 409);
     assert.ok(res.body.fields.email);
@@ -720,7 +720,7 @@ describe('four projects working together', { skip }, () => {
     const body = { role: 'caregiver', firstName: 'A', lastName: 'B', email: 'retry@example.com', phone: '3125550888', password: 'Password123', preferredContact: 'email', onboarding: { careType: 'not-a-category' } };
     assert.equal((await c.post('/api/auth/register', body)).status, 400, 'validation fails before anything is reserved');
     assert.equal(await db.admin.one("SELECT 1 FROM accounts WHERE email_hash=$1 AND state <> 'released'", [emailHash('retry@example.com')]), null);
-    delete body.onboarding;
+    body.onboarding = { careTypes: ['child-care'] };
     assert.equal((await c.post('/api/auth/register', body)).status, 201);
   });
 

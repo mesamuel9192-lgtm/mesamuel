@@ -134,7 +134,7 @@ describe('dishwasher and restaurant accounts', { skip }, () => {
     const ep = await db.employer.one('SELECT org_type FROM employer_profiles WHERE user_id=$1', [restaurant.body.user.id]);
     assert.equal(ep.org_type, 'business');
 
-    const family = await reg('employer', { zip: '60614' }, 3);
+    const family = await reg('employer', { zip: '60614', careTypes: ['child-care'] }, 3);
     assert.equal((await db.employer.one('SELECT org_type FROM employer_profiles WHERE user_id=$1', [family.body.user.id])).org_type, 'family');
     assert.equal((await reg('employer', { orgType: 'casino' }, 4)).status, 400);
   });

@@ -358,7 +358,7 @@
       wire(main, { '[data-apply]': b => applyDlg(b), '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
     async profile() {
-      const { profile: p } = await api.get('/api/caregiver/profile');
+      const [{ profile: p }, jc] = await Promise.all([api.get('/api/caregiver/profile'), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
       const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
       main.innerHTML = h2('My profile', html`<a class="btn line sm" href="caregiver.html?id=${user.id}">See how employers see it</a>`) + html`
       <form class="card form-card" id="pf" novalidate>
@@ -369,7 +369,8 @@
         <fieldset class="group"><legend>Location</legend><div class="grid2">${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : 'Used to find jobs near you. Others only ever see your city.'))}
           ${raw(field('maxTravelMiles', 'How far will you travel? (miles)', input('maxTravelMiles', p.maxTravelMiles, 'type="number" min="1" max="200"')))}</div>
           <div class="locpick" id="cg-loc"></div></fieldset>
-        <fieldset class="group" data-field="careCategories"><legend>Types of care you offer</legend><div class="checks">${cats.map(([k, l]) => raw(check('careCategories', k, l, p.careCategories.includes(k))))}</div></fieldset>
+        <fieldset class="group" data-field="careCategories"><legend>Care jobs you are looking for</legend><div class="checks">${cats.map(([k, l]) => raw(check('careCategories', k, l, p.careCategories.includes(k))))}</div></fieldset>
+        <fieldset class="group" data-field="jobCategories"><legend>Special jobs you are looking for</legend><div class="checks">${(jc.results || []).map(c => raw(check('jobCategories', c.slug, c.name, (p.jobCategories || []).includes(c.slug))))}</div></fieldset>
         <fieldset class="group"><legend>Experience and skills</legend>
           <div class="grid2">${raw(field('experienceYears', 'Years of experience', input('experienceYears', p.experienceYears, 'type="number" min="0" max="70" step="0.5"')))}${raw(field('education', 'Education', input('education', p.education, 'maxlength="1000"')))}</div>
           ${raw(field('experienceText', 'Professional experience', textarea('experienceText', p.experienceText, 4, 4000)))}
@@ -411,7 +412,7 @@
         const body = {
           headline: v('headline') || null, intro: v('intro') || null, experienceYears: num(v('experienceYears')) ?? 0,
           experienceText: v('experienceText') || null, education: v('education') || null,
-          careCategories: checkedValues(f, 'careCategories'), employmentTypes: checkedValues(f, 'employmentTypes'),
+          careCategories: checkedValues(f, 'careCategories'), jobCategories: checkedValues(f, 'jobCategories'), employmentTypes: checkedValues(f, 'employmentTypes'),
           skills: tags(v('skills')), certifications: tags(v('certifications')), languages: tags(v('languages')),
           availability: avail.read(), resumeUrl: v('resumeUrl') || null, availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
           shareAvailability: f.elements.shareAvailability.checked, rateMin: num(v('rateMin')), rateMax: num(v('rateMax')),
@@ -775,11 +776,18 @@
       async f => { const r = await api.post('/api/conversations', { recipientId, jobId, body: f.elements.body.value.trim() }); location.hash = `messages?c=${r.conversationId}`; });
   }
 
-  function jobForm(j = {}) {
+  // A job is a Care job (a type of care, in Care Jobs) or a Special job (a job category, in Special Jobs).
+  function jobForm(j = {}, { jobCats = [], kind = 'care' } = {}) {
     const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
+    const special = kind === 'special';
     return html`<form class="card form-card" id="jf" novalidate>
-      ${raw(field('title', 'Job title', input('title', j.title, 'maxlength="120" placeholder="e.g. After-school nanny for two kids"')))}
-      <div class="grid2">${raw(field('careCategory', 'Type of care', select('careCategory', [['', 'Choose...'], ...cats], j.careCategory)))}${raw(field('employmentType', 'Employment type', select('employmentType', [['', 'Choose...'], ...emps], j.employmentType)))}</div>
+      <fieldset class="chips-set job-kind" data-field="jobKind"><legend>What kind of job is this?</legend>
+        <label class="pick-chip"><input type="radio" name="jobKind" value="care" ${special ? '' : raw('checked')}><span>Care job <small>Child, senior, adult or pet care, housekeeping, tutoring</small></span></label>
+        <label class="pick-chip"><input type="radio" name="jobKind" value="special" ${special ? raw('checked') : ''}><span>Special job <small>Restaurant, warehouse, cleaning, construction, driving and more</small></span></label></fieldset>
+      ${raw(field('title', 'Job title', input('title', j.title, `maxlength="120" placeholder="${special ? 'e.g. Warehouse associate, day shift' : 'e.g. After-school nanny for two kids'}"`)))}
+      <div class="grid2"><div class="kind-care" ${special ? raw('hidden') : ''}>${raw(field('careCategory', 'Type of care', select('careCategory', [['', 'Choose...'], ...cats], j.careCategory === 'other' ? '' : j.careCategory)))}</div>
+        <div class="kind-special" ${special ? '' : raw('hidden')}>${raw(field('jobCategory', 'Job category', select('jobCategory', [['', 'Choose...'], ...jobCats.map(c => [c.slug, c.name])], j.category?.slug || '')))}</div>
+        ${raw(field('employmentType', 'Employment type', select('employmentType', [['', 'Choose...'], ...emps], j.employmentType)))}</div>
       ${raw(field('description', 'Job description', textarea('description', j.description, 5, 5000)))}
       ${raw(field('responsibilities', 'Responsibilities (optional)', textarea('responsibilities', j.responsibilities, 3, 3000)))}
       <fieldset class="group"><legend>Requirements</legend>
@@ -790,19 +798,30 @@
       <fieldset class="group"><legend>Schedule and start date</legend><div id="jgrid"></div>${raw(field('scheduleNote', 'Schedule notes (optional)', input('scheduleNote', j.scheduleNote, 'maxlength="300" placeholder="e.g. 3-6pm on school days"')))}
         <div class="grid3">${raw(field('startDate', 'Start date', input('startDate', j.startDate, 'type="date"')))}${raw(field('positions', 'Number of positions', input('positions', j.positions ?? 1, 'type="number" min="1" max="100"')))}${raw(field('deadline', 'Application deadline (optional)', input('deadline', j.deadline, 'type="date"')))}</div>
         ${raw(check('showStartDate', 'true', 'Show the start date to caregivers', j.showStartDate ?? true))}</fieldset>
-      <fieldset class="group"><legend>Location</legend>${raw(field('zip', 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Caregivers see the city and an approximate map area, never the address.'))}</fieldset>
-      ${raw(check('allowReapply', 'true', 'Let caregivers who withdrew apply again', j.allowReapply))}
+      <fieldset class="group"><legend>Location</legend>${raw(field('zip', special ? 'ZIP code where the work is' : 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Job seekers see the city and an approximate map area, never the address.'))}</fieldset>
+      ${raw(check('allowReapply', 'true', 'Let applicants who withdrew apply again', j.allowReapply))}
       <div class="sticky-save"><button class="btn line" name="draft" value="1">Save as draft</button><button class="btn main" name="publish" value="1">${j.id ? 'Save changes' : 'Save and publish'}</button></div></form>`;
   }
   function bindJobForm(existing) {
     const form = $('#jf');
-    const grid = weekGrid($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: 'When is care needed?' });
+    const legendFor = k => (k === 'special' ? 'When is the work needed?' : 'When is care needed?');
+    const kindNow = () => form.elements.jobKind.value;
+    const grid = weekGrid($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: legendFor(kindNow()) });
+    const syncKind = () => {
+      const special = kindNow() === 'special';
+      $('.kind-care', form).hidden = special; $('.kind-special', form).hidden = !special;
+      const lg = $('#jgrid legend'); if (lg) lg.textContent = legendFor(kindNow());
+      const zl = form.elements.zip?.closest('.fieldwrap')?.querySelector('label'); if (zl) zl.textContent = special ? 'ZIP code where the work is' : 'ZIP code where care happens';
+      form.elements.title.placeholder = special ? 'e.g. Warehouse associate, day shift' : 'e.g. After-school nanny for two kids';
+    };
+    $$('input[name=jobKind]', form).forEach(r => r.addEventListener('change', syncKind));
     let submitter = 'publish';
     $$('.sticky-save button', form).forEach(b => b.addEventListener('click', () => (submitter = b.name)));
     CJB.onSubmit(form, async f => {
       const v = n => f.elements[n].value.trim();
       const body = {
-        title: v('title'), careCategory: v('careCategory') || undefined, employmentType: v('employmentType') || undefined,
+        title: v('title'), employmentType: v('employmentType') || undefined,
+        ...(kindNow() === 'special' ? { careCategory: 'other', jobCategory: v('jobCategory') || null } : { careCategory: v('careCategory') || undefined, jobCategory: null }),
         description: v('description'), responsibilities: v('responsibilities') || null, benefits: v('benefits') || null,
         skills: tags(v('skills')), certifications: tags(v('certifications')), experienceYears: num(v('experienceYears')) ?? 0,
         payMin: num(v('payMin')), payMax: num(v('payMax')), payUnit: v('payUnit'), schedule: grid.read(), scheduleNote: v('scheduleNote') || null,
@@ -829,7 +848,7 @@
 
   const EMP = {
     async profile() {
-      const { profile: p } = await api.get('/api/employer/profile');
+      const [{ profile: p }, jc] = await Promise.all([api.get('/api/employer/profile'), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
       main.innerHTML = h2('Employer profile') + html`<form class="card form-card" id="ef" novalidate>
         <div class="photo-row">${p.logoUrl ? raw(html`<img class="avatar big" src="${p.logoUrl}" alt="Your logo or photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
           <div><label class="lab" for="logo">Logo or photo</label><input type="file" id="logo" accept="image/jpeg,image/png,image/webp"></div></div>
@@ -837,6 +856,8 @@
         ${raw(field('orgName', 'Organization name (leave empty for families)', input('orgName', p.orgName, 'maxlength="120"')))}</div>
         <div class="grid2">${raw(field('contactPerson', 'Contact person', input('contactPerson', p.contactPerson, 'maxlength="120"')))}${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : ''))}</div>
         <fieldset class="group"><legend>Location</legend><div class="locpick" id="em-loc"></div></fieldset>
+        <fieldset class="group" data-field="careCategories"><legend>Care jobs you post</legend><div class="checks">${Object.entries(CATEGORY).map(([k, l]) => raw(check('careCategories', k, l, (p.careCategories || []).includes(k))))}</div></fieldset>
+        <fieldset class="group" data-field="jobCategories"><legend>Special jobs you post</legend><div class="checks">${(jc.results || []).map(c => raw(check('jobCategories', c.slug, c.name, (p.jobCategories || []).includes(c.slug))))}</div></fieldset>
         ${raw(field('description', 'About you', textarea('description', p.description, 4, 3000)))}
         <div class="grid3">${raw(field('phone', 'Phone', input('phone', p.phone, 'type="tel"')))}${raw(field('email', 'Email', input('email', p.email, 'type="email"')))}${raw(field('website', 'Website', input('website', p.website, 'type="url" placeholder="https://"')))}</div>
         ${raw(shareFields(p))}
@@ -849,7 +870,7 @@
       CJB.onSubmit($('#ef'), async f => {
         const v = n => f.elements[n].value.trim();
         const pin = v('zip') ? picker.read() : undefined;
-        await api.put('/api/employer/profile', { orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined, ...(pin !== undefined ? { manualLocation: pin } : {}), ...readShare(f) });
+        await api.put('/api/employer/profile', { careCategories: checkedValues(f, 'careCategories'), jobCategories: checkedValues(f, 'jobCategories'), orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined, ...(pin !== undefined ? { manualLocation: pin } : {}), ...readShare(f) });
         toast('Profile saved.');
       });
       $('#logo').addEventListener('change', async e => { try { await api.upload('/api/employer/profile/logo', e.target.files[0]); toast('Logo updated.'); EMP.profile(); } catch (err) { toast(err.message); } });
@@ -858,8 +879,13 @@
 
     async post(q) {
       const editId = q.get('edit');
-      const existing = editId ? (await api.get(`/api/employer/jobs/${editId}`)).job : null;
-      main.innerHTML = h2(existing ? 'Edit job' : 'Post a job') + needVerified() + jobForm(existing || {});
+      const [existing, cats, prof] = await Promise.all([editId ? api.get(`/api/employer/jobs/${editId}`).then(r => r.job) : null,
+        api.get('/api/job-categories').catch(() => ({ results: [] })), api.get('/api/employer/profile').catch(() => ({ profile: {} }))]);
+      // New jobs start in the section the employer chose at sign-up (Special if they chose only Special job types).
+      const p = prof.profile || {};
+      const kind = existing ? (existing.careCategory === 'other' ? 'special' : 'care') : (q.get('kind') === 'special' || (p.jobCategories?.length && !p.careCategories?.length) ? 'special' : 'care');
+      const preset = existing || (kind === 'special' && p.jobCategories?.length === 1 ? { category: { slug: p.jobCategories[0] } } : kind === 'care' && p.careCategories?.length === 1 ? { careCategory: p.careCategories[0] } : {});
+      main.innerHTML = h2(existing ? 'Edit job' : 'Post a job') + needVerified() + jobForm(preset, { jobCats: cats.results || [], kind });
       bindJobForm(existing);
     },
 
@@ -867,7 +893,7 @@
       const { results } = await api.get('/api/employer/jobs');
       main.innerHTML = h2('Manage jobs', '<a class="btn main sm" href="#post">Post a job</a>') + (results.length ? html`<div class="cards-list">${results.map(j => raw(html`<article class="item">
         <div class="rhead"><h3>${j.status === 'published' ? raw(html`<a href="job.html?id=${j.id}">${j.title}</a>`) : j.title}</h3>${raw(statusBadge(j.status))}</div>
-        <p class="meta">${CATEGORY[j.careCategory]} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
+        <p class="meta">${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
         <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}${j.publishedAt ? ` · Published ${date(j.publishedAt)}` : ''}${j.deadline ? ` · Closes ${date(j.deadline)}` : ''}${j.startDate ? ` · Starts ${date(j.startDate)}${j.showStartDate ? '' : ' (hidden)'}` : ''}</p>
         ${j.moderationNote ? raw(html`<p class="note">Note from our team: ${j.moderationNote}</p>`) : ''}
         <div class="ractions"><a class="btn line sm" href="#applications?job=${j.id}">Applicants</a>${j.status === 'published' ? raw(html`<a class="btn line sm" href="#recommended?job=${j.id}">Recommended caregivers</a>`) : ''}<a class="btn line sm" href="#post?edit=${j.id}">Edit</a>

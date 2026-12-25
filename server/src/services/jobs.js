@@ -230,9 +230,10 @@ export async function notifyMatchingCaregivers(jobId) {
        FROM caregiver_profiles p JOIN users u ON u.id=p.user_id JOIN locations l ON l.id=p.location_id
       WHERE u.status='active'
         AND ST_DWithin(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, p.max_travel_miles * ${METERS_PER_MILE})
-        AND (cardinality(p.care_categories)=0 OR $3 = ANY(p.care_categories))
+        AND ((cardinality(p.care_categories)=0 AND cardinality(p.job_categories)=0)
+             OR $3 = ANY(p.care_categories) OR ($4::text IS NOT NULL AND $4 = ANY(p.job_categories)))
       LIMIT 1000`,
-    [job.lng, job.lat, job.care_category],
+    [job.lng, job.lat, job.care_category, job.category],
   )).filter(c => !already.has(c.uid));
   let sent = 0;
   for (const c of rows) {

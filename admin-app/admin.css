@@ -213,3 +213,13 @@ body.adm-login{min-height:100vh;display:grid;place-items:center;background:var(-
 /* All jobs */
 .adm .pager{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:16px;color:#4a4a55}
 .adm td.nowrap{white-space:nowrap}
+
+/* Post a job for an employer */
+.pick-list{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;margin-top:6px}
+.pick-list:empty{display:none}
+.pick-item{text-align:left;border:1px solid var(--line,#e3e5ea);background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit}
+.pick-item:hover:not(:disabled){border-color:#f26b3a;background:#fff6f1}
+.pick-item:disabled{opacity:.55;cursor:not-allowed}
+fieldset.seg-ctl{border:0;padding:0;margin:4px 0 12px;display:inline-flex}
+fieldset.seg-ctl label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+fieldset.seg-ctl label{padding:7px 14px;border:1px solid var(--line,#e3e5ea);border-radius:99px;margin-right:6px;font-weight:600}fieldset.seg-ctl label:has(input:checked){border-color:#f26b3a;background:#fff3ec;color:#c2410c}

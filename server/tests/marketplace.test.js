@@ -547,3 +547,73 @@ describe('job collection: requirement filters and the company registry', { skip 
     assert.equal((await viewer.get('/api/admin/collector/companies')).status, 403);
   });
 });
+
+describe('job types at sign-up, Special jobs posted here, admin posting for an employer', { skip }, () => {
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+  });
+  const base = n => ({ firstName: 'Jo', lastName: 'Kim', email: `types${n}@example.com`, phone: String(3125557000 + n), password: 'Password123', preferredContact: 'both' });
+
+  test('sign-up needs at least one job type; the choices are saved and editable', async () => {
+    const none = await client().post('/api/auth/register', { role: 'caregiver', ...base(1) });
+    assert.equal(none.status, 400); assert.match(none.body.fields.jobTypes, /looking for/);
+    const empNone = await client().post('/api/auth/register', { role: 'employer', ...base(2), onboarding: { careTypes: [], jobCategories: [] } });
+    assert.equal(empNone.status, 400); assert.match(empNone.body.fields.jobTypes, /will post/);
+    assert.equal((await client().post('/api/auth/register', { role: 'caregiver', ...base(3), onboarding: { jobCategories: ['no-such-type'] } })).status, 400);
+
+    const c = client();
+    const ok = c.remember(await c.post('/api/auth/register', { role: 'caregiver', ...base(4), onboarding: { careTypes: ['senior-care'], jobCategories: ['warehouse-distribution', 'restaurant-food-service'] } }));
+    assert.equal(ok.status, 201);
+    const p = (await c.get('/api/caregiver/profile')).body.profile;
+    assert.deepEqual(p.careCategories, ['senior-care']);
+    assert.deepEqual(p.jobCategories.sort(), ['restaurant-food-service', 'warehouse-distribution']);
+    assert.equal((await c.put('/api/caregiver/profile', { jobCategories: ['bogus'] })).status, 400);
+
+    const e = client();
+    e.remember(await e.post('/api/auth/register', { role: 'employer', ...base(5), onboarding: { jobCategories: ['warehouse-distribution'] } }));
+    assert.deepEqual((await e.get('/api/employer/profile')).body.profile.jobCategories, ['warehouse-distribution']);
+    assert.equal((await e.put('/api/employer/profile', { careCategories: ['child-care'], jobCategories: [] })).status, 200);
+    assert.deepEqual((await e.get('/api/employer/profile')).body.profile.careCategories, ['child-care']);
+  });
+
+  test('an employer posts a Special job: it is in Special Jobs, not Care Jobs', async () => {
+    const employer = await signUp('employer');
+    const body = { title: 'Warehouse associate', description: 'Pick and pack orders on the day shift.', careCategory: 'other', jobCategory: 'warehouse-distribution',
+      skills: [], certifications: [], experienceYears: 0, employmentType: 'full_time', payMin: 18, payMax: 20, payUnit: 'hour', schedule: {}, zip: '60657' };
+    assert.equal((await employer.post('/api/employer/jobs', { ...body, jobCategory: null })).status, 400, 'a Special job needs a category');
+    assert.equal((await employer.post('/api/employer/jobs', { ...body, jobCategory: 'nope' })).status, 400);
+    const r = await employer.post('/api/employer/jobs', body);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.job.category.slug, 'warehouse-distribution');
+    await employer.post(`/api/employer/jobs/${r.body.job.id}/status`, { status: 'published' });
+    const ids = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
+    assert.ok((await ids('special=1')).includes(r.body.job.id));
+    assert.ok(!(await ids('care=1')).includes(r.body.job.id));
+    // Edit into a Care job: the category follows the care type again.
+    const edited = await employer.put(`/api/employer/jobs/${r.body.job.id}`, { ...body, careCategory: 'senior-care', jobCategory: null });
+    assert.equal(edited.status, 200); assert.equal(edited.body.job.category.slug, 'healthcare-support');
+  });
+
+  test('an admin posts a job on behalf of an employer: it is theirs, live, and audited', async () => {
+    const employer = await signUp('employer');
+    const mod = await signInAdmin('poster@example.com', { permissions: ['jobs.moderate'] });
+    const found = (await mod.get(`/api/admin/jobs/employers?q=${encodeURIComponent(employer.user.email)}`)).body.results;
+    assert.equal(found.length, 1); assert.equal(found[0].id, employer.user.id);
+    const job = { title: 'Line cook', description: 'Grill and prep for dinner service.', careCategory: 'other', jobCategory: 'restaurant-food-service',
+      employmentType: 'part_time', payMin: 17, payMax: 19, payUnit: 'hour', zip: '60657' };
+    assert.equal((await mod.post('/api/admin/jobs/post', job)).status, 400, 'an employer must be chosen');
+    const r = await mod.post('/api/admin/jobs/post', { ...job, employerId: employer.user.id });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const row = await em().one('SELECT employer_id, status, category, posted_by_admin, source_type FROM jobs WHERE id=$1', [r.body.job.id]);
+    assert.equal(row.employer_id, employer.user.id); assert.equal(row.status, 'published'); assert.equal(row.category, 'restaurant-food-service');
+    assert.equal(row.source_type, 'employer'); assert.ok(row.posted_by_admin);
+    const mine = (await employer.get('/api/employer/jobs')).body.results.map(j => j.id);
+    assert.ok(mine.includes(r.body.job.id), 'the job is in the employer\'s own list, so applications reach them');
+    assert.ok(await db.admin.one("SELECT 1 FROM audit_logs WHERE action='job.post_for_employer' AND target_id=$1", [r.body.job.id]));
+    const care = await mod.post('/api/admin/jobs/post', { ...job, careCategory: 'child-care', jobCategory: null, title: 'Nanny', employerId: employer.user.id });
+    assert.equal(care.status, 201);
+    const viewer = await signInAdmin('noperm@example.com', { permissions: ['analytics.view'] });
+    assert.equal((await viewer.post('/api/admin/jobs/post', { ...job, employerId: employer.user.id })).status, 403);
+  });
+});

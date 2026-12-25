@@ -1175,3 +1175,16 @@ body.acct[data-theme=forest] #verify-banner{background:#0f3a2d}
 .jp-contact{border-top:1px solid #e6e9f0;padding-top:8px;margin-bottom:10px}
 .jp-contact > b{display:block;font-size:12.5px;color:#6b7385;font-weight:600}
 .jp .btn{color:#fff !important}
+
+/* Verification: a verified email or phone reads green */
+.vbox.done{background:#f1faf4;box-shadow:inset 0 0 0 2px #b7e2c5}
+.vbox.done,.vbox.done h2,.vbox.done p,.vbox.done b,.vbox .ok{color:#17773b}
+.vbox .ok{font-weight:800}
+/* Sign-up job types and the Care / Special choice when posting a job */
+.job-types .jt-head{font-weight:800;margin:12px 0 6px;font-size:15px}
+.job-types .jt-group{display:flex;flex-wrap:wrap;gap:8px}
+.job-kind{display:flex;flex-wrap:wrap;gap:10px}
+.job-kind .pick-chip{border-radius:16px;padding:10px 16px;min-height:56px}
+.job-kind .pick-chip span{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+.job-kind .pick-chip small{font-weight:500;opacity:.8;font-size:12.5px}
+.form-card fieldset.job-kind,fieldset.job-kind{border:0;padding:0;margin:0 0 8px;min-width:0}.job-kind legend{padding:0;margin-bottom:8px;font-weight:800}

@@ -18,6 +18,7 @@ import { getSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
 import { employerInfo } from '../services/employerInfo.js';
 import { background } from '../lib/background.js';
+import { checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const em = db.employer, js = db.jobseeker; // jobs & applications / caregiver data
@@ -196,10 +197,12 @@ r.delete('/caregiver/saved-jobs/:jobId', caregiverOnly, async (req, res) => {
 });
 
 // ---------- Employer: manage jobs ----------
-const jobSchema = z.object({
+export const jobSchema = z.object({
   title: zReqText(120, 'Enter a job title.'),
   description: zReqText(5000, 'Describe the job.'),
-  careCategory: z.enum(CARE_CATEGORIES, { message: 'Choose a type of care.' }),
+  // A Care job names its type of care. A Special job uses 'other' and names its job category instead.
+  careCategory: z.enum([...CARE_CATEGORIES, 'other'], { message: 'Choose a type of care.' }),
+  jobCategory: z.string().regex(/^[a-z0-9][a-z0-9-]{1,39}$/).nullable().optional(),
   skills: zTags(30).default([]),
   experienceYears: z.number().min(0).max(40).default(0),
   certifications: zTags(15).default([]),
@@ -217,7 +220,8 @@ const jobSchema = z.object({
   deadline: zDate.nullable().optional(),
   allowReapply: z.boolean().default(false),
   zip: zZip,
-}).refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] })
+}).refine(b => b.careCategory !== 'other' || !!b.jobCategory, { message: 'Choose a job category.', path: ['jobCategory'] })
+  .refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] })
   .refine(b => !b.deadline || b.deadline >= new Date().toISOString().slice(0, 10), { message: 'The deadline must be today or later.', path: ['deadline'] })
   // Dishwasher jobs are matched on shifts, area and start date, so those are required for them.
   .refine(b => b.careCategory !== 'dishwashing' || Object.values(b.schedule).some(v => v.length), { message: 'Choose the shifts you need a dishwasher for.', path: ['schedule'] })
@@ -245,7 +249,34 @@ async function writeJob(c, b, locationId) {
   return [b.title, b.description, b.careCategory, b.skills, b.experienceYears, b.certifications,
     b.responsibilities ?? null, b.benefits ?? null, b.employmentType, b.payMin ?? null, b.payMax ?? null, b.payUnit,
     JSON.stringify(b.schedule), b.scheduleNote ?? null, b.startDate ?? null, b.showStartDate, b.positions,
-    b.deadline ?? null, b.allowReapply, locationId];
+    b.deadline ?? null, b.allowReapply, locationId, b.careCategory === 'other' ? b.jobCategory : null];
+}
+
+/** A Special job's category must be one that exists and is switched on. */
+async function checkJob(b) {
+  if (b.careCategory === 'other') [b.jobCategory] = await checkJobCategories([b.jobCategory], 'jobCategory');
+  return b;
+}
+
+/**
+ * Create a job for an employer (the employer themselves, or an admin on their behalf: adminId).
+ * An admin-posted job is published at once; an employer's own job starts as a draft.
+ */
+export async function createEmployerJob(employerId, b, { adminId = null } = {}) {
+  return em.tx(async c => {
+    const loc = await jobLocation(c, employerId, b.zip);
+    const j = (await c.query(
+      `INSERT INTO jobs (title, description, care_category, skills, experience_years, certifications, responsibilities, benefits,
+         employment_type, pay_min, pay_max, pay_unit, schedule, schedule_note, start_date, show_start_date, positions, deadline,
+         allow_reapply, location_id, category, employer_id, posted_by_admin, status, published_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24::job_status,
+               CASE WHEN $24 = 'published' THEN now() END) RETURNING id`,
+      [...(await writeJob(c, b, loc)), employerId, adminId, adminId ? 'published' : 'draft'],
+    )).rows[0];
+    await c.query('INSERT INTO job_status_history (job_id, to_status, changed_by, note) VALUES ($1,$2::job_status,$3,$4)',
+      [j.id, adminId ? 'published' : 'draft', adminId || employerId, adminId ? 'posted by an admin for the employer' : null]);
+    return j.id;
+  });
 }
 
 /** A job's location: the employer's own map pin when the job is in the same ZIP code, otherwise the ZIP centre. */
@@ -257,19 +288,8 @@ async function jobLocation(c, employerId, zip) {
 }
 
 r.post('/employer/jobs', employerOnly, async (req, res) => {
-  const b = parse(jobSchema, req.body);
-  const id = await em.tx(async c => {
-    const loc = await jobLocation(c, req.user.id, b.zip);
-    const j = (await c.query(
-      `INSERT INTO jobs (title, description, care_category, skills, experience_years, certifications, responsibilities, benefits,
-         employment_type, pay_min, pay_max, pay_unit, schedule, schedule_note, start_date, show_start_date, positions, deadline,
-         allow_reapply, location_id, employer_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
-      [...(await writeJob(c, b, loc)), req.user.id],
-    )).rows[0];
-    await c.query("INSERT INTO job_status_history (job_id, to_status, changed_by) VALUES ($1,'draft',$2)", [j.id, req.user.id]);
-    return j.id;
-  });
+  const b = await checkJob(parse(jobSchema, req.body));
+  const id = await createEmployerJob(req.user.id, b);
   await audit(req, 'job.create', 'job', id);
   res.status(201).json({ job: ownJob(await ownJobQuery(id, req.user.id)) });
 });
@@ -277,14 +297,14 @@ r.post('/employer/jobs', employerOnly, async (req, res) => {
 r.put('/employer/jobs/:id', employerOnly, async (req, res) => {
   const existing = await ownJobQuery(req.params.id, req.user.id).catch(() => null);
   if (!existing) throw notFound('Job not found.');
-  const b = parse(jobSchema, req.body);
+  const b = await checkJob(parse(jobSchema, req.body));
   await em.tx(async c => {
     const loc = b.zip === existing.zip ? existing.location_id : await jobLocation(c, req.user.id, b.zip);
     await c.query(
       `UPDATE jobs SET title=$1, description=$2, care_category=$3, skills=$4, experience_years=$5, certifications=$6,
          responsibilities=$7, benefits=$8, employment_type=$9, pay_min=$10, pay_max=$11, pay_unit=$12, schedule=$13,
          schedule_note=$14, start_date=$15, show_start_date=$16, positions=$17, deadline=$18, allow_reapply=$19,
-         location_id=$20, updated_at=now() WHERE id=$21`,
+         location_id=$20, category=$21, updated_at=now() WHERE id=$22`,
       [...(await writeJob(c, b, loc)), existing.id],
     );
   });

@@ -31,13 +31,24 @@
     if (onboarding.zip || onboarding.careType) {
       $('#onboarding-note').textContent = `We'll use your answers${onboarding.zip ? ` (ZIP ${onboarding.zip})` : ''} to set up your account.`;
     }
+    // Job types: what a job seeker is looking for, or what an employer will post. At least one is required.
+    $('#job-types-legend').textContent = role === 'employer' ? 'Which jobs will you post?' : 'Which jobs are you looking for?';
+    const chip = (name, value, label, on) => html`<label class="pick-chip"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}><span>${label}</span></label>`;
+    api.get('/api/job-categories').catch(() => ({ results: [] })).then(({ results = [] }) => {
+      const pre = onboarding.careType;
+      $('#job-types-body').innerHTML = html`<p class="jt-head">Care Jobs</p><div class="jt-group">${Object.entries(CJB.CATEGORY).filter(([k]) => k !== 'dishwashing')
+        .map(([k, l]) => raw(chip('careTypes', k, l, pre === k)))}</div>
+        <p class="jt-head">Special Jobs</p><div class="jt-group">${results.map(c => raw(chip('jobCategories', c.slug, c.name, pre === 'dishwashing' && c.slug === 'restaurant-food-service')))}</div>`;
+    });
     onSubmit(signup, async f => {
       const v = Object.fromEntries(new FormData(f));
       const res = await api.post('/api/auth/register', {
         // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
-        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}) },
+        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
+          careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),
+          jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },
       });
       setMe(res.user);
       sessionStorage.removeItem('cjb_onboarding');

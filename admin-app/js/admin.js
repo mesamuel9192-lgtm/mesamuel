@@ -721,6 +721,63 @@
     },
   };
 
+  const CARE_TYPES = [['child-care', 'Child care'], ['senior-care', 'Senior care'], ['adult-care', 'Adult care'], ['pet-care', 'Pet care'], ['housekeeping', 'Housekeeping'], ['tutoring', 'Tutoring']];
+  /** Post a Care or Special job on an employer's behalf: the job belongs to that employer and goes live at once. */
+  function postJobDlg(jobCats) {
+    let picked = null;
+    const opts = (list, sel = '') => list.map(([v, l]) => html`<option value="${v}" ${v === sel ? raw('selected') : ''}>${l}</option>`).join('');
+    openDlg(html`<form novalidate class="dlg-wide"><h2>Post a job for an employer</h2>
+      <p class="sub">The job is posted on the employer's behalf: it shows their name, applications go to their dashboard, and it goes live right away. It is recorded in the audit log.</p>
+      <div class="fieldwrap" data-field="employerId"><label class="lab" for="pj-q">Employer</label><input class="field" id="pj-q" placeholder="Search by name, organization, email or ZIP" autocomplete="off">
+        <div id="pj-list" class="pick-list" role="listbox" aria-label="Employers"></div><p class="hint" id="pj-picked">No employer chosen yet.</p></div>
+      <fieldset class="seg-ctl" role="radiogroup" aria-label="Kind of job"><label><input type="radio" name="kind" value="care" checked> Care job</label><label><input type="radio" name="kind" value="special"> Special job</label></fieldset>
+      <div class="grid2"><div class="fieldwrap" id="pj-care"><label class="lab" for="pj-cc">Type of care</label><select class="field" id="pj-cc" name="careCategory"><option value="">Choose...</option>${raw(opts(CARE_TYPES))}</select></div>
+        <div class="fieldwrap" id="pj-special" hidden><label class="lab" for="pj-jc">Job category</label><select class="field" id="pj-jc" name="jobCategory"><option value="">Choose...</option>${raw(opts(jobCats.map(c => [c.slug, c.name])))}</select></div>
+        <div class="fieldwrap"><label class="lab" for="pj-et">Employment type</label><select class="field" id="pj-et" name="employmentType"><option value="">Choose...</option>${raw(opts([['full_time', 'Full-time'], ['part_time', 'Part-time'], ['temporary', 'Temporary'], ['occasional', 'Occasional'], ['live_in', 'Live-in']]))}</select></div></div>
+      <div class="fieldwrap"><label class="lab" for="pj-t">Job title</label><input class="field" id="pj-t" name="title" maxlength="120"></div>
+      <div class="fieldwrap"><label class="lab" for="pj-d">Job description</label><textarea class="field" id="pj-d" name="description" rows="5" maxlength="5000"></textarea></div>
+      <div class="grid3"><div class="fieldwrap"><label class="lab" for="pj-pmin">Pay from ($)</label><input class="field" id="pj-pmin" name="payMin" type="number" min="0" step="0.5"></div>
+        <div class="fieldwrap"><label class="lab" for="pj-pmax">Pay up to ($)</label><input class="field" id="pj-pmax" name="payMax" type="number" min="0" step="0.5"></div>
+        <div class="fieldwrap"><label class="lab" for="pj-pu">Per</label><select class="field" id="pj-pu" name="payUnit"><option value="hour">Hour</option><option value="year">Year</option></select></div></div>
+      <div class="grid3"><div class="fieldwrap"><label class="lab" for="pj-zip">ZIP code of the job</label><input class="field" id="pj-zip" name="zip" inputmode="numeric" maxlength="5"></div>
+        <div class="fieldwrap"><label class="lab" for="pj-sd">Start date (optional)</label><input class="field" id="pj-sd" name="startDate" type="date"></div>
+        <div class="fieldwrap"><label class="lab" for="pj-pos">Positions</label><input class="field" id="pj-pos" name="positions" type="number" min="1" max="100" value="1"></div></div>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Post the job</button></div></form>`, async f => {
+      const v = n => f.elements[n].value.trim();
+      const n = x => (x === '' ? null : Number(x));
+      const special = f.elements.kind.value === 'special';
+      const r = await api.post('/api/admin/jobs/post', {
+        employerId: picked?.id, title: v('title'), description: v('description'), employmentType: v('employmentType') || undefined,
+        ...(special ? { careCategory: 'other', jobCategory: v('jobCategory') || null } : { careCategory: v('careCategory') || undefined }),
+        payMin: n(v('payMin')), payMax: n(v('payMax')), payUnit: v('payUnit'), zip: v('zip'), startDate: v('startDate') || null, positions: Number(v('positions')) || 1,
+      });
+      toast('The job is live.');
+      window.open(site(`/job.html?id=${r.job.id}`), '_blank', 'noopener');
+      route();
+    });
+    const list = $('#pj-list'), q = $('#pj-q');
+    const sync = () => { const sp = $('input[name=kind]:checked', dlg).value === 'special'; $('#pj-care').hidden = sp; $('#pj-special').hidden = !sp; };
+    $$('input[name=kind]', dlg).forEach(r => r.addEventListener('change', sync));
+    let t;
+    const search = async () => {
+      const r = await api.get(`/api/admin/jobs/employers?q=${encodeURIComponent(q.value.trim())}`);
+      list.innerHTML = r.results.map(e => html`<button type="button" class="pick-item" data-emp="${e.id}" ${e.status !== 'active' ? raw('disabled') : ''}><b>${e.name}</b> <span class="muted small">${e.contact} · ${e.email || ''}${e.zip ? ` · ${e.city}, ${e.state} ${e.zip}` : ''}${e.status !== 'active' ? ` · ${e.status}` : ''}</span></button>`).join('') || '<p class="muted small">No employers found.</p>';
+      $$('[data-emp]', list).forEach(b => b.addEventListener('click', () => {
+        picked = r.results.find(e => e.id === b.dataset.emp);
+        $('#pj-picked').textContent = `Posting for ${picked.name} (${picked.contact}).`;
+        list.innerHTML = '';
+        if (picked.zip && !$('#pj-zip').value) $('#pj-zip').value = picked.zip;
+        // Start in the section the employer chose at sign-up.
+        if (picked.jobCategories?.length && !picked.careCategories?.length) { $('input[name=kind][value=special]', dlg).checked = true; sync(); }
+        if (picked.jobCategories?.length === 1) $('#pj-jc').value = picked.jobCategories[0];
+        const care = (picked.careCategories || []).filter(c => CARE_TYPES.some(([k]) => k === c));
+        if (care.length === 1) $('#pj-cc').value = care[0];
+      }));
+    };
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 250); });
+    search();
+  }
+
   const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
   const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
 
@@ -830,7 +887,7 @@
       const sourceText = j => (j.source_type === 'employer' ? 'Posted here' : `Web · ${j.source_name || 'job site'}`);
       const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
       const views = `<div class="seg-ctl" role="group" aria-label="View"><a href="${link('view', '')}" aria-current="${asMap}">Map and table</a><a href="${link('view', 'table')}" aria-current="${!asMap}">Table only</a></div>`;
-      main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.', views) +
+      main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.', views + (can('jobs.moderate') ? ' <button type="button" class="btn main sm" id="aj-post">Post a job</button>' : '')) +
         `<div class="kpis">${kpi('Open jobs', num(r.counts.published), 'Published now', 'jobs', link('status', ''))}${kpi('Posted here', num(r.counts.employer), 'Open jobs from employers on SkiledJob', 'admins', '#alljobs?source=employer')}${kpi('From job sites', num(r.counts.aggregated), 'Open jobs collected from the web', 'globe', '#alljobs?source=aggregated')}${kpi('Waiting for approval', num(r.counts.waiting), `${num(r.counts.all)} jobs in total, any status`, 'shield', '#alljobs?status=pending_approval')}</div>` +
         html`<section class="panel"><form class="filters-row" id="aj-f">
           <label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Title, company, city or ZIP"></label>
@@ -878,6 +935,7 @@
         location.hash = 'alljobs' + (String(n) ? '?' + n : '');
       });
       wire(openAccount);
+      $('#aj-post')?.addEventListener('click', () => postJobDlg(cats.results || []));
     },
 
     async jobs(q) {
