@@ -1221,3 +1221,17 @@ body:not(.acct) :is(.toc,.map,.detail-side){top:84px}
 /* Logo shows the icon only; the name stays for screen readers. */
 .wm{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .logo .mark,a .mark{height:44px}
+/* Home hero = exactly one window at any zoom level (the video always fills the screen). Spacing and type follow the
+   window height so the words fit; only if they cannot fit at all does the section grow instead of cutting text off. */
+.hero.cover.hero-video{height:100vh;height:100svh;min-height:max-content}
+.hero.cover.hero-video .hero-in{padding-block:clamp(76px,13vh,130px) clamp(20px,6vh,64px)}
+.hero.cover.hero-video h1{font-size:clamp(30px,min(5vw,7.2vh),68px)}
+.hero.cover.hero-video .hero-sub{font-size:clamp(15px,min(1.5vw,2.3vh),20px);margin-top:clamp(8px,1.8vh,16px)}
+.hero.cover.hero-video .hero-chips{margin-top:clamp(10px,2.4vh,22px)}
+@media(max-width:700px){.hero.cover.hero-video{height:100svh;min-height:max-content}.hero.cover.hero-video .hero-in{padding-block:clamp(90px,16vh,220px) 28px}}
+.hero.cover.hero-video .hero-search{margin-top:clamp(12px,3vh,28px)}
+.hero.cover.hero-video .geo-line{margin-top:clamp(4px,1vh,10px)}
+.hero.cover.hero-video .geo-actions{margin-top:clamp(10px,2.4vh,24px)}
+.hero.cover.hero-video .hero-kicker{margin-bottom:clamp(6px,1.4vh,14px)}
+@media(max-width:700px){.hero.cover.hero-video .hero-in{padding-block:clamp(80px,13vh,220px) 16px}}
+@media(max-width:860px){.hero-pause{top:auto;bottom:16px;right:12px;width:40px;height:40px;min-height:40px;padding:0;justify-content:center}.hero-pause span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
