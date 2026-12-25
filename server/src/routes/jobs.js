@@ -1,4 +1,5 @@
 import { fetchJobImage } from '../services/jobImage.js';
+import { companyDomain, fetchCompanyLogo } from '../services/companyLogo.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -101,6 +102,16 @@ r.get('/jobs/:id/image', async (req, res) => {
   const img = row && await fetchJobImage(row.image_url);
   if (!img) { res.set('Cache-Control', 'public, max-age=3600'); throw notFound('No image.'); }
   res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=86400, s-maxage=604800', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.send(img.body);
+});
+
+/** The company's logo for a collected job: its own website's icon, fetched and served here (services/companyLogo.js). */
+r.get('/jobs/:id/logo', async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('No logo.');
+  const row = await em.one("SELECT application_url, original_job_url FROM jobs WHERE id=$1 AND status='published' AND source_type='aggregated'", [req.params.id]);
+  const img = row && await fetchCompanyLogo(companyDomain(row.application_url, row.original_job_url));
+  if (!img) { res.set('Cache-Control', 'public, max-age=86400'); throw notFound('No logo.'); }
+  res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=604800, s-maxage=2592000', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
   res.send(img.body);
 });
 

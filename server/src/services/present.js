@@ -1,3 +1,4 @@
+import { companyDomain } from './companyLogo.js';
 import { htmlToText } from '../lib/text.js';
 /**
  * Turn database rows into what the API returns.
@@ -83,7 +84,7 @@ export function jobCard(r, { full = false } = {}) {
       lastVerifiedAt: r.last_verified_at,
       status: r.listing_status,
     } : null,
-    employer: r.source_type === 'aggregated' ? { id: null, name: r.company_name, type: 'external', logoUrl: null, verified: false } : {
+    employer: r.source_type === 'aggregated' ? { id: null, name: r.company_name, type: 'external', logoUrl: companyDomain(r.application_url, r.original_job_url) ? `/api/jobs/${r.id}/logo` : null, verified: false } : {
       id: r.employer_id,
       name: r.org_name || displayName(r.emp_first, r.emp_last),
       type: r.org_type,

@@ -54,8 +54,9 @@
     const identity = () => {
       const box = document.createElement('div');
       box.className = 'pagehead-photo j-ident';
-      box.innerHTML = `${CJB.areaMap(job.mapPoint, { w: 420, h: 280 })}<span class="j-ident-card">${CJB.initialBadge(job.employer.name)}<span><b>${esc(job.employer.name)}</b>${job.location ? `<small>${esc(job.location.city)}, ${esc(job.location.state)} ${esc(job.location.zip)} · approximate area</small>` : ''}</span></span>`;
+      box.innerHTML = `${CJB.areaMap(job.mapPoint, { w: 420, h: 280 })}<span class="j-ident-card">${CJB.logoBadge(job.employer.name, job.employer.logoUrl)}<span><b>${esc(job.employer.name)}</b>${job.location ? `<small>${esc(job.location.city)}, ${esc(job.location.state)} ${esc(job.location.zip)} · approximate area</small>` : ''}</span></span>`;
       photo.replaceWith(box);
+      CJB.bindLogos(box);
     };
     if (job.imageUrl) {
       Object.assign(photo, { src: job.imageUrl, alt: `${job.employer.name}`, hidden: false });

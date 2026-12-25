@@ -11,9 +11,10 @@ import net from 'node:net';
 import { isPrivateIp } from '../lib/ip.js';
 
 const TYPES = /^image\/(png|jpe?g|webp|gif|avif)$/i;
+const ICON_TYPES = /^image\/(png|jpe?g|webp|gif|avif|x-icon|vnd\.microsoft\.icon)$/i;
 const MAX_BYTES = 3 * 1024 * 1024;
 
-async function publicHost(url) {
+export async function publicHost(url) {
   let u;
   try { u = new URL(url); } catch { return false; }
   if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
@@ -25,7 +26,7 @@ async function publicHost(url) {
 }
 
 /** { type, body } or null when the image can't be served. */
-export async function fetchJobImage(url, { fetchImpl = fetch } = {}) {
+export async function fetchJobImage(url, { fetchImpl = fetch, icons = false } = {}) {
   let current = url;
   for (let hop = 0; hop < 3; hop++) {
     if (!(await publicHost(current))) return null;
@@ -39,7 +40,7 @@ export async function fetchJobImage(url, { fetchImpl = fetch } = {}) {
       continue;
     }
     const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-    if (!res.ok || !TYPES.test(type)) return null;
+    if (!res.ok || !(icons ? ICON_TYPES : TYPES).test(type)) return null;
     if (Number(res.headers.get('content-length') || 0) > MAX_BYTES) return null;
     const reader = res.body?.getReader();
     if (!reader) return null;

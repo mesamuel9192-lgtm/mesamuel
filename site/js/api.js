@@ -281,6 +281,15 @@
     const n = String(name || '?').trim(); let h = 0; for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 360;
     return `<span class="ini ${cls}" style="--ini-h:${h}" aria-hidden="true">${esc((n.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`;
   };
+  /** The company's logo in the initial's place; if it can't load, the initial shows instead (wired by bindLogos). */
+  const logoBadge = (name, url, cls = '') => url
+    ? `<span class="ini logo ${cls}" aria-hidden="true"><img src="${esc(url)}" alt="" loading="lazy" decoding="async" data-ini="${esc(name || '')}"></span>`
+    : initialBadge(name, cls);
+  const bindLogos = root => (root || document).querySelectorAll('.ini.logo img:not([data-bound])').forEach(img => {
+    img.dataset.bound = '1';
+    const fail = () => { const t = document.createElement('span'); t.innerHTML = initialBadge(img.dataset.ini, img.parentElement.className.replace(/\b(ini|logo)\b/g, '').trim()); img.parentElement.replaceWith(t.firstElementChild); };
+    if (img.complete && !img.naturalWidth) fail(); else img.addEventListener('error', fail, { once: true });
+  });
   /** A picture of the job's area from OpenStreetMap tiles (3 × 2 around the point), with a pin. Always the real area. */
   const areaMap = (pt, { w = 420, h = 280, zoom = 13 } = {}) => {
     if (!pt || pt.lat == null) return '';
@@ -642,7 +651,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, areaMap,
+    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();
