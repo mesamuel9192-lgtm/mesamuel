@@ -53,6 +53,7 @@ async function findMemberByEmail(email) {
 }
 
 // ---------------------------------------------------------------- Register
+export const HEARD_FROM = ['search', 'social', 'friend', 'job_site', 'ad', 'employer', 'other'];
 const registerSchema = z.object({
   role: z.enum(['caregiver', 'employer'], { message: 'Choose whether you need care or want a care job.' }),
   firstName: zReqText(60, 'Enter your first name.'),
@@ -63,6 +64,9 @@ const registerSchema = z.object({
   preferredContact: z.enum(['email', 'phone', 'both'], { message: 'Choose how you prefer to be contacted.' }),
   bestTimeToContact: zText(100).optional(),
   additionalContact: zText(300).optional(),
+  // How the person heard about SkiledJob. Free text is kept only for "other".
+  heardFrom: z.enum(HEARD_FROM, { message: 'Tell us how you heard about SkiledJob.' }),
+  heardFromOther: zText(100).optional(),
   onboarding: z.object({
     careType: z.enum(CARE_CATEGORIES).optional(),
     // The kinds of jobs a job seeker is looking for, or an employer plans to post (at least one is required).
@@ -88,9 +92,10 @@ r.post('/register', authLimiter, async (req, res) => {
 
   await createAccount({ id, role: b.role, email: b.email, phone: b.phone, ip, userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) }, async c => {
     await c.query(
-      `INSERT INTO users (id, first_name, last_name, email, phone, password_hash, preferred_contact, best_time_to_contact, additional_contact, registration_ip)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [id, b.firstName, b.lastName, b.email, b.phone, pwHash, b.preferredContact, b.bestTimeToContact || null, b.additionalContact || null, ip],
+      `INSERT INTO users (id, first_name, last_name, email, phone, password_hash, preferred_contact, best_time_to_contact, additional_contact, registration_ip, heard_from, heard_from_other)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [id, b.firstName, b.lastName, b.email, b.phone, pwHash, b.preferredContact, b.bestTimeToContact || null, b.additionalContact || null, ip,
+        b.heardFrom, b.heardFrom === 'other' ? (b.heardFromOther || null) : null],
     );
     const zip = b.onboarding?.zip;
     const locationId = zip ? await createLocation(c, { zip }).catch(() => null) : null;

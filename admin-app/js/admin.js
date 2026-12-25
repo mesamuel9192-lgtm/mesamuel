@@ -778,7 +778,8 @@
     search();
   }
 
-  const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
+  const HEARD_LABEL = { search: 'Search engine', social: 'Social media', friend: 'Friend, family or coworker', job_site: 'Another job site', ad: 'Advertisement', employer: 'An employer or agency', other: 'Other' };
+const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
   const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
 
   /** Add or edit a collection source. */
@@ -1180,6 +1181,7 @@
       <div><dt>Registered</dt><dd>${dateTime(a.created_at)} from <code>${a.registration_ip || 'unknown'}</code></dd></div>
       <div><dt>Last sign-in</dt><dd>${a.last_login_at ? raw(html`${dateTime(a.last_login_at)} from <code>${a.last_login_ip || ''}</code>`) : 'Never'}</dd></div>
       ${m ? raw(html`<div><dt>Verified</dt><dd>Email: ${m.email_verified_at ? 'yes' : 'no'}, phone: ${m.phone_verified_at ? 'yes' : 'no'}</dd></div>
+      <div><dt>Heard about us</dt><dd>${HEARD_LABEL[m.heard_from] || 'Not asked'}${m.heard_from_other ? `: ${m.heard_from_other}` : ''}</dd></div>
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>
       <p>${a.role === 'caregiver' ? raw(html`<a href="${site(`/caregiver.html?id=${a.id}`)}" target="_blank" rel="noopener">Open public profile</a>`) : ''}</p>
       <div class="ractions">${available.map(k => raw(html`<button type="button" class="btn ${k === 'restore' ? 'main' : 'line'} sm" data-action="${k}">${ACTIONS[k][0]}</button>`))}

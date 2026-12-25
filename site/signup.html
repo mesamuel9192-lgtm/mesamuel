@@ -6,7 +6,7 @@
 <title>Create your account | SkiledJob</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Hanken+Grotesk:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="styles.css?v=1798460000">
+<link rel="stylesheet" href="styles.css?v=1798470000">
 </head>
 <body>
 <div class="plain"><header class="bar"><a class="logo" href="index.html"><img class="mark" src="images/logo-mark.png" alt="" width="45" height="34"><span class="wm">Skiled<span>Job</span></span></a><a class="alt" href="login.html">Log in</a></header><main class="login wide"><h1>Create your account</h1><p class="sub" id="onboarding-note"></p>
@@ -23,14 +23,16 @@
 <label class="pick-chip"><input type="radio" name="preferredContact" value="both" checked><span>Both</span></label>
 </fieldset>
 <label for="bestTimeToContact">Best time to contact you</label><select id="bestTimeToContact" name="bestTimeToContact"><option value="">No preference</option><option>Mornings</option><option>Afternoons</option><option>Evenings</option><option>Weekends</option><option>Any time</option></select>
+<label for="heardFrom">How did you hear about SkiledJob?</label><select id="heardFrom" name="heardFrom"><option value="">Choose one</option><option value="search">Search engine (Google, Bing)</option><option value="social">Social media</option><option value="friend">Friend, family or coworker</option><option value="job_site">Another job site</option><option value="ad">Advertisement</option><option value="employer">An employer or agency</option><option value="other">Other</option></select>
+<div id="heard-other" hidden><label for="heardFromOther">Where did you hear about us?</label><input id="heardFromOther" name="heardFromOther" maxlength="100"></div>
 <label for="additionalContact">Other contact details <span class="opt">(optional)</span></label><input id="additionalContact" name="additionalContact" maxlength="300" placeholder="For example, a second phone number">
 <p class="hint">We'll send a code to your email and your phone to verify them. Your email and phone number are never shown publicly. You choose who can see them.</p>
 <button class="btn main">Create account</button></form>
 <p class="fine">By creating an account, you agree to the <a href="terms.html">Terms of use</a> and <a href="privacy.html">Privacy policy</a>.</p>
 <p class="fine">Already have an account? <a href="login.html">Log in</a></p></main><aside class="auth-photo"><img src="images/auth-signup.jpg" alt="" width="1000" height="670" decoding="async"></aside></div>
 <div class="toast" role="status" hidden></div>
-<script src="js/api.js?v=1798460000"></script>
-<script src="script.js?v=1798460000"></script>
-<script src="js/auth.js?v=1798460000"></script>
+<script src="js/api.js?v=1798470000"></script>
+<script src="script.js?v=1798470000"></script>
+<script src="js/auth.js?v=1798470000"></script>
 </body>
 </html>

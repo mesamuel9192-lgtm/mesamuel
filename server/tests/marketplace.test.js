@@ -553,7 +553,7 @@ describe('job types at sign-up, Special jobs posted here, admin posting for an e
     await resetDb();
     await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
   });
-  const base = n => ({ firstName: 'Jo', lastName: 'Kim', email: `types${n}@example.com`, phone: String(3125557000 + n), password: 'Password123', preferredContact: 'both' });
+  const base = n => ({ firstName: 'Jo', lastName: 'Kim', email: `types${n}@example.com`, phone: String(3125557000 + n), password: 'Password123', preferredContact: 'both', heardFrom: 'search' });
 
   test('sign-up needs at least one job type; the choices are saved and editable', async () => {
     const none = await client().post('/api/auth/register', { role: 'caregiver', ...base(1) });

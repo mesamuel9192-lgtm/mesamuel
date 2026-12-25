@@ -88,7 +88,7 @@ export async function signUp(role, { zip = '60614', verify = true, first = 'Test
   const n = phoneSeq++;
   const res = c.remember(await c.post('/api/auth/register', {
     role, firstName: first, lastName: last, email: email || `${role}${n}@example.com`, phone: String(n),
-    password: 'Password123', preferredContact: 'both', bestTimeToContact: 'Evenings', onboarding: { zip, careTypes: role === 'employer' ? ['senior-care'] : ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring', 'dishwashing'] },
+    password: 'Password123', preferredContact: 'both', heardFrom: 'search', bestTimeToContact: 'Evenings', onboarding: { zip, careTypes: role === 'employer' ? ['senior-care'] : ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring', 'dishwashing'] },
   }));
   if (res.status !== 201) throw new Error('register failed: ' + JSON.stringify(res.body));
   if (verify) {

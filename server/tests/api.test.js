@@ -21,7 +21,7 @@ describe('registration and verification', { skip }, () => {
     const c = client();
     const res = c.remember(await c.post('/api/auth/register', {
       role: 'caregiver', firstName: 'Ana', lastName: 'Lee', email: 'Ana@Example.com', phone: '(312) 555-1000',
-      password: 'Password123', preferredContact: 'phone', bestTimeToContact: 'Weekday mornings', onboarding: { careTypes: ['child-care'] },
+      password: 'Password123', preferredContact: 'phone', heardFrom: 'search', bestTimeToContact: 'Weekday mornings', onboarding: { careTypes: ['child-care'] },
     }));
     assert.equal(res.status, 201);
     assert.equal(res.body.user.email, 'ana@example.com');
@@ -37,25 +37,41 @@ describe('registration and verification', { skip }, () => {
     const c = client();
     const res = await c.post('/api/auth/register', {
       role: 'employer', firstName: 'B', lastName: 'C', email: 'ana@example.com', phone: '312-555-1000',
-      password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
+      password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(res.status, 409);
     assert.ok(res.body.fields.email);
     assert.ok(res.body.fields.phone);
   });
 
+  test('asks how the person heard about SkiledJob and keeps free text only for "other"', async () => {
+    const c = client();
+    const base = { firstName: 'Hal', lastName: 'Ng', password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] } };
+    const missing = await c.post('/api/auth/register', { ...base, role: 'caregiver', email: 'heard0@example.com', phone: '3125554400' });
+    assert.equal(missing.status, 400);
+    assert.ok(missing.body.fields.heardFrom);
+    const bad = await c.post('/api/auth/register', { ...base, role: 'caregiver', email: 'heard0@example.com', phone: '3125554400', heardFrom: 'billboard' });
+    assert.equal(bad.status, 400);
+    const other = await client().post('/api/auth/register', { ...base, role: 'employer', email: 'heard1@example.com', phone: '3125554401', heardFrom: 'other', heardFromOther: 'Church bulletin' });
+    assert.equal(other.status, 201);
+    assert.deepEqual(await db.employer.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard1@example.com']), { heard_from: 'other', heard_from_other: 'Church bulletin' });
+    const friend = await client().post('/api/auth/register', { ...base, role: 'caregiver', email: 'heard2@example.com', phone: '3125554402', heardFrom: 'friend', heardFromOther: 'ignored' });
+    assert.equal(friend.status, 201);
+    assert.deepEqual(await db.jobseeker.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard2@example.com']), { heard_from: 'friend', heard_from_other: null });
+  });
+
   test('rejects weak passwords and admin roles', async () => {
     const c = client();
-    const weak = await c.post('/api/auth/register', { role: 'caregiver', firstName: 'A', lastName: 'B', email: 'w@example.com', phone: '3125559999', password: 'short', preferredContact: 'email' });
+    const weak = await c.post('/api/auth/register', { role: 'caregiver', firstName: 'A', lastName: 'B', email: 'w@example.com', phone: '3125559999', password: 'short', preferredContact: 'email', heardFrom: 'search' });
     assert.equal(weak.status, 400);
     assert.ok(weak.body.fields.password);
-    const admin = await c.post('/api/auth/register', { role: 'admin', firstName: 'A', lastName: 'B', email: 'x@example.com', phone: '3125559998', password: 'Password123', preferredContact: 'email' });
+    const admin = await c.post('/api/auth/register', { role: 'admin', firstName: 'A', lastName: 'B', email: 'x@example.com', phone: '3125559998', password: 'Password123', preferredContact: 'email', heardFrom: 'search' });
     assert.equal(admin.status, 400);
   });
 
   test('verifies email and phone only with the right codes', async () => {
     const c = client();
-    c.remember(await c.post('/api/auth/register', { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both', onboarding: { careTypes: ['child-care'] } }));
+    c.remember(await c.post('/api/auth/register', { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both', heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
     const wrong = await c.post('/api/auth/verify/email', { code: '000000' });
     assert.equal(wrong.status, 400);
     const code = lastCode(testOutbox.find(m => m.to === 'eve@example.com').text);
@@ -137,7 +153,7 @@ describe('login, sessions and access control', { skip }, () => {
 
   test('the admin API is not served by the public site, and member cookies mean nothing to the admin app', async () => {
     const reg = await client().post('/api/auth/register', {
-      role: 'caregiver', firstName: 'A', lastName: 'B', email: 'cookie@example.com', phone: '3125550777', password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
+      role: 'caregiver', firstName: 'A', lastName: 'B', email: 'cookie@example.com', phone: '3125550777', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(reg.status, 201);
     const cookie = reg.headers['set-cookie'].map(c => c.split(';')[0]).join('; ');
@@ -708,7 +724,7 @@ describe('four projects working together', { skip }, () => {
   test('one person, one identity: an email used as a caregiver cannot register as an employer', async () => {
     const cg = await signUp('caregiver', { verify: false });
     const res = await client().post('/api/auth/register', {
-      role: 'employer', firstName: 'A', lastName: 'B', email: cg.user.email, phone: '3125550999', password: 'Password123', preferredContact: 'email', onboarding: { careTypes: ['child-care'] },
+      role: 'employer', firstName: 'A', lastName: 'B', email: cg.user.email, phone: '3125550999', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(res.status, 409);
     assert.ok(res.body.fields.email);
@@ -717,7 +733,7 @@ describe('four projects working together', { skip }, () => {
 
   test('a failed registration releases its reservation, so the details can be used again', async () => {
     const c = client();
-    const body = { role: 'caregiver', firstName: 'A', lastName: 'B', email: 'retry@example.com', phone: '3125550888', password: 'Password123', preferredContact: 'email', onboarding: { careType: 'not-a-category' } };
+    const body = { role: 'caregiver', firstName: 'A', lastName: 'B', email: 'retry@example.com', phone: '3125550888', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careType: 'not-a-category' } };
     assert.equal((await c.post('/api/auth/register', body)).status, 400, 'validation fails before anything is reserved');
     assert.equal(await db.admin.one("SELECT 1 FROM accounts WHERE email_hash=$1 AND state <> 'released'", [emailHash('retry@example.com')]), null);
     body.onboarding = { careTypes: ['child-care'] };
