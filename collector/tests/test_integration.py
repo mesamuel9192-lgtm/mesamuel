@@ -113,6 +113,24 @@ class Collector(unittest.TestCase):
         self.assertIsNone(self.job("sr-2", sr)["pay_min"], "jobs without pay are kept (listed apart on the site)")
         self.assertIsNotNone(self.job("sr-1", sr))
 
+    def test_time_budget_stops_inside_a_source_without_closing(self):
+        self.collect(self.src, [raw("tb-1"), raw("tb-2", title="Prep Cook")])
+        old = CTX.started
+        try:
+            CTX.started = old - CTX.settings.max_runtime - 1      # out of time from the first listing on
+            r = self.collect(self.src, [raw("tb-3", title="Line Cook")], complete=True)
+        finally:
+            CTX.started = old
+        self.assertEqual((r["status"], r["created"], r["closed"]), ("partial", 0, 0), "nothing is closed from a list that was not processed")
+        self.assertEqual(self.job("tb-1")["status"], "published")
+        nxt = CTX.repo.db.execute("SELECT next_run_at - now() AS d FROM job_sources WHERE id=%s", (self.src["id"],)).fetchone()["d"]
+        self.assertLess(nxt.total_seconds(), 2 * 3600, "it resumes at the next run")
+
+    def test_interrupted_runs_are_closed(self):
+        rid = CTX.repo.db.execute("INSERT INTO collection_runs (source_id, kind, trigger, started_at) VALUES (%s,'collect','schedule', now() - interval '3 hours') RETURNING id", (self.src["id"],)).fetchone()["id"]
+        CTX.repo.close_interrupted_runs()
+        self.assertEqual(CTX.repo.db.execute("SELECT status FROM collection_runs WHERE id=%s", (rid,)).fetchone()["status"], "failed")
+
     def test_requirement_flags_are_saved(self):
         self.collect(self.src, [raw("rq-1", description_text=DESC + " No experience required. High school diploma or GED."),
                                 raw("rq-2", title="Electrician", description_text=DESC + " 3+ years of electrical experience.")])

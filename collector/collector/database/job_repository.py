@@ -88,6 +88,13 @@ class JobRepository:
         return self.db.execute("INSERT INTO collection_runs (source_id, kind, trigger) VALUES (%s,%s,%s) RETURNING id",
                                (source_id, kind, trigger)).fetchone()["id"]
 
+    def close_interrupted_runs(self) -> int:
+        """Runs still 'running' after 2 hours were cut off (job timeout, lost connection): mark them failed."""
+        return len(self.db.execute(
+            """UPDATE collection_runs SET status='failed', finished_at=now(),
+                   message=coalesce(message || ' ', '') || 'Interrupted before it finished (time limit or lost connection); the source runs again.'
+                 WHERE status='running' AND started_at < now() - interval '2 hours' RETURNING id""").fetchall())
+
     def finish_run(self, run_id: int, status: str, counts: dict, message: str | None) -> None:
         cols = ["fetched", "created", "updated", "unchanged", "duplicates", "skipped", "held", "closed", "errors"]
         sets = ", ".join(f"{c}=%s" for c in cols)

@@ -109,7 +109,13 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
         return {"source": source["name"], "status": "failed", "error": str(e)}
     counts["fetched"] = len(result.jobs)
     seen: set[str] = set()
+    stopped = False
     for raw in result.jobs:
+        # A long source (e.g. USAJOBS) must not run past the time budget: stop, keep what was saved, and resume at
+        # the next run. A list that was not fully processed never closes anything.
+        if ctx.out_of_time():
+            stopped = True
+            break
         try:
             process(ctx, source, raw, categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=result.complete)
         except Exception as e:  # one bad listing must not stop the rest
@@ -117,13 +123,15 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
             ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", getattr(raw, "external_id", None))
     # Only a complete, successful list can say which jobs have closed. An empty list from a board that had jobs is
     # treated as suspicious (an outage or a changed board name), not as "everything closed".
-    if result.complete and (result.jobs or not ctx.repo.db.execute(
+    if stopped:
+        result.notes.append(f"Stopped for the time budget after {sum(counts[k] for k in ('created', 'updated', 'unchanged', 'duplicates', 'skipped'))} of {len(result.jobs)} listings; the rest are processed at the next run.")
+    elif result.complete and (result.jobs or not ctx.repo.db.execute(
             "SELECT 1 FROM jobs WHERE source_id=%s AND status='published' LIMIT 1", (source["id"],)).fetchone()):
         counts["closed"] = ctx.repo.close_missing(source["id"], seen)
     elif result.complete:
         ctx.repo.log_error(run_id, source["id"], "verify", "The source returned no jobs; open listings were kept until the next run.")
-    status = "success" if not counts["errors"] else "partial"
-    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=source["interval_hours"])
+    status = "success" if not counts["errors"] and not stopped else "partial"
+    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=1 if stopped else source["interval_hours"])
     ctx.repo.finish_run(run_id, status, counts, "; ".join(result.notes) or None)
     return {"source": source["name"], "status": status, **counts}
 
@@ -158,6 +166,7 @@ def run(ctx: Context, *, source_id: int | None = None, force: bool = False, do_v
     if not cfg.get("enabled", True) and not source_id:
         return [{"skipped": "collection is switched off in Admin → Job collection"}]
     requested = bool(cfg.get("run_requested_at"))
+    ctx.repo.close_interrupted_runs()
     trigger = "manual" if (force or source_id or requested) else "schedule"
     out = []
     for source in ctx.repo.sources(due_only=not force, source_id=source_id):
