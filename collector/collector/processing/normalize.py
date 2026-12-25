@@ -28,41 +28,81 @@ NON_US = re.compile(r"\b(canada|united kingdom|uk|england|london|ireland|germany
 
 # ---------- Text ----------
 class _Text(HTMLParser):
-    BREAK = {"p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section"}
+    """HTML to readable text: block tags become line breaks, list items become "• " bullets, scripts and styles are dropped."""
+    BLOCK = {"p", "div", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article", "header", "footer",
+             "blockquote", "table", "pre", "dl", "dt", "dd", "hr"}
+    SKIP = {"script", "style", "noscript", "iframe", "object", "template", "head", "svg"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out, self.skip = [], 0
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
+        if tag in self.SKIP:
             self.skip += 1
         elif tag == "li":
             self.out.append("\n• ")
-        elif tag in self.BREAK:
+        elif tag == "br":
             self.out.append("\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n\n")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag == "br":
+            self.out.append("\n")
+        elif tag == "hr":
+            self.out.append("\n\n")
 
     def handle_endtag(self, tag):
-        if tag in ("script", "style"):
+        if tag in self.SKIP:
             self.skip = max(0, self.skip - 1)
-        elif tag in self.BREAK:
+        elif tag == "li":
             self.out.append("\n")
+        elif tag in self.BLOCK:
+            self.out.append("\n\n")
 
     def handle_data(self, data):
         if not self.skip:
             self.out.append(data)
 
 
-def html_to_text(value: str | None) -> str:
-    if not value:
-        return ""
+# A real tag (<p>, </div>, <br/>, <li class="x">), not "pay < $20".
+TAG = re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*(?:\s[^<>]*)?/?>")
+# The same tag written escaped (&lt;p&gt;), as some feeds and APIs send it.
+ESCAPED_TAG = re.compile(r"&(?:amp;)*lt;\s*/?[a-zA-Z][a-zA-Z0-9]*(?:\s.*?)?/?\s*&(?:amp;)*gt;", re.S)
+ENTITY = re.compile(r"&(?:#\d{1,7}|#x[0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});")
+
+
+def _parse(value: str) -> str:
     p = _Text()
     p.feed(value)
     p.close()
-    text = html.unescape("".join(p.out)).replace("\xa0", " ")
-    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.splitlines()]
+    return "".join(p.out)
+
+
+def html_to_text(value: str | None) -> str:
+    """Readable plain text from a description in any form: HTML, escaped HTML (&lt;p&gt;), or plain text.
+    Keeps paragraph breaks and bullets, decodes entities (&amp; &nbsp; &quot;), drops scripts and styles."""
+    if not value:
+        return ""
+    text = str(value)
+    for _ in range(4):                  # escaped twice at most, then parsed
+        if TAG.search(text):
+            text = _parse(text)         # the parser also decodes entities
+        elif ESCAPED_TAG.search(text):
+            text = html.unescape(text)  # turn &lt;p&gt; into <p>, then parse on the next pass
+        else:
+            break
+    if ENTITY.search(text):
+        text = html.unescape(text)      # plain text with entities ("Food &amp; Beverage")
+    text = text.replace("\xa0", " ").replace("\u200b", "").replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.split("\n")]
+    lines = ["• " + ln[1:].strip() if ln[:1] in "•●▪◦" and ln[1:2] != " " and len(ln) > 1 else ln for ln in lines]
     text = "\n".join(lines)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    for _ in range(2):                                   # no blank lines between bullets of one list
+        text = re.sub(r"(?m)^(• [^\n]*)\n\n(?=• )", r"\1\n", text)
+    return text.strip()
 
 
 def clean_title(t: str) -> str:
@@ -210,7 +250,8 @@ def content_hash(n: NormalizedJob) -> str:
 def normalize(raw: RawJob, *, max_age_days: int = 60, complete: bool = True, now: datetime | None = None) -> NormalizedJob:
     now = now or datetime.now(timezone.utc)
     title = clean_title(raw.title)
-    text = raw.description_text or html_to_text(raw.description_html)
+    # Every source goes through the same cleaning; plain-text fields from APIs can still hold HTML.
+    text = html_to_text(raw.description_text) or html_to_text(raw.description_html)
     text = text[:20000]
     loc = parse_location(raw)
     lo, hi, period = raw.salary_min, raw.salary_max, raw.salary_period

@@ -3,6 +3,7 @@
  * Sources, collection history and errors, imported listings, moderation, duplicates, categories and settings.
  * Permission "collector.manage"; global settings are Super Admin only. Every change is in the audit log (Admin project).
  */
+import { htmlToText } from '../lib/text.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -193,11 +194,11 @@ r.get('/jobs', async (req, res) => {
   const rows = await em.many(
     `SELECT j.id, j.title, j.company_name, j.status, j.category, j.care_category, j.verification_status, j.verification_note, j.suspicious_reasons,
             j.application_url, j.original_job_url, j.posted_at, j.last_seen_at, j.last_verified_at, j.expires_at, j.moderation_note, j.created_at,
-            j.pay_min, j.pay_max, j.pay_unit, left(j.description, 600) AS description, s.name AS source_name, l.city, l.state,
+            j.pay_min, j.pay_max, j.pay_unit, left(j.description, 3000) AS description, s.name AS source_name, l.city, l.state,
             count(*) OVER ()::int AS total_count
        FROM jobs j JOIN job_sources s ON s.id=j.source_id LEFT JOIN locations l ON l.id=j.location_id
       WHERE ${where.join(' AND ')} ORDER BY j.created_at DESC LIMIT $1 OFFSET $2`, params);
-  res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => x) });
+  res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => ({ ...x, description: htmlToText(x.description).slice(0, 600) })) });
 });
 
 r.post('/jobs/:id/moderate', async (req, res) => {

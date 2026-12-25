@@ -1136,3 +1136,8 @@ body.acct[data-theme=forest] #verify-banner{background:#0f3a2d}
 .pay-apart{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:18px 0 6px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);border:1px solid #ffd7bf;color:var(--night)}
 .pay-apart b{font-size:15px}
 .pay-apart span{font-size:13.5px;color:#5a4636}
+
+/* Job description: clean paragraphs and bullet lists */
+.desc-list{margin:.2em 0 1em;padding-left:1.3em}
+.desc-list li{margin:.25em 0;line-height:1.55}
+.desc-list li::marker{color:var(--accent)}

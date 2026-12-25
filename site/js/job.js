@@ -5,7 +5,18 @@
   const box = $('#job');
 
   const list = xs => (xs?.length ? raw(html`<ul class="tags">${xs.map(x => raw(html`<li>${x}</li>`))}</ul>`) : raw('<p class="muted">None listed</p>'));
-  const para = t => (t ? raw(t.split(/\n{2,}/).map(p => html`<p>${p}</p>`).join('')) : '');
+  // Description text (already clean plain text from the server): paragraphs, line breaks and "• " bullet lists.
+  // Every piece goes through html`` and is escaped, so nothing in a description is ever run as HTML.
+  const para = t => (t ? raw(String(t).split(/\n{2,}/).map(block => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    const bullets = lines.filter(l => /^[•\-*]\s/.test(l));
+    if (bullets.length === lines.length) return html`<ul class="desc-list">${raw(lines.map(l => html`<li>${l.replace(/^[•\-*]\s+/, '')}</li>`).join(''))}</ul>`;
+    if (bullets.length && !/^[•\-*]\s/.test(lines[0]) && bullets.length === lines.length - 1) {
+      return html`<p>${lines[0]}</p><ul class="desc-list">${raw(lines.slice(1).map(l => html`<li>${l.replace(/^[•\-*]\s+/, '')}</li>`).join(''))}</ul>`;
+    }
+    return html`<p>${raw(lines.map(l => html`${l}`).join('<br>'))}</p>`;
+  }).join('')) : '');
 
   function openDialog(d) {
     d.showModal();

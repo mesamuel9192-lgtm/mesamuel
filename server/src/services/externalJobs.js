@@ -4,6 +4,7 @@
  * authorized sources only: Greenhouse, Lever and Ashby public job boards, RSS feeds and licensed job APIs (Jooble, USAJOBS).
  * Each listing links to the employer's own application page; SkiledJob never takes those applications.
  */
+import { htmlToText } from '../lib/text.js';
 import { db } from '../db.js';
 import { searchJobs } from './jobs.js';
 
@@ -32,7 +33,7 @@ export function nearbyExternal(origin, radius, { careCategory = 'dishwashing', l
   return searchJobs({ category: careCategory, source: 'aggregated' }, { origin, radius, limit });
 }
 
-const snippet = t => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > 240 ? s.slice(0, 237).replace(/\s\S*$/, '') + '…' : s || null; };
+const snippet = t => { const s = htmlToText(t).replace(/•/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > 240 ? s.slice(0, 237).replace(/\s\S*$/, '') + '…' : s || null; };
 
 export function externalOut(r) {
   return {

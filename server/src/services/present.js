@@ -1,3 +1,4 @@
+import { htmlToText } from '../lib/text.js';
 /**
  * Turn database rows into what the API returns.
  * Public shapes never include email addresses, phone numbers, references, precise
@@ -104,7 +105,8 @@ export function jobCard(r, { full = false } = {}) {
     status: r.status,
     publishedAt: r.posted_at || r.published_at,
   };
-  if (full) Object.assign(card, { description: r.description, responsibilities: r.responsibilities, benefits: r.benefits });
+  // Descriptions from job sites can hold HTML or escaped HTML: always sent as clean, readable plain text.
+  if (full) Object.assign(card, { description: htmlToText(r.description), responsibilities: htmlToText(r.responsibilities) || null, benefits: htmlToText(r.benefits) || null });
   return card;
 }
 

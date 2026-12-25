@@ -84,6 +84,18 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     } finally { await em().query('DELETE FROM jobs WHERE id=$1', [nopay]); }
   });
 
+  test('job details show clean description text; the stored record is not changed', async () => {
+    const raw = '<div><p>Join our team &amp; grow.</p><ul><li>Wash dishes</li><li>Keep the kitchen clean</li></ul><script>alert(1)</script></div>';
+    const id = await externalJob(source, 'a9', { title: 'Kitchen helper', care: 'other', category: 'restaurant-food-service', zip: '60614' });
+    await em().query('UPDATE jobs SET description=$2 WHERE id=$1', [id, raw]);
+    try {
+      const d = (await client().get(`/api/jobs/${id}`)).body.job;
+      assert.equal(d.description, 'Join our team & grow.\n\n• Wash dishes\n• Keep the kitchen clean');
+      assert.ok(!/[<>]/.test(d.description));
+      assert.equal((await em().one('SELECT description FROM jobs WHERE id=$1', [id])).description, raw, 'the original text is kept');
+    } finally { await em().query('DELETE FROM jobs WHERE id=$1', [id]); }
+  });
+
   test('search shows both kinds together, each labelled, and only open, approved listings', async () => {
     const r = await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
     const byId = new Map(r.body.results.map(j => [j.id, j]));

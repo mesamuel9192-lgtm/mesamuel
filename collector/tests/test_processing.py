@@ -70,6 +70,49 @@ class Normalize(unittest.TestCase):
         self.assertEqual(normalize.normalize_title("Dishwasher (Nights) - Req #123"), "dishwasher")
 
 
+class DescriptionCleaning(unittest.TestCase):
+    """Every source's description becomes readable plain text, whatever form the source sends."""
+    def test_escaped_and_double_escaped_html(self):
+        self.assertEqual(normalize.html_to_text("&lt;p&gt;Escaped &lt;strong&gt;bold&lt;/strong&gt;&lt;/p&gt;&lt;br&gt;Two"), "Escaped bold\n\nTwo")
+        self.assertEqual(normalize.html_to_text("&amp;lt;p&amp;gt;Double&amp;lt;/p&amp;gt;"), "Double")
+        self.assertEqual(normalize.html_to_text("<p>&lt;script&gt;alert(1)&lt;/script&gt;Text</p>"), "Text")
+
+    def test_plain_text_is_kept(self):
+        self.assertEqual(normalize.html_to_text("Pay < $20 & tips.\n\nSecond   paragraph."), "Pay < $20 & tips.\n\nSecond paragraph.")
+        self.assertEqual(normalize.html_to_text("Food &amp; Beverage"), "Food & Beverage")
+
+    def test_lists_and_breaks(self):
+        self.assertEqual(normalize.html_to_text("<p>Intro</p><ul><li>A</li>\n\n<li>B</li></ul><p>End</p>"), "Intro\n\n• A\n• B\n\nEnd")
+        self.assertEqual(normalize.html_to_text("One<br>Two<br/>Three"), "One\nTwo\nThree")
+
+    def test_html_in_a_plain_text_field_is_cleaned(self):
+        # Some APIs (Jooble, USAJOBS) send HTML in the "plain text" field.
+        raw = RawJob(external_id="1", title="Cook", company="A", job_url="https://a.example/1", location_text="Chicago, IL",
+                     description_text="<p>Cook &amp; prep.</p><ul><li>Grill</li><li>Fry</li></ul>")
+        self.assertEqual(normalize.normalize(raw).description, "Cook & prep.\n\n• Grill\n• Fry")
+
+    def test_every_source_adapter_output_is_clean(self):
+        from tests.helpers import ASHBY, GREENHOUSE, LEVER, RSS, FakeClient
+        from collector.sources import ashby, greenhouse, lever, rss
+        from tests.test_smartrecruiters import routes
+        from collector.sources import smartrecruiters
+        src = lambda kind, ident: {"id": 1, "name": "Acme", "kind": kind, "identifier": ident, "config": {}}
+        runs = [
+            greenhouse.fetch(src("greenhouse", "acme"), FakeClient({"https://boards-api.greenhouse.io/v1/boards/acme/jobs": (200, GREENHOUSE)})),
+            lever.fetch(src("lever", "carely"), FakeClient({"https://api.lever.co/v0/postings/carely": (200, LEVER)})),
+            ashby.fetch(src("ashby", "acme"), FakeClient({"https://api.ashbyhq.com/posting-api/job-board/acme": (200, ASHBY)})),
+            rss.fetch(src("rss", "https://feed.example/jobs.rss"), FakeClient({"https://feed.example": (200, RSS)})),
+            smartrecruiters.fetch(src("smartrecruiters", "AcmeFoods"), FakeClient(routes())),
+        ]
+        import re
+        for r in runs:
+            for j in r.jobs:
+                d = normalize.normalize(j).description
+                self.assertFalse(re.search(r"</?[a-zA-Z][a-zA-Z0-9]*(\s[^<>]*)?/?>", d), d[:200])
+                self.assertNotIn("&lt;", d)
+                self.assertNotIn("&amp;", d)
+
+
 class Categorize(unittest.TestCase):
     def test_title_beats_description(self):
         self.assertEqual(categorize.categorize("Dishwasher", "Keep the kitchen clean; some inventory work.", CATS), "restaurant-food-service")

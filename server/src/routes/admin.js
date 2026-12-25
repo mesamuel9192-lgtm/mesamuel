@@ -1,6 +1,7 @@
 // Admin API. Mounted only on the admin server (ADMIN_PORT), behind the approved-network check.
 // Staff, the account registry, fraud data, reports and logs: Admin project.
 // Member details: the Job Seeker / Employer projects. Site settings and content: Website project.
+import { htmlToText } from '../lib/text.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import QRCode from 'qrcode';
@@ -409,7 +410,7 @@ r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
       WHERE j.source_type='employer' AND ($1='all' OR j.status::text=$1) ORDER BY j.created_at DESC LIMIT $2 OFFSET $3`, [status, pageSize, offset]);
   const counts = await A.many("SELECT target_id, count(*)::int AS n FROM reports WHERE target_type='job' AND target_id = ANY($1) AND status IN ('open','reviewing') GROUP BY target_id", [rows.map(x => String(x.id))]).catch(() => []);
   const byJob = new Map(counts.map(c => [c.target_id, c.n]));
-  res.json({ results: rows.map(x => ({ ...x, open_reports: byJob.get(String(x.id)) || 0 })) });
+  res.json({ results: rows.map(x => ({ ...x, description: htmlToText(x.description), open_reports: byJob.get(String(x.id)) || 0 })) });
 });
 
 r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res) => {
