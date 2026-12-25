@@ -32,7 +32,7 @@ export async function fetchJobImage(url, { fetchImpl = fetch, icons = false } = 
     if (!(await publicHost(current))) return null;
     const res = await fetchImpl(current, {
       redirect: 'manual', signal: AbortSignal.timeout(6000),
-      headers: { 'User-Agent': 'SkiledJob image preview (+https://mesamuel.vercel.app)', Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif' },
+      headers: { 'User-Agent': 'SkiledJob image preview (+https://skiledjob.com)', Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif' },
     }).catch(() => null);
     if (!res) return null;
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {

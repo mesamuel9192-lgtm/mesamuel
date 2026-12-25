@@ -54,7 +54,7 @@ def load(env_file: str | None = None) -> Settings:
     test = env.get("COLLECTOR_TEST") == "1"
     employer = pick("EMPLOYER_DB_URL_TEST") if test else pick("COLLECTOR_EMPLOYER_DB_URL", "EMPLOYER_MIGRATION_DB_URL", "EMPLOYER_DB_URL")
     website = pick("WEBSITE_DB_URL_TEST") if test else pick("COLLECTOR_WEBSITE_DB_URL", "WEBSITE_MIGRATION_DB_URL", "WEBSITE_DB_URL")
-    site = pick("APP_URL", "COLLECTOR_SITE_URL") or "https://mesamuel.vercel.app"
+    site = pick("APP_URL", "COLLECTOR_SITE_URL") or "https://skiledjob.com"
     return Settings(
         employer_db_url=employer,
         website_db_url=website,

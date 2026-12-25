@@ -5,7 +5,7 @@
  *   { found: true, name, jobs } | { found: false } | { error } (network trouble: the collector checks again later)
  */
 const TIMEOUT_MS = 8000;
-const UA = 'SkiledJobCollector/1.0 (+https://mesamuel.vercel.app)';
+const UA = 'SkiledJobCollector/1.0 (+https://skiledjob.com)';
 
 async function getJson(url) {
   const res = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) });

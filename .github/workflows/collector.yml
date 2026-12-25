@@ -44,7 +44,7 @@ jobs:
           JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
-          APP_URL: https://mesamuel.vercel.app
+          APP_URL: https://skiledjob.com
         run: |
           if [ -z "$EMPLOYER_MIGRATION_DB_URL" ] || [ -z "$WEBSITE_MIGRATION_DB_URL" ]; then
             echo "::warning::Add the EMPLOYER_MIGRATION_DB_URL and WEBSITE_MIGRATION_DB_URL repository secrets to run the collector."
