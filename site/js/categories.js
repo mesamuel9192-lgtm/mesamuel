@@ -119,29 +119,45 @@
     return `M${pts.join('L')}Z`;
   }
 
-  /** Home hero: a slowly turning toothed wheel with a mark for every job type. Pointing at a mark names it in the
-   *  middle; clicking opens its description. It stops turning while the pointer or keyboard is on it, and does not
-   *  turn at all for people who prefer less motion. */
+  /** Home hero: a gear train. A large centre gear turns slowly; around it, 16 small gears mesh with its teeth and
+   *  turn the other way, faster, like real gears. Each small gear carries the mark of one job type. Pointing at a
+   *  mark names it in the middle and stops the gears; clicking opens its description. People who prefer less
+   *  motion see the gears standing still. */
   function heroGear(results, open) {
     const box = $('#hero-gear'); if (!box) return;
     const list = results.filter(c => MARK[c.slug]);
     if (!list.length) return;
-    const n = list.length;
-    box.innerHTML = `<div class="gear-turn"><svg class="gear-shape" viewBox="-110 -110 220 220" aria-hidden="true">
-        <path d="${gearPath(Math.max(n, 12) + 8, 92, 104)}"/><circle r="70"/><circle class="gear-hub-ring" r="34"/></svg>
-      ${list.map((c, i) => `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" style="--a:${(360 / n) * i - 90}deg" aria-label="${CJB.esc ? CJB.esc(c.name) : c.name}"><span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`).join('')}
-      </div><div class="gear-hub" aria-live="polite"><b>${n}</b><span>job types</span></div>`;
+    const n = list.length, esc = CJB.esc || (x => x);
+    // Same tooth size (module m) on both gears, so the teeth fit together.
+    const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 90;
+    const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = gearPath(NP, RP - 1.25 * m, RP + m);
+    const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
+    box.style.setProperty('--sun-t', `${T}s`);
+    box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
+    box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><g class="gear-turn">
+        <path d="${sun}"/><circle class="gear-hub-ring" r="34"/><circle class="gear-spoke" r="54"/></g></svg>
+      ${list.map((c, i) => {
+        const th = (Math.PI * 2 / n) * i - Math.PI / 2;
+        // Turn each small gear so a gap sits exactly where the big gear has a tooth at the meeting point.
+        const phi = th + Math.PI - (0.5 - th * NS / (Math.PI * 2)) * (Math.PI * 2 / NP);
+        const x = 50 + (Math.cos(th) * D) / 2, y = 50 + (Math.sin(th) * D) / 2;
+        return `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
+          style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%;width:${size / 2}%;height:${size / 2}%">
+          <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back"><path d="${planet}"/></g></g></svg>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
+      }).join('')}
+      <div class="gear-hub" aria-live="polite"><b>${n}</b><span>job types</span></div>`;
     const hub = $('.gear-hub', box), idle = hub.innerHTML;
     const name = slug => results.find(c => c.slug === slug)?.name || '';
-    const show = m => { hub.innerHTML = m ? `<span class="gear-name">${CJB.esc ? CJB.esc(name(m.dataset.cat)) : name(m.dataset.cat)}</span>` : idle; };
+    const show = el => { hub.innerHTML = el ? `<span class="gear-name">${esc(name(el.dataset.cat))}</span>` : idle; };
     box.addEventListener('pointerover', e => show(e.target.closest('.gear-mark')));
     box.addEventListener('pointerleave', () => show(null));
     box.addEventListener('focusin', e => show(e.target.closest('.gear-mark')));
     box.addEventListener('focusout', () => show(null));
     box.addEventListener('click', e => {
-      const m = e.target.closest('.gear-mark');
-      if (!m || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-      if (open && open(m.dataset.cat)) e.preventDefault();
+      const el = e.target.closest('.gear-mark');
+      if (!el || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      if (open && open(el.dataset.cat)) e.preventDefault();
     });
     box.hidden = false;
   }
