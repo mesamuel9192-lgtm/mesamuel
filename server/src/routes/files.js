@@ -48,6 +48,7 @@ export const fileOut = (f, project) => ({
  *  - photos and logos: anyone (they're shown on public profiles)
  *  - a caregiver's resume and documents: the caregiver, and employers who received an application from them
  *    or sent them an invitation (checked in the Employer project)
+ *  - a caregiver's resume PDF also: every signed-in employer, when the caregiver made their resume public
  *  - employer verification documents: the employer only here; staff open them through the admin app
  */
 async function canRead(user, f, project) {
@@ -55,6 +56,7 @@ async function canRead(user, f, project) {
   if (!user) return false;
   if (user.id === f.owner_id) return true;
   if (project !== 'jobseeker' || user.role !== 'employer') return false;
+  if (f.kind === 'resume' && (await db.jobseeker.one('SELECT 1 FROM caregiver_profiles WHERE user_id=$1 AND resume_public', [f.owner_id]))) return true;
   return !!(await db.employer.one(
     `SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 AND j.employer_id=$2
      UNION SELECT 1 FROM invitations WHERE caregiver_id=$1 AND employer_id=$2 LIMIT 1`,

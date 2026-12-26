@@ -207,6 +207,31 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     await cgNear.put('/api/caregiver/profile', { resumeUrl: url });
   });
 
+  test('a job seeker can make the resume public: every signed-in employer sees it, references stay private', async () => {
+    const seeker = await signUp('caregiver', { first: 'Resume', last: 'Public' });
+    const stranger = await signUp('employer');
+    const url = 'https://drive.example.com/file/d/public-cv/view';
+    await seeker.put('/api/caregiver/profile', { resumeUrl: url, isVisible: true });
+    const view = async c => (await c.get(`/api/caregivers/${seeker.user.id}`)).body.caregiver;
+    assert.equal((await view(stranger)).resumeUrl, undefined, 'private by default');
+    assert.equal((await view(stranger)).resumePublic, false);
+
+    const on = await seeker.put('/api/caregiver/profile', { resumePublic: true });
+    assert.equal(on.body.profile.resumePublic, true);
+    const seen = await view(stranger);
+    assert.equal(seen.resumeUrl, url);
+    assert.deepEqual(seen.resumeFiles, []);
+    assert.equal(seen.references, undefined, 'references are only for related employers');
+    assert.equal(seen.documents, undefined);
+    const visitor = await view(client());
+    assert.equal(visitor.resumePublic, true);
+    assert.equal(visitor.resumeUrl, undefined, 'visitors must log in as an employer');
+    assert.equal((await view(await signUp('caregiver'))).resumeUrl, undefined, 'other job seekers do not see it');
+
+    await seeker.put('/api/caregiver/profile', { resumePublic: false });
+    assert.equal((await view(stranger)).resumeUrl, undefined);
+  });
+
   test('rejects an unknown ZIP code', async () => {
     const res = await cgNear.put('/api/caregiver/profile', { zip: '00000' });
     assert.equal(res.status, 400);

@@ -1448,3 +1448,44 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 @keyframes alarm-out{to{opacity:0;transform:translateX(40px)}}
 @keyframes alarm-ring{0%,100%{rotate:0}20%{rotate:-14deg}40%{rotate:12deg}60%{rotate:-8deg}80%{rotate:5deg}}
 @media(prefers-reduced-motion:reduce){.alarm,.alarm.out,.alarm-ico{animation:none}}
+
+/* Notification bell, next to Account settings */
+.bell-wrap{position:relative}
+.nav .acct-bell{position:relative;gap:8px;padding:0 12px}
+.acct-bell svg{width:20px;height:20px;flex:none}
+.acct-bell .bell-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.bell-count{position:absolute;top:4px;left:22px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#E5352B;color:#fff;font:800 11px/18px var(--body);text-align:center;box-shadow:0 0 0 2px #fff}
+.bell-count[hidden]{display:none}
+.bell-panel{position:absolute;top:calc(100% + 10px);right:-20px;z-index:55;width:min(380px,calc(100vw - 32px));background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 22px 50px -14px #0f1b3d59;overflow:hidden;animation:bell-in .18s ease}
+.bell-panel[hidden]{display:none}
+@keyframes bell-in{from{opacity:0;transform:translateY(-6px)}}
+.bell-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.bell-head b{font:700 16px var(--head)}
+.bell-list{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.bell-list a{display:flex;flex-direction:column;gap:3px;padding:12px 16px 12px 28px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;position:relative}
+.bell-list a:hover{background:var(--cream)}
+.bell-list li.unread a::before{content:"";position:absolute;left:12px;top:19px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.bell-list li.unread b{font-weight:700}
+.bell-list b{font-weight:500;font-size:14.5px}
+.bell-list span{color:var(--soft);font-size:13.5px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.bell-list small{color:var(--soft);font-size:12px}
+.bell-empty{margin:0;padding:22px 16px;color:var(--soft);text-align:center}
+.bell-all{display:block;padding:12px 16px;text-align:center;font-weight:600}
+@media(max-width:1060px){
+ .bell-wrap{width:100%}
+ .nav .acct-bell{justify-content:flex-start;padding:0 14px}
+ .acct-bell .bell-label{position:static;width:auto;height:auto;overflow:visible;clip:auto}
+ .bell-count{position:static;box-shadow:none;margin-left:auto}
+ .bell-panel{position:static;width:auto;margin:4px 0 8px;box-shadow:none}
+}
+
+/* Chat history: earlier messages and date lines */
+.msgs .chat-more,.msgs .chat-start{text-align:center;margin:4px 0 10px}
+.msgs .chat-start{color:var(--soft);font-size:13px}
+.msgs .chat-day{display:flex;align-items:center;gap:10px;margin:12px 0 8px;color:var(--soft);font-size:12.5px;font-weight:600}
+.msgs .chat-day::before,.msgs .chat-day::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* Resume on the candidate profile */
+.resume-card .resume-links{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.resume-links li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill-public{display:inline-block;margin:0 0 12px;padding:4px 12px;border-radius:99px;background:var(--accent-soft);color:var(--green-dark);font-size:13px;font-weight:700}

@@ -627,6 +627,7 @@
         chime();
         fresh.slice(0, 3).reverse().forEach(n => { popup(n); desktop(n); });
         document.dispatchEvent(new CustomEvent('cjb:notification', { detail: fresh }));
+        refreshBell();
       }
     }
     const loop = () => { clearTimeout(timer); timer = setTimeout(async () => { await poll(); loop(); }, 30000); };
@@ -648,13 +649,53 @@
       const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = '/dashboard#settings';
       gear.title = 'Account settings'; gear.innerHTML = GEAR_ICON + '<span class="gear-label">Account settings</span>';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sun'; b.textContent = 'Log out';
-      b.addEventListener('click', logout); join.replaceWith(gear, b);
+      b.addEventListener('click', logout); join.replaceWith(gear, bell(), b);
     }
     if (bar && !location.pathname.endsWith('/dashboard')) { bar.textContent = 'My dashboard'; bar.href = '/dashboard'; }
+    refreshBell();
+  }
+
+  // ---------- Notification bell, next to Account settings ----------
+  // The bell shows the number of unread notifications; a click opens the latest ones. Unread messages are counted
+  // on "My dashboard" instead. The alarm (above) and the dashboard call refreshBell() when the numbers change.
+  const BELL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>';
+  function bell() {
+    const wrap = document.createElement('div'); wrap.className = 'bell-wrap';
+    wrap.innerHTML = `<button type="button" class="tab acct-bell" id="acct-bell" aria-expanded="false" aria-controls="bell-panel" title="Notifications">${BELL_ICON}<span class="bell-label">Notifications</span><span class="bell-count" hidden></span></button>
+      <div class="bell-panel" id="bell-panel" role="dialog" aria-label="Notifications" hidden></div>`;
+    const btn = $('button', wrap), panel = $('.bell-panel', wrap);
+    const close = () => { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!panel.hidden) return close();
+      panel.hidden = false; btn.setAttribute('aria-expanded', 'true');
+      panel.innerHTML = '<p class="bell-empty">Loading...</p>';
+      try {
+        const { results, unread } = await api.get('/api/notifications?pageSize=8');
+        panel.innerHTML = html`<div class="bell-head"><b>Notifications</b>${unread ? raw('<button type="button" class="linkish" data-all>Mark all as read</button>') : ''}</div>` +
+          (results.length ? html`<ul class="bell-list">${results.map(n => raw(html`<li class="${n.read ? '' : 'unread'}"><a href="${n.link || '/dashboard#notifications'}" data-id="${n.id}"><b>${n.title}</b>${n.body ? raw(html`<span>${n.body}</span>`) : ''}<small>${ago(n.createdAt)}</small></a></li>`))}</ul>`
+            : '<p class="bell-empty">You\'re all caught up.</p>') +
+          '<a class="bell-all" href="/dashboard#notifications">See all notifications</a>';
+        $('[data-all]', panel)?.addEventListener('click', async () => { await api.post('/api/notifications/read', { all: true }).catch(() => {}); close(); refreshBell(); document.dispatchEvent(new CustomEvent('cjb:counts')); });
+        $$('.bell-list a', panel).forEach(a => a.addEventListener('click', () => { api.post('/api/notifications/read', { ids: [Number(a.dataset.id)] }).then(refreshBell).catch(() => {}); close(); }));
+      } catch { panel.innerHTML = '<p class="bell-empty">Could not load notifications. Try again.</p>'; }
+    });
+    panel.addEventListener('click', e => e.stopPropagation());
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); } });
+    return wrap;
+  }
+  async function refreshBell() {
+    const nav = $('.top .nav'); const dash = nav && $('a.tab[href="/dashboard"]', nav);
     try {
       const c = await api.get('/api/notifications/unread-count');
-      const n = c.notifications + c.messages;
-      if (n && login) { const s = document.createElement('span'); s.className = 'count'; s.textContent = n > 99 ? '99+' : n; s.setAttribute('aria-label', `${n} unread`); login.append(' ', s); }
+      const b = $('#acct-bell .bell-count');
+      if (b) { b.hidden = !c.notifications; b.textContent = c.notifications > 99 ? '99+' : c.notifications; $('#acct-bell').setAttribute('aria-label', c.notifications ? `Notifications, ${c.notifications} unread` : 'Notifications'); }
+      if (dash) {
+        let s = $('.count', dash);
+        if (c.messages) { if (!s) { s = document.createElement('span'); s.className = 'count'; dash.append(' ', s); } s.textContent = c.messages > 99 ? '99+' : c.messages; s.setAttribute('aria-label', `${c.messages} unread messages`); }
+        else if (s) s.remove();
+      }
     } catch { /* ignore */ }
   }
   async function logout() {
@@ -749,7 +790,7 @@
   const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.detailUrl || w.url)}">View</a> · <a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the company site</a> · ${esc(w.source || '')}</div>`;
 
   window.CJB = {
-    $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON,
+    $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
     catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,

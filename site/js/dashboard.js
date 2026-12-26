@@ -135,12 +135,14 @@
   }
   // A new invitation or application rang (js/api.js): update the menu counts, and the open list if it is that one.
   document.addEventListener('cjb:notification', () => { refreshCounts(); if (/^#(notifications|invitations|applications)/.test(location.hash)) route(); });
+  document.addEventListener('cjb:counts', () => { refreshCounts(); if (location.hash.startsWith('#notifications')) route(); });
   async function refreshCounts() {
     try {
       const c = await api.get('/api/notifications/unread-count');
       for (const [k, n] of [['notifications', c.notifications], ['messages', c.messages]]) {
         const el = $(`[data-count="${k}"]`, nav); if (el) { el.hidden = !n; el.textContent = n; }
       }
+      CJB.refreshBell?.();
     } catch { /* ignore */ }
   }
 
@@ -158,20 +160,49 @@
       const thread = $('#thread');
       // Live chat: the frame (header and send box) is drawn once; only the messages are refreshed,
       // so whatever is being typed is never lost.
-      let lastSig = '';
-      const drawMsgs = d => {
-        const lastMine = [...d.messages].reverse().find(m => m.mine);
+      // The whole history stays reachable: the newest 50 messages are refreshed live, and "Show earlier messages"
+      // loads older ones 50 at a time (kept in `older`), with a date line wherever the day changes.
+      let lastSig = '', older = [], olderMore = null, latest = null;
+      const dayLabel = iso => {
+        const d0 = new Date(iso); d0.setHours(0, 0, 0, 0);
+        const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+        const diff = Math.round((t0 - d0) / 86400000);
+        return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d0.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: d0.getFullYear() === t0.getFullYear() ? undefined : 'numeric' });
+      };
+      const drawMsgs = (d, force) => {
+        latest = d;
+        const seenIds = new Set(d.messages.map(m => m.id));
+        const all = [...older.filter(m => !seenIds.has(m.id)), ...d.messages];
+        const more = older.length ? olderMore : d.hasMore;
+        const lastMine = [...all].reverse().find(m => m.mine);
         const seen = lastMine && d.other.lastReadAt && new Date(d.other.lastReadAt) >= new Date(lastMine.createdAt);
-        const sig = `${d.messages.length}|${d.messages.at(-1)?.id || ''}|${seen ? 1 : 0}`;
-        if (sig === lastSig) return false;
+        const sig = `${all.length}|${all[0]?.id || ''}|${all.at(-1)?.id || ''}|${seen ? 1 : 0}|${more ? 1 : 0}`;
+        if (sig === lastSig && !force) return false;
         lastSig = sig;
         const box = $('.msgs', thread);
         const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        box.innerHTML = d.messages.length ? d.messages.map(m => html`<div class="msg ${m.mine ? 'mine' : ''}"><p>${m.body}</p><small>${dateTime(m.createdAt)}${m === lastMine && seen ? ' · Read' : ''}${!m.mine ? raw(html` · <button type="button" class="linkish rep" data-id="${m.id}">Report</button>`) : ''}</small></div>`).join('')
-          : html`<p class="muted chat-empty">Say hello to ${d.other.name}.</p>`;
-        if (atBottom || !box.dataset.ready) box.scrollTop = box.scrollHeight;
+        let day = '';
+        box.innerHTML = (more ? '<p class="chat-more"><button type="button" class="btn line sm" id="older-btn">Show earlier messages</button></p>' : all.length ? '<p class="chat-start">Start of your conversation</p>' : '') +
+          (all.length ? all.map(m => {
+            const label = dayLabel(m.createdAt), sep = label !== day ? html`<p class="chat-day"><span>${label}</span></p>` : '';
+            day = label;
+            return sep + html`<div class="msg ${m.mine ? 'mine' : ''}"><p>${m.body}</p><small>${dateTime(m.createdAt)}${m === lastMine && seen ? ' · Read' : ''}${!m.mine ? raw(html` · <button type="button" class="linkish rep" data-id="${m.id}">Report</button>`) : ''}</small></div>`;
+          }).join('')
+          : html`<p class="muted chat-empty">Say hello to ${d.other.name}.</p>`);
+        if (!force && (atBottom || !box.dataset.ready)) box.scrollTop = box.scrollHeight;
         box.dataset.ready = '1';
         wire(box, { '.rep': b => reportDlg('message', b.dataset.id) });
+        $('#older-btn', box)?.addEventListener('click', async e => {
+          const first = all[0]; if (!first) return;
+          e.target.disabled = true; e.target.textContent = 'Loading...';
+          try {
+            const r = await api.get(`/api/conversations/${active}/messages?before=${first.id}`);
+            const h0 = box.scrollHeight, top0 = box.scrollTop;
+            older = [...r.messages, ...older]; olderMore = r.hasMore;
+            drawMsgs(latest, true);
+            box.scrollTop = box.scrollHeight - h0 + top0;   // stay at the same message
+          } catch { e.target.disabled = false; e.target.textContent = 'Show earlier messages'; }
+        });
         return true;
       };
       const draw = async () => {
@@ -387,8 +418,12 @@
           <div class="grid2">${raw(field('rateMin', 'Hourly rate from ($)', input('rateMin', p.rateMin, 'type="number" min="0" step="0.5"')))}${raw(field('rateMax', 'Hourly rate up to ($)', input('rateMax', p.rateMax, 'type="number" min="0" step="0.5"')))}</div>
           ${raw(check('hasTransportation', 'true', 'I have my own transportation', p.hasTransportation))}</fieldset>
         <fieldset class="group"><legend>Resume</legend>
-          ${raw(field('resumeUrl', 'Link to your resume', input('resumeUrl', p.resumeUrl, 'type="url" inputmode="url" maxlength="500" placeholder="https://"'), 'Paste a share link from Google Drive, Dropbox, OneDrive or LinkedIn that starts with https:// and opens without a sign-in. Only employers you apply to or who invite you can see it.'))}
-          ${p.resumeUrl ? raw(html`<p class="hint"><a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">Open my resume link</a> to check it works.</p>`) : ''}</fieldset>
+          ${raw(field('resumeUrl', 'Link to your resume', input('resumeUrl', p.resumeUrl, 'type="url" inputmode="url" maxlength="500" placeholder="https://"'), 'Paste a share link from Google Drive, Dropbox, OneDrive or LinkedIn that starts with https:// and opens without a sign-in.'))}
+          ${p.resumeUrl ? raw(html`<p class="hint"><a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">Open my resume link</a> to check it works.</p>`) : ''}
+          <div><label class="lab" for="resume-file">Or upload your resume (PDF)</label><input type="file" id="resume-file" accept="application/pdf"></div>
+          ${p.documents.some(d => d.kind === 'resume') ? raw(html`<p class="hint">Uploaded: ${p.documents.filter(d => d.kind === 'resume').map(d => d.name).join(', ')} (listed under Other documents, where you can delete it).</p>`) : ''}
+          ${raw(check('resumePublic', 'true', 'Make my resume public: every signed-in employer can see it', p.resumePublic))}
+          <p class="hint">When this is off, only employers you apply to or who invite you can see your resume. Your references and other documents always stay private to them.</p></fieldset>
         <fieldset class="group"><legend>Employment history</legend><div id="emp-rows"></div><button type="button" class="btn line sm" id="add-emp">Add a job</button></fieldset>
         <fieldset class="group"><legend>References</legend><p class="hint">Only shown to employers you apply to or who invite you.</p><div id="ref-rows"></div><button type="button" class="btn line sm" id="add-ref">Add a reference</button></fieldset>
         ${raw(check('isVisible', 'true', 'Show my profile in caregiver search', p.isVisible))}
@@ -416,7 +451,7 @@
           experienceText: v('experienceText') || null, education: v('education') || null,
           careCategories: checkedValues(f, 'careCategories'), jobCategories: checkedValues(f, 'jobCategories'), employmentTypes: checkedValues(f, 'employmentTypes'),
           skills: tags(v('skills')), certifications: tags(v('certifications')), languages: tags(v('languages')),
-          availability: avail.read(), resumeUrl: v('resumeUrl') || null, availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
+          availability: avail.read(), resumeUrl: v('resumeUrl') || null, resumePublic: f.elements.resumePublic.checked, availableFrom: v('availableFrom') || null, hoursPerWeek: num(v('hoursPerWeek')),
           shareAvailability: f.elements.shareAvailability.checked, rateMin: num(v('rateMin')), rateMax: num(v('rateMax')),
           hasTransportation: f.elements.hasTransportation.checked, maxTravelMiles: num(v('maxTravelMiles')) ?? 25, isVisible: f.elements.isVisible.checked,
           employment: $$('#emp-rows .repeat').map(r => ({ employerName: $('[name=e_employer]', r).value.trim(), role: $('[name=e_role]', r).value.trim(), startDate: $('[name=e_start]', r).value || null, endDate: $('[name=e_end]', r).value || null, description: $('[name=e_desc]', r).value.trim() || null })).filter(e => e.employerName || e.role),
@@ -436,6 +471,7 @@
       });
       up($('#photo'), '/api/caregiver/profile/photo', 'Photo updated.');
       up($('#doc'), '/api/caregiver/documents', 'Document uploaded.');
+      up($('#resume-file'), '/api/caregiver/documents?kind=resume', 'Resume uploaded.');
       wire(main, { '[data-del-doc]': b => { if (confirm('Delete this file?')) act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); CG.profile(); }); } });
     },
 

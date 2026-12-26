@@ -24,6 +24,19 @@
     $('#c-lede').textContent = [c.headline, c.location && `${c.location.city}, ${c.location.state}`].filter(Boolean).join(' · ');
     const isEmployer = user?.role === 'employer';
     const verified = user && user.emailVerified && user.phoneVerified;
+    // Resume: the server sends it only to employers allowed to see it (applied / invited, or the resume is public).
+    const resumeCard = cg => {
+      const files = cg.resumeFiles || [];
+      if (cg.resumeUrl || files.length) {
+        return raw(html`<section class="card resume-card"><h2>Resume</h2>${cg.resumePublic ? raw('<p class="pill-public">Shared publicly with employers</p>') : ''}
+          <ul class="resume-links">${cg.resumeUrl ? raw(html`<li><a class="btn line sm" href="${cg.resumeUrl}" target="_blank" rel="noopener noreferrer">Open resume link</a> <small class="muted">(link the candidate shared)</small></li>`) : ''}
+          ${files.map(f => raw(html`<li><a class="btn line sm" href="${f.url}">Download ${f.name}</a> <small class="muted">PDF · ${date(f.createdAt)}</small></li>`))}</ul></section>`);
+      }
+      if (cg.resumePublic && !isEmployer && user?.id !== id) {
+        return raw(html`<section class="card resume-card"><h2>Resume</h2><p class="muted">This candidate shares their resume with employers. <a href="${user ? '/signup?role=employer' : '/login?next=' + encodeURIComponent('/caregiver?id=' + id)}">${user ? 'Create an employer account' : 'Log in as an employer'}</a> to see it.</p></section>`);
+      }
+      return '';
+    };
 
     let actions = '';
     if (!user) actions = html`<a class="btn main" href="/login?next=${encodeURIComponent('/caregiver?id=' + id)}">Log in to contact</a><p class="fine">Looking for care? <a href="/signup?role=employer">Create a free account</a></p>`;
@@ -44,8 +57,8 @@
           ${c.education ? raw(html`<h3>Education</h3><p>${c.education}</p>`) : ''}</section>
         <section class="card"><h2>Skills and certifications</h2><h3>Skills</h3>${list(c.skills)}<h3>Certifications</h3>${list(c.certifications)}<h3>Languages</h3>${list(c.languages)}</section>
         ${c.references ? raw(html`<section class="card"><h2>References</h2>${c.references.length ? raw(html`<ul class="history">${c.references.map(r => raw(html`<li><b>${r.name}</b>${r.relationship ? `, ${r.relationship}` : ''}<br>${[r.phone, r.email].filter(Boolean).join(' · ')}</li>`))}</ul>`) : raw('<p class="muted">No references added.</p>')}
-          ${c.resumeUrl ? raw(html`<h3>Resume</h3><p><a href="${c.resumeUrl}" target="_blank" rel="noopener noreferrer">Open resume</a> <small class="muted">(link the caregiver shared)</small></p>`) : ''}
           ${c.documents?.length ? raw(html`<h3>Documents</h3><ul>${c.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a></li>`))}</ul>`) : ''}</section>`) : ''}
+        ${resumeCard(c)}
         <section class="card"><h2>Reviews</h2>${c.reviews.length ? raw(c.reviews.map(r => html`<blockquote class="review"><p>${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</p>${r.body ? raw(html`<p>${r.body}</p>`) : ''}<footer>${r.by}, ${date(r.createdAt)}</footer></blockquote>`).join('')) : raw('<p class="muted">No reviews yet.</p>')}</section>
       </div>
       <aside class="detail-side card">
