@@ -7,7 +7,7 @@
   let device = null; // used for this search only, never saved
   let page = 1;
 
-  // Three searches: Special Jobs (onsite work in 16 categories, posted here or found on job sites, pay up to $25/hr
+  // Three searches: Special Jobs (onsite work in 16 categories, posted here or found on job sites
   // unless changed), Care Jobs (caregiving jobs posted here) and caregivers (for families).
   const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));
@@ -18,8 +18,8 @@
     form.elements.special.value = mode === 'special' ? '1' : '';
     form.elements.care.value = mode === 'care' ? '1' : '';
     form.elements.payMax.innerHTML = (mode === 'special'
-      ? [['', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr'], ['unlisted', 'Pay not listed'], ['any', 'Any pay']]
-      : [['', 'Any pay'], ['25', 'Up to $25/hr'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr']]).map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
+      ? [['', 'Any pay'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr'], ['unlisted', 'Pay not listed']]
+      : [['', 'Any pay'], ['20', 'Up to $20/hr'], ['15', 'Up to $15/hr']]).map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
     // Special Jobs: the job category takes the place of "Type of care" in the main row.
     if (mode === 'special') {
       const careWrap = form.elements.category?.closest('.fieldwrap'), jobWrap = form.elements.jobCategory?.closest('.fieldwrap');

@@ -341,7 +341,7 @@
     ['ft', 'Full-time', { employmentType: 'full_time' }], ['pt', 'Part-time', { employmentType: 'part_time' }],
     ['drive', 'Driving jobs', { jobCategory: 'transportation-delivery' }],
   ];
-  const PAY = [['', 'Pay to $25/hr'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['unlisted', 'Pay not listed'], ['any', 'Any pay']];
+  const PAY = [['', 'Any pay'], ['20', 'Pay to $20/hr'], ['15', 'Pay to $15/hr'], ['unlisted', 'Pay not listed']];
   const jbPopup = p => CJB.jobPopup({ ...p.j, id: p.id }, lastOrigin);
   let lastOrigin = '';
   const jbRow = (j, extra) => html`<article class="jb-row" id="r-${j.id}" data-id="${j.id}"><span class="jb-row-ic">${raw(BRIEF)}</span>
@@ -358,7 +358,7 @@
       for (const k of ['radius', 'q', 'jobCategory', 'payMax']) if (q.get(k)) qs.set(k, q.get(k));
       for (const [k, v] of Object.entries(quick[2])) qs.set(k, v);
       const [r, cats] = await Promise.all([api.get(`/api/caregiver/recommended-jobs?${qs}`), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
-      const hero = html`<section class="jb-hero"><div class="jb-hero-text"><p class="kicker">Special Jobs · onsite work up to $25/hr</p>
+      const hero = html`<section class="jb-hero"><div class="jb-hero-text"><p class="kicker">Special Jobs · onsite work near you</p>
         <h2>Find local jobs <span>near you</span></h2>
         <p class="muted">Jobs posted here and jobs we found on other job sites, ranked for you. Many need no experience.</p></div>
         <form class="jb-search" role="search"><label class="sr" for="jb-q">What job?</label><input class="field" id="jb-q" name="q" placeholder="Job title or keyword, e.g. cashier" value="${q.get('q') || ''}" maxlength="80">

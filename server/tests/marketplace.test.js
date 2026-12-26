@@ -54,7 +54,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     seeker = await caregiverWithProfile({ careCategories: ['dishwashing'], skills: ['Dishwashing'], zip: '60614' });
   });
 
-  test('Special Jobs and Care Jobs are separate searches; the pay cap hides jobs that pay more', async () => {
+  test('Special Jobs and Care Jobs are separate searches; a chosen pay cap hides jobs that pay more', async () => {
     const extra = await externalJob(source, 'a6', { title: 'Shift supervisor', care: 'other', category: 'restaurant-food-service', zip: '60614' });
     await em().query("UPDATE jobs SET pay_min=40, pay_max=45 WHERE id=$1", [extra]);
     const unsorted = await externalJob(source, 'a7', { title: 'Software engineer', care: 'other', category: null, zip: '60614' });
@@ -62,7 +62,8 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
       const titles = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.title);
       const special = await titles('special=1');
       assert.ok(special.includes('Dishwasher') && special.includes('Evening dishwasher'), 'web and direct onsite jobs');
-      assert.ok(!special.includes('Shift supervisor'), 'listed pay above $25/hr is hidden by default');
+      assert.ok(special.includes('Shift supervisor'), 'no pay cap unless the searcher picks one');
+      assert.ok(!(await titles('special=1&payMax=25')).includes('Shift supervisor'), 'listed pay above a $25 cap is hidden');
       assert.ok(!special.includes('Software engineer'), 'jobs outside the 16 categories are not Special Jobs');
       assert.ok((await titles('special=1&payMax=any')).includes('Shift supervisor'));
       assert.ok(!(await titles('special=1&payMax=15')).includes('Dishwasher'), '$17–19/hr is above a $15 cap');

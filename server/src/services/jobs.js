@@ -76,15 +76,16 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
     if (f === 'pay') where.push('(j.pay_min IS NOT NULL OR j.pay_max IS NOT NULL)');
   }
   if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
-  // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites),
-  // aimed at jobs paying up to $25/hour; family care jobs stay out. Care Jobs: caregiving jobs posted here only.
+  // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites);
+  // family care jobs stay out. Care Jobs: caregiving jobs posted here only.
   const special = q.special === '1' || q.special === 'true';
   if (special) where.push(`j.category IS NOT NULL AND NOT (j.source_type = 'employer' AND j.care_category::text = ANY('{${FAMILY_CARE.join(',')}}'::text[]))`);
   if (q.care === '1' || q.care === 'true') where.push(`j.source_type = 'employer' AND j.care_category::text = ANY('{${[...FAMILY_CARE, 'housekeeping'].join(',')}}'::text[])`);
-  // Pay cap (hourly; yearly pay / 2080): hides jobs whose listed pay starts above it. Jobs without pay stay.
+  // Pay cap (hourly; yearly pay / 2080), only when the searcher picks one: hides jobs whose listed pay starts above
+  // it. Jobs without pay stay.
   // payMax=unlisted: only the jobs that don't show pay (the site lists them apart from jobs with pay).
   if (q.payMax === 'unlisted') where.push('j.pay_min IS NULL AND j.pay_max IS NULL');
-  const payCap = ['any', 'unlisted'].includes(q.payMax) ? null : Number(q.payMax) > 0 ? Number(q.payMax) : special ? 25 : null;
+  const payCap = ['any', 'unlisted'].includes(q.payMax) ? null : Number(q.payMax) > 0 ? Number(q.payMax) : null;
   if (payCap) add(`(${HOURLY_LOW} IS NULL OR ${HOURLY_LOW} <= ?)`, payCap);
   if (q.skills) add('lower((j.skills || j.preferred_skills)::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.day && DAYS.includes(q.day)) add("(jsonb_exists(j.schedule, ?) OR jsonb_exists(COALESCE(j.schedule->'days', '{}'::jsonb), ?))", q.day);

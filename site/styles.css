@@ -1489,3 +1489,9 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 .resume-card .resume-links{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .resume-links li{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pill-public{display:inline-block;margin:0 0 12px;padding:4px 12px;border-radius:99px;background:var(--accent-soft);color:var(--green-dark);font-size:13px;font-weight:700}
+@media(min-width:1061px){
+ .nav .acct-bell{width:44px;height:44px;min-height:44px;padding:0;justify-content:center;border-radius:50%!important;background:var(--primary-soft,#eaf0ff);color:var(--green-dark,#2453D6)!important}
+ .nav .acct-bell:hover,.nav .acct-bell[aria-expanded=true]{background:#dbe5ff}
+ .bell-wrap{margin:0 4px}
+ .bell-count{top:-2px;left:auto;right:-4px}
+}
