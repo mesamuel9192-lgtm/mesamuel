@@ -28,11 +28,16 @@ async function fetchJson(url, headers = {}) {
 const point = (lat, lng) => (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : { lat: null, lng: null });
 
 export const PARSERS = {
-  ipapi_is: d => ({
-    is_vpn: !!d.is_vpn, is_proxy: !!d.is_proxy, is_tor: !!d.is_tor, is_datacenter: !!d.is_datacenter,
-    country: d.location?.country_code || d.location?.country || null, region: d.location?.state || null, city: d.location?.city || null,
-    ...point(d.location?.latitude, d.location?.longitude),
-  }),
+  // Without an API key ipapi.is answers with location fields only (no VPN flags): the flags stay unknown then.
+  ipapi_is: d => {
+    const has = 'is_vpn' in d, flag = k => (has ? !!d[k] : null);
+    return {
+      is_vpn: flag('is_vpn'), is_proxy: flag('is_proxy'), is_tor: flag('is_tor'), is_datacenter: flag('is_datacenter'),
+      country: d.location?.country_code || d.location?.country || d.country || null, region: d.location?.state || d.region || null,
+      city: d.location?.city || d.city || null,
+      ...(d.location ? point(d.location.latitude, d.location.longitude) : point(d.lat, d.lon)),
+    };
+  },
   ipinfo: d => ({
     is_vpn: d.privacy ? !!d.privacy.vpn : null, is_proxy: d.privacy ? !!d.privacy.proxy : null,
     is_tor: d.privacy ? !!d.privacy.tor : null, is_datacenter: d.privacy ? !!d.privacy.hosting : null,

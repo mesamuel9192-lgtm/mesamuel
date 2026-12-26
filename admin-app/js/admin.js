@@ -46,6 +46,45 @@
   const json = v => (v && Object.keys(v).length ? JSON.stringify(v) : '');
   const site = p => siteUrl.replace(/\/$/, '') + p; // links to the public SkiledJob site
   const act = (btn, fn) => busy(btn, async () => { try { await fn(); } catch (err) { toast(err.message); } });
+
+  const AUTO_CHECKED = new Set();   // addresses the location map has already sent for a VPN check
+
+  /** Maps: Ctrl (or Cmd) + mouse wheel zooms the map where the pointer is; the wheel alone still scrolls the page.
+   *  The + and - buttons, double-click and the keyboard (+ / - and arrows, once the map has focus) work as well. */
+  function wheelZoom(map) {
+    const box = map.getContainer();
+    const hint = document.createElement('div');
+    hint.className = 'map-hint'; hint.textContent = 'Hold Ctrl and scroll to zoom the map'; hint.hidden = true;
+    box.appendChild(hint);
+    let t;
+    box.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const z = map.getZoom() + (e.deltaY < 0 ? 1 : -1);
+        map.setZoomAround(map.mouseEventToContainerPoint(e), Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z)));
+        hint.hidden = true;
+      } else {
+        hint.hidden = false; clearTimeout(t); t = setTimeout(() => (hint.hidden = true), 1200);
+      }
+    }, { passive: false });
+  }
+
+  /** After approving, rejecting or closing an item: show the result in its row or card right away, and in a list
+   *  of items waiting for review take it out, so the page does not have to load again. */
+  function markDone(el, label, { remove = false, countEl = null } = {}) {
+    if (!el) return;
+    const actions = el.querySelector('td:last-child, .ractions');
+    if (actions) actions.innerHTML = `<span class="done-chip">${esc(label)}</span>`;
+    el.classList.add('is-done');
+    if (!remove) return;
+    setTimeout(() => {
+      el.classList.add('is-gone');
+      setTimeout(() => {
+        el.remove();
+        if (countEl) { const n = Math.max(0, (parseInt(countEl.textContent.replace(/\D/g, ''), 10) || 1) - 1); countEl.textContent = countEl.textContent.replace(/[\d,]+/, n.toLocaleString('en-US')); }
+      }, 350);
+    }, 700);
+  }
   let leafletReady;
   const loadLeaflet = () => (leafletReady ||= new Promise((ok, fail) => {
     const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.append(css);
@@ -516,7 +555,11 @@
 
     async locations(q) {
       const days = [1, 7, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 7;
-      const show = ['all', 'visitors', 'members', 'signins', 'flagged'].includes(q.get('show')) ? q.get('show') : 'all';
+      const show = ['all', 'visitors', 'members', 'signins', 'flagged', 'employers', 'seekers', 'admins'].includes(q.get('show')) ? q.get('show') : 'all';
+      /** Account type of a point: Employer, Job seeker, Admin or Visitor (not signed in). */
+      const TYPE = { employer: ['Employer', 'emp'], caregiver: ['Job seeker', 'seek'], admin: ['Admin', 'adm'], super_admin: ['Super Admin', 'adm'] };
+      const typeOf = p => (p.kind === 'visitor' ? ['Visitor', 'vis'] : TYPE[p.role] || ['Member', 'vis']);
+      const typeChip = p => { const [l, c] = typeOf(p); return `<span class="type-chip t-${c}">${l}</span>`; };
       const [d] = await Promise.all([api.get(`/api/admin/locations?days=${days}`), loadLeaflet()]);
       const KIND = {
         visitor: { label: 'Visitor (not signed in)', color: '#16b4ec' },
@@ -525,13 +568,14 @@
         'admin-sign-in': { label: 'Admin sign-in', color: '#c9ccd6' },
       };
       const keep = p => show === 'all' || (show === 'visitors' && p.kind === 'visitor') || (show === 'members' && p.kind === 'member-visit')
-        || (show === 'signins' && (p.kind === 'sign-in' || p.kind === 'admin-sign-in')) || (show === 'flagged' && p.flags.length);
+        || (show === 'signins' && (p.kind === 'sign-in' || p.kind === 'admin-sign-in')) || (show === 'flagged' && p.flags.length)
+        || (show === 'employers' && p.role === 'employer') || (show === 'seekers' && p.role === 'caregiver') || (show === 'admins' && ['admin', 'super_admin'].includes(p.role) && p.kind !== 'visitor');
       const pts = d.points.filter(keep);
       const flagged = d.points.filter(p => p.flags.length).length, unchecked = [...new Set(d.points.filter(p => !p.checked && p.ip).map(p => p.ip))];
       const providerOff = d.provider === 'none';
       const link = (k, v) => { const p = new URLSearchParams({ days, show }); p.set(k, v); return '#locations?' + p; };
       const range = `<div class="seg-ctl" role="group" aria-label="Period">${[1, 7, 30, 90].map(n => `<a href="${link('days', n)}" aria-current="${n === days}">${n === 1 ? '24 hours' : n + ' days'}</a>`).join('')}</div>`;
-      const filters = `<div class="seg-ctl" role="group" aria-label="Show">${[['all', 'Everyone'], ['visitors', 'Visitors'], ['members', 'Members viewing'], ['signins', 'Sign-ins'], ['flagged', 'VPN / proxy']].map(([k, l]) => `<a href="${link('show', k)}" aria-current="${k === show}">${l}</a>`).join('')}</div>`;
+      const filters = `<div class="seg-ctl" role="group" aria-label="Show">${[['all', 'Everyone'], ['visitors', 'Visitors'], ['seekers', 'Job seekers'], ['employers', 'Employers'], ['admins', 'Admins'], ['signins', 'Sign-ins'], ['flagged', 'VPN / proxy']].map(([k, l]) => `<a href="${link('show', k)}" aria-current="${k === show}">${l}</a>`).join('')}</div>`;
       const who = p => p.accountId ? html`<button type="button" class="linkish" data-acct="${p.accountId}">${p.name}</button>` : html`<b>${p.name}</b>`;
       const roleWord = r => (r === 'caregiver' ? 'job seeker' : r === 'super_admin' ? 'Super Admin' : r || '');
       const flagCell = p => p.flags.length ? html`<span class="badge s-rejected">${p.flags.join(', ')}</span>` : p.checked ? '<span class="badge loc-ok">Not flagged</span>' : '<span class="muted">Not checked</span>';
@@ -544,13 +588,14 @@
           <div id="loc-map" class="loc-map" role="region" aria-label="Map of latest locations. The table below lists the same people."></div></section>` +
         `<section class="panel">${panelHead('globe', 'Latest location per person', 'Newest first', can('fraud.review') && unchecked.length && !providerOff ? `<button type="button" class="btn main sm" id="loc-check">Check ${Math.min(25, unchecked.length)} addresses for VPN / proxy</button>` : '')}` +
         table(['Who', 'Approx. location', 'IP address', 'VPN / proxy', 'Last activity', 'When', ''], pts.map(p => html`<tr>
-          <td>${raw(who(p))}<br><span class="muted small">${KIND[p.kind].label}${p.role ? ` · ${roleWord(p.role)}` : ''}</span></td>
+          <td>${raw(who(p))} ${raw(typeChip(p))}<br><span class="muted small">${KIND[p.kind].label}</span></td>
           <td>${p.place || 'Unknown'}${p.precision === 'city centre' ? raw(' <span class="muted small">(city centre)</span>') : ''}</td>
           <td><span class="code-ip">${p.ip || ''}</span></td><td>${raw(flagCell(p))}</td><td>${activity(p)}</td><td>${dateTime(p.at)}</td>
           <td>${p.ip && can('fraud.review') && !providerOff ? raw(html`<button type="button" class="btn line sm" data-check="${p.ip}">${p.checked ? 'Check again' : 'Check'}</button>`) : ''}</td></tr>`)) + '</section>';
 
       // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
       const map = L.map('loc-map', { scrollWheelZoom: false }).setView([39.5, -98.35], 4);
+      wheelZoom(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
       const bounds = [];
       // People in the same city share a point: fan them out a little so each can be clicked.
@@ -561,13 +606,20 @@
         const ll = [p.lat + r * Math.sin(a), p.lng + r * Math.cos(a)];
         bounds.push(ll);
         L.circleMarker(ll, { radius: 8, color: p.flags.length ? '#b42318' : '#fff', weight: p.flags.length ? 4 : 2, fillColor: KIND[p.kind].color, fillOpacity: 0.95 })
-          .bindPopup(html`<b>${p.name}</b><br>${KIND[p.kind].label}<br>${p.place || 'Unknown place'}<br><span class="code-ip">${p.ip || ''}</span> ${p.flags.length ? '· ' + p.flags.join(', ') : p.checked ? '· not flagged' : '· not checked'}<br>${activity(p)}<br>${dateTime(p.at)}`)
+          .bindPopup(html`<b>${p.name}</b> ${raw(typeChip(p))}<br>${KIND[p.kind].label}<br>Location: ${p.place || 'Unknown place'}<br>IP: <span class="code-ip">${p.ip || ''}</span><br>VPN / proxy: ${raw(p.flags.length ? `<b class="flag-hit">${esc(p.flags.join(', '))}</b>` : p.checked ? '<span class="flag-ok">Not flagged</span>' : 'Not checked yet')}<br>${activity(p)}<br>${dateTime(p.at)}`)
           .addTo(map);
       }
       // Measure again once the page has laid out, or Leaflet draws only part of the tiles.
       const fit = () => { map.invalidateSize(); if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 }); };
       fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
 
+      // Unchecked addresses are checked as the map opens (25 at a time, each address once per session), so the
+      // VPN / proxy column fills in without a button. A provider error leaves them unchecked, not flagged.
+      const autoIps = providerOff || !can('fraud.review') ? [] : unchecked.filter(ip => !AUTO_CHECKED.has(ip)).slice(0, 25);
+      if (autoIps.length) {
+        autoIps.forEach(ip => AUTO_CHECKED.add(ip));
+        api.post('/api/admin/locations/check', { ips: autoIps }).then(r => { if (Object.values(r.results).some(x => x.checked) && location.hash.startsWith('#locations')) route(); }).catch(() => {});
+      }
       const check = async ips => {
         const r = await api.post('/api/admin/locations/check', { ips });
         const hits = Object.values(r.results).filter(x => x.flags.length).length;
@@ -644,7 +696,7 @@
         main.innerHTML = head + html`<form class="filters-row" id="lf"><label>Show<select class="field" name="filter">${raw(F.map(([k, l]) => html`<option value="${k}" ${k === filter ? raw('selected') : ''}>${l}</option>`).join(''))}</select></label>
           <label>Source<select class="field" name="source"><option value="">All sources</option>${raw(d.sources.map(x => html`<option value="${x.id}" ${String(x.id) === q.get('source') ? raw('selected') : ''}>${x.name}</option>`).join(''))}</select></label>
           <label>Title or company<input class="field" name="q" value="${q.get('q') || ''}"></label><button class="btn line sm">Apply</button></form>` +
-          `<p class="muted">${num(r.total)} listings</p>` +
+          `<p class="muted" id="lf-count">${num(r.total)} listings</p>` +
           table(['Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
             <td>${j.source_name}<br><a href="${j.original_job_url || j.application_url}" target="_blank" rel="noopener noreferrer">Original listing ↗</a></td>
             <td>${raw(badge(j.status === 'published' ? 'accepted' : j.status === 'pending_approval' ? 'under_review' : 'rejected', STATUS[j.status] || j.status))}<br><small class="muted">${j.verification_status}${j.verification_note ? `: ${j.verification_note}` : ''}</small></td>
@@ -653,7 +705,10 @@
           pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'listings'); return n; })());
         $('#lf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'listings' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
         wire({ '[data-mod]': b => {
-          const run = note => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}) }).then(() => { toast('Saved.'); route(); });
+          const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };
+          const waiting = ['held', 'suspicious'].includes(filter), row = b.closest('tr');
+          const run = note => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}) })
+            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count') }); });
           if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
           else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);
         } });
@@ -909,6 +964,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         (pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';
       if (asMap) {
         const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true }).setView([39.5, -98.35], 4);
+        wheelZoom(map);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
@@ -953,8 +1009,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         ...openAccount,
         '[data-mod]': b => {
           const [id, action] = b.dataset.mod.split(':');
-          if (action === 'approve') return act(b, async () => { await api.post(`/api/admin/jobs/${id}/moderate`, { action }); toast('Job approved and published.'); route(); });
-          reasonDlg(action === 'reject' ? 'Reject this job' : 'Take this job down', 'Note for the employer (they will see it)', async note => { await api.post(`/api/admin/jobs/${id}/moderate`, { action, note }); toast('Done. The employer has been told.'); route(); });
+          const card = b.closest('article'), remove = status !== 'all';
+          if (action === 'approve') return act(b, async () => { await api.post(`/api/admin/jobs/${id}/moderate`, { action }); toast('Job approved and published.'); markDone(card, 'Approved and published', { remove }); });
+          reasonDlg(action === 'reject' ? 'Reject this job' : 'Take this job down', 'Note for the employer (they will see it)', async note => { await api.post(`/api/admin/jobs/${id}/moderate`, { action, note }); toast('Done. The employer has been told.'); markDone(card, action === 'reject' ? 'Rejected' : 'Taken down', { remove }); });
         },
       });
     },

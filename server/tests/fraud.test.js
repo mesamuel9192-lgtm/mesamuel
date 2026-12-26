@@ -63,6 +63,11 @@ describe('IP intelligence', () => {
     assert.equal(PARSERS.ipinfo({ loc: '999,5' }).lat, null, 'impossible points are dropped');
   });
 
+  test('ipapi.is without a key (location only) reports the flags as unknown, not "no"', () => {
+    const v = PARSERS.ipapi_is({ ip: '8.8.8.8', city: 'Mountain View', region: 'California', country: 'United States', lat: 37.38, lon: -122.08 });
+    assert.deepEqual(v, { is_vpn: null, is_proxy: null, is_tor: null, is_datacenter: null, country: 'United States', region: 'California', city: 'Mountain View', lat: 37.38, lng: -122.08 });
+  });
+
   test('ipinfo without privacy data reports "unknown", not "no"', () => {
     const v = PARSERS.ipinfo({ country: 'US', region: 'Illinois', city: 'Chicago' });
     assert.equal(v.is_vpn, null);

@@ -297,3 +297,20 @@ body.adm-login .muted,body.adm-login .hint{color:var(--ad-muted)}
 /* Logo shows the icon only; the name stays for screen readers. */
 .adm .wm{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0} body.adm-login .wm{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .adm-logo .mark{height:42px}
+
+/* Map: zoom hint (Ctrl + wheel) */
+.leaflet-container{position:relative}
+.map-hint{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;background:rgb(10 14 24/.45);color:#fff;font-weight:600;font-size:18px;pointer-events:none}
+.map-hint[hidden]{display:none}
+/* A moderated row or card: result shown at once, then taken out of a waiting list */
+.is-done{opacity:.7;transition:opacity .3s}
+.is-gone{opacity:0!important;transform:translateX(12px);transition:opacity .35s,transform .35s}
+.done-chip{display:inline-block;padding:6px 12px;border-radius:999px;background:rgb(34 197 94/.15);color:#4ade80;font-weight:600;font-size:13px;white-space:nowrap}
+
+/* Account type chips (location map) */
+.type-chip{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.02em;vertical-align:1px}
+.type-chip.t-emp{background:rgb(52 211 153/.16);color:#34d399}
+.type-chip.t-seek{background:rgb(96 165 250/.16);color:#60a5fa}
+.type-chip.t-adm{background:rgb(251 146 60/.18);color:#fb923c}
+.type-chip.t-vis{background:rgb(148 163 184/.16);color:#cbd5e1}
+.flag-hit{color:#f87171}.flag-ok{color:#4ade80}

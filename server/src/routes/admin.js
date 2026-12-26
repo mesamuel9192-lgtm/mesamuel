@@ -516,8 +516,8 @@ r.post('/locations/check', requirePermission('fraud.review'), async (req, res) =
   const results = {};
   for (const ip of [...new Set(ips)]) {
     const i = await lookupIp(ip).catch(() => null);
-    results[ip] = i ? { checked: true, flags: [i.is_vpn && 'VPN', i.is_proxy && 'Proxy', i.is_tor && 'Tor', i.is_datacenter && 'Hosting'].filter(Boolean), place: [i.city, i.region, i.country].filter(Boolean).join(', ') || null }
-      : { checked: false, flags: [], place: null };
+    results[ip] = i && i.is_vpn != null ? { checked: true, flags: [i.is_vpn && 'VPN', i.is_proxy && 'Proxy', i.is_tor && 'Tor', i.is_datacenter && 'Hosting'].filter(Boolean), place: [i.city, i.region, i.country].filter(Boolean).join(', ') || null }
+      : { checked: false, flags: [], place: i ? [i.city, i.region, i.country].filter(Boolean).join(', ') || null : null };
   }
   await audit(req, 'ip.check', 'ip', null, { count: Object.keys(results).length });
   res.json({ provider: config.ipintel.driver, results });

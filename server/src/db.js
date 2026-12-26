@@ -26,11 +26,12 @@ export function sslFor(url) {
 function makeDb(name, url) {
   // PostGIS and citext live in the `extensions` schema (as on Supabase). The search_path is a per-role default
   // set by `npm run migrate` (and by rls.sql for cjb_backend), so no extra query is needed per connection.
-  // On Vercel, instances are frozen and resumed: drop idle connections quickly so the pooler isn't held open.
+  // On Vercel, instances are frozen and resumed (attachDatabasePool closes idle clients before a freeze). Idle
+  // connections are kept 20 s there: opening a new TLS connection to a database in another region costs far more.
   // Elsewhere, idle connections are closed after 10 s and kept alive at the TCP level, so firewalls and VPN clients
   // that cut quiet connections don't leave dead ones in the pool.
   const pool = new pg.Pool({ connectionString: url, max: config.db.poolMax, ssl: sslFor(url), application_name: `cjb-${name}`,
-    keepAlive: true, idleTimeoutMillis: config.onVercel ? 5_000 : 10_000 });
+    keepAlive: true, idleTimeoutMillis: config.onVercel ? 20_000 : 10_000 });
   pool.on('error', e => console.error(`[db:${name}] idle client error:`, e.message));
   // A pooled connection that was cut while idle fails on first use. Read-only statements are retried once on a fresh
   // connection; writes are not, since the server may already have applied them.

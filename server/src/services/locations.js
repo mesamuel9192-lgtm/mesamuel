@@ -63,7 +63,8 @@ export async function locationMap({ days = 7, can, superAdmin = false }) {
     memberNames([...visits.map(v => v.user_id), ...signIns.map(s => s.account_id)]),
   ]);
   const byIp = new Map(intel.map(r => [r.ip, r]));
-  const ipInfo = ip => { const r = byIp.get(ip); return { flags: FLAG_NAMES(r), checked: !!r, checkedAt: r?.fetched_at ?? null }; };
+  // Checked = the provider said whether it is a VPN, proxy, Tor or hosting address (a location alone is not a check).
+  const ipInfo = ip => { const r = byIp.get(ip); return { flags: FLAG_NAMES(r), checked: !!r && r.is_vpn != null, checkedAt: r?.fetched_at ?? null }; };
   const memberName = id => { const n = names.get(id); return n ? (n.orgName || displayName(n.first, n.last)) : null; };
 
   const points = [

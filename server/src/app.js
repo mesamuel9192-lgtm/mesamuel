@@ -71,8 +71,10 @@ export function createApp() {
   // so an update shows at once and a new page is never paired with an old stylesheet. Photos are kept for a day.
   // On Vercel its CDN also keeps them (s-maxage); every new deployment clears that cache.
   const shared = config.onVercel && config.isProd ? ', s-maxage=86400' : '';
-  const staticHeaders = (res, file) => res.set('Cache-Control', /\.(html|css|js)$/.test(file)
-    ? 'public, max-age=0, must-revalidate' + shared
+  // A stylesheet or script asked for with a version (?v=...) never changes: every edit bumps the version in the pages.
+  const VERSIONED = 'public, max-age=31536000, immutable';
+  const staticHeaders = (res, file) => res.set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED
+    : /\.(html|css|js)$/.test(file) ? 'public, max-age=0, must-revalidate' + shared
     : 'public, max-age=' + (config.isProd ? 86400 : 0) + shared);
   app.use(express.static(SITE_DIR, { extensions: ['html'], setHeaders: staticHeaders }));
   app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
@@ -145,11 +147,13 @@ export function createAdminApp() {
   app.use('/api', api);
 
   // Shared with the public site (one copy, so they can't drift apart): the API helper and the stylesheet.
-  app.get('/js/api.js', (_req, res) => res.sendFile(path.join(SITE_DIR, 'js', 'api.js')));
-  app.get('/styles.css', (_req, res) => res.sendFile(path.join(SITE_DIR, 'styles.css')));
+  // Files asked for with a version (?v=...) are kept by the admin's browser (private: never by a shared cache).
+  const keepVersioned = (res, file) => { if (res.req?.query?.v && /\.(css|js|svg|png)$/.test(file)) res.set('Cache-Control', 'private, max-age=31536000, immutable'); };
+  app.get('/js/api.js', (req, res) => { keepVersioned(res, 'api.js'); res.sendFile(path.join(SITE_DIR, 'js', 'api.js')); });
+  app.get('/styles.css', (req, res) => { keepVersioned(res, 'styles.css'); res.sendFile(path.join(SITE_DIR, 'styles.css')); });
   // Map library for Admin → Location map (same copy as the public site).
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
-  app.use(express.static(ADMIN_APP_DIR, { extensions: ['html'], maxAge: 0 }));
+  app.use(express.static(ADMIN_APP_DIR, { extensions: ['html'], maxAge: 0, setHeaders: keepVersioned }));
   app.use((_req, res) => res.status(404).sendFile(path.join(ADMIN_APP_DIR, 'login.html')));
   app.use(errorHandler);
   return app;
