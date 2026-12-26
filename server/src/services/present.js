@@ -60,6 +60,7 @@ export const JOB_CARD_SQL = `
   j.entry_level, j.experience_required, j.education_required, j.skilled_trade, j.is_remote,
   j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
   src.name AS source_name, src.kind AS source_kind, src.config->>'url' AS source_site,
+  src.config->>'credit' AS source_credit, src.config->>'applyOnSource' AS source_apply_on, src.config->>'feed' AS source_feed,
   j.care_job_type, j.salary_text, j.salary_period, j.salary_min, j.salary_max, j.salary_currency`;
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
@@ -97,13 +98,18 @@ export function jobCard(r, { full = false } = {}) {
     external: r.source_type === 'aggregated' ? {
       company: r.company_name,
       source: r.source_name,
-      sourceKind: SOURCE_LABEL[r.source_kind] || r.source_kind,
+      // A free feed (config "feed") is named as a job feed, not as the employer's own board.
+      sourceKind: r.source_feed === 'true' ? 'Job feed' : SOURCE_LABEL[r.source_kind] || r.source_kind,
       applyUrl: `/api/jobs/${r.id}/apply-external`,
       applyDomain: host(r.application_url),
       originalUrl: r.original_job_url,
       // Remote OK's terms ask for a followed link back to its job page, naming Remote OK as the source;
       // CareJobs.Now asks that each listing links to the url its feed gives.
-      followOriginal: r.source_kind === 'remoteok' || r.source_kind === 'xml_feed',
+      // OnJob.io (config "applyOnSource") accepts applications only on its own listing page.
+      followOriginal: r.source_kind === 'remoteok' || r.source_kind === 'xml_feed' || r.source_apply_on === 'true',
+      applyOnSource: r.source_kind === 'xml_feed' || r.source_apply_on === 'true',
+      // Credit a source's licence asks for wherever its data appears (YubHub, CC BY 4.0: "Data by YubHub (https://yubhub.co)").
+      credit: r.source_credit ? { text: r.source_credit, url: r.source_site || null } : null,
       sourceSite: r.source_site || null,
       postedAt: r.posted_at,
       lastVerifiedAt: r.last_verified_at,

@@ -24,7 +24,7 @@ export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
-export const AUTHORIZED_APIS = ['jooble', 'usajobs'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
 
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 

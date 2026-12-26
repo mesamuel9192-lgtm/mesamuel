@@ -121,7 +121,7 @@
   const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
     <div class="rhead"><h2><a href="/job?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
     <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${CJB.empLabel(j.employmentType)}</p>
-    <p class="meta"><b>${j.pay?.text ? j.pay.text : pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}${raw(CJB.payCredit(j.pay) ? ' · ' + CJB.payCredit(j.pay) : '')}</p>
+    <p class="meta"><b>${j.pay?.text ? j.pay.text : pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}${raw(CJB.payCredit(j.pay) ? ' · ' + CJB.payCredit(j.pay) : '')}${raw(CJB.extCredit(j.external?.credit) ? ' · ' + CJB.extCredit(j.external?.credit) : '')}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
     <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;

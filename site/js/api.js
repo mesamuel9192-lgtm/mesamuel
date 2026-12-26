@@ -124,6 +124,8 @@
   const empLabel = t => EMPLOYMENT[t] || 'Hours not stated';
   /** "Pay listed on CareJobs.Now" with a link to the source, for listings whose pay comes from a job feed. */
   const payCredit = p => (p?.text && p.source && p.sourceUrl ? html`<small class="pay-credit">Pay as listed on <a href="${p.sourceUrl}" target="_blank" rel="noopener">${p.source}</a></small>` : '');
+  /** The credit a source's licence asks for wherever its listings appear, e.g. "Data by YubHub (yubhub.co)". */
+  const extCredit = c => (c?.text ? html`<small class="pay-credit">${c.text}${c.url ? raw(html` (<a href="${c.url}" target="_blank" rel="noopener">${c.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>)`) : ''}</small>` : '');
   /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
   const kindBadge = j => j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
@@ -324,7 +326,7 @@
       <dl class="jp-facts">${row('Pay', `<b>${esc(pay(p.pay))}</b>`)}${row('Where', esc(where) + ' <span class="muted">(approximate area)</span>')}
       ${p.distanceMiles != null ? row('Distance', `${esc(miles(p.distanceMiles))}${originLabel ? ` from ${esc(originLabel)}` : ''}`) : ''}
       ${row('Type', esc([EMPLOYMENT[p.employmentType], catLabel(p)].filter(Boolean).join(' · ')))}${row('Posted', esc(daysAgo(p.postedAt || p.publishedAt)))}</dl>
-      <div class="jp-contact" data-job-contact="${esc(p.id)}" data-ext="${ext ? 1 : 0}" data-domain="${esc(domain)}">${ext ? `<b>Contact</b><span>Apply and contact the employer on <b>${esc(domain || 'their own site')}</b>.</span>` : '<span class="muted">Loading contact details…</span>'}</div>
+      <div class="jp-contact" data-job-contact="${esc(p.id)}" data-ext="${ext ? 1 : 0}" data-domain="${esc(domain)}">${ext ? `<b>Contact</b><span>Apply and contact the employer on <b>${esc(domain || 'their own site')}</b>.</span>` : '<span class="muted">Loading contact details…</span>'}</div>${ext && p.credit ? extCredit(p.credit) : ''}
       <a class="btn main sm" href="/job?id=${esc(p.id)}">View job ›</a></div></div>`;
   };
   const CONTACT_WHY = { sign_in: 'Sign in as a job seeker to see it', after_applying: 'Shown after you apply', after_interview: 'Shown once an interview is scheduled', not_shared: null };
@@ -830,7 +832,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, empLabel, payCredit, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
+    catLabel, empLabel, payCredit, extCredit, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

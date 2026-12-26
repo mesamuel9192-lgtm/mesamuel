@@ -73,7 +73,7 @@
     const ext = job.sourceType === 'aggregated' ? job.external : null;
     let action;
     // A job feed listing opens the job's page at the feed's site (the link the feed gives), where the employer's application is.
-    if (ext && job.acceptingApplications && ext.sourceKind === 'Job feed') action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener">View and apply on ${ext.source} ↗</a>
+    if (ext && job.acceptingApplications && (ext.applyOnSource ?? ext.sourceKind === 'Job feed')) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener">View and apply on ${ext.source} ↗</a>
       <p class="fine">The listing opens on <b>${ext.applyDomain || ext.source}</b>, with the employer's way to apply. SkiledJob does not receive or track this application.</p>`;
     else if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
       <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. SkiledJob does not receive or track this application.</p>`;
@@ -94,8 +94,8 @@
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
         ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} ${ext.sourceKind === 'Job feed'
-            ? raw(html`This job is listed by <b>${ext.company}</b> on ${ext.sourceSite ? raw(html`<a href="${ext.sourceSite}" target="_blank" rel="noopener">${ext.source}</a>`) : ext.source}. SkiledJob shows it from the ${ext.source} job feed; you apply through the listing.`)
-            : raw(html`This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).`)}</p>
+            ? raw(html`This job is listed by <b>${ext.company}</b> on ${ext.sourceSite ? raw(html`<a href="${ext.sourceSite}" target="_blank" rel="noopener">${ext.source}</a>`) : ext.source}. SkiledJob shows it from the ${ext.source} job feed; you apply through the listing.${raw(ext.credit ? ' ' + CJB.extCredit(ext.credit) : '')}`)
+            : raw(html`This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).${raw(ext.credit ? ' ' + CJB.extCredit(ext.credit) : '')}`)}</p>
           <dl class="facts-list"><div><dt>Company</dt><dd>${ext.company}</dd></div>${ext.postedAt ? raw(html`<div><dt>Originally posted</dt><dd>${date(ext.postedAt)}</dd></div>`) : ''}
           ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
           <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(ext.followOriginal ? html`<a href="${ext.originalUrl}" target="_blank" rel="noopener">View this job on ${ext.source} ↗</a>` : html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)

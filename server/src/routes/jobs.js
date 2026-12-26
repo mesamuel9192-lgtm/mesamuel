@@ -89,7 +89,7 @@ r.get('/jobs/map', membersOnly, async (req, res) => {
     points: rows.map(x => { const c = jobCard(x); return {
       id: c.id, title: c.title, employer: c.employer.name, employerVerified: c.employer.verified, lat: c.mapPoint.lat, lng: c.mapPoint.lng,
       distanceMiles: c.distanceMiles, pay: c.pay, sourceType: c.sourceType, source: c.external?.source || null,
-      applyDomain: c.external?.applyDomain || null, location: c.location, category: c.category, careCategory: c.careCategory,
+      applyDomain: c.external?.applyDomain || null, credit: c.external?.credit || null, location: c.location, category: c.category, careCategory: c.careCategory,
       employmentType: c.employmentType, postedAt: c.external?.postedAt || c.publishedAt, imageUrl: c.imageUrl,
     }; }),
   });
