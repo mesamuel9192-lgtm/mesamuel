@@ -252,3 +252,18 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
     });
   }
 })();
+
+/* Home garden hero: load the slideshow photos after the page has loaded, then start it */
+(() => {
+  const box = document.getElementById('hero-slides');
+  if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = () => {
+    const imgs = [...box.querySelectorAll('img[data-src]')];
+    let left = imgs.length;
+    imgs.forEach((img) => {
+      img.onload = img.onerror = () => { if (--left === 0) box.classList.add('on'); };
+      img.src = img.dataset.src;
+    });
+  };
+  if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+})();

@@ -1308,10 +1308,10 @@ img.rv.in{scale:1}
 @keyframes mw-up{to{transform:translateY(calc(-50% - 7px))}}
 @media(prefers-reduced-motion:reduce){.mw-track{animation:none}}
 .hero.cover.hero-video.hero-photo:not(.hero-dark)::before{content:"";background:linear-gradient(90deg,rgb(19 40 28/.25) 0%,rgb(19 40 28/.35) 50%,rgb(19 40 28/.7) 100%)}
-.hero.cover.hero-video.hero-photo.hero-path::before{content:"";background:linear-gradient(90deg,rgb(13 30 20/.78) 0%,rgb(13 30 20/.55) 38%,rgb(13 30 20/.12) 62%,rgb(13 30 20/.35) 100%)}
+.hero.cover.hero-video.hero-photo.hero-path::before{content:"";background:linear-gradient(0deg,rgb(0 0 0/.42) 0%,rgb(0 0 0/.12) 34%,rgb(0 0 0/0) 55%)}
 .hero.cover.hero-path .hero-bg{object-position:40% 55%}
 .hero-path-note{margin:clamp(4px,1vh,10px) 0 clamp(8px,1.6vh,16px);font-style:italic;font-size:clamp(15px,1.15vw,18px);color:#ffd9e6;text-shadow:0 1px 3px rgb(0 0 0/.5)}
-@media(max-width:860px){.hero.cover.hero-video.hero-photo.hero-path::before{background:rgb(13 30 20/.6)}}
+@media(max-width:860px){.hero.cover.hero-video.hero-photo.hero-path::before{background:linear-gradient(0deg,rgb(0 0 0/.5) 0%,rgb(0 0 0/.1) 30%,rgb(0 0 0/0) 50%)}}
 .hero-photo .gear{--g:min(46vh,30vw);left:auto;right:max(3vw,20px);margin-left:0}
 .hero-photo .gear-hub{width:calc(var(--g) * .44);height:calc(var(--g) * .44)}
 .hero-photo .gear-hub .gear-name{font-size:calc(var(--g) * .042)}
@@ -1563,3 +1563,13 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 .hero.cover.hero-video.hero-path .hero-in > .hero-path-note{display:block;position:absolute;z-index:1;left:max(4vw,24px);bottom:clamp(28px,9vh,90px);max-width:min(460px,42vw);margin:0;font:italic 700 clamp(20px,2.2vw,34px)/1.2 var(--head);color:#fff;text-shadow:0 2px 14px rgb(0 0 0/.65)}
 @media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{left:20px;right:20px;max-width:none;bottom:24px;text-align:center;font-size:20px}}
 @media(max-width:860px){.hero.cover.hero-path .hero-bg{object-position:30% 60%}}
+/* Road logo (picture with a dark background): rounded tile */
+.mark-road{border-radius:8px;aspect-ratio:324/200;object-fit:cover}
+.gear-hub img.mark-road{border-radius:10px}
+/* Home garden hero: slow moving slideshow of path photos (like a video) */
+.hero-slides{position:absolute;inset:0;z-index:-2;overflow:hidden}
+.hero-slides .hero-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform-origin:50% 60%}
+.hero-slides.on .hero-slide{animation:hs-show 40s linear infinite}
+.hero-slides.on .hero-slide:nth-child(2){animation-delay:8s}.hero-slides.on .hero-slide:nth-child(3){animation-delay:16s}.hero-slides.on .hero-slide:nth-child(4){animation-delay:24s}.hero-slides.on .hero-slide:nth-child(5){animation-delay:32s}
+@keyframes hs-show{0%{opacity:0;transform:scale(1)}4%{opacity:1}20%{opacity:1}25%{opacity:0;transform:scale(1.1)}100%{opacity:0;transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.hero-slides{display:none}}
