@@ -119,7 +119,11 @@
   // ---------- Labels and formatting ----------
   const CATEGORY = { 'child-care': 'Child care', 'senior-care': 'Senior care', 'adult-care': 'Adult care', 'pet-care': 'Pet care', housekeeping: 'Housekeeping', tutoring: 'Tutoring', dishwashing: 'Dishwasher / Dish cleaner' };
   /** The type of work: the care type, or for other work the job category (Warehouse & Logistics...). */
-  const catLabel = j => (j.careCategory && CATEGORY[j.careCategory]) || j.category?.name || 'Other work';
+  const catLabel = j => j.careJobType?.name || (j.careCategory && CATEGORY[j.careCategory]) || j.category?.name || 'Other work';
+  /** Employment type, or a plain note when the listing does not say. */
+  const empLabel = t => EMPLOYMENT[t] || 'Hours not stated';
+  /** "Pay listed on CareJobs.Now" with a link to the source, for listings whose pay comes from a job feed. */
+  const payCredit = p => (p?.text && p.source && p.sourceUrl ? html`<small class="pay-credit">Pay as listed on <a href="${p.sourceUrl}" target="_blank" rel="noopener">${p.source}</a></small>` : '');
   /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
   const kindBadge = j => j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
@@ -136,6 +140,8 @@
   };
   const money = n => (n == null ? '' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: n % 1 ? 2 : 0 }));
   function pay(p) {
+    // Listings from a job feed: the pay exactly as the listing states it, naming the source (CareJobs.Now asks for this).
+    if (p?.text) return p.source ? `${p.text} (pay listed on ${p.source})` : p.text;
     if (!p || (p.min == null && p.max == null)) return 'Pay not listed';
     const unit = p.unit === 'year' ? '/yr' : '/hr';
     return p.min != null && p.max != null && p.min !== p.max ? `${money(p.min)}-${money(p.max)}${unit}` : `${money(p.max ?? p.min)}${unit}`;
@@ -797,7 +803,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
+    catLabel, empLabel, payCredit, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

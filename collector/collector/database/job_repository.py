@@ -51,7 +51,8 @@ class JobRepository:
         return self.db.execute(
             """SELECT j.id, j.title, j.description, j.category, j.care_category, s.config->>'category' AS default_category
                  FROM jobs j JOIN job_sources s ON s.id = j.source_id
-                WHERE j.source_type = 'aggregated' AND j.status IN ('published', 'pending_approval')""").fetchall()
+                WHERE j.source_type = 'aggregated' AND j.status IN ('published', 'pending_approval')
+                  AND s.kind <> 'xml_feed'""").fetchall()  # the CareJobs.Now feed is imported by the Node backend
 
     def set_requirements(self, job_id, req: dict) -> None:
         self.db.execute(
@@ -66,7 +67,7 @@ class JobRepository:
         self.db.execute("UPDATE jobs SET category=%s, care_category=%s, updated_at=now() WHERE id=%s", (category, care_category, job_id))
 
     def sources(self, *, due_only: bool, source_id: int | None = None) -> list[dict]:
-        where = ["enabled"]
+        where = ["enabled", "kind <> 'xml_feed'"]  # the CareJobs.Now feed is imported by the Node backend (careFeed.js)
         params: list = []
         if source_id:
             where.append("id = %s")
@@ -372,6 +373,7 @@ class JobRepository:
     def to_check(self, limit: int) -> list[dict]:
         return self.db.execute(
             """SELECT id, application_url FROM jobs WHERE source_type='aggregated' AND status='published'
+                  AND source_id NOT IN (SELECT id FROM job_sources WHERE kind = 'xml_feed')  -- closed by the daily feed itself
                 ORDER BY last_verified_at NULLS FIRST LIMIT %s""", (limit,)).fetchall()
 
     def mark_checked(self, job_id: str, status: str, note: str, image: str | None = None) -> None:

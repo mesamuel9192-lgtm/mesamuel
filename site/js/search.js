@@ -6,9 +6,10 @@
   const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
   let device = null; // used for this search only, never saved
   let page = 1;
+  let placeSearch = false; // a state or city search: distances from its centre mean little
 
   // Three searches: Special Jobs (onsite work in 16 categories, posted here or found on job sites
-  // unless changed), Care Jobs (caregiving jobs posted here) and caregivers (for families).
+  // unless changed), Care Jobs (caregiving jobs posted here, and from the CareJobs.Now feed) and caregivers (for families).
   const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));
   const TITLES = { special: ['Special Jobs near you', 'Find jobs'], care: ['Care jobs near you', 'Find care jobs'], caregivers: ['Find candidates near you', 'Find candidates'] };
@@ -25,8 +26,19 @@
       const careWrap = form.elements.category?.closest('.fieldwrap'), jobWrap = form.elements.jobCategory?.closest('.fieldwrap');
       if (careWrap && jobWrap) { careWrap.before(jobWrap); careWrap.hidden = true; form.elements.category.disabled = true; jobWrap.classList.remove('only-jobs'); }
     }
-    // Care Jobs are caregiving jobs posted here: no marketplace category or job source filters.
+    // Care Jobs: caregiving jobs posted here and from the CareJobs.Now feed; no marketplace category or job source filters.
     if (mode === 'care') for (const n of ['jobCategory', 'source']) { const w = form.elements[n]?.closest('.fieldwrap'); if (w) w.hidden = true; if (form.elements[n]) form.elements[n].disabled = true; }
+    // Location filter: any US state, then a city in it. A state replaces the distance limit.
+    const catWrap = form.elements.category.closest('.fieldwrap');
+    catWrap.insertAdjacentHTML('afterend', `<div class="fieldwrap"><label class="lab" for="s-state">State</label><select class="field" id="s-state" name="state"><option value="">Any state</option></select></div>
+      <div class="fieldwrap"><label class="lab" for="s-city">City</label><input class="field" id="s-city" name="city" list="s-city-list" maxlength="60" autocomplete="off" disabled placeholder="Pick a state first"><datalist id="s-city-list"></datalist></div>`);
+    if (mode === 'care') {
+      catWrap.insertAdjacentHTML('beforebegin', '<div class="fieldwrap"><label class="lab" for="s-caretype">Care job</label><select class="field" id="s-caretype" name="careJobType"><option value="">All care jobs</option></select></div>');
+      api.get('/api/care-job-types').then(r => {
+        form.elements.careJobType.insertAdjacentHTML('beforeend', r.results.map(t => html`<option value="${t.slug}">${t.name}</option>`).join(''));
+        if (params.get('careJobType')) form.elements.careJobType.value = params.get('careJobType');
+      }).catch(() => {});
+    }
   }
   $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
   const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
@@ -55,6 +67,25 @@
   }).catch(() => {}) : Promise.resolve();
   // Restore the search from the URL so it can be shared or bookmarked.
   for (const [k, v] of params) { const el = form.elements[k]; if (el && el.type !== 'checkbox') el.value = v; else if (el) el.checked = v === 'true'; }
+  const stateSel = form.elements.state, cityIn = form.elements.city;
+  let statesReady = Promise.resolve();
+  if (stateSel) {
+    const syncCity = () => { cityIn.disabled = !stateSel.value; cityIn.placeholder = stateSel.value ? 'Any city' : 'Pick a state first'; if (!stateSel.value) cityIn.value = ''; };
+    statesReady = api.get('/api/geo/states').then(r => {
+      stateSel.insertAdjacentHTML('beforeend', r.results.map(x => html`<option value="${x.code}">${x.name}</option>`).join(''));
+      if (params.get('state')) stateSel.value = params.get('state');
+      syncCity();
+    }).catch(() => {});
+    let t;
+    const suggest = () => { clearTimeout(t); t = setTimeout(() => {
+      if (!stateSel.value) return;
+      api.get(`/api/geo/cities?state=${encodeURIComponent(stateSel.value)}&q=${encodeURIComponent(cityIn.value.trim())}`)
+        .then(r => { $('#s-city-list').innerHTML = r.results.map(c => html`<option value="${c}">`).join(''); }).catch(() => {});
+    }, 200); };
+    stateSel.addEventListener('change', () => { cityIn.value = ''; syncCity(); suggest(); });
+    cityIn.addEventListener('input', suggest);
+    cityIn.addEventListener('focus', suggest);
+  }
   // A link that picks a job category or type (e.g. from the home page) shows the filters it set.
   if (type === 'jobs' && (params.get('jobCategory') || params.get('q'))) { const more = $('details.more', form); if (more) more.open = true; }
   if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
@@ -88,8 +119,8 @@
 
   const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
     <div class="rhead"><h2><a href="/job?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
-    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
-    <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''} · ${miles(j.distanceMiles)}</p>
+    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${CJB.empLabel(j.employmentType)}</p>
+    <p class="meta"><b>${j.pay?.text ? j.pay.text : pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}${raw(CJB.payCredit(j.pay) ? ' · ' + CJB.payCredit(j.pay) : '')}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
     <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
@@ -106,7 +137,7 @@
   async function run({ push = true } = {}) {
     const q = query();
     q.set('page', page); q.set('pageSize', 20);
-    if (!q.get('zip') && !q.get('lat')) {
+    if (!q.get('zip') && !q.get('lat') && !q.get('state')) {
       const u = await CJB.me();
       if (!(type === 'jobs' && u?.role === 'caregiver')) { msg.hidden = false; msg.textContent = 'Enter a ZIP code or use your location to search.'; results.innerHTML = ''; $('#s-count').textContent = ''; return; }
     }
@@ -116,10 +147,14 @@
     try {
       const base = type === 'jobs' ? '/api/jobs' : '/api/caregivers';
       const [list, pts] = await Promise.all([api.get(`${base}/nearby?${q}`), api.get(`${base}/map?${q}`)]);
-      $('#s-count').textContent = `${list.total} ${type === 'jobs' ? (list.total === 1 ? 'job' : 'jobs') : (list.total === 1 ? 'caregiver' : 'caregivers')} within ${list.radius} miles of ${list.origin.label}`;
+      const byPlace = type === 'jobs' && !!q.get('state');
+      placeSearch = byPlace;
+      const where = byPlace ? (q.get('city') ? `in ${q.get('city')}, ${q.get('state')}` : `in ${stateSel.selectedOptions[0]?.textContent || q.get('state')}`) : `within ${list.radius} miles of ${list.origin.label}`;
+      $('#s-count').textContent = `${list.total} ${type === 'jobs' ? (list.total === 1 ? 'job' : 'jobs') : (list.total === 1 ? 'caregiver' : 'caregivers')} ${where}`;
       results.innerHTML = list.results.length ? (type === 'jobs' ? CJB.payGroups(list.results, jobCardHtml, { apart: q.get('special') === '1' && q.get('payMax') !== 'unlisted' }) : list.results.map(cgCardHtml).join(''))
-        : html`<div class="empty"><p><b>No ${type === 'jobs' ? 'jobs' : 'caregivers'} found here yet.</b></p><p>Try a larger distance or fewer filters.</p></div>`;
-      map?.show(list.origin, list.radius, pts.points,
+        : html`<div class="empty"><p><b>No ${type === 'jobs' ? 'jobs' : 'caregivers'} found here yet.</b></p><p>${type === 'jobs' && q.get('state') ? 'Try another city, the whole state, or fewer filters.' : 'Try a larger distance or fewer filters.'}</p></div>`;
+      // A state or city search has no distance circle: the map fits the jobs found.
+      map?.show(byPlace ? null : list.origin, list.radius, pts.points,
         p => type === 'jobs'
           ? CJB.jobPopup(p, list.origin.label)
           : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="/caregiver?id=${esc(p.id)}">View profile</a>`,
@@ -146,5 +181,5 @@
   });
 
   // Signed-in caregivers searching jobs start from their profile location.
-  run({ push: false });
+  statesReady.finally(() => run({ push: false }));
 })();

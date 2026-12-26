@@ -71,7 +71,10 @@
     const app = job.myApplication && job.myApplication.status !== 'withdrawn' ? job.myApplication : null;
     const ext = job.sourceType === 'aggregated' ? job.external : null;
     let action;
-    if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
+    // A job feed listing opens the job's page at the feed's site (the link the feed gives), where the employer's application is.
+    if (ext && job.acceptingApplications && ext.sourceKind === 'Job feed') action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener">View and apply on ${ext.source} ↗</a>
+      <p class="fine">The listing opens on <b>${ext.applyDomain || ext.source}</b>, with the employer's way to apply. SkiledJob does not receive or track this application.</p>`;
+    else if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
       <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. SkiledJob does not receive or track this application.</p>`;
     else if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
     else if (!user) action = html`<a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="/signup?role=caregiver">Create a caregiver account</a></p>`;
@@ -89,18 +92,20 @@
         <section class="card"><h2>About the job</h2>${raw(reqChips(job.requirements))}${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
-        ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).</p>
+        ${ext ? raw(html`<section class="card ext-info"><h2>About this listing</h2><p>${raw(CJB.kindBadge(job))} ${ext.sourceKind === 'Job feed'
+            ? raw(html`This job is listed by <b>${ext.company}</b> on ${ext.sourceSite ? raw(html`<a href="${ext.sourceSite}" target="_blank" rel="noopener">${ext.source}</a>`) : ext.source}. SkiledJob shows it from the ${ext.source} job feed; you apply through the listing.`)
+            : raw(html`This job was posted by <b>${ext.company}</b> on their own job board and collected by SkiledJob from ${ext.source} (${ext.sourceKind}).`)}</p>
           <dl class="facts-list"><div><dt>Company</dt><dd>${ext.company}</dd></div>${ext.postedAt ? raw(html`<div><dt>Originally posted</dt><dd>${date(ext.postedAt)}</dd></div>`) : ''}
           ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
-          <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(ext.followOriginal ? html`<a href="${ext.originalUrl}" target="_blank" rel="noopener">View this job on Remote OK ↗</a>` : html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
+          <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(ext.followOriginal ? html`<a href="${ext.originalUrl}" target="_blank" rel="noopener">View this job on ${ext.source} ↗</a>` : html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
         : raw(html`<section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>`)}
         ${ext && !Object.keys(job.schedule || {}).length ? '' : raw(html`<section class="card"><h2>Schedule</h2>${raw(availabilityView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>`)}
-        <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}${job.preferredSkills?.length ? raw(html`<h3>Preferred</h3>${list(job.preferredSkills)}`) : ''}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
+        <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}${job.preferredSkills?.length ? raw(html`<h3>Preferred</h3>${list(job.preferredSkills)}`) : ''}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : ext ? 'See the listing' : 'Not required'}</p></section>
       </div>
       <aside class="detail-side card">
-        <p class="big">${pay(job.pay)}</p>
+        <p class="big">${job.pay?.text ? job.pay.text : pay(job.pay)}</p>${raw(CJB.payCredit(job.pay))}
         <dl class="facts-list">
-          <div><dt>Type</dt><dd>${EMPLOYMENT[job.employmentType]}</dd></div>
+          <div><dt>Type</dt><dd>${CJB.empLabel(job.employmentType)}</dd></div>
           <div><dt>Listing</dt><dd>${raw(CJB.kindBadge(job))}</dd></div>
           <div><dt>Work</dt><dd>${CJB.catLabel(job)}</dd></div>
           ${ext ? '' : raw(html`<div><dt>Start date</dt><dd>${job.startDate ? date(job.startDate) : 'Ask the employer'}</dd></div>

@@ -1,0 +1,231 @@
+// Care jobs from the CareJobs.Now XML feed: parsing, saving without duplicates, closing, pay as stated, filters,
+// and the admin "Fetch Care Jobs Now" button. The feed is served from memory here; nothing is downloaded.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { generate } from 'otplib';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient } from './helpers.js';
+import { hashPassword } from '../src/lib/crypto.js';
+import { runCareFeed, mapJob, careJobType, field, careFeedStatus, FEED_URL } from '../src/services/careFeed.js';
+
+const ok = await dbAvailable();
+const skip = ok ? false : 'test databases not configured or not reachable';
+
+const cdata = v => `<![CDATA[${v}]]>`;
+/** One <job> element, in the feed's layout. */
+function job({ ref, title, company = 'Sunrise Home Care', city = 'Chicago', state = 'IL', country = 'US', url, salary, min, max, period, jobtype = 'parttime', description = '<p>Help clients at home.</p><ul><li>Meal prep</li></ul>', category = 'Caregivers & Home Health Aides', expires }) {
+  const f = (t, v) => (v == null ? '' : `<${t}>${cdata(v)}</${t}>`);
+  return `<job>${f('title', title)}${f('date', 'Thu, 10 Dec 2026 06:35:52 GMT')}${f('referencenumber', ref)}${f('url', url ?? `https://carejobs.now/jobs/sunrise/${ref}?utm_source=standard&utm_medium=feed`)}${f('company', company)}${f('companyid', 'sunrise')}${f('city', city)}${f('state', state)}${f('country', country)}${f('description', description)}${f('jobtype', jobtype)}${f('category', category)}${f('salary', salary)}${f('salarymin', min)}${f('salarymax', max)}${f('salarycurrency', min ? 'USD' : null)}${f('salaryperiod', period)}${f('expirationdate', expires)}</job>\n`;
+}
+const feed = (jobs, { complete = true } = {}) =>
+  `<?xml version="1.0" encoding="utf-8"?>\n<source>\n<publisher>${cdata('CareJobs.Now')}</publisher>\n<lastBuildDate>${cdata('Sat, 26 Dec 2026 07:51:51 GMT')}</lastBuildDate>\n${jobs.join('')}${complete ? '</source>\n' : ''}`;
+
+/** A fetch stand-in serving the given XML in small chunks (as a network stream would). */
+function serve(xml, { etag = '"v1"', status = 200 } = {}) {
+  const calls = [];
+  const fn = async (url, opts) => {
+    calls.push({ url, headers: opts.headers });
+    if (opts.headers['If-None-Match'] && opts.headers['If-None-Match'] === etag) return new Response(null, { status: 304 });
+    const bytes = new TextEncoder().encode(xml);
+    const body = new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 700) c.enqueue(bytes.slice(i, i + 700)); c.close(); } });
+    return new Response(body, { status, headers: { ETag: etag, 'Content-Type': 'application/xml' } });
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+const BASE = [
+  job({ ref: 'cg-1', title: 'Overnight Caregiver - Lincoln Park', salary: '$19/hr', min: '19', max: '19', period: 'hour' }),
+  job({ ref: 'hha-1', title: 'Home Health Aide (HHA) Evanston', city: 'Evanston', salary: '$14–$16/hr', min: '14', max: '16', period: 'hour', jobtype: 'fulltime' }),
+  job({ ref: 'cna-1', title: 'Certified Nursing Assistant - Nights', company: 'Lakeview Rehab', salary: '$900/week', min: '900', max: '900', period: 'week', category: 'Nursing Assistants & Patient Care Techs', jobtype: null }),
+  job({ ref: 'dsp-1', title: 'Direct Support Professional (DSP)', city: 'Beverly Hills', state: 'CA' }),
+  job({ ref: 'comp-1', title: 'Senior Companion', jobtype: 'per diem' }),
+  job({ ref: 'rn-1', title: 'Registered Nurse - Home Health', category: 'Registered Nurses & LPNs' }),     // not a care job type
+  job({ ref: 'mgr-1', title: 'Caregiver Scheduling Coordinator' }),                                       // office work
+  job({ ref: 'ca-1', title: 'Caregiver', country: 'CA', city: 'Toronto', state: 'ON' }),                 // not in the US
+  job({ ref: 'nocomp-1', title: 'Caregiver', company: null }),                                           // no employer: never invented
+  job({ ref: 'noplace-1', title: 'Caregiver', city: 'Nowhereville' }),                                   // unknown city: never placed
+  job({ ref: 'badlink-1', title: 'Caregiver', url: 'https://example.com/jobs/1' }),                      // link not from the feed
+];
+
+async function addSource() {
+  await db.employer.query(
+    `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, interval_hours)
+     VALUES ('CareJobs.Now', 'xml_feed', $1, '{"url": "https://carejobs.now", "feed": "carejobs", "careOnly": true}', 'test', true, 24)
+     ON CONFLICT (kind, identifier) DO NOTHING`, [FEED_URL]);
+}
+const jobs = () => db.employer.many(
+  `SELECT j.external_identifier AS ref, j.title, j.status, j.care_job_type, j.company_name, j.application_url, j.original_job_url, j.pay_min, j.pay_max,
+          j.pay_unit, j.salary_text, j.salary_period, j.salary_min, j.employment_type, j.category, j.verification_status, j.description, l.city, l.state, l.zip
+     FROM jobs j JOIN locations l ON l.id = j.location_id WHERE j.source_type = 'aggregated' ORDER BY j.external_identifier`);
+
+describe('care jobs feed (CareJobs.Now)', { skip }, () => {
+  before(async () => { await resetDb(); await addSource(); });
+  after(closeAll);
+
+  test('titles map to the eight care job types; managers, nurses and other work do not', () => {
+    const cases = {
+      'Overnight Caregiver': 'caregiver', 'Home Health Aide Dayton 45432': 'home-health-aide', 'HHA / CNA': 'home-health-aide',
+      'Certified Nursing Assistant, Per Diem': 'cna', 'CNA - Nights': 'cna', 'Nursing Assistant - Cardiac Unit': 'nursing-assistant',
+      'Personal Care Assistant (PCA)- Bilingual Spanish': 'personal-care-assistant', 'Direct Support Professional - New Windsor, NY': 'direct-support-professional',
+      'DSP Hiring Event - Staten Island': 'direct-support-professional', 'Housekeeper - Assisted Living': 'housekeeper', 'Companion Caregiver': 'companion-caregiver',
+      'Registered Nurse - Home Health': null, 'CNA Instructor': null, 'Home Care Recruiter': null, 'Physical Therapist': null, 'Medical Assistant': null,
+    };
+    for (const [t, want] of Object.entries(cases)) assert.equal(careJobType(t), want, t);
+  });
+
+  test('fields are read from CDATA or plain text with entities', () => {
+    assert.equal(field('<title><![CDATA[A & B <i>x</i>]]></title>', 'title'), 'A & B <i>x</i>');
+    assert.equal(field('<title>Tom &amp; Jerry&#39;s</title>', 'title'), "Tom & Jerry's");
+    assert.equal(field('<title></title>', 'title'), null);
+    assert.equal(field('<city>x</city>', 'title'), null);
+  });
+
+  test('only what the listing says: weekly pay keeps its text and stays out of the hourly pay figures', () => {
+    const v = mapJob(BASE[2].slice(5, -7));
+    assert.equal(v.salary_text, '$900/week');
+    assert.equal(v.salary_period, 'week');
+    assert.equal(v.pay_min, null, 'weekly pay is never converted to hourly');
+    assert.equal(v.employment_type, 'not_stated', 'no job type in the listing: not guessed');
+    assert.match(v.description, /Help clients at home\.\n+• Meal prep/);
+    assert.equal(mapJob(BASE[8].slice(5, -7)).skip, 'no_company');
+  });
+
+  test('a fetch saves care jobs once, with the exact links, places and stated pay; nothing else is imported', async () => {
+    const r = await runCareFeed({ trigger: 'manual', fetchImpl: serve(feed(BASE)) });
+    assert.equal(r.status, 'success', JSON.stringify(r));
+    assert.equal(r.fetched, BASE.length);
+    assert.equal(r.created, 5);
+    assert.equal(r.skipped, 3, 'no company, unknown city, foreign link');
+    const rows = await jobs();
+    assert.deepEqual(rows.map(x => x.ref), ['cg-1', 'cna-1', 'comp-1', 'dsp-1', 'hha-1']);
+    const cg = rows.find(x => x.ref === 'cg-1');
+    assert.equal(cg.application_url, 'https://carejobs.now/jobs/sunrise/cg-1?utm_source=standard&utm_medium=feed', 'the feed link, unchanged');
+    assert.equal(cg.original_job_url, cg.application_url);
+    assert.equal(cg.care_job_type, 'caregiver');
+    assert.equal(cg.category, null, 'care jobs stay out of the Special Jobs categories');
+    assert.deepEqual([Number(cg.pay_min), Number(cg.pay_max), cg.pay_unit, cg.salary_text], [19, 19, 'hour', '$19/hr']);
+    assert.equal(cg.status, 'published');
+    assert.deepEqual([cg.city, cg.state], ['Chicago', 'IL']);
+    assert.equal(rows.find(x => x.ref === 'dsp-1').zip, '90210');
+    assert.equal(rows.find(x => x.ref === 'comp-1').employment_type, 'occasional');
+    const run = await db.employer.one("SELECT status, trigger, created FROM collection_runs ORDER BY id DESC LIMIT 1");
+    assert.deepEqual(run, { status: 'success', trigger: 'manual', created: 5 });
+  });
+
+  test('a second fetch of the same file creates no duplicates; a changed listing is updated; an unchanged file is not downloaded', async () => {
+    const same = await runCareFeed({ fetchImpl: serve(feed(BASE), { etag: '"v2"' }) });
+    assert.deepEqual([same.created, same.updated, same.unchanged], [0, 0, 5]);
+    const changed = BASE.map(x => x.replace('$19/hr', '$20/hr').replace('<salarymin><![CDATA[19]]>', '<salarymin><![CDATA[20]]>'));
+    const upd = await runCareFeed({ fetchImpl: serve(feed(changed), { etag: '"v3"' }) });
+    assert.deepEqual([upd.created, upd.updated], [0, 1]);
+    assert.equal((await jobs()).find(x => x.ref === 'cg-1').salary_text, '$20/hr');
+    assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM jobs WHERE source_type='aggregated'")).n, 5);
+    const f = serve(feed(changed), { etag: '"v3"' });
+    const nm = await runCareFeed({ fetchImpl: f });
+    assert.equal(f.calls[0].headers['If-None-Match'], '"v3"');
+    assert.equal(nm.notModified, true);
+    assert.equal(nm.ok, true);
+  });
+
+  test('a file that stops short closes nothing; a complete file closes listings that left it, and brings back ones that return', async () => {
+    const short = await runCareFeed({ fetchImpl: serve(feed(BASE.slice(0, 2), { complete: false }), { etag: '"v4"' }), force: true });
+    assert.equal(short.status, 'partial');
+    assert.equal(short.closed, 0);
+    assert.equal((await jobs()).filter(x => x.status === 'published').length, 5);
+
+    const without = BASE.filter(x => !x.includes('comp-1'));
+    const r = await runCareFeed({ fetchImpl: serve(feed(without), { etag: '"v5"' }) });
+    assert.equal(r.closed, 1);
+    const comp = (await jobs()).find(x => x.ref === 'comp-1');
+    assert.deepEqual([comp.status, comp.verification_status], ['expired', 'unavailable']);
+
+    const back = await runCareFeed({ fetchImpl: serve(feed(BASE), { etag: '"v6"' }) });
+    assert.equal(back.closed, 0);
+    assert.equal((await jobs()).find(x => x.ref === 'comp-1').status, 'published', 'listed again: open again');
+  });
+
+  test('a listing past the expiry date in the feed is closed', async () => {
+    const list = [...BASE, job({ ref: 'old-1', title: 'Caregiver - Weekends', expires: 'Mon, 01 Jun 2026 00:00:00 GMT' })];
+    const r = await runCareFeed({ fetchImpl: serve(feed(list), { etag: '"v7"' }) });
+    assert.equal(r.closed, 1);
+    assert.equal((await jobs()).find(x => x.ref === 'old-1').verification_status, 'expired');
+  });
+
+  test('Care Jobs on the site: feed jobs with their type, stated pay and source; filters by care job type, state and city', async () => {
+    const c = client();
+    const care = await c.get('/api/jobs/nearby?care=1&zip=60614&radius=25');
+    assert.equal(care.status, 200);
+    const titles = care.body.results.map(j => j.title);
+    assert.ok(titles.includes('Overnight Caregiver - Lincoln Park'));
+    const cg = care.body.results.find(j => j.title.startsWith('Overnight'));
+    assert.deepEqual(cg.careJobType, { slug: 'caregiver', name: 'Caregiver' });
+    assert.equal(cg.pay.text, '$19/hr');
+    assert.equal(cg.pay.source, 'CareJobs.Now');
+    assert.equal(cg.pay.sourceUrl, 'https://carejobs.now');
+    assert.equal(cg.sourceType, 'aggregated');
+    const cna = care.body.results.find(j => j.title.startsWith('Certified'));
+    assert.equal(cna.employmentType, null, 'not stated in the listing');
+    assert.equal(cna.pay.text, '$900/week');
+
+    const special = await c.get('/api/jobs/nearby?special=1&zip=60614&radius=25');
+    assert.ok(!special.body.results.some(j => j.careJobType), 'care feed jobs are not Special Jobs');
+
+    const onlyCna = await c.get('/api/jobs/nearby?care=1&zip=60614&radius=25&careJobType=cna');
+    assert.deepEqual(onlyCna.body.results.map(j => j.careJobType.slug), ['cna']);
+
+    const ca = await c.get('/api/jobs/nearby?care=1&state=CA');
+    assert.equal(ca.status, 200, JSON.stringify(ca.body));
+    assert.deepEqual(ca.body.results.map(j => j.title), ['Direct Support Professional (DSP)'], 'a state needs no ZIP and has no distance limit');
+    const evanston = await c.get('/api/jobs/nearby?care=1&state=IL&city=evanston');
+    assert.deepEqual(evanston.body.results.map(j => j.location.city), ['Evanston']);
+    assert.equal((await c.get('/api/jobs/nearby?care=1&state=IL&city=Atlantis')).status, 400);
+    const map = await c.get('/api/jobs/map?care=1&state=IL');
+    assert.ok(map.body.points.length >= 3);
+
+    const detail = await c.get(`/api/jobs/${cg.id}`);
+    assert.equal(detail.body.job.external.followOriginal, true, 'a followed link back to the listing, as the feed asks');
+    const go = await c.agent.get(`/api/jobs/${cg.id}/apply-external`).redirects(0);
+    assert.equal(go.status, 302);
+    assert.equal(go.headers.location, 'https://carejobs.now/jobs/sunrise/cg-1?utm_source=standard&utm_medium=feed');
+
+    assert.equal((await c.get('/api/geo/states')).body.results.length, 52);
+    assert.deepEqual((await c.get('/api/geo/cities?state=IL&q=ev')).body.results, ['Evanston']);
+    assert.equal((await c.get('/api/care-job-types')).body.results.length, 8);
+  });
+
+  test('"Fetch Care Jobs Now": admins with job collection access only; it shows the last successful fetch and counts', async () => {
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','cj'),('::1/128','cj6') ON CONFLICT DO NOTHING");
+    const signIn = async (email, permissions) => {
+      const { id } = await db.admin.one("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('admin','C','J',$1,$2) RETURNING id", [email, await hashPassword('AdminPassword1')]);
+      for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
+      const a = adminClient();
+      const s1 = a.remember(await a.post('/api/admin/auth/login', { email, password: 'AdminPassword1' }));
+      assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+      return a;
+    };
+    assert.equal((await adminClient().post('/api/admin/collector/carejobs/fetch', {})).status, 401, 'not signed in');
+    const other = await signIn('cj-other@example.com', ['users.manage']);
+    assert.equal((await other.post('/api/admin/collector/carejobs/fetch', {})).status, 403, 'no job collection permission');
+    assert.equal((await client().post('/api/admin/collector/carejobs/fetch', {})).status, 404, 'not on the public site');
+
+    const a = await signIn('cj-admin@example.com', ['collector.manage']);
+    const st = await a.get('/api/admin/collector/carejobs');
+    assert.equal(st.status, 200);
+    assert.ok(st.body.lastSuccessAt);
+    assert.equal(st.body.openJobs, 5);
+    assert.equal(st.body.byType.find(t => t.slug === 'caregiver').count, 1);
+    assert.equal(st.body.lastSuccessfulRun.status, 'success');
+
+    // A run already going: the button says so instead of starting another.
+    await db.employer.query("INSERT INTO collection_runs (source_id, kind, trigger, status) SELECT id, 'collect', 'manual', 'running' FROM job_sources WHERE kind='xml_feed'");
+    assert.equal((await a.post('/api/admin/collector/carejobs/fetch', {})).status, 409);
+    const busy = await runCareFeed({ fetchImpl: serve(feed(BASE)) });
+    assert.equal(busy.status, 'busy');
+    await db.employer.query("DELETE FROM collection_runs WHERE status='running'");
+    const audit = await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='collector.carejobs_fetch'");
+    assert.equal(audit.n, 0, 'nothing started, nothing logged');
+    const s = await careFeedStatus();
+    assert.equal(s.running, false);
+    await db.admin.query("DELETE FROM vpn_networks WHERE label IN ('cj','cj6')");
+  });
+});

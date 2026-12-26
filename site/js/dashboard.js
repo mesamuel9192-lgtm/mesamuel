@@ -393,7 +393,7 @@
   // Caregiver sections
   // =====================================================================
   const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="/job?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
-    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
+    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${CJB.empLabel(j.employmentType)}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
 
@@ -1022,7 +1022,7 @@
       const { results } = await api.get('/api/employer/jobs');
       main.innerHTML = h2('Manage jobs', '<a class="btn main sm" href="#post">Post a job</a>') + (results.length ? html`<div class="cards-list">${results.map(j => raw(html`<article class="item">
         <div class="rhead"><h3>${j.status === 'published' ? raw(html`<a href="/job?id=${j.id}">${j.title}</a>`) : j.title}</h3>${raw(statusBadge(j.status))}</div>
-        <p class="meta">${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
+        <p class="meta">${CJB.catLabel(j)} · ${CJB.empLabel(j.employmentType)} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
         <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}${j.publishedAt ? ` · Published ${date(j.publishedAt)}` : ''}${j.deadline ? ` · Closes ${date(j.deadline)}` : ''}${j.startDate ? ` · Starts ${date(j.startDate)}${j.showStartDate ? '' : ' (hidden)'}` : ''}</p>
         ${j.moderationNote ? raw(html`<p class="note">Note from our team: ${j.moderationNote}</p>`) : ''}
         <div class="ractions"><a class="btn line sm" href="#applications?job=${j.id}">Applicants</a>${j.status === 'published' ? raw(html`<a class="btn line sm" href="#recommended?job=${j.id}">Recommended candidates</a>`) : ''}<a class="btn line sm" href="#post?edit=${j.id}">Edit</a>

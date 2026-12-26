@@ -56,6 +56,9 @@ export async function searchOrigin(q, fallback = null) {
     if (!z) throw badRequest("We couldn't find that ZIP code.", { zip: "We couldn't find that ZIP code." });
     return { lat: z.lat, lng: z.lng, label: `${z.city}, ${z.state} ${z.zip}` };
   }
+  // A state (and city) chosen in the location filter: start from the city's centre, or the state's.
+  const place = await placeOrigin(q);
+  if (place) return place;
   if (fallback) return fallback;
   throw badRequest('Enter a ZIP code or share your location to search nearby.', { zip: 'Enter a ZIP code.' });
 }
@@ -65,4 +68,39 @@ export async function searchRadius(q) {
   const r = q.radius == null || q.radius === '' ? map.default_radius : Number(q.radius);
   if (!(r > 0)) throw badRequest('Choose a search radius.');
   return Math.min(r, map.max_radius);
+}
+
+/** The 50 states, DC and Puerto Rico, for the location filter. */
+export const US_STATES = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware',
+  DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa',
+  KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota',
+  MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey',
+  NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon',
+  PA: 'Pennsylvania', PR: 'Puerto Rico', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas',
+  UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+};
+
+/** ?state=XX and optional ?city=Name, checked: { state, city } or null. */
+export function placeFilter(q) {
+  const state = String(q.state || '').toUpperCase();
+  if (!US_STATES[state]) return null;
+  const city = String(q.city || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  return { state, city: city || null };
+}
+
+/** The centre of a chosen city (its most central ZIP) or state, as a search origin. */
+export async function placeOrigin(q) {
+  const f = placeFilter(q);
+  if (!f) return null;
+  if (f.city) {
+    const c = await db.website.one(
+      `WITH c AS (SELECT zip, city, state, lat, lng FROM zip_codes WHERE state=$1 AND lower(city)=lower($2)), m AS (SELECT avg(lat) AS lat, avg(lng) AS lng FROM c)
+       SELECT c.* FROM c, m ORDER BY (c.lat-m.lat)^2 + (c.lng-m.lng)^2 LIMIT 1`, [f.state, f.city]);
+    if (!c) throw badRequest(`We couldn't find ${f.city} in ${US_STATES[f.state]}.`, { city: 'Pick a city from the list.' });
+    return { lat: c.lat, lng: c.lng, label: `${c.city}, ${c.state}`, place: f };
+  }
+  const s = await db.website.one('SELECT avg(lat) AS lat, avg(lng) AS lng FROM zip_codes WHERE state=$1', [f.state]);
+  if (s?.lat == null) throw badRequest('That state is not in our ZIP code list.');
+  return { lat: s.lat, lng: s.lng, label: US_STATES[f.state], place: f };
 }

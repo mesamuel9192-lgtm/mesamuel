@@ -655,10 +655,27 @@
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
-        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}">Run next</button>`) : ''}</td></tr>`;
+        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
+
+      // Care jobs from the CareJobs.Now feed: fetched by this server once a day, or now with the button.
+      const careFeedPanel = cf => {
+        if (!cf?.installed) return '<section class="panel"><p class="muted">The CareJobs.Now feed is not set up yet: run the database migrations.</p></section>';
+        const last = cf.lastRun, ok = cf.lastSuccessfulRun;
+        const status = cf.running ? '<span class="pill amber">Fetching now...</span>' : last ? badge(last.status === 'success' ? 'accepted' : last.status === 'failed' ? 'rejected' : 'under_review', last.status) : '';
+        return html`<section class="panel" id="carejobs">${raw(panelHead('collector', 'Care jobs feed (CareJobs.Now)', 'Caregiver, Home Health Aide, CNA, Personal Care Assistant, Direct Support Professional, Nursing Assistant, Housekeeper and Companion Caregiver jobs from the free CareJobs.Now XML feed. Read automatically once a day; listings no longer in the feed are closed.',
+            html`<button type="button" class="btn main sm" id="cj-fetch" ${cf.running || !cf.enabled ? raw('disabled') : ''}>${cf.running ? 'Fetching...' : 'Fetch Care Jobs Now'}</button>`))}
+          <div class="kpis">${raw(kpi('Last successful fetch', cf.lastSuccessAt ? dateTime(cf.lastSuccessAt) : 'Not yet', cf.feedBuiltAt ? `Feed file built ${dateTime(cf.feedBuiltAt)}` : 'Feed rebuilt each morning (US time)', 'clock'))}
+            ${raw(kpi('Imported in that fetch', ok ? num(ok.created + ok.updated) : '0', ok ? `${num(ok.created)} new, ${num(ok.updated)} updated, ${num(ok.unchanged)} unchanged, ${num(ok.closed)} closed` : 'No successful fetch yet', 'collector'))}
+            ${raw(kpi('Open care jobs', num(cf.openJobs), 'Shown in Care Jobs on the site', 'jobs'))}</div>
+          <p>Last run: ${raw(status)} ${last ? raw(html`<small class="muted">${last.trigger === 'manual' ? 'by an admin' : 'scheduled'} · ${dateTime(last.startedAt)}${last.finishedAt ? ` to ${dateTime(last.finishedAt)}` : ''}</small>`) : 'never'}</p>
+          ${last?.message ? raw(html`<p class="muted small">${last.message}</p>`) : ''}${cf.lastError && last?.status !== 'success' ? raw(html`<p class="err">${cf.lastError}</p>`) : ''}
+          ${raw(table(['Care job type', 'Open jobs'], cf.byType.map(t => html`<tr><td>${t.name}</td><td class="num">${num(t.count)}</td></tr>`)))}
+          <p class="hint">Rules from carejobs.now/job-feed: every listing links to the page the feed gives, pay is shown as stated with CareJobs.Now named as its source, the file is read about once a day and is never passed on. A fetch reads about 1 GB and takes one to three minutes; when the file has not changed since the last fetch, nothing is downloaded.</p></section>`;
+      };
 
       if (tab === 'overview') {
-        main.innerHTML = head + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+        const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
+        main.innerHTML = head + careFeedPanel(cf) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
           `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
           `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
@@ -767,8 +784,24 @@
       }
       wire({
         '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
-        '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast('This source runs first at the next collector run.'); }),
+        '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast(b.dataset.feed ? 'Fetching care jobs now. The result shows on the Overview tab.' : 'This source runs first at the next collector run.'); }),
       });
+      // "Fetch Care Jobs Now": starts the fetch, then refreshes the panel every 5 seconds until it ends.
+      const fetchBtn = $('#cj-fetch');
+      const poll = async () => {
+        if (!$('#carejobs')) return;   // left the page
+        const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
+        if (!cf || !$('#carejobs')) return;
+        $('#carejobs').outerHTML = careFeedPanel(cf);
+        const b = $('#cj-fetch'); if (b) b.addEventListener('click', start);
+        if (cf.running) setTimeout(poll, 5000);
+        else if (cf.lastRun) toast(cf.lastRun.status === 'success' ? `Care jobs fetched: ${num(cf.lastRun.created)} new, ${num(cf.lastRun.updated)} updated, ${num(cf.lastRun.closed)} closed.` : `Fetch ended: ${cf.lastRun.status}.`);
+      };
+      async function start(e) {
+        await act(e.currentTarget, async () => { await api.post('/api/admin/collector/carejobs/fetch'); toast('Fetching care jobs. This takes a few minutes; you can stay on this page.'); setTimeout(poll, 3000); });
+      }
+      if (fetchBtn) fetchBtn.addEventListener('click', start);
+      if ($('#carejobs') && $('#cj-fetch')?.disabled && $('#carejobs .pill.amber')) setTimeout(poll, 5000);
     },
 
     async vpn() {
@@ -850,7 +883,7 @@
   }
 
   const HEARD_LABEL = { search: 'Search engine', social: 'Social media', friend: 'Friend, family or coworker', job_site: 'Another job site', ad: 'Advertisement', employer: 'An employer or agency', other: 'Other' };
-const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
+const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
   const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
 
   /** Add or edit a collection source. */

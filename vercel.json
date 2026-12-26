@@ -6,10 +6,10 @@
   "outputDirectory": "vercel-static",
   "functions": {
     "api/index.js": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "includeFiles": "{site/**,admin-app/**,server/openapi.yaml,server/certs/**,server/node_modules/leaflet/dist/**,server/node_modules/swagger-ui-dist/**}"
     }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
-  "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 7 * * *" }]
+  "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 7 * * *" }, { "path": "/api/cron/carejobs", "schedule": "30 10 * * *" }]
 }

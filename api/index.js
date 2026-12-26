@@ -22,8 +22,11 @@ function load() {
       const { createApp, createAdminApp } = await import('../server/src/app.js');
       const { runMaintenance } = await import('../server/src/maintenance.js');
       const { runAlerts } = await import('../server/src/services/alerts.js');
+      const { runCareFeed } = await import('../server/src/services/careFeed.js');
       const app = config.serve === 'admin' ? createAdminApp() : createApp();
-      const jobs = { '/api/cron/maintenance': runMaintenance, '/api/cron/alerts': runAlerts };
+      // Care jobs feed: once a day (CareJobs.Now rebuilds the file each morning, US time). Stops before the 300 s limit.
+      const careFeed = () => runCareFeed({ trigger: 'schedule', deadlineMs: 270_000 });
+      const jobs = { '/api/cron/maintenance': runMaintenance, '/api/cron/alerts': runAlerts, '/api/cron/carejobs': careFeed };
       return (req, res) => { const job = jobs[req.url.split('?')[0]]; return job ? cron(req, res, config, job) : app(req, res); };
     } catch (e) {
       console.error(`[startup] ${e?.stack || e}`);
@@ -40,8 +43,9 @@ function notConfigured(_req, res) {
   res.end('This site is not configured yet. The owner can find the reason in the Vercel project logs (search for "[startup]").');
 }
 
-/** Background jobs, called with CRON_SECRET: maintenance (daily, Vercel Cron) and alerts / reminders (every 10 minutes, GitHub Actions). */
-async function cron(req, res, config, runMaintenance) {
+/** Background jobs, called with CRON_SECRET: maintenance and the care jobs feed (daily, Vercel Cron) and alerts / reminders (every 10 minutes, GitHub Actions). */
+async function cron(req, res, config, runJob) {
+  const name = req.url.split('?')[0].replace('/api/cron/', '');
   const send = (status, body) => {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json');
@@ -53,12 +57,12 @@ async function cron(req, res, config, runMaintenance) {
   const ok = config.cronSecret && crypto.timingSafeEqual(digest(req.headers.authorization || ''), digest(`Bearer ${config.cronSecret}`));
   if (!ok) return send(401, { error: 'Not authorized.' });
   try {
-    const result = await runMaintenance();
-    console.log('[cron] maintenance', JSON.stringify(result));
+    const result = await runJob();
+    console.log(`[cron] ${name}`, JSON.stringify(result));
     send(200, { ok: true, result });
   } catch (e) {
-    console.error('[cron] maintenance failed', e);
-    send(500, { error: 'Maintenance failed.' });
+    console.error(`[cron] ${name} failed`, e);
+    send(500, { error: `${name} failed.` });
   }
 }
 

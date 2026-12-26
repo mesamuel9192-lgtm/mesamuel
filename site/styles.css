@@ -1505,3 +1505,6 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 .tpl-pick{margin-bottom:16px}
 .tpl-pick .field{max-width:420px}
 #alf > .btn.main,#remf > .btn.main{margin-top:12px}
+
+/* Pay from a job feed: the source is named with a link (CareJobs.Now asks for this) */
+.pay-credit{font-size:12.5px;color:var(--soft)}.pay-credit a{color:var(--link);text-decoration:underline}

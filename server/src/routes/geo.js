@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { config } from '../config.js';
+import { US_STATES } from '../services/geo.js';
+import { CARE_JOB_TYPES } from '../services/careFeed.js';
 
 /**
  * GET /api/geo/ip: the visitor's approximate area, from their IP address (home page, ZIP suggestions, dishwashing jobs).
@@ -65,6 +67,30 @@ r.get('/geo/zip/:zip', async (req, res) => {
   if (!/^\d{5}$/.test(req.params.zip)) return res.json({ found: false });
   const z = await db.website.one('SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=$1', [req.params.zip]);
   res.json(z ? { found: true, ...z } : { found: false });
+});
+
+/** GET /api/geo/states: the states for the location filter. */
+r.get('/geo/states', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.json({ results: Object.entries(US_STATES).map(([code, name]) => ({ code, name })) });
+});
+
+/** GET /api/geo/cities?state=XX&q=par: city names in a state (public ZIP reference data), for the city filter. */
+r.get('/geo/cities', async (req, res) => {
+  const state = String(req.query.state || '').toUpperCase();
+  if (!US_STATES[state]) return res.json({ results: [] });
+  const q = String(req.query.q || '').trim().slice(0, 40).replace(/[%_\\]/g, '');
+  const rows = await db.website.many(
+    `SELECT min(city) AS city FROM zip_codes WHERE state=$1 AND ($2 = '' OR lower(city) LIKE lower($2) || '%')
+      GROUP BY lower(city) ORDER BY count(*) DESC, 1 LIMIT 25`, [state, q]);
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json({ results: rows.map(x => x.city) });
+});
+
+/** GET /api/care-job-types: the care job types for the Care Jobs filter. */
+r.get('/care-job-types', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.json({ results: Object.entries(CARE_JOB_TYPES).map(([slug, name]) => ({ slug, name })) });
 });
 
 function nearestZip(lat, lng) {

@@ -12,6 +12,9 @@ import { requirePermission, requireSuperAdmin } from '../middleware/auth.js';
 import { audit } from '../services/audit.js';
 import { sourceUrl } from '../services/externalJobs.js';
 import { checkBoard, BOARD_TERMS } from '../services/boardCheck.js';
+import { runCareFeed, careFeedStatus } from '../services/careFeed.js';
+import { background } from '../lib/background.js';
+import { config } from '../config.js';
 
 const r = Router();
 const em = db.employer;
@@ -156,8 +159,34 @@ r.put('/sources/:id', async (req, res) => {
   res.json({ source: row });
 });
 
+// ---------- Care jobs feed (CareJobs.Now) ----------
+/** Last successful fetch, the last run's counts and the open care jobs by type. */
+r.get('/carejobs', async (_req, res) => {
+  res.json(await careFeedStatus());
+});
+
+/**
+ * "Fetch Care Jobs Now": starts a fetch in the background (it can take a few minutes) and answers at once; the page
+ * then asks for /carejobs until the run has finished. Only one fetch runs at a time.
+ */
+r.post('/carejobs/fetch', async (req, res) => {
+  const now = await careFeedStatus();
+  if (!now.installed) throw badRequest('The CareJobs.Now source is missing. Run the database migrations.');
+  if (now.running) throw conflict('A fetch is already running. Its result will show here when it ends.');
+  await audit(req, 'collector.carejobs_fetch', 'job_source', String(now.sourceId));
+  background(() => runCareFeed({ trigger: 'manual', deadlineMs: config.onVercel ? 270_000 : null }), 'care jobs fetch');
+  res.status(202).json({ ok: true, started: true });
+});
+
 /** Run a source at the next collector run (the collector runs on a schedule; see collector/README.md). */
 r.post('/sources/:id/run', async (req, res) => {
+  const feed = await em.one("SELECT id FROM job_sources WHERE id=$1 AND kind='xml_feed' AND enabled", [Number(req.params.id) || 0]);
+  if (feed) {
+    // The care jobs feed is read by this server, not the Python collector.
+    await audit(req, 'collector.carejobs_fetch', 'job_source', String(feed.id));
+    background(() => runCareFeed({ trigger: 'manual', deadlineMs: config.onVercel ? 270_000 : null }), 'care jobs fetch');
+    return res.json({ ok: true, started: true });
+  }
   const row = await em.one("UPDATE job_sources SET next_run_at=now(), consecutive_failures=0, updated_at=now() WHERE id=$1 AND enabled RETURNING id, name", [Number(req.params.id) || 0]);
   if (!row) throw notFound('Enabled source not found.');
   await em.query(`UPDATE collection_settings SET value = jsonb_set(value, '{run_requested_at}', to_jsonb(now())), updated_at=now() WHERE key='collection'`);

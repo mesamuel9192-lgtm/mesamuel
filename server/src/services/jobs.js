@@ -8,7 +8,8 @@
  */
 import { db } from '../db.js';
 import { config } from '../config.js';
-import { METERS_PER_MILE } from './geo.js';
+import { METERS_PER_MILE, placeFilter } from './geo.js';
+import { CARE_JOB_TYPES } from './careFeed.js';
 import { JOB_CARD_SQL, CAREGIVER_CARD_SQL, caregiverCard, attachRatings } from './present.js';
 import { scoreMatch, getWeights } from './matching.js';
 import { getSetting } from './settings.js';
@@ -47,13 +48,28 @@ export const getJobRow = id => em().one(`SELECT ${JOB_CARD_SQL}, j.moderation_no
 
 /** Published jobs (Employer project) near a point, with optional filters. */
 /** Family caregiving work: the Care Jobs section, kept out of Special Jobs. */
+const CARE_JOB_TYPE_SLUGS = Object.keys(CARE_JOB_TYPES);
 const FAMILY_CARE = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'tutoring'];
 /** Lowest listed pay per hour (yearly pay over 2,080 hours), or NULL when the job gives no pay. */
 const HOURLY_LOW = "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_min, j.pay_max)/2080 ELSE coalesce(j.pay_min, j.pay_max) END)";
 export async function searchJobs(q, { origin, radius, limit = 300, excludeAppliedBy = null }) {
   const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
-  const where = [OPEN_JOB, 'ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)'];
+  const where = [OPEN_JOB];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  // Location: a chosen state (and city) replaces the distance limit; otherwise jobs within the radius.
+  const place = placeFilter(q);
+  if (place) {
+    where.push('$3::float8 IS NOT NULL');   // the radius is not used here, but its parameter must still be typed
+    add('l.state = ?', place.state);
+    if (place.city) add('lower(l.city) = lower(?)', place.city);
+  } else where.push('ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)');
+  // Care job types (Caregiver, CNA, Home Health Aide...), set from the listing's own title.
+  const careTypes = [].concat(q.careJobType || []).flatMap(c => String(c).split(',')).filter(c => CARE_JOB_TYPE_SLUGS.includes(c));
+  // Housekeeper also covers housekeeping jobs posted here (the same work; the feed itself has none).
+  if (careTypes.length) {
+    params.push(careTypes);
+    where.push(`(j.care_job_type = ANY($${params.length}) OR ('housekeeper' = ANY($${params.length}) AND j.source_type = 'employer' AND j.care_category = 'housekeeping'))`);
+  }
   const cats = [].concat(q.category || []).flatMap(c => String(c).split(',')).filter(c => CARE_CATEGORIES.includes(c));
   if (cats.length) add('j.care_category = ANY(?)', cats);
   // Marketplace filters: job category, where the job comes from, how recent, experience level.
@@ -81,8 +97,9 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites);
   // family care jobs stay out. Care Jobs: caregiving jobs posted here only.
   const special = q.special === '1' || q.special === 'true';
-  if (special) where.push(`j.category IS NOT NULL AND NOT (j.source_type = 'employer' AND j.care_category::text = ANY('{${FAMILY_CARE.join(',')}}'::text[]))`);
-  if (q.care === '1' || q.care === 'true') where.push(`j.source_type = 'employer' AND j.care_category::text = ANY('{${[...FAMILY_CARE, 'housekeeping'].join(',')}}'::text[])`);
+  if (special) where.push(`j.category IS NOT NULL AND j.care_job_type IS NULL AND NOT (j.source_type = 'employer' AND j.care_category::text = ANY('{${FAMILY_CARE.join(',')}}'::text[]))`);
+  // Care Jobs: caregiving jobs posted here, and caregiving jobs from the CareJobs.Now feed (care job type set).
+  if (q.care === '1' || q.care === 'true') where.push(`((j.source_type = 'employer' AND j.care_category::text = ANY('{${[...FAMILY_CARE, 'housekeeping'].join(',')}}'::text[])) OR j.care_job_type IS NOT NULL)`);
   // Pay cap (hourly; yearly pay / 2080), only when the searcher picks one: hides jobs whose listed pay starts above
   // it. Jobs without pay stay.
   // payMax=unlisted: only the jobs that don't show pay (the site lists them apart from jobs with pay).

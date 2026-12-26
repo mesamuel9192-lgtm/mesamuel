@@ -57,10 +57,29 @@ export const JOB_CARD_SQL = `
   j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
   j.entry_level, j.experience_required, j.education_required, j.skilled_trade, j.is_remote,
   j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
-  src.name AS source_name, src.kind AS source_kind`;
+  src.name AS source_name, src.kind AS source_kind, src.config->>'url' AS source_site,
+  j.care_job_type, j.salary_text, j.salary_period, j.salary_min, j.salary_max, j.salary_currency`;
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
-const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow' };
+const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'Job feed' };
+const CARE_JOB_TYPE_NAMES = { caregiver: 'Caregiver', 'home-health-aide': 'Home Health Aide', cna: 'CNA', 'personal-care-assistant': 'Personal Care Assistant',
+  'direct-support-professional': 'Direct Support Professional', 'nursing-assistant': 'Nursing Assistant', housekeeper: 'Housekeeper', 'companion-caregiver': 'Companion Caregiver' };
+/** Pay exactly as a feed listing states it, with the source to credit (CareJobs.Now asks for a named, linked source). */
+const PERIOD_WORD = { hour: '/hr', day: '/day', week: '/wk', month: '/mo', year: '/yr' };
+const dollars = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+/** Pay for display. Feed listings carry the pay text exactly as stated and the source to name with it. */
+function payOut(r) {
+  const out = { min: r.pay_min, max: r.pay_max, unit: r.pay_unit };
+  if (r.source_kind !== 'xml_feed') return out;
+  const lo = r.salary_min != null ? Number(r.salary_min) : null, hi = r.salary_max != null ? Number(r.salary_max) : null;
+  const built = lo != null || hi != null ? `${lo != null && hi != null && lo !== hi ? `${dollars(lo)}-${dollars(hi)}` : dollars(hi ?? lo)}${PERIOD_WORD[r.salary_period] || ''}` : null;
+  const text = r.salary_text || built;
+  return text ? { ...out, text, source: r.source_name, sourceUrl: r.source_site || null } : out;
+}
+const statedPay = r => (r.salary_text || r.salary_min != null || r.salary_max != null) ? {
+  text: r.salary_text || null, min: r.salary_min != null ? Number(r.salary_min) : null, max: r.salary_max != null ? Number(r.salary_max) : null,
+  period: r.salary_period || null, currency: r.salary_currency || 'USD', source: r.source_name, sourceUrl: r.source_site || null,
+} : null;
 
 export function jobCard(r, { full = false } = {}) {
   const card = {
@@ -68,6 +87,8 @@ export function jobCard(r, { full = false } = {}) {
     title: r.title,
     careCategory: r.care_category,
     category: r.category ? { slug: r.category, name: r.category_name } : null,
+    // Caregiver, CNA, Home Health Aide... (care jobs from the CareJobs.Now feed, from the listing's own title).
+    careJobType: r.care_job_type ? { slug: r.care_job_type, name: CARE_JOB_TYPE_NAMES[r.care_job_type] || r.care_job_type } : null,
     // Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site).
     sourceType: r.source_type || 'employer',
     applicationType: r.application_type || 'internal',
@@ -78,13 +99,15 @@ export function jobCard(r, { full = false } = {}) {
       applyUrl: `/api/jobs/${r.id}/apply-external`,
       applyDomain: host(r.application_url),
       originalUrl: r.original_job_url,
-      // Remote OK's terms ask for a followed link back to its job page, naming Remote OK as the source.
-      followOriginal: r.source_kind === 'remoteok',
+      // Remote OK's terms ask for a followed link back to its job page, naming Remote OK as the source;
+      // CareJobs.Now asks that each listing links to the url its feed gives.
+      followOriginal: r.source_kind === 'remoteok' || r.source_kind === 'xml_feed',
+      sourceSite: r.source_site || null,
       postedAt: r.posted_at,
       lastVerifiedAt: r.last_verified_at,
       status: r.listing_status,
     } : null,
-    employer: r.source_type === 'aggregated' ? { id: null, name: r.company_name, type: 'external', logoUrl: companyDomain(r.application_url, r.original_job_url) ? `/api/jobs/${r.id}/logo` : null, verified: false } : {
+    employer: r.source_type === 'aggregated' ? { id: null, name: r.company_name, type: 'external', logoUrl: r.source_kind !== 'xml_feed' && companyDomain(r.application_url, r.original_job_url) ? `/api/jobs/${r.id}/logo` : null, verified: false } : {
       id: r.employer_id,
       name: r.org_name || displayName(r.emp_first, r.emp_last),
       type: r.org_type,
@@ -96,8 +119,10 @@ export function jobCard(r, { full = false } = {}) {
     imageUrl: r.image_url ? `/api/jobs/${r.id}/image` : (r.source_type === 'aggregated' ? null : fileUrl('employer', r.logo_file_id)),
     mapPoint: r.public_lat != null ? { lat: r.public_lat, lng: r.public_lng, approximate: true } : null,
     distanceMiles: round1(r.distance_miles),
-    pay: { min: r.pay_min, max: r.pay_max, unit: r.pay_unit },
-    employmentType: r.employment_type,
+    pay: payOut(r),
+    // Feed listings: the pay as the listing states it (also weekly or monthly pay, which the pay figures above leave out).
+    statedPay: r.source_kind === 'xml_feed' ? statedPay(r) : null,
+    employmentType: r.employment_type === 'not_stated' ? null : r.employment_type,
     // What the listing itself says (null = it does not say). Set by the collector for collected jobs.
     requirements: {
       entryLevel: !!r.entry_level,
