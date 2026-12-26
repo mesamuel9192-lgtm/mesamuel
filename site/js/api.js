@@ -358,7 +358,7 @@
     const box = map.getContainer();
     const hint = document.createElement('div');
     hint.className = 'map-hint'; hint.hidden = true;
-    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Use \u2318 + scroll to zoom the map' : 'Use Ctrl + scroll to zoom the map';
+    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Use \u2318 + scroll to zoom the map' : 'Use Ctrl + scroll to zoom the map (or + and − keys)';
     box.appendChild(hint);
     let t;
     box.addEventListener('wheel', e => {
@@ -369,6 +369,19 @@
         hint.hidden = true;
       } else { hint.hidden = false; clearTimeout(t); t = setTimeout(() => (hint.hidden = true), 1200); }
     }, { passive: false });
+    // Keys while the pointer is over the map (no click needed): + / - zoom, arrow keys move. Typing in a box is left alone.
+    let over = false;
+    box.addEventListener('pointerenter', () => (over = true));
+    box.addEventListener('pointerleave', () => (over = false));
+    document.addEventListener('keydown', e => {
+      if (!over || !box.isConnected || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const step = 120, move = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[e.key];
+      if (e.key === '+' || e.key === '=') map.zoomIn();
+      else if (e.key === '-' || e.key === '_') map.zoomOut();
+      else if (move) map.panBy(move);
+      else return;
+      e.preventDefault();
+    });
   }
 
   function leafletMap(el) {

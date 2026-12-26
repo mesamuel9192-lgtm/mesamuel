@@ -67,6 +67,19 @@
         hint.hidden = false; clearTimeout(t); t = setTimeout(() => (hint.hidden = true), 1200);
       }
     }, { passive: false });
+    // Keys while the pointer is over the map (no click needed): + / - zoom, arrow keys move. Typing in a box is left alone.
+    let over = false;
+    box.addEventListener('pointerenter', () => (over = true));
+    box.addEventListener('pointerleave', () => (over = false));
+    document.addEventListener('keydown', e => {
+      if (!over || !box.isConnected || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const step = 120, move = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[e.key];
+      if (e.key === '+' || e.key === '=') map.zoomIn();
+      else if (e.key === '-' || e.key === '_') map.zoomOut();
+      else if (move) map.panBy(move);
+      else return;
+      e.preventDefault();
+    });
   }
 
   /** After approving, rejecting or closing an item: show the result in its row or card right away, and in a list
