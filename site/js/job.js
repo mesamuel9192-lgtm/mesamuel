@@ -152,7 +152,7 @@
     location.href = `/dashboard#messages?c=${r.conversationId}`;
   });
   dialogForm($('#report-dialog'), async f => {
-    await api.post('/api/reports', { targetType: 'job', targetId: id, reason: f.elements.reason.value, details: f.elements.details.value.trim() || undefined });
+    await api.post('/api/reports', { targetType: 'job', targetId: id, reason: f.elements.reason.value, details: f.elements.details.value.trim() });
     f.reset(); toast('Thanks. Our team will review this job.');
   });
   load().then(j => (job = j));

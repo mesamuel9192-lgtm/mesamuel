@@ -976,7 +976,8 @@ r.get('/analytics', async (_req, res) => {
                    (SELECT count(*) FROM subscriptions WHERE plan='paid' AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now()))::int AS paid_employers`),
     A.one(`SELECT (SELECT count(*) FROM fraud_alerts WHERE status IN ('open','acknowledged'))::int AS open_alerts,
                   (SELECT count(*) FROM accounts WHERE risk_score >= 70 AND state='active')::int AS high_risk,
-                  (SELECT count(*) FROM reports WHERE status IN ('open','reviewing'))::int AS open_reports`),
+                  -- New reports nobody has looked at yet (the Open tab). A report marked Reviewing has been seen.
+                  (SELECT count(*) FROM reports WHERE status='open')::int AS open_reports`),
   ]);
   res.json({
     users: accounts, jobs, applications: apps, totals: { ...totals, ...risk },

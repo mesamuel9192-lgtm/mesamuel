@@ -3,7 +3,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from 'otplib';
-import { db, closeAll, dbAvailable, resetDb, client, adminClient } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp } from './helpers.js';
 import { hashPassword } from '../src/lib/crypto.js';
 import { runCareFeed, mapJob, careJobType, field, careFeedStatus, FEED_URL } from '../src/services/careFeed.js';
 
@@ -191,6 +191,36 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal((await c.get('/api/geo/states')).body.results.length, 52);
     assert.deepEqual((await c.get('/api/geo/cities?state=IL&q=ev')).body.results, ['Evanston']);
     assert.equal((await c.get('/api/care-job-types')).body.results.length, 8);
+  });
+
+  test('a job seeker applies to a feed job on CareJobs.Now, not here, and can report it with a message', async () => {
+    const seeker = await signUp('caregiver');
+    const job = (await seeker.get('/api/jobs/nearby?care=1&zip=60614&radius=25&careJobType=cna')).body.results[0];
+    assert.equal(job.applicationType, 'external');
+    const applied = await seeker.post(`/api/jobs/${job.id}/apply`, { coverNote: 'I am interested' });
+    assert.equal(applied.status, 400, 'our own application form is not used for listings from other sites');
+    assert.equal((await seeker.post('/api/reports', { targetType: 'job', targetId: job.id, reason: 'scam' })).status, 400, 'a message is required');
+    const rep = await seeker.post('/api/reports', { targetType: 'job', targetId: job.id, reason: 'scam', details: 'The listing asks for a fee to apply.' });
+    assert.equal(rep.status, 201, JSON.stringify(rep.body));
+    const saved = await db.admin.one("SELECT reported_account_id, details FROM reports WHERE target_type='job' AND target_id=$1", [job.id]);
+    assert.equal(saved.reported_account_id, null);
+    assert.equal(saved.details, 'The listing asks for a fee to apply.');
+    assert.equal((await seeker.post('/api/reports', { targetType: 'job', targetId: 'not-a-job', reason: 'scam', details: 'Something is wrong here.' })).status, 404);
+
+    // The admin bell counts new reports only: once marked Reviewing, the report stops ringing it.
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','rp'),('::1/128','rp6') ON CONFLICT DO NOTHING");
+    await db.admin.query("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('super_admin','R','P','rp-super@example.com',$1)", [await hashPassword('AdminPassword1')]);
+    const a = adminClient();
+    const s1 = a.remember(await a.post('/api/admin/auth/login', { email: 'rp-super@example.com', password: 'AdminPassword1' }));
+    assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+    assert.equal((await a.get('/api/admin/analytics')).body.totals.open_reports, 1);
+    const open = await a.get('/api/admin/reports?status=open');
+    assert.equal(open.body.results.length, 1);
+    assert.equal(open.body.results[0].details, 'The listing asks for a fee to apply.');
+    assert.equal((await a.post(`/api/admin/reports/${open.body.results[0].id}`, { status: 'reviewing' })).status, 200);
+    assert.equal((await a.get('/api/admin/analytics')).body.totals.open_reports, 0);
+    assert.equal((await a.get('/api/admin/reports?status=open')).body.results.length, 0);
+    assert.equal((await a.get('/api/admin/reports?status=reviewing')).body.results.length, 1);
   });
 
   test('"Fetch Care Jobs Now": admins with job collection access only; it shows the last successful fetch and counts', async () => {

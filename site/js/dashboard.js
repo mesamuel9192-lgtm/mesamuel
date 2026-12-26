@@ -381,8 +381,8 @@
   };
 
   function reportDlg(type, id) {
-    openDlg(html`<form novalidate><h2>Report</h2>${raw(field('reason', 'Reason', select('reason', [['harassment', 'Harassment'], ['scam', 'Scam'], ['inappropriate', 'Inappropriate'], ['safety', 'Safety concern'], ['discrimination', 'Discrimination'], ['other', 'Something else']])))}${raw(field('details', 'Details (optional)', textarea('details', '', 3)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send report</button></div></form>`,
-      async f => { await api.post('/api/reports', { targetType: type, targetId: String(id), reason: f.elements.reason.value, details: f.elements.details.value || undefined }); toast('Thanks. Our team will review it.'); });
+    openDlg(html`<form novalidate><h2>Report</h2>${raw(field('reason', 'Reason', select('reason', [['harassment', 'Harassment'], ['scam', 'Scam'], ['inappropriate', 'Inappropriate'], ['safety', 'Safety concern'], ['discrimination', 'Discrimination'], ['other', 'Something else']])))}${raw(field('details', 'What happened? (at least 10 characters)', textarea('details', '', 3, 2000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send report</button></div></form>`,
+      async f => { await api.post('/api/reports', { targetType: type, targetId: String(id), reason: f.elements.reason.value, details: f.elements.details.value.trim() }); toast('Thanks. Our team will review it.'); });
   }
   const cgInterviewActions = i => (['requested', 'reschedule_requested'].includes(i.status) ? html`<button type="button" class="btn main sm" data-iv-respond="${i.id}:accept">Accept</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:propose">Suggest another time</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:decline">Decline</button>`
     : i.status === 'scheduled' ? html`<button type="button" class="btn line sm" data-iv-respond="${i.id}:propose">Ask to reschedule</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:decline">Cancel</button>` : '');
@@ -448,9 +448,7 @@
         ${raw(lookPanel(look))}</section>`;
       if (r.needsLocation) { main.innerHTML = hero + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Add my ZIP code</a>'); wireBoard(q); return; }
       const sum = html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}${quick[0] ? ` · ${quick[1]}` : ''}. Jobs marked "From the web" are applied to on the employer's own site.</p>`;
-      const actions = j => (j.sourceType === 'aggregated'
-        ? html`<a class="btn main sm" href="/job?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`
-        : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`);
+      const actions = j => jobButtons(j);
       const none = empty('No jobs match here yet.', '<a class="btn line" href="#home?radius=100">Search 100 miles</a>');
       let body; const apart = q.get('payMax') !== 'unlisted';
       if (!r.results.length) body = none;
@@ -564,7 +562,7 @@
       main.innerHTML = h2(title, radiusPicker(r.radius, sec, cat === 'all' ? '1' : '')) + catChips(cat, sec) +
         html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}, ranked for you by distance, skills, experience, availability and start date, and certifications.</p>` +
         (!r.profileComplete ? html`<p class="note">Add your skills and weekly availability to your <a href="#profile">profile</a> for better matches.</p>` : '') +
-        (r.results.length ? splitView(r.results.map(j => jobTile(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of recommended jobs')
+        (r.results.length ? splitView(r.results.map(j => jobTile(j, jobButtons(j))).join(''), 'Map of recommended jobs')
           : empty('No matching jobs here yet.', `<a class="btn line" href="#${sec}?radius=50&cat=all">Widen the search</a>`));
       if (r.results.length) showJobs(r);
       wireRadius(sec);
@@ -589,7 +587,7 @@
         hashChips('dish', q, 'shift', [['', 'Any shift'], ...Object.entries(SHIFT_LABEL)], 'Shift') + '</div>' +
         html`<p class="muted rec-sum"><b>${r.total} dishwashing ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles, matched to your shifts, your area and your start date (${date(r.availableFrom)}). <a href="#profile">Change my times or start date</a></p>` +
         // The map is always there: jobs posted here, and restaurants nearby (Overture Maps open data) to ask about work.
-        splitView(r.results.length ? r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join('')
+        splitView(r.results.length ? r.results.map(j => dishCard(j, jobButtons(j, 'Apply now'))).join('')
           : empty('No restaurant has posted a dishwasher job here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'), 'Map of dishwashing jobs and restaurants').replace('class="rec-list"', 'class="rec-list one"');
       const areaZip = o.kind === 'ip' && ip ? ip.zip : r.profileArea.zip;
       // Jobs from other job sites (only sources whose terms allow showing them in an account), then restaurants.
@@ -860,6 +858,15 @@
     if (!t || user?.role !== 'caregiver') return;
     ev.preventDefault(); employerDlg(t.dataset.emp);
   });
+
+  // Buttons under a job: our own Apply form for jobs posted here; a listing from another job site is applied to
+  // on that site, so it gets "View and apply" (the job page links to the original listing).
+  function jobButtons(j, label = 'Apply') {
+    const save = html`<button type="button" class="btn line sm" data-save="${j.id}">Save</button>`;
+    return j.sourceType === 'aggregated' || (j.applicationType && j.applicationType !== 'internal')
+      ? html`<a class="btn main sm" href="/job?id=${j.id}">View and apply</a>` + save
+      : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">${label}</button><a class="btn line sm" href="/job?id=${j.id}">Details</a>` + save;
+  }
 
   // Job seeker applies to a job without leaving the dashboard.
   function applyDlg(btn) {

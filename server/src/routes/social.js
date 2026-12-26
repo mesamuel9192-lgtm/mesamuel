@@ -166,19 +166,22 @@ r.post('/reports', requireAuth, async (req, res) => {
     targetType: z.enum(['user', 'job', 'message']),
     targetId: z.string().min(1).max(64),
     reason: z.enum(['scam', 'harassment', 'inappropriate', 'fake_profile', 'safety', 'discrimination', 'other'], { message: 'Choose a reason.' }),
-    details: zText(2000).optional(),
+    details: zReqText(2000, 'Tell us what happened.').refine(s => s.length >= 10, 'Tell us a little more (at least 10 characters).'),
   }), req.body);
   // Work out which account is being reported, and check the reporter could see the thing they report.
-  let accountId = null, excerpt = null;
-  if (b.targetType === 'user') accountId = (await findMember(b.targetId))?.id;
-  else if (b.targetType === 'job') accountId = (await em.one('SELECT employer_id FROM jobs WHERE id=$1', [b.targetId]).catch(() => null))?.employer_id;
-  else {
+  // A listing from another job site has no employer account here: the report is about the listing itself.
+  let accountId = null, excerpt = null, found = false;
+  if (b.targetType === 'user') found = !!(accountId = (await findMember(b.targetId))?.id);
+  else if (b.targetType === 'job') {
+    const j = /^[0-9a-f-]{36}$/i.test(b.targetId) ? await em.one('SELECT employer_id FROM jobs WHERE id=$1', [b.targetId]) : null;
+    found = !!j; accountId = j?.employer_id ?? null;
+  } else {
     const m = await em.one('SELECT m.sender_id, m.body FROM messages m JOIN conversation_participants p ON p.conversation_id=m.conversation_id WHERE m.id=$1 AND p.user_id=$2 AND m.sender_id<>$2',
       [Number(b.targetId) || 0, req.user.id]);
-    accountId = m?.sender_id;
+    found = !!(accountId = m?.sender_id);
     excerpt = m?.body?.slice(0, 2000) ?? null;
   }
-  if (!accountId) throw notFound("We couldn't find what you're reporting.");
+  if (!found) throw notFound("We couldn't find what you're reporting.");
   const admin = db.admin;
   try {
     if (await admin.one("SELECT 1 FROM reports WHERE reporter_id=$1 AND target_type=$2 AND target_id=$3 AND status IN ('open','reviewing')", [req.user.id, b.targetType, b.targetId])) {
@@ -187,7 +190,7 @@ r.post('/reports', requireAuth, async (req, res) => {
     const rep = await admin.one(
       `INSERT INTO reports (reporter_id, reporter_role, target_type, target_id, reported_account_id, reason, details, message_excerpt)
        VALUES ($1,$2,$3,$4,(SELECT id FROM accounts WHERE id=$5),$6,$7,$8) RETURNING id`,
-      [req.user.id, req.user.role, b.targetType, b.targetId, accountId, b.reason, b.details || null, excerpt]);
+      [req.user.id, req.user.role, b.targetType, b.targetId, accountId, b.reason, b.details, excerpt]);
     await audit(req, 'report.create', 'report', String(rep.id), { targetType: b.targetType });
   } catch (e) {
     if (e instanceof HttpError) throw e;

@@ -630,7 +630,17 @@ describe('messaging', { skip }, () => {
   test('a message can be reported', async () => {
     const msgs = await cg.get(`/api/conversations/${convId}/messages`);
     const theirs = msgs.body.messages.find(m => !m.mine);
-    assert.equal((await cg.post('/api/reports', { targetType: 'message', targetId: String(theirs.id), reason: 'harassment' })).status, 201);
+    assert.equal((await cg.post('/api/reports', { targetType: 'message', targetId: String(theirs.id), reason: 'harassment', details: 'Rude messages after I said no.' })).status, 201);
+  });
+
+  test('a report needs a message', async () => {
+    const msgs = await cg.get(`/api/conversations/${convId}/messages`);
+    const theirs = msgs.body.messages.find(m => !m.mine);
+    for (const details of [undefined, '', '   ', 'bad']) {
+      const r = await cg.post('/api/reports', { targetType: 'message', targetId: String(theirs.id), reason: 'harassment', details });
+      assert.equal(r.status, 400);
+      assert.ok(r.body.fields?.details);
+    }
   });
 });
 

@@ -156,7 +156,7 @@
       can('collector.manage') ? api.get('/api/admin/collector').catch(() => null) : null,
     ]);
     const t = [];
-    if (a && can('reports.review') && a.totals.open_reports) t.push(['#reports', 'Open reports to review', a.totals.open_reports, 'reports']);
+    if (a && can('reports.review') && a.totals.open_reports) t.push(['#reports', 'New reports to review', a.totals.open_reports, 'reports']);
     if (a && can('fraud.review') && a.totals.open_alerts) t.push(['#fraud', 'Open fraud alerts', a.totals.open_alerts, 'fraud']);
     if (a && can('fraud.review') && a.totals.high_risk) t.push(['#fraud', 'High-risk accounts', a.totals.high_risk, 'security']);
     if (col && col.stats.held) t.push(['#collector?tab=listings&filter=held', 'External listings held for review', col.stats.held, 'collector']);
@@ -1105,8 +1105,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         ...openAccount,
         '[data-rep]': b => {
           const [id, s] = b.dataset.rep.split(':');
-          if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); });
-          reasonDlg(s === 'resolved' ? 'Resolve report' : 'Dismiss report', 'What was done (optional)', async note => { await api.post(`/api/admin/reports/${id}`, { status: s, resolutionNote: note || undefined }); route(); }, false);
+          if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); refreshTasks(); });
+          reasonDlg(s === 'resolved' ? 'Resolve report' : 'Dismiss report', 'What was done (optional)', async note => { await api.post(`/api/admin/reports/${id}`, { status: s, resolutionNote: note || undefined }); route(); refreshTasks(); }, false);
         },
       });
     },
