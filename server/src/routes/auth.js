@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import {
 import { hashPassword, verifyPassword, dummyVerify, sha256 } from '../lib/crypto.js';
 import { clientIp } from '../lib/ip.js';
 import { requestGeo } from '../lib/geo.js';
-import { createSession, destroySession, revokeAllSessions, requireAuth, USER_COOKIE } from '../middleware/auth.js';
+import { createSession, destroySession, revokeAllSessions, requireAuth, USER_COOKIE, isVerified } from '../middleware/auth.js';
 import { authLimiter, codeLimiter } from '../middleware/limits.js';
 import { sendEmailCode, sendPhoneCode, sendPasswordResetCode, checkCode } from '../services/verification.js';
 import { audit, securityEvent } from '../services/audit.js';
@@ -29,7 +30,7 @@ export function meResponse(u, csrf) {
     user: {
       id: u.id, role: u.role, status: u.status, firstName: u.first_name, lastName: u.last_name,
       email: u.email, phone: u.phone,
-      emailVerified: !!u.email_verified_at, phoneVerified: !!u.phone_verified_at,
+      emailVerified: !!u.email_verified_at, phoneVerified: !!u.phone_verified_at, verified: isVerified(u), phoneCodes: config.phoneCodes,
       preferredContact: u.preferred_contact, bestTimeToContact: u.best_time_to_contact,
       additionalContact: u.additional_contact, showEmail: u.show_email, showPhone: u.show_phone,
     },
@@ -212,7 +213,7 @@ r.get('/me', async (req, res) => {
 
 // ---------------------------------------------------------------- Email and phone verification
 async function afterVerified(req, u) {
-  if (u.email_verified_at && u.phone_verified_at) await emit(userDb(u.role), 'account_verified', { accountId: u.id });
+  if (isVerified(u)) await emit(userDb(u.role), 'account_verified', { accountId: u.id });
   return meResponse(u, req.session.csrf_token);
 }
 r.post('/verify/email/send', requireAuth, codeLimiter, async (req, res) => {
@@ -229,12 +230,14 @@ r.post('/verify/email', requireAuth, async (req, res) => {
   res.json(await afterVerified(req, await fullUser(u.role, u.id)));
 });
 r.post('/verify/phone/send', requireAuth, codeLimiter, async (req, res) => {
+  if (!config.phoneCodes) throw badRequest('Phone checks are not available yet. Your email is enough for now.');
   const u = await fullUser(req.user.role, req.user.id);
   if (u.phone_verified_at) return res.json({ ok: true, alreadyVerified: true });
   await sendPhoneCode(u);
   res.json({ ok: true });
 });
 r.post('/verify/phone', requireAuth, async (req, res) => {
+  if (!config.phoneCodes) throw badRequest('Phone checks are not available yet. Your email is enough for now.');
   const u = await fullUser(req.user.role, req.user.id);
   await checkCode(u, 'phone', req.body?.code, u.phone);
   await userDb(u.role).query('UPDATE users SET phone_verified_at=now() WHERE id=$1', [u.id]);

@@ -54,7 +54,7 @@
   const textarea = (name, value = '', rows = 4, max = 2000) => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}">${value ?? ''}</textarea>`;
   const select = (name, options, value) => html`<select class="field" id="f-${name}" name="${name}">${options.map(([v, l]) => raw(html`<option value="${v}" ${String(v) === String(value ?? '') ? raw('selected') : ''}>${l}</option>`))}</select>`;
   const checkedValues = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
-  const needVerified = () => (user.emailVerified && user.phoneVerified) ? '' : html`<p class="note">Verify your email and phone first. <a href="/verify">Verify now</a></p>`;
+  const needVerified = () => user.verified ? '' : html`<p class="note">Verify your ${user.phoneCodes ? 'email and phone' : 'email'} first. <a href="/verify">Verify now</a></p>`;
 
   function openDlg(content, onSubmit) {
     dlg.innerHTML = content;
@@ -125,7 +125,7 @@
     Object.assign($('#d-photo'), { src: photo[0], hidden: false });
     $('#d-lede').textContent = photo[1];
     if (!$('#d-settings')) $('#d-lede').insertAdjacentHTML('afterend', '<p><a class="btn line sm acct-btn" id="d-settings" href="#settings">' + CJB.GEAR_ICON + ' Account settings</a></p>');
-    $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
+    $('#verify-banner').hidden = !!user.verified;
     applyLook();
     nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
@@ -352,7 +352,7 @@
         <form class="card form-card" id="acct" novalidate><h3>Contact details</h3>
           <div class="grid2">${raw(field('firstName', 'First name', input('firstName', u.firstName, 'autocomplete="given-name"')))}${raw(field('lastName', 'Last name', input('lastName', u.lastName, 'autocomplete="family-name"')))}</div>
           <div class="grid2">${raw(field('email', raw(html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`), input('email', u.email, 'type="email"')))}
-          ${raw(field('phone', raw(html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`), input('phone', u.phone, 'type="tel"')))}</div>
+          ${raw(field('phone', raw(html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : u.phoneCodes ? '<a href="/verify">Not verified</a>' : '<span class="muted">Not checked yet</span>')}`), input('phone', u.phone, 'type="tel"')))}</div>
           <p class="hint">If you change your email or phone, we'll send a new code to verify it.</p>
           <div class="grid2">${raw(field('preferredContact', 'Best way to contact you', select('preferredContact', [['email', 'Email'], ['phone', 'Phone'], ['both', 'Both']], u.preferredContact)))}
           ${raw(field('bestTimeToContact', 'Best time to contact you', select('bestTimeToContact', [['', 'No preference'], ['Mornings', 'Mornings'], ['Afternoons', 'Afternoons'], ['Evenings', 'Evenings'], ['Weekends', 'Weekends'], ['Any time', 'Any time']], u.bestTimeToContact)))}</div>
@@ -371,7 +371,7 @@
         const v = Object.fromEntries(new FormData(f));
         const r = await api.patch('/api/auth/account', { firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || null, additionalContact: v.additionalContact || null, showEmail: !!v.showEmail, showPhone: !!v.showPhone });
         const contactChanged = r.user.email !== u.email || r.user.phone !== u.phone;
-        setMe(r.user); user = r.user; $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
+        setMe(r.user); user = r.user; $('#verify-banner').hidden = !!user.verified;
         toast(contactChanged ? 'Saved. Check for your new verification code.' : 'Contact details saved.');
         if (contactChanged) location.href = '/verify';
       });

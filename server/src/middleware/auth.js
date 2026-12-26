@@ -107,10 +107,12 @@ export const requireRole = (...roles) => (req, _res, next) => {
 };
 
 /** Posting, applying, inviting and messaging need a verified email and phone. */
+/** Verified: email, and phone too once phone codes are on (config.phoneCodes). */
+export const isVerified = u => !!u?.email_verified_at && (!!u.phone_verified_at || !config.phoneCodes);
 export const requireVerified = (req, _res, next) => {
   if (!req.user) return next(unauthorized());
-  if (!req.user.email_verified_at || !req.user.phone_verified_at) {
-    return next(new HttpError(403, 'Verify your email and phone number first.', { code: 'verification_required' }));
+  if (!isVerified(req.user)) {
+    return next(new HttpError(403, config.phoneCodes ? 'Verify your email and phone number first.' : 'Verify your email first.', { code: 'verification_required' }));
   }
   next();
 };

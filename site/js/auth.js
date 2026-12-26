@@ -117,12 +117,13 @@
       $('#email-target').textContent = user.email;
       $('#phone-target').textContent = user.phone;
       $('#email-box').classList.toggle('done', user.emailVerified);
+      $('#phone-box').hidden = !user.phoneCodes;   // no SMS yet: the email code is enough
       $('#phone-box').classList.toggle('done', user.phoneVerified);
       $('#email-form').hidden = user.emailVerified;
       $('#phone-form').hidden = user.phoneVerified;
       $('#email-ok').hidden = !user.emailVerified;
       $('#phone-ok').hidden = !user.phoneVerified;
-      $('#verify-done').hidden = !(user.emailVerified && user.phoneVerified);
+      $('#verify-done').hidden = !user.verified;
     };
     render(u);
     for (const kind of ['email', 'phone']) {
@@ -130,7 +131,7 @@
         const res = await api.post(`/api/auth/verify/${kind}`, { code: f.elements.code.value.trim() });
         setMe(res.user); render(res.user);
         toast(kind === 'email' ? 'Email verified.' : 'Phone number verified.');
-        if (res.user.emailVerified && res.user.phoneVerified) $('#verify-done a').focus();
+        if (res.user.verified) $('#verify-done a').focus();
       });
       $(`#${kind}-resend`).addEventListener('click', e => busy(e.currentTarget, async () => {
         try { await api.post(`/api/auth/verify/${kind}/send`); toast('A new code is on its way.'); } catch (err) { toast(err.message); }

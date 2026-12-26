@@ -4,6 +4,7 @@
  * and can be changed by a Super Admin. Scores only raise alerts for people to review: nothing is blocked automatically,
  * and no single indicator (a VPN, a shared IP) is treated as proof of anything.
  */
+import { config } from '../config.js';
 import { db, userDb } from '../db.js';
 import { lookupIp } from './ipintel.js';
 
@@ -63,7 +64,7 @@ export async function analyzeAccount(accountId, ip = null) {
     openReports: reports?.n || 0,
     messages24h: msgs?.n || 0,
     invitations24h: invites?.n || 0,
-    unverifiedOld: !!user && (!user.email_verified_at || !user.phone_verified_at) && Date.now() - new Date(user.created_at) > 7 * 86_400_000,
+    unverifiedOld: !!user && (!user.email_verified_at || (config.phoneCodes && !user.phone_verified_at)) && Date.now() - new Date(user.created_at) > 7 * 86_400_000,
   };
   const result = scoreRisk(facts, rules);
   const signals = {

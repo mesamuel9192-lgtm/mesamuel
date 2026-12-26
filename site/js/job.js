@@ -68,7 +68,7 @@
     $('#j-lede').textContent = `${job.employer.name}${job.location ? ` · ${job.location.city}, ${job.location.state} ${job.location.zip}` : ''}`;
 
     const isCaregiver = user?.role === 'caregiver';
-    const verified = user && user.emailVerified && user.phoneVerified;
+    const verified = !!user?.verified;
     const app = job.myApplication && job.myApplication.status !== 'withdrawn' ? job.myApplication : null;
     const ext = job.sourceType === 'aggregated' ? job.external : null;
     let action;

@@ -24,7 +24,7 @@ export const BLOCK_HOURS = 24;
 export const SIGNUP_COOKIE = 'cjb_signup';
 
 /** Whether the phone code is needed to finish sign-up (SIGNUP_PHONE_CODE=later: verify the phone after sign-up). */
-export const phoneCodeRequired = () => process.env.SIGNUP_PHONE_CODE !== 'later';
+export const phoneCodeRequired = () => config.phoneCodes;
 
 const tooMany = (msg) => new HttpError(429, msg);
 const hint = email => { const [u, d] = String(email).split('@'); return `${u.slice(0, 2)}***@${d || ''}`; };

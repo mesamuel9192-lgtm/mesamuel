@@ -156,7 +156,7 @@ export async function searchCaregivers(q, { origin, radius, limit = 200, categor
   if (q.availableBy) add('(p.share_availability AND (p.available_from IS NULL OR p.available_from <= ?::date))', q.availableBy);
   if (q.day && DAYS.includes(q.day)) add("(p.share_availability AND jsonb_exists(coalesce(p.availability->'days', p.availability), ?))", q.day);
   if (q.employmentType && EMPLOYMENT_TYPES.includes(q.employmentType)) add('? = ANY(p.employment_types)', q.employmentType);
-  if (q.verifiedOnly === 'true') where.push('u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL');
+  if (q.verifiedOnly === 'true') where.push(config.phoneCodes ? 'u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL' : 'u.email_verified_at IS NOT NULL');
   params.push(limit);
   const rows = await js().many(
     `SELECT ${CAREGIVER_CARD_SQL},

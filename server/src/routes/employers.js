@@ -1,8 +1,9 @@
+import { config } from '../config.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { parse, notFound, badRequest, conflict, tooMany, zText, zReqText, zZip, zEmail, zPhone } from '../lib/http.js';
-import { requireRole, requireVerified } from '../middleware/auth.js';
+import { requireRole, requireVerified, isVerified } from '../middleware/auth.js';
 import { createLocation } from '../services/geo.js';
 import { caregiverCard, jobCard, displayName } from '../services/present.js';
 import { upload, saveUpload, fileOut } from './files.js';
@@ -215,7 +216,7 @@ r.post('/caregiver/invitations/:id/respond', caregiverOnly, async (req, res) => 
     await em.query("UPDATE invitations SET status='expired' WHERE id=$1", [inv.id]);
     throw badRequest('This invitation has expired.');
   }
-  if (b.action === 'accept' && (!req.user.email_verified_at || !req.user.phone_verified_at)) throw badRequest('Verify your email and phone number before applying.');
+  if (b.action === 'accept' && !isVerified(req.user)) throw badRequest(config.phoneCodes ? 'Verify your email and phone number before applying.' : 'Verify your email before applying.');
   let applicationId = null;
   await em.tx(async c => {
     if (b.action === 'accept') {

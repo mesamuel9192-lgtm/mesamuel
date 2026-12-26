@@ -24,7 +24,7 @@
     $('#c-title').textContent = c.name;
     $('#c-lede').textContent = [c.headline, c.location && `${c.location.city}, ${c.location.state}`].filter(Boolean).join(' · ');
     const isEmployer = user?.role === 'employer';
-    const verified = user && user.emailVerified && user.phoneVerified;
+    const verified = !!user?.verified;
     // Resume: the server sends it only to employers allowed to see it (applied / invited, or the resume is public).
     const resumeCard = cg => {
       const files = cg.resumeFiles || [];
