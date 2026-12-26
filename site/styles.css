@@ -1294,11 +1294,16 @@ img.rv.in{scale:1}
 .hero-plain .gear{right:auto;left:50%;margin-left:calc(var(--g) / -2);--g:min(78vh,90vw)}
 /* Home hero photo (a job seeker searching local jobs); the gear train sits on the right, smaller */
 /* Home hero background: a slowly moving wall of photos of SkiledJob members (shared with their permission) */
-.member-wall{position:absolute;inset:0;z-index:-2;display:flex;gap:14px;padding:0 14px;overflow:hidden;background:#0f1b3d}
+.member-wall{position:absolute;inset:0;z-index:-2;display:flex;gap:14px;padding:0;margin:0 -10px;overflow:hidden;background:#0f1b3d}
 .mw-col{flex:1;min-width:0}
 .mw-track{display:flex;flex-direction:column;gap:14px;animation:mw-up var(--dur,70s) linear infinite;animation-delay:var(--delay,0s)}
 .mw-col.down .mw-track{animation-direction:reverse}
 .mw-track img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#1d2f6b}
+.mw-card{position:relative;margin:0;border-radius:18px;overflow:hidden;box-shadow:0 10px 24px rgb(0 0 0/.3)}
+.mw-card img{border-radius:0}
+.mw-card figcaption{position:absolute;left:10px;bottom:10px;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 20px);padding:6px 12px 6px 8px;border-radius:99px;background:#fff;color:#0f1b3d;font:700 13px/1.2 var(--body);white-space:nowrap;box-shadow:0 4px 12px rgb(0 0 0/.25)}
+.mw-card figcaption svg{flex:none;width:16px;height:16px;fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:560px){.mw-card figcaption{font-size:11px;left:6px;bottom:6px;padding:4px 8px 4px 6px}.mw-card figcaption svg{width:13px;height:13px}}
 .member-wall.paused .mw-track{animation-play-state:paused}
 @keyframes mw-up{to{transform:translateY(calc(-50% - 7px))}}
 @media(prefers-reduced-motion:reduce){.mw-track{animation:none}}

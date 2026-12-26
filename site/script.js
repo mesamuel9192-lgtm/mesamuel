@@ -226,13 +226,21 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
 // a visible button pauses the motion, and visitors who prefer reduced motion see it still (CSS).
 (()=>{
   const wall=document.getElementById('member-wall'),btn=document.getElementById('wall-pause');if(!wall)return;
+  // What these members do on SkiledJob (they browse jobs and have sent feedback). No names, quotes or job titles.
+  const ACTS=[['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5','Searching jobs'],['M4 5h16v11H8l-4 4z','Sent feedback'],['M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z','Viewing a job']];
   const N=8,w=innerWidth,cols=w<560?3:w<1000?4:w<1600?6:7;
   for(let c=0;c<cols;c++){
     const col=document.createElement('div');col.className='mw-col'+(c%2?' down':'');
     const track=document.createElement('div');track.className='mw-track';
     track.style.setProperty('--dur',`${60+(c*13)%35}s`);track.style.setProperty('--delay',`-${(c*17)%50}s`);
     const order=Array.from({length:N},(_,i)=>(i*3+c*5)%N+1);
-    for(const n of [...order,...order]){const img=new Image();img.src=`images/members/member-${n}.jpg`;img.alt='';img.decoding='async';track.append(img)}
+    for(const [k,n] of [...order,...order].entries()){
+      const fig=document.createElement('figure');fig.className='mw-card';
+      const img=new Image();img.src=`images/members/member-${n}.jpg`;img.alt='';img.decoding='async';
+      const [icon,label]=ACTS[(n+k)%ACTS.length];const cap=document.createElement('figcaption');
+      cap.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg>${label}`;
+      fig.append(img,cap);track.append(fig);
+    }
     col.append(track);wall.append(col);
   }
   if(btn&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
