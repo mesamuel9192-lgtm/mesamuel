@@ -40,7 +40,7 @@
       const pre = onboarding.careType;
       $('#job-types-body').innerHTML = html`<p class="jt-head">Care Jobs</p><div class="jt-group">${Object.entries(CJB.CATEGORY).filter(([k]) => k !== 'dishwashing')
         .map(([k, l]) => raw(chip('careTypes', k, l, pre === k)))}</div>
-        <p class="jt-head">Special Jobs</p><div class="jt-group">${results.map(c => raw(chip('jobCategories', c.slug, c.name, pre === 'dishwashing' && c.slug === 'restaurant-food-service')))}</div>`;
+        <p class="jt-head">Special Jobs</p><div class="jt-group">${results.map(c => raw(chip('jobCategories', c.slug, c.name, (pre === 'dishwashing' && c.slug === 'restaurant-food-service') || params.get('cat') === c.slug)))}</div>`;
     });
     onSubmit(signup, async f => {
       const v = Object.fromEntries(new FormData(f));
