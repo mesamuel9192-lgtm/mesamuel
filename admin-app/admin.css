@@ -357,3 +357,6 @@ td.lastip code{white-space:nowrap}
 .btn.danger-line:hover{background:#3d1717;border-color:#ff9a8f}
 .btn.main.danger{background:#c9372c;border-color:#c9372c;color:#fff}
 .btn.main.danger:hover{background:#a82d24}
+
+/* Road logo (picture with a dark background): rounded tile */
+.adm-logo .mark-road{border-radius:7px;aspect-ratio:324/200;object-fit:cover}

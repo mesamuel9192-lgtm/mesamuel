@@ -1569,7 +1569,7 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 /* Home garden hero: slow moving slideshow of path photos (like a video) */
 .hero-slides{position:absolute;inset:0;z-index:-2;overflow:hidden}
 .hero-slides .hero-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform-origin:50% 60%}
-.hero-slides.on .hero-slide{animation:hs-show 40s linear infinite}
-.hero-slides.on .hero-slide:nth-child(2){animation-delay:8s}.hero-slides.on .hero-slide:nth-child(3){animation-delay:16s}.hero-slides.on .hero-slide:nth-child(4){animation-delay:24s}.hero-slides.on .hero-slide:nth-child(5){animation-delay:32s}
-@keyframes hs-show{0%{opacity:0;transform:scale(1)}4%{opacity:1}20%{opacity:1}25%{opacity:0;transform:scale(1.1)}100%{opacity:0;transform:scale(1.1)}}
+.hero-slides.on .hero-slide{animation:hs-show 48s linear infinite}
+.hero-slides.on .hero-slide:nth-child(2){animation-delay:8s}.hero-slides.on .hero-slide:nth-child(3){animation-delay:16s}.hero-slides.on .hero-slide:nth-child(4){animation-delay:24s}.hero-slides.on .hero-slide:nth-child(5){animation-delay:32s}.hero-slides.on .hero-slide:nth-child(6){animation-delay:40s}
+@keyframes hs-show{0%{opacity:0;transform:scale(1)}3.5%{opacity:1}16.7%{opacity:1}20.8%{opacity:0;transform:scale(1.1)}100%{opacity:0;transform:scale(1.1)}}
 @media(prefers-reduced-motion:reduce){.hero-slides{display:none}}
