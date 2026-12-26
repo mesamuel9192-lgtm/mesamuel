@@ -134,8 +134,11 @@
     const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
     box.style.setProperty('--sun-t', `${T}s`);
     box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
-    box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><g class="gear-turn">
-        <path d="${sun}"/><circle class="gear-hub-ring" r="34"/><circle class="gear-spoke" r="54"/></g></svg>
+    box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
+        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#2F5FE6"/><stop offset="1" stop-color="#1B3FAE"/></radialGradient>
+        <radialGradient id="gear-orange"><stop offset="0" stop-color="#FF9550"/><stop offset="1" stop-color="#EE5A0A"/></radialGradient></defs>
+        <g class="gear-turn"><path class="sun-body" d="${sun}"/><circle class="sun-ring" r="58"/>
+        ${Array.from({ length: 6 }, (_, k) => `<circle class="sun-hole" r="7" cx="${(Math.cos(k * Math.PI / 3) * 46).toFixed(2)}" cy="${(Math.sin(k * Math.PI / 3) * 46).toFixed(2)}"/>`).join('')}</g></svg>
       ${list.map((c, i) => {
         const th = (Math.PI * 2 / n) * i - Math.PI / 2;
         // Turn each small gear so a gap sits exactly where the big gear has a tooth at the meeting point.
@@ -146,10 +149,10 @@
           <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back"><path d="${planet}"/></g></g></svg>
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
-      <div class="gear-hub" aria-live="polite"><b>${n}</b><span>job types</span></div>`;
-    const hub = $('.gear-hub', box), idle = hub.innerHTML;
+      <div class="gear-hub"><img src="images/logo-mark.svg" alt="SkiledJob" width="48" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
+    const label = $('.gear-name', box);
     const name = slug => results.find(c => c.slug === slug)?.name || '';
-    const show = el => { hub.innerHTML = el ? `<span class="gear-name">${esc(name(el.dataset.cat))}</span>` : idle; };
+    const show = el => { label.textContent = el ? name(el.dataset.cat) : ''; box.classList.toggle('named', !!el); };
     box.addEventListener('pointerover', e => show(e.target.closest('.gear-mark')));
     box.addEventListener('pointerleave', () => show(null));
     box.addEventListener('focusin', e => show(e.target.closest('.gear-mark')));

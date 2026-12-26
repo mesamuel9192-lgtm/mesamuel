@@ -1337,3 +1337,86 @@ img.rv.in{scale:1}
 .ab-val p{color:var(--soft);margin:0}
 @media(max-width:900px){.ab-hero{padding:110px 0 50px}.ab-hero-in,.ab-split,.ab-two{grid-template-columns:1fr;gap:32px}.ab-grid{grid-template-columns:1fr 1fr}.ab-sec{padding:60px 0}}
 @media(max-width:560px){.ab-grid{grid-template-columns:1fr}}
+
+/* ===== Modern theme (clean type, calm surfaces, soft cards); brand blue and orange unchanged ===== */
+:root{--head:"Outfit","Segoe UI",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,sans-serif;--line:#e6e8f0;--lift:0 2px 4px #0f1b3d0d,0 20px 40px -20px #0f1b3d40;--r-card:16px}
+body{font-size:16px;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-weight:700;letter-spacing:-.02em}
+.eyebrow,.kicker,.ab-eyebrow{display:block;font:600 12px/1.4 var(--body);text-transform:uppercase;letter-spacing:.18em;color:var(--accent-ink);margin:0 0 10px}
+.reads-head .eyebrow{flex-basis:100%;margin-bottom:-4px}
+.reads-head{flex-wrap:wrap}
+/* buttons */
+.btn{border-radius:12px;font-weight:600;letter-spacing:-.005em}
+.btn.sm{border-radius:10px}
+/* header: white bar, dark links */
+body:not(.acct) .top,body:not(.acct) .top.solid{background:#fff;color:var(--ink);border-bottom:1px solid var(--line);box-shadow:0 1px 0 #0f1b3d08;padding-block:10px}
+body:not(.acct) .top .logo{color:var(--ink)}
+body:not(.acct) .nav .tab{color:var(--ink);border-radius:10px;font-weight:500}
+body:not(.acct) .nav .tab:hover,body:not(.acct) .tab[aria-expanded=true]{background:var(--primary-soft);color:var(--green-dark)}
+body:not(.acct) .burger{background:var(--primary-soft);color:var(--ink)}
+.logo .mark,a .mark{height:40px;width:auto}
+/* cards */
+.read,.side-card,.card,.ab-card,.ab-val,.ft,.biz,.job .box{border-radius:var(--r-card)}
+.read,.side-card,.ab-val,.ft{border:1px solid var(--line);background:#fff;transition:translate .25s,box-shadow .25s,border-color .25s}
+.read:hover,.side-card:hover,.ab-val:hover,.ft:hover{translate:0 -3px;box-shadow:var(--lift);border-color:#d6dbea}
+.jc{border-radius:var(--r-card)}
+.jc-media img,.read-img,.side-img{border-radius:12px}
+/* four start cards under the home hero */
+.feat{position:relative;z-index:2;margin-top:-64px;padding-bottom:24px}
+.feat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.ft{display:flex;flex-direction:column;gap:6px;padding:22px;color:var(--ink);text-decoration:none;box-shadow:0 12px 30px -18px #0f1b3d55}
+.ft b{font:700 19px/1.2 var(--head);letter-spacing:-.01em;margin-top:6px}
+.ft span{color:var(--soft);font-size:15px}
+.ft i{font-style:normal;font-weight:600;color:var(--link);margin-top:auto;padding-top:8px}
+.ft i::after{content:" \2192";transition:margin .2s}
+.ft:hover i::after{margin-left:4px}
+.ft-ico{width:44px;height:44px;border-radius:12px;background:var(--primary-soft);display:grid;place-items:center}
+.ft:nth-child(even) .ft-ico{background:var(--accent-soft)}
+.ft-ico svg{width:24px;height:24px;fill:none;stroke:var(--green);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ft:nth-child(even) .ft-ico svg{stroke:var(--accent)}
+@media(max-width:980px){.feat-row{grid-template-columns:1fr 1fr}}
+@media(max-width:520px){.feat-row{grid-template-columns:1fr}.feat{margin-top:-40px}}
+/* hero: make room for the white header and the start cards */
+.hero.cover.hero-plain{padding-top:64px}
+/* gears: solid, modern */
+.gear-sun .sun-body{fill:url(#gear-blue);stroke:#1B3FAE;stroke-width:1.6;stroke-linejoin:round}
+.gear-sun .sun-ring{fill:none;stroke:#ffffff26;stroke-width:1.2}
+.gear-sun .sun-hole{fill:#0f1b3d;opacity:.45}
+.gear-sun{filter:drop-shadow(0 18px 30px #0008)}
+.gear-planet path{fill:url(#gear-orange);stroke:#EE5A0A;stroke-width:1;stroke-linejoin:round}
+.gear-planet{filter:drop-shadow(0 6px 10px #0006)}
+.gear-mark span{inset:24%;background:#ffffff2e;box-shadow:inset 0 0 0 1.5px #ffffff59}
+.gear-mark span svg{stroke:#fff;stroke-width:2}
+.gear-mark:hover span,.gear-mark:focus-visible span{background:#fff;box-shadow:0 4px 12px #0004}
+.gear-mark:hover span svg,.gear-mark:focus-visible span svg{stroke:var(--accent)}
+.gear-mark:hover .gear-planet path,.gear-mark:focus-visible .gear-planet path{fill:url(#gear-orange)}
+.gear-hub{width:calc(var(--g) * .34);height:calc(var(--g) * .34);background:#fff;box-shadow:0 10px 30px #0006,inset 0 0 0 6px #ffffff,inset 0 0 0 8px #e9eefc;gap:6px;padding:12%}
+.gear-hub img{width:58%;height:auto;transition:width .25s}
+.gear-hub .gear-name{font:700 calc(var(--g) * .03)/1.15 var(--head);color:var(--ink);text-transform:none;letter-spacing:0;min-height:0}
+.gear-hub .gear-name:empty{display:none}
+.gear.named .gear-hub img{width:40%}
+/* ===== Motion (classes added by js/motion.js) ===== */
+@keyframes page-in{from{opacity:0;translate:0 10px}}
+@keyframes top-in{from{opacity:0;translate:0 -14px}}
+.motion main{animation:page-in .6s cubic-bezier(.2,.7,.2,1) backwards}
+.motion body:not(.acct) .top{animation:top-in .5s ease backwards}
+.rv{opacity:0;translate:0 24px;transition:opacity .7s ease var(--rv-d,0ms),translate .7s cubic-bezier(.2,.7,.2,1) var(--rv-d,0ms)}
+.rv.in{opacity:1;translate:0 0}
+img.rv{translate:0 0;scale:.95;transition:opacity .8s ease var(--rv-d,0ms),scale .9s cubic-bezier(.2,.7,.2,1) var(--rv-d,0ms)}
+img.rv.in{scale:1}
+/* photos zoom gently inside their cards */
+.read,.jc-media,.side-card,.acct-mosaic,.ab-card,.cat{overflow:hidden}
+.read-img,.jc-media img,.side-img,.acct-mosaic img,.ab-card-photo,.cat img,.mosaic .tile{transition:scale .6s cubic-bezier(.2,.7,.2,1)}
+.read:hover .read-img,.jc:hover .jc-media img,.side-card:hover .side-img,.acct-opt:hover .acct-mosaic img,.ab-card:hover .ab-card-photo,.cat:hover img,.mosaic .tile:hover{scale:1.05}
+.acct-opt{transition:translate .3s,box-shadow .3s}
+.acct-opt:hover{translate:0 -4px;box-shadow:var(--lift)}
+/* links and buttons */
+main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
+.btn{position:relative;overflow:hidden}
+.btn::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,#ffffff40 50%,transparent 70%);translate:-120% 0;transition:translate .6s ease;pointer-events:none}
+.btn:hover::after{translate:120% 0}
+/* gear hub: larger company logo */
+.gear-hub img{width:calc(var(--g) * .2)!important;max-width:none}
+.gear.named .gear-hub img{width:calc(var(--g) * .12)!important}
+@media(prefers-reduced-motion:reduce){.motion main,.motion .top{animation:none}.btn::after{display:none}}
+.pagehead .kicker,.pagehead .eyebrow{color:#ffcfa8}

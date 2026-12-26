@@ -221,22 +221,3 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
   const sync=()=>top.classList.toggle('solid',scrollY>8);
   addEventListener('scroll',sync,{passive:true});sync();
 })();
-
-// Gentle animation on public pages: sections, cards, photos and list items fade and slide in as they scroll into
-// view, one after another within a row. Added by script only (content is visible without it), and skipped for
-// visitors who prefer less motion. Content loaded later (job cards, categories) is picked up too.
-(()=>{
-  if(document.body.classList.contains('acct')||matchMedia('(prefers-reduced-motion: reduce)').matches||!('IntersectionObserver' in window))return;
-  const SEL=['main h2','.ab-card','.ab-val','.ab-steps li','.ab-list li','.ab-photo','.ab-chips a','main .sec-lede','.reads-head','.jc','.read','.cat','.side-card','.trust-text','.trust-list li','.wk-text','.wk-photos img','.drive-head','.drive-photos img','.drive-list li','.biz','.job .box','.how h2','.steps li','.card','.cards-list .item','.rcard','.tile','.faq details','.doc h2','.doc p','.page-hero','footer .foot > div'].join(',');
-  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px',threshold:.08});
-  const scan=root=>{
-    root.querySelectorAll(SEL).forEach(el=>{
-      if(el.classList.contains('rv')||el.closest('.hero,.top,dialog'))return;
-      const sibs=[...el.parentElement.children].filter(x=>x.matches(SEL));
-      el.style.setProperty('--rv-d',`${Math.min(sibs.indexOf(el),8)*70}ms`);
-      el.classList.add('rv');io.observe(el);
-    });
-  };
-  scan(document);
-  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)scan(n.parentElement||document)}))).observe(document.querySelector('main')||document.body,{childList:true,subtree:true});
-})();
