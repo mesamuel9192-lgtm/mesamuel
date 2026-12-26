@@ -180,7 +180,7 @@ r.post('/employer/invitations', employerOnly, requireVerified, async (req, res) 
     )).rows[0];
   });
   await audit(req, 'invitation.create', 'invitation', inv.id, { caregiverId: cg.id, jobId: job.id });
-  await notifySafe('caregiver', cg.id, { type: 'invitation.new', title: `You're invited to apply: ${job.title}`, body: b.message ? b.message.slice(0, 200) : null, link: 'dashboard.html#invitations', email: true });
+  await notifySafe('caregiver', cg.id, { type: 'invitation.new', title: `You're invited to apply: ${job.title}`, body: b.message ? b.message.slice(0, 200) : null, link: '/dashboard#invitations', email: true });
   res.status(201).json({ invitation: { id: inv.id, status: inv.status, expiresAt: inv.expires_at }, quota: await invitationQuota(req.user.id) });
 });
 
@@ -228,7 +228,7 @@ r.post('/caregiver/invitations/:id/respond', caregiverOnly, async (req, res) => 
   await audit(req, `invitation.${b.action}`, 'invitation', inv.id);
   await notifySafe('employer', inv.employer_id, {
     type: 'invitation.response', title: `${displayName(req.user.first_name, req.user.last_name)} ${b.action === 'accept' ? 'accepted your invitation and applied' : 'declined your invitation'} for ${inv.title}`,
-    link: b.action === 'accept' ? `dashboard.html#applications?job=${inv.job_id}` : 'dashboard.html#invitations', email: true,
+    link: b.action === 'accept' ? `/dashboard#applications?job=${inv.job_id}` : '/dashboard#invitations', email: true,
   });
   res.json({ ok: true, applicationId });
 });

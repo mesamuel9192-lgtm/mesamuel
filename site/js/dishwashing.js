@@ -23,14 +23,14 @@
       const nWeb = web?.results.length || 0;
       count.textContent = `${r.total} dishwashing ${r.total === 1 ? 'job' : 'jobs'} posted here${web?.configured ? ` and ${nWeb} from other job sites` : ''} within ${r.radius} miles of ${r.origin.label}`;
       list.innerHTML = r.results.length ? r.results.map(j => html`<article class="item dw-job" id="r-${j.id}">
-          <div class="rhead"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3><span class="pay-tag">${pay(j.pay)}</span></div>
-          <p class="meta"><a href="job.html?id=${j.id}#employer">${j.employer.name}</a> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
+          <div class="rhead"><h3><a href="/job?id=${j.id}">${j.title}</a></h3><span class="pay-tag">${pay(j.pay)}</span></div>
+          <p class="meta"><a href="/job?id=${j.id}#employer">${j.employer.name}</a> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
           <p class="meta">${short(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
-          <a class="btn line sm" href="job.html?id=${j.id}">View job</a> <a class="btn line sm" href="job.html?id=${j.id}#employer">Restaurant info &amp; contact</a></article>`).join('')
+          <a class="btn line sm" href="/job?id=${j.id}">View job</a> <a class="btn line sm" href="/job?id=${j.id}#employer">Restaurant info &amp; contact</a></article>`).join('')
         : html`<div class="empty"><p><b>No dishwashing jobs posted near here yet.</b></p><p>Restaurants can post one in a few minutes. Job seekers: set up your profile and we'll notify you when one fits.</p></div>`;
       list.insertAdjacentHTML('beforeend', CJB.webList(web));
       const webPts = (web?.results || []).map(CJB.webPoint);
-      const popup = x => x.w ? CJB.webPopup(x.w) : `<div class="pop"><b>${esc(x.title)}</b><br>${esc(x.employer)}<br>${esc(pay(x.pay))}${x.distanceMiles != null ? ` · ${esc(miles(x.distanceMiles))}` : ''}<br><a href="job.html?id=${esc(x.id)}">View job</a></div>`;
+      const popup = x => x.w ? CJB.webPopup(x.w) : `<div class="pop"><b>${esc(x.title)}</b><br>${esc(x.employer)}<br>${esc(pay(x.pay))}${x.distanceMiles != null ? ` · ${esc(miles(x.distanceMiles))}` : ''}<br><a href="/job?id=${esc(x.id)}">View job</a></div>`;
       const click = x => $(`#r-${CSS.escape(x.id)}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       const draw = (places = []) => map.show(r.origin, r.radius, [...pts.points, ...webPts, ...places.map(CJB.placePoint)], x => (x.place ? CJB.placePopup(x.place) : popup(x)), click);
       draw();
@@ -59,7 +59,7 @@
   // Signed-in people go straight to their dishwashing section.
   me().then(u => {
     if (!u) return;
-    if (u.role === 'caregiver') { $('#dw-seeker-cta').href = 'dashboard.html#dish'; $('#dw-seeker-cta').textContent = 'See my dishwashing matches'; }
-    if (u.role === 'employer') { $('#dw-hire-cta').href = 'dashboard.html#dish'; $('#dw-hire-cta').textContent = 'Post a dishwasher job'; }
+    if (u.role === 'caregiver') { $('#dw-seeker-cta').href = '/dashboard#dish'; $('#dw-seeker-cta').textContent = 'See my dishwashing matches'; }
+    if (u.role === 'employer') { $('#dw-hire-cta').href = '/dashboard#dish'; $('#dw-hire-cta').textContent = 'Post a dishwasher job'; }
   });
 })();

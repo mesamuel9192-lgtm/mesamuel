@@ -46,7 +46,7 @@ if(geoLine&&$('#geo-care')){
     geoLine.textContent="You're near ";const b=document.createElement('b');b.textContent=g.city+', '+g.state;geoLine.append(b,'. Search starts from there, or type another ZIP code.');
     // Hero search: start from the visitor's area (they can change the ZIP code).
     const zip=$('#hs-zip');if(zip&&!zip.value)zip.value=g.zip;
-    const care=$('#geo-care');if(care)care.href='search.html?type=jobs&care=1'+near;
+    const care=$('#geo-care');if(care)care.href='/search?type=jobs&care=1'+near;
     $$('[data-near]').forEach(x=>{x.href+=near});
   }).catch(()=>{});
 }
@@ -144,7 +144,7 @@ function drawOne(root){
   const s=steps[n-1], total=steps.length;
   const back=`<a class="back" href="${n===1?start:link(id+'-'+(n-1))}">Back</a>`;
   if(!s){
-    box.innerHTML=`<div class="prog">${back}<span>${name}</span></div><h1 tabindex="-1">Check your answers</h1><dl class="sum"><div><dt>${sumLabel}</dt><dd>${name}</dd><a href="${start}">Change<i> ${typeLabel}</i></a></div>${steps.map((x,i)=>`<div><dt>${x.label}</dt><dd>${say(x,a)}</dd><a href="${link(id+'-'+(i+1))}">Change<i> ${x.label}</i></a></div>`).join('')}</dl><a class="btn main" id="${kind}-create" href="signup.html?role=${kind==='care'?'employer':'caregiver'}">Create my account</a><p class="fine">Next, you'll create an account. We'll use your type of care and ZIP code to set it up.</p>`;
+    box.innerHTML=`<div class="prog">${back}<span>${name}</span></div><h1 tabindex="-1">Check your answers</h1><dl class="sum"><div><dt>${sumLabel}</dt><dd>${name}</dd><a href="${start}">Change<i> ${typeLabel}</i></a></div>${steps.map((x,i)=>`<div><dt>${x.label}</dt><dd>${say(x,a)}</dd><a href="${link(id+'-'+(i+1))}">Change<i> ${x.label}</i></a></div>`).join('')}</dl><a class="btn main" id="${kind}-create" href="/signup?role=${kind==='care'?'employer':'caregiver'}">Create my account</a><p class="fine">Next, you'll create an account. We'll use your type of care and ZIP code to set it up.</p>`;
     // Hand the answers to the sign-up page (kept in this browser tab only).
     $(`#${kind}-create`,box).addEventListener('click',()=>{
       const careType=id==='adult-senior-care'?'senior-care':id;

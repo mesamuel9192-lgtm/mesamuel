@@ -246,7 +246,7 @@ export async function notifyMatchingCaregivers(jobId) {
       [job.id, c.uid, m.score, JSON.stringify(m.factors), notifyNow],
     );
     if (notifyNow) {
-      await notify('caregiver', c.uid, { type: 'job.match', title: `New job match: ${job.title}`, body: `${m.score}% match, ${c.distance_miles.toFixed(1)} miles away.`, link: `job.html?id=${job.id}`, email: true })
+      await notify('caregiver', c.uid, { type: 'job.match', title: `New job match: ${job.title}`, body: `${m.score}% match, ${c.distance_miles.toFixed(1)} miles away.`, link: `/job?id=${job.id}`, email: true })
         .catch(e => { if (!config.isTest) console.error('match notify failed', e.message); });
       sent++;
     }

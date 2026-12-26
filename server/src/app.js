@@ -76,6 +76,12 @@ export function createApp() {
   const staticHeaders = (res, file) => res.set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED
     : /\.(html|css|js)$/.test(file) ? 'public, max-age=0, must-revalidate' + shared
     : 'public, max-age=' + (config.isProd ? 86400 : 0) + shared);
+  // Clean addresses: /about, /search?..., and / for the home page. An address ending in .html moves there (301).
+  app.use((req, res, next) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || !/\.html$/i.test(req.path)) return next();
+    const clean = req.path.replace(/(^|\/)index\.html$/i, '$1').replace(/\.html$/i, '') || '/';
+    res.redirect(301, clean + req.originalUrl.slice(req.originalUrl.indexOf('?') === -1 ? req.originalUrl.length : req.originalUrl.indexOf('?')));
+  });
   app.use(express.static(SITE_DIR, { extensions: ['html'], setHeaders: staticHeaders }));
   app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
   return app;

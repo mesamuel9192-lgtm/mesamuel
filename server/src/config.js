@@ -70,7 +70,7 @@ export const config = {
     bucket: process.env.STORAGE_BUCKET || 'private-files',
   },
   ipintel: {
-    driver: isTest ? 'none' : (process.env.IPINTEL_DRIVER || 'none'), // none | ipapi_is | ipinfo
+    driver: isTest ? 'none' : (process.env.IPINTEL_DRIVER || 'none'), // none | ipapi_is | ipinfo | proxycheck
     apiKey: process.env.IPINTEL_API_KEY || '',
   },
   // Vercel rejects request bodies over 4.5 MB, so uploads default to 4 MB there.

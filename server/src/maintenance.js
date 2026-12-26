@@ -48,7 +48,7 @@ async function expireJobs() {
       RETURNING id, employer_id, title`, [jobsCfg.default_days_open]);
   for (const j of expired) {
     await em.query("INSERT INTO job_status_history (job_id, from_status, to_status, note) VALUES ($1,'published','expired','Deadline passed')", [j.id]);
-    await notifySafe('employer', j.employer_id, { type: 'job.expired', title: `Your job "${j.title}" has expired`, body: 'You can repost it from your dashboard.', link: 'dashboard.html#jobs', email: true });
+    await notifySafe('employer', j.employer_id, { type: 'job.expired', title: `Your job "${j.title}" has expired`, body: 'You can repost it from your dashboard.', link: '/dashboard#jobs', email: true });
   }
   const inv = await em.query("UPDATE invitations SET status='expired' WHERE status IN ('sent','viewed') AND expires_at < now()");
   return { expiredJobs: expired.length, expiredInvitations: inv.rowCount };
@@ -61,7 +61,7 @@ async function sendReminders() {
       WHERE status='published' AND expiry_reminded_at IS NULL AND deadline IS NOT NULL AND deadline <= current_date + 3 AND deadline >= current_date
       RETURNING employer_id, title, deadline`);
   for (const j of soon) {
-    await notifySafe('employer', j.employer_id, { type: 'job.expiring', title: `"${j.title}" closes on ${j.deadline}`, body: 'Extend the deadline if you are still hiring.', link: 'dashboard.html#jobs', email: true });
+    await notifySafe('employer', j.employer_id, { type: 'job.expiring', title: `"${j.title}" closes on ${j.deadline}`, body: 'Extend the deadline if you are still hiring.', link: '/dashboard#jobs', email: true });
   }
   const interviews = await em.many(
     `UPDATE interviews i SET reminder_sent_at=now() FROM applications a JOIN jobs j ON j.id=a.job_id
@@ -69,7 +69,7 @@ async function sendReminders() {
         AND i.scheduled_at BETWEEN now() AND now() + interval '24 hours'
       RETURNING i.employer_id, i.caregiver_id, i.scheduled_at, j.title`);
   for (const i of interviews) {
-    const n = { type: 'interview.reminder', title: `Reminder: interview for ${i.title}`, body: `Scheduled for ${new Date(i.scheduled_at).toUTCString()}.`, link: 'dashboard.html#interviews', email: true };
+    const n = { type: 'interview.reminder', title: `Reminder: interview for ${i.title}`, body: `Scheduled for ${new Date(i.scheduled_at).toUTCString()}.`, link: '/dashboard#interviews', email: true };
     await notifySafe('employer', i.employer_id, n);
     await notifySafe('caregiver', i.caregiver_id, n);
   }

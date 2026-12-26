@@ -68,6 +68,16 @@ describe('IP intelligence', () => {
     assert.deepEqual(v, { is_vpn: null, is_proxy: null, is_tor: null, is_datacenter: null, country: 'United States', region: 'California', city: 'Mountain View', lat: 37.38, lng: -122.08 });
   });
 
+  test('proxycheck.io answers are normalised (VPN, hosting, plain)', () => {
+    const vpn = PARSERS.proxycheck({ status: 'ok', '185.1.2.3': { proxy: 'yes', type: 'VPN', isocode: 'NL', region: 'North Holland', city: 'Amsterdam', latitude: 52.37, longitude: 4.89 } });
+    assert.deepEqual(vpn, { is_vpn: true, is_proxy: false, is_tor: false, is_datacenter: false, country: 'NL', region: 'North Holland', city: 'Amsterdam', lat: 52.37, lng: 4.89 });
+    const host = PARSERS.proxycheck({ proxy: 'no', type: 'Hosting', isocode: 'US' });
+    assert.equal(host.is_datacenter, true); assert.equal(host.is_vpn, false);
+    const home = PARSERS.proxycheck({ proxy: 'no', type: 'Residential', isocode: 'US' });
+    assert.deepEqual([home.is_vpn, home.is_proxy, home.is_tor, home.is_datacenter], [false, false, false, false]);
+    assert.throws(() => PARSERS.proxycheck({ status: 'denied', message: 'limit reached' }), /refused/);
+  });
+
   test('ipinfo without privacy data reports "unknown", not "no"', () => {
     const v = PARSERS.ipinfo({ country: 'US', region: 'Illinois', city: 'Chicago' });
     assert.equal(v.is_vpn, null);

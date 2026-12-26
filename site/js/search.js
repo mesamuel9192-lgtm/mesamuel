@@ -87,21 +87,21 @@
   }
 
   const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
-    <div class="rhead"><h2><a href="job.html?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
+    <div class="rhead"><h2><a href="/job?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
     <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''} · ${miles(j.distanceMiles)}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
-    <div class="ractions"><a class="btn main sm" href="job.html?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
+    <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
 
   const cgCardHtml = c => html`<article class="rcard person" id="r-${c.id}" data-id="${c.id}">
     ${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}
-    <div><div class="rhead"><h2><a href="caregiver.html?id=${c.id}">${c.name}</a></h2></div>
+    <div><div class="rhead"><h2><a href="/caregiver?id=${c.id}">${c.name}</a></h2></div>
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp · ${c.location ? `${c.location.city}, ${c.location.state}` : ''} · ${miles(c.distanceMiles)}</p>
     ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
     <p class="meta">${c.verified.email && c.verified.phone ? raw('<span class="tick">Email and phone verified</span>') : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
-    <div class="ractions"><a class="btn main sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
+    <div class="ractions"><a class="btn main sm" href="/caregiver?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
 
   async function run({ push = true } = {}) {
     const q = query();
@@ -122,7 +122,7 @@
       map?.show(list.origin, list.radius, pts.points,
         p => type === 'jobs'
           ? CJB.jobPopup(p, list.origin.label)
-          : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a>`,
+          : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="/caregiver?id=${esc(p.id)}">View profile</a>`,
         p => { const card = $(`#r-${CSS.escape(p.id)}`); if (card) { $$('.rcard.hl').forEach(c => c.classList.remove('hl')); card.classList.add('hl'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
       $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => {
         const p = pts.points.find(x => x.id === b.closest('.rcard').dataset.id);

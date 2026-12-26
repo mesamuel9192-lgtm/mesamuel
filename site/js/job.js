@@ -44,7 +44,7 @@
     if (!id) { box.innerHTML = '<p class="empty">Job not found.</p>'; return; }
     let job, user;
     try { [{ job }, user] = await Promise.all([api.get(`/api/jobs/${encodeURIComponent(id)}`), me()]); }
-    catch (err) { $('#j-title').textContent = 'Job not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This job is no longer available.' : err.message}</p><p><a class="btn main" href="search.html?type=jobs">Search jobs</a></p></div>`; return; }
+    catch (err) { $('#j-title').textContent = 'Job not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This job is no longer available.' : err.message}</p><p><a class="btn main" href="/search?type=jobs">Search jobs</a></p></div>`; return; }
 
     document.title = `${job.title} | SkiledJob`;
     $('#j-kicker').textContent = CJB.catLabel(job);
@@ -74,10 +74,10 @@
     if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
       <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. SkiledJob does not receive or track this application.</p>`;
     else if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
-    else if (!user) action = html`<a class="btn main" href="login.html?next=${encodeURIComponent('job.html?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="signup.html?role=caregiver">Create a caregiver account</a></p>`;
-    else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="dashboard.html#jobs">Manage this job</a>` : '';
-    else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="dashboard.html#applications">Track your application</a>`;
-    else if (!verified) action = html`<p class="note">Verify your email and phone to apply.</p><a class="btn main" href="verify.html">Verify now</a>`;
+    else if (!user) action = html`<a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="/signup?role=caregiver">Create a caregiver account</a></p>`;
+    else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="/dashboard#jobs">Manage this job</a>` : '';
+    else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="/dashboard#applications">Track your application</a>`;
+    else if (!verified) action = html`<p class="note">Verify your email and phone to apply.</p><a class="btn main" href="/verify">Verify now</a>`;
     else action = html`<button type="button" class="btn main" id="apply-btn">Apply now</button>`;
 
     box.innerHTML = html`<div class="detail">
@@ -85,7 +85,7 @@
         ${job.match ? raw(html`<section class="card matchbox"><div class="rhead"><h2>Your match</h2>${raw(matchPill(job.match))}</div>
           ${job.match.reasons.length ? raw(html`<ul class="good">${job.match.reasons.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
           ${job.match.gaps.length ? raw(html`<ul class="gap">${job.match.gaps.map(r => raw(html`<li>${r}</li>`))}</ul>`) : ''}
-          <p class="fine">Based on your profile. <a href="dashboard.html#profile">Update your profile</a> to improve matches.</p></section>`) : ''}
+          <p class="fine">Based on your profile. <a href="/dashboard#profile">Update your profile</a> to improve matches.</p></section>`) : ''}
         <section class="card"><h2>About the job</h2>${raw(reqChips(job.requirements))}${para(job.description)}
           ${job.responsibilities ? raw(html`<h3>Responsibilities</h3>${para(job.responsibilities)}`) : ''}
           ${job.benefits ? raw(html`<h3>Benefits</h3>${para(job.benefits)}`) : ''}</section>
@@ -119,7 +119,7 @@
     if (!ext) api.get(`/api/jobs/${encodeURIComponent(id)}/employer`).then(d => {
       const sec = $('#employer');
       sec.innerHTML = html`<h2>${d.employer.kind === 'restaurant' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="ei-name"><b>${d.employer.name}</b></p>` + CJB.employerInfoHtml(d) +
-        (!user ? html`<p class="fine"><a href="login.html?next=${encodeURIComponent('job.html?id=' + id + '#employer')}">Log in</a> to see the contact details this employer shares.</p>` : '');
+        (!user ? html`<p class="fine"><a href="/login?next=${encodeURIComponent('/job?id=' + id + '#employer')}">Log in</a> to see the contact details this employer shares.</p>` : '');
       if (location.hash === '#employer') sec.scrollIntoView({ block: 'start' });
     }).catch(() => $('#employer')?.remove());
     $('#apply-btn')?.addEventListener('click', () => openDialog($('#apply-dialog')));
@@ -144,7 +144,7 @@
   dialogForm($('#msg-dialog'), async f => {
     const r = await api.post('/api/conversations', { recipientId: job.employer.id, jobId: id, body: f.elements.body.value.trim() });
     f.reset(); toast('Message sent.');
-    location.href = `dashboard.html#messages?c=${r.conversationId}`;
+    location.href = `/dashboard#messages?c=${r.conversationId}`;
   });
   dialogForm($('#report-dialog'), async f => {
     await api.post('/api/reports', { targetType: 'job', targetId: id, reason: f.elements.reason.value, details: f.elements.details.value.trim() || undefined });

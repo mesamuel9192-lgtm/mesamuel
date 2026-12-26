@@ -56,7 +56,7 @@ r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
   await notifySafe('employer', job.employer_id, {
     type: 'application.new', title: `New application for ${job.title}`,
     body: `${displayName(req.user.first_name, req.user.last_name)} applied${app.match_score != null ? ` (${app.match_score}% match)` : ''}.`,
-    link: `dashboard.html#applications?job=${job.id}`, email: true,
+    link: `/dashboard#applications?job=${job.id}`, email: true,
   });
   res.status(201).json({ application: { id: app.id, status: app.status, createdAt: app.created_at } });
 });
@@ -92,7 +92,7 @@ r.post('/caregiver/applications/:id/withdraw', caregiverOnly, async (req, res) =
     await c.query("UPDATE interviews SET status='cancelled', updated_at=now() WHERE application_id=$1 AND status IN ('requested','scheduled','reschedule_requested')", [app.id]);
   });
   await audit(req, 'application.withdraw', 'application', app.id);
-  await notifySafe('employer', app.employer_id, { type: 'application.withdrawn', title: `An applicant withdrew from ${app.title}`, link: `dashboard.html#applications?job=${app.job_id}` });
+  await notifySafe('employer', app.employer_id, { type: 'application.withdrawn', title: `An applicant withdrew from ${app.title}`, link: `/dashboard#applications?job=${app.job_id}` });
   res.json({ ok: true });
 });
 
@@ -131,7 +131,7 @@ r.get('/employer/applications/:id', employerOnly, async (req, res) => {
   // Opening a new application marks it as under review.
   if (app.status === 'submitted') {
     await em.tx(c => setApplicationStatus(c, app, 'under_review', req.user.id));
-    await notifySafe('caregiver', app.caregiver_id, { type: 'application.status', title: `Your application for ${app.title} is being reviewed`, link: 'dashboard.html#applications' });
+    await notifySafe('caregiver', app.caregiver_id, { type: 'application.status', title: `Your application for ${app.title} is being reviewed`, link: '/dashboard#applications' });
     app.status = 'under_review';
   }
   const history = await em.many('SELECT from_status, to_status, note, created_at FROM application_status_history WHERE application_id=$1 ORDER BY created_at', [app.id]);
@@ -160,7 +160,7 @@ r.post('/employer/applications/:id/status', employerOnly, async (req, res) => {
     if (b.status === 'rejected') await c.query("UPDATE interviews SET status='cancelled', updated_at=now() WHERE application_id=$1 AND status IN ('requested','scheduled','reschedule_requested')", [app.id]);
   });
   await audit(req, 'application.status', 'application', app.id, { from: app.status, to: b.status });
-  await notifySafe('caregiver', app.caregiver_id, { type: 'application.status', title: `Your application for ${app.title} ${STATUS_LABEL[b.status]}`, link: 'dashboard.html#applications', email: ['accepted', 'rejected', 'shortlisted'].includes(b.status) });
+  await notifySafe('caregiver', app.caregiver_id, { type: 'application.status', title: `Your application for ${app.title} ${STATUS_LABEL[b.status]}`, link: '/dashboard#applications', email: ['accepted', 'rejected', 'shortlisted'].includes(b.status) });
   res.json({ application: { id: app.id, status: b.status } });
 });
 
@@ -196,7 +196,7 @@ r.post('/employer/applications/:id/interviews', employerOnly, requireVerified, a
     return i;
   });
   await audit(req, 'interview.request', 'interview', iv.id);
-  await notifySafe('caregiver', app.caregiver_id, { type: 'interview.request', title: `Interview request for ${app.title}`, body: `Proposed for ${new Date(b.scheduledAt).toUTCString()}. Accept or decline from your dashboard.`, link: 'dashboard.html#interviews', email: true });
+  await notifySafe('caregiver', app.caregiver_id, { type: 'interview.request', title: `Interview request for ${app.title}`, body: `Proposed for ${new Date(b.scheduledAt).toUTCString()}. Accept or decline from your dashboard.`, link: '/dashboard#interviews', email: true });
   res.status(201).json({ interview: interviewOut(iv) });
 });
 
@@ -235,7 +235,7 @@ r.post('/interviews/:id/respond', caregiverOnly, async (req, res) => {
     }
   });
   const title = { accept: 'confirmed', decline: 'declined', propose: 'asked for a new time for' }[b.action];
-  await notifySafe('employer', iv.employer_id, { type: 'interview.response', title: `The caregiver ${title} the interview for ${iv.title}`, link: 'dashboard.html#interviews', email: true });
+  await notifySafe('employer', iv.employer_id, { type: 'interview.response', title: `The caregiver ${title} the interview for ${iv.title}`, link: '/dashboard#interviews', email: true });
   await audit(req, `interview.${b.action}`, 'interview', iv.id);
   res.json({ interview: interviewOut(await em.one('SELECT * FROM interviews WHERE id=$1', [iv.id])) });
 });
@@ -261,7 +261,7 @@ r.post('/interviews/:id/update', employerOnly, async (req, res) => {
     else await c.query("UPDATE interviews SET status='completed', updated_at=now() WHERE id=$1", [iv.id]);
   });
   const what = { reschedule: 'was moved to a new time', accept_proposal: 'is confirmed for your suggested time', cancel: 'was cancelled', complete: 'was marked as completed' }[b.action];
-  await notifySafe('caregiver', iv.caregiver_id, { type: 'interview.update', title: `Your interview for ${iv.title} ${what}`, link: 'dashboard.html#interviews', email: b.action !== 'complete' });
+  await notifySafe('caregiver', iv.caregiver_id, { type: 'interview.update', title: `Your interview for ${iv.title} ${what}`, link: '/dashboard#interviews', email: b.action !== 'complete' });
   await audit(req, `interview.${b.action}`, 'interview', iv.id);
   res.json({ interview: interviewOut(await em.one('SELECT * FROM interviews WHERE id=$1', [iv.id])) });
 });

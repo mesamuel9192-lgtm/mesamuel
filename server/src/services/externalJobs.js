@@ -45,6 +45,6 @@ export function externalOut(r) {
     mapPoint: { lat: r.public_lat, lng: r.public_lng, approximate: true },
     distanceMiles: r.distance_miles != null ? Math.round(r.distance_miles * 10) / 10 : null,
     pay: { min: r.pay_min != null ? Number(r.pay_min) : null, max: r.pay_max != null ? Number(r.pay_max) : null, unit: r.pay_unit || 'hour', estimated: false },
-    employmentType: r.employment_type, url: `/api/jobs/${r.id}/apply-external`, detailUrl: `job.html?id=${r.id}`, postedAt: r.posted_at || r.published_at,
+    employmentType: r.employment_type, url: `/api/jobs/${r.id}/apply-external`, detailUrl: `/job?id=${r.id}`, postedAt: r.posted_at || r.published_at,
   };
 }

@@ -476,7 +476,7 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
     await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || null]);
   });
   await audit(req, `admin.job_${b.action}`, 'job', j.id, { note: b.note });
-  await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: 'dashboard.html#jobs', email: true });
+  await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: '/dashboard#jobs', email: true });
   if (to === 'published') background(notifyMatchingCaregivers(j.id), 'match notify');
   res.json({ ok: true, status: to });
 });
@@ -568,7 +568,7 @@ r.post('/employers/:id/verification', requirePermission('employers.verify'), asy
   const p = await em.one('UPDATE employer_profiles SET verification_status=$2, updated_at=now() WHERE user_id=$1 RETURNING user_id', [req.params.id, b.status]).catch(() => null);
   if (!p) throw notFound('Employer not found.');
   await audit(req, 'admin.employer_verification', 'account', p.user_id, b);
-  await notifySafe('employer', p.user_id, { type: 'employer.verification', title: b.status === 'verified' ? 'Your organization is verified' : "We couldn't verify your organization", body: b.note, link: 'dashboard.html#profile', email: true });
+  await notifySafe('employer', p.user_id, { type: 'employer.verification', title: b.status === 'verified' ? 'Your organization is verified' : "We couldn't verify your organization", body: b.note, link: '/dashboard#profile', email: true });
   res.json({ ok: true });
 });
 
@@ -801,7 +801,7 @@ r.post('/subscriptions', async (req, res) => {
       [emp.id, b.plan, b.months, req.admin.id, b.note || null]);
   });
   await audit(req, 'super.subscription_set', 'account', emp.id, b);
-  await notifySafe('employer', emp.id, { type: 'subscription', title: b.plan === 'paid' ? 'Your paid plan is active' : 'Your plan changed to Free', link: 'dashboard.html#subscription' });
+  await notifySafe('employer', emp.id, { type: 'subscription', title: b.plan === 'paid' ? 'Your paid plan is active' : 'Your plan changed to Free', link: '/dashboard#subscription' });
   res.status(201).json({ ok: true });
 });
 

@@ -2,7 +2,7 @@
 (() => {
   const { $, api, onSubmit, setMe, me, html, raw, toast, busy, ApiError } = CJB;
   const params = new URLSearchParams(location.search);
-  const safeNext = n => (n && /^[a-z0-9_-]+\.html([?#][\w\-=&#.%]*)?$/i.test(n) ? n : null);
+  const safeNext = n => (n && /^\/[a-z0-9_-]*([?#][\w\-=&#.%]*)?$/i.test(n) ? n : null);
 
   // ---------- Sign up ----------
   const signup = $('#signup-form');
@@ -11,8 +11,8 @@
     let onboarding = {};
     try { onboarding = JSON.parse(sessionStorage.getItem('cjb_onboarding') || '{}'); } catch { /* none */ }
     const role = params.get('role') || onboarding.role;
-    // The role is chosen in the join steps (register.html); without it, go back there.
-    if (!['caregiver', 'employer'].includes(role)) { location.replace('register.html'); return; }
+    // The role is chosen in the join steps (/register); without it, go back there.
+    if (!['caregiver', 'employer'].includes(role)) { location.replace('/register'); return; }
     signup.elements.role.value = role;
     // The side photo matches the account being made.
     const side = $('.auth-photo img');
@@ -55,7 +55,7 @@
       });
       setMe(res.user);
       sessionStorage.removeItem('cjb_onboarding');
-      location.href = dish ? 'verify.html?new=1&go=dish' : 'verify.html?new=1';
+      location.href = dish ? '/verify?new=1&go=dish' : '/verify?new=1';
     });
   }
 
@@ -86,19 +86,19 @@
         try { await api.post(`/api/auth/verify/${kind}/send`); toast('A new code is on its way.'); } catch (err) { toast(err.message); }
       }, 'Sending...'));
     }
-    const go = params.get('go') === 'dish' ? 'dashboard.html#dish' : null;
-    $('#verify-done a').href = go || (params.get('new') ? 'dashboard.html#profile' : 'dashboard.html');
-    if (go) document.querySelectorAll('a[href="dashboard.html"]').forEach(a => (a.href = go));
+    const go = params.get('go') === 'dish' ? '/dashboard#dish' : null;
+    $('#verify-done a').href = go || (params.get('new') ? '/dashboard#profile' : '/dashboard');
+    if (go) document.querySelectorAll('a[href="/dashboard"]').forEach(a => (a.href = go));
   })();
 
   // ---------- Log in ----------
   const login = $('#login-form');
   if (login) {
-    me().then(u => { if (u) location.replace(safeNext(params.get('next')) || 'dashboard.html'); });
+    me().then(u => { if (u) location.replace(safeNext(params.get('next')) || '/dashboard'); });
     onSubmit(login, async f => {
       const res = await api.post('/api/auth/login', { email: f.elements.email.value, password: f.elements.password.value });
       setMe(res.user);
-      location.href = safeNext(params.get('next')) || 'dashboard.html';
+      location.href = safeNext(params.get('next')) || '/dashboard';
     });
   }
 

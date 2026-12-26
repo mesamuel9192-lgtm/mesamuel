@@ -803,3 +803,18 @@ describe('four projects working together', { skip }, () => {
     assert.deepEqual(h.body.projects, { jobseeker: 'up', employer: 'up', website: 'up', admin: 'up' });
   });
 });
+
+describe('clean page addresses', { skip }, () => {
+  test('pages answer without .html, and old .html addresses move there (query kept)', async () => {
+    const c = client();
+    const about = await c.get('/about');
+    assert.equal(about.status, 200); assert.match(about.text, /<title>About us/);
+    const old = await c.get('/about.html');
+    assert.equal(old.status, 301); assert.equal(old.headers.location, '/about');
+    const home = await c.get('/index.html?x=1');
+    assert.equal(home.status, 301); assert.equal(home.headers.location, '/?x=1');
+    const search = await c.get('/search.html?type=jobs&special=1');
+    assert.equal(search.headers.location, '/search?type=jobs&special=1');
+    assert.ok(!(await c.get('/')).text.includes('href="about.html'), 'links on the pages are clean too');
+  });
+});

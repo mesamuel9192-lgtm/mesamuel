@@ -18,7 +18,7 @@
   async function load() {
     let c, user;
     try { [{ caregiver: c }, user] = await Promise.all([api.get(`/api/caregivers/${encodeURIComponent(id || 'x')}`), me()]); }
-    catch (err) { $('#c-title').textContent = 'Profile not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This profile is not available.' : err.message}</p><p><a class="btn main" href="search.html?type=caregivers">Find caregivers</a></p></div>`; return; }
+    catch (err) { $('#c-title').textContent = 'Profile not found'; box.innerHTML = html`<div class="empty"><p>${err.status === 404 ? 'This profile is not available.' : err.message}</p><p><a class="btn main" href="/search?type=caregivers">Find caregivers</a></p></div>`; return; }
     document.title = `${c.name} | SkiledJob`;
     $('#c-title').textContent = c.name;
     $('#c-lede').textContent = [c.headline, c.location && `${c.location.city}, ${c.location.state}`].filter(Boolean).join(' · ');
@@ -26,8 +26,8 @@
     const verified = user && user.emailVerified && user.phoneVerified;
 
     let actions = '';
-    if (!user) actions = html`<a class="btn main" href="login.html?next=${encodeURIComponent('caregiver.html?id=' + id)}">Log in to contact</a><p class="fine">Looking for care? <a href="signup.html?role=employer">Create a free account</a></p>`;
-    else if (isEmployer && !verified) actions = html`<p class="note">Verify your email and phone to invite or message caregivers.</p><a class="btn main" href="verify.html">Verify now</a>`;
+    if (!user) actions = html`<a class="btn main" href="/login?next=${encodeURIComponent('/caregiver?id=' + id)}">Log in to contact</a><p class="fine">Looking for care? <a href="/signup?role=employer">Create a free account</a></p>`;
+    else if (isEmployer && !verified) actions = html`<p class="note">Verify your email and phone to invite or message caregivers.</p><a class="btn main" href="/verify">Verify now</a>`;
     else if (isEmployer) actions = html`<button type="button" class="btn main" id="invite-btn">Invite to apply</button><button type="button" class="btn line" id="msg-btn">Send a message</button>`;
 
     const contact = c.contact && (c.contact.email || c.contact.phone)
@@ -86,7 +86,7 @@
   });
   dialogForm($('#msg-dialog'), async f => {
     const r = await api.post('/api/conversations', { recipientId: id, body: f.elements.body.value.trim() });
-    location.href = `dashboard.html#messages?c=${r.conversationId}`;
+    location.href = `/dashboard#messages?c=${r.conversationId}`;
   });
   dialogForm($('#report-dialog'), async f => {
     await api.post('/api/reports', { targetType: 'user', targetId: id, reason: f.elements.reason.value, details: f.elements.details.value.trim() || undefined });

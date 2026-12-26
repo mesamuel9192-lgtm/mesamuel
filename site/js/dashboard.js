@@ -52,7 +52,7 @@
   const textarea = (name, value = '', rows = 4, max = 2000) => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}">${value ?? ''}</textarea>`;
   const select = (name, options, value) => html`<select class="field" id="f-${name}" name="${name}">${options.map(([v, l]) => raw(html`<option value="${v}" ${String(v) === String(value ?? '') ? raw('selected') : ''}>${l}</option>`))}</select>`;
   const checkedValues = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
-  const needVerified = () => (user.emailVerified && user.phoneVerified) ? '' : html`<p class="note">Verify your email and phone first. <a href="verify.html">Verify now</a></p>`;
+  const needVerified = () => (user.emailVerified && user.phoneVerified) ? '' : html`<p class="note">Verify your email and phone first. <a href="/verify">Verify now</a></p>`;
 
   function openDlg(content, onSubmit) {
     dlg.innerHTML = content;
@@ -113,7 +113,7 @@
 
   async function start() {
     user = await CJB.requireUser();
-    if (!['caregiver', 'employer'].includes(user.role)) { location.href = 'login.html'; return; }
+    if (!['caregiver', 'employer'].includes(user.role)) { location.href = '/login'; return; }
     $('#d-kicker').textContent = user.role === 'caregiver' ? 'Job seeker dashboard' : 'Employer dashboard';
     $('#d-title').textContent = `Welcome, ${user.firstName}`;
     // A header photo for the account type (stock photos, not of the member).
@@ -176,7 +176,7 @@
         const d = await api.get(`/api/conversations/${active}/messages`);
         const keep = $('textarea', thread)?.value || '';
         lastSig = '';
-        thread.innerHTML = html`<div class="thread-head"><b>${d.other.name}</b><span><a href="${d.other.role === 'caregiver' ? 'caregiver.html?id=' + d.other.id : '#'}" ${d.other.role === 'caregiver' ? '' : raw('hidden')}>View profile</a>
+        thread.innerHTML = html`<div class="thread-head"><b>${d.other.name}</b><span><a href="${d.other.role === 'caregiver' ? '/caregiver?id=' + d.other.id : '#'}" ${d.other.role === 'caregiver' ? '' : raw('hidden')}>View profile</a>
           <button type="button" class="linkish" id="block-btn">${conv?.blockedByMe ? 'Unblock' : 'Block'}</button></span></div>
           <div class="msgs" tabindex="0" aria-live="polite" aria-label="Messages"></div>
           ${conv?.blockedByMe ? raw('<p class="note">You blocked this person. Unblock them to send messages.</p>') : raw(html`<form class="send" novalidate><label class="sr" for="m-body">Message</label><textarea class="field" id="m-body" name="body" rows="2" maxlength="5000" placeholder="Write a message. Enter sends, Shift+Enter adds a line.">${keep}</textarea><button class="btn main">Send</button></form>`)}`;
@@ -240,8 +240,8 @@
       main.innerHTML = h2('Account settings') + html`
         <form class="card form-card" id="acct" novalidate><h3>Contact details</h3>
           <div class="grid2">${raw(field('firstName', 'First name', input('firstName', u.firstName, 'autocomplete="given-name"')))}${raw(field('lastName', 'Last name', input('lastName', u.lastName, 'autocomplete="family-name"')))}</div>
-          <div class="grid2">${raw(field('email', html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="verify.html">Not verified</a>')}`, input('email', u.email, 'type="email"')))}
-          ${raw(field('phone', html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="verify.html">Not verified</a>')}`, input('phone', u.phone, 'type="tel"')))}</div>
+          <div class="grid2">${raw(field('email', html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`, input('email', u.email, 'type="email"')))}
+          ${raw(field('phone', html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`, input('phone', u.phone, 'type="tel"')))}</div>
           <p class="hint">If you change your email or phone, we'll send a new code to verify it.</p>
           <div class="grid2">${raw(field('preferredContact', 'Best way to contact you', select('preferredContact', [['email', 'Email'], ['phone', 'Phone'], ['both', 'Both']], u.preferredContact)))}
           ${raw(field('bestTimeToContact', 'Best time to contact you', select('bestTimeToContact', [['', 'No preference'], ['Mornings', 'Mornings'], ['Afternoons', 'Afternoons'], ['Evenings', 'Evenings'], ['Weekends', 'Weekends'], ['Any time', 'Any time']], u.bestTimeToContact)))}</div>
@@ -262,7 +262,7 @@
         const contactChanged = r.user.email !== u.email || r.user.phone !== u.phone;
         setMe(r.user); user = r.user; $('#verify-banner').hidden = user.emailVerified && user.phoneVerified;
         toast(contactChanged ? 'Saved. Check for your new verification code.' : 'Contact details saved.');
-        if (contactChanged) location.href = 'verify.html';
+        if (contactChanged) location.href = '/verify';
       });
       CJB.onSubmit($('#pw'), async f => { await api.post('/api/auth/password/change', { currentPassword: f.elements.currentPassword.value, newPassword: f.elements.newPassword.value }); f.reset(); toast('Password changed.'); route(); });
       wire(main, { '[data-rev]': b => act(b, async () => { await api.del(`/api/auth/sessions/${b.dataset.rev}`); route(); }), '#rev-all': b => act(b, async () => { await api.post('/api/auth/sessions/revoke-others'); toast('Signed out of other devices.'); route(); }) });
@@ -281,7 +281,7 @@
   // =====================================================================
   // Caregiver sections
   // =====================================================================
-  const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
+  const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="/job?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
     <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
@@ -312,7 +312,7 @@
   const jbPopup = p => CJB.jobPopup({ ...p.j, id: p.id }, lastOrigin);
   let lastOrigin = '';
   const jbRow = (j, extra) => html`<article class="jb-row" id="r-${j.id}" data-id="${j.id}"><span class="jb-row-ic">${raw(BRIEF)}</span>
-    <div class="jb-row-main"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3><p class="meta">${j.sourceType === 'aggregated' ? raw(CJB.kindBadge(j) + ' ') : ''}${j.employer.name} · ${CJB.catLabel(j)}</p>
+    <div class="jb-row-main"><h3><a href="/job?id=${j.id}">${j.title}</a></h3><p class="meta">${j.sourceType === 'aggregated' ? raw(CJB.kindBadge(j) + ' ') : ''}${j.employer.name} · ${CJB.catLabel(j)}</p>
     <p class="jb-row-meta"><span>${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</span><span><b>${pay(j.pay)}</b></span><span>${EMPLOYMENT[j.employmentType] || ''}</span>${j.match ? raw(html`<span class="fit ${j.match.score >= 75 ? 'hi' : j.match.score >= 50 ? 'mid' : 'lo'}">${j.match.score}% fit</span>`) : ''}</p></div>
     <div class="ractions">${raw(extra)}</div></article>`;
 
@@ -338,8 +338,8 @@
       if (r.needsLocation) { main.innerHTML = hero + empty('Add your ZIP code to your profile to see jobs near you.', '<a class="btn main" href="#profile">Add my ZIP code</a>'); wireBoard(q); return; }
       const sum = html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}${quick[0] ? ` · ${quick[1]}` : ''}. Jobs marked "From the web" are applied to on the employer's own site.</p>`;
       const actions = j => (j.sourceType === 'aggregated'
-        ? html`<a class="btn main sm" href="job.html?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`
-        : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`);
+        ? html`<a class="btn main sm" href="/job?id=${j.id}">View and apply</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`
+        : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`);
       const none = empty('No jobs match here yet.', '<a class="btn line" href="#home?radius=100">Search 100 miles</a>');
       let body; const apart = q.get('payMax') !== 'unlisted';
       if (!r.results.length) body = none;
@@ -360,7 +360,7 @@
     async profile() {
       const [{ profile: p }, jc] = await Promise.all([api.get('/api/caregiver/profile'), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
       const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
-      main.innerHTML = h2('My profile', html`<a class="btn line sm" href="caregiver.html?id=${user.id}">See how employers see it</a>`) + html`
+      main.innerHTML = h2('My profile', html`<a class="btn line sm" href="/caregiver?id=${user.id}">See how employers see it</a>`) + html`
       <form class="card form-card" id="pf" novalidate>
         <div class="photo-row">${p.photoUrl ? raw(html`<img class="avatar big" src="${p.photoUrl}" alt="Your profile photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
           <div><label class="lab" for="photo">Profile photo</label><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><p class="hint">JPG, PNG or WebP, up to 8 MB. A friendly, clear photo helps families trust you.</p></div></div>
@@ -448,7 +448,7 @@
       main.innerHTML = h2(title, radiusPicker(r.radius, sec, cat === 'all' ? '1' : '')) + catChips(cat, sec) +
         html`<p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles of ${r.origin.label}, ranked for you by distance, skills, experience, availability and start date, and certifications.</p>` +
         (!r.profileComplete ? html`<p class="note">Add your skills and weekly availability to your <a href="#profile">profile</a> for better matches.</p>` : '') +
-        (r.results.length ? splitView(r.results.map(j => jobTile(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of recommended jobs')
+        (r.results.length ? splitView(r.results.map(j => jobTile(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join(''), 'Map of recommended jobs')
           : empty('No matching jobs here yet.', `<a class="btn line" href="#${sec}?radius=50&cat=all">Widen the search</a>`));
       if (r.results.length) showJobs(r);
       wireRadius(sec);
@@ -473,11 +473,11 @@
         hashChips('dish', q, 'shift', [['', 'Any shift'], ...Object.entries(SHIFT_LABEL)], 'Shift') + '</div>' +
         html`<p class="muted rec-sum"><b>${r.total} dishwashing ${r.total === 1 ? 'job' : 'jobs'}</b> within ${r.radius} miles, matched to your shifts, your area and your start date (${date(r.availableFrom)}). <a href="#profile">Change my times or start date</a></p>` +
         // The map is always there: jobs posted here, and restaurants nearby (Overture Maps open data) to ask about work.
-        splitView(r.results.length ? r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="job.html?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join('')
+        splitView(r.results.length ? r.results.map(j => dishCard(j, html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">Apply now</button><a class="btn line sm" href="/job?id=${j.id}">Details</a><button type="button" class="btn line sm" data-save="${j.id}">Save</button>`)).join('')
           : empty('No restaurant has posted a dishwasher job here yet.', '<a class="btn line" href="#dish?radius=50">Search 50 miles</a>'), 'Map of dishwashing jobs and restaurants').replace('class="rec-list"', 'class="rec-list one"');
       const areaZip = o.kind === 'ip' && ip ? ip.zip : r.profileArea.zip;
       // Jobs from other job sites (only sources whose terms allow showing them in an account), then restaurants.
-      main.insertAdjacentHTML('beforeend', '<section class="web-in-account" id="web-list"><p class="loading">Looking for dishwashing jobs on other job sites...</p></section>' + CJB.placesSection() + html`<p class="web-more card">Looking for more? <a href="dishwashing.html?zip=${areaZip}#web">See all dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
+      main.insertAdjacentHTML('beforeend', '<section class="web-in-account" id="web-list"><p class="loading">Looking for dishwashing jobs on other job sites...</p></section>' + CJB.placesSection() + html`<p class="web-more card">Looking for more? <a href="/dishwashing?zip=${areaZip}#web">See all dishwashing jobs near you from other job sites</a>. You apply to those on the original ad.</p>`);
       const m = showJobs(r);
       const jobPts = r.results.filter(j => j.mapPoint).map(j => ({ id: j.id, lat: j.mapPoint.lat, lng: j.mapPoint.lng, score: j.match?.score, title: j.title, j }));
       let webPts = [], placePts = [];
@@ -498,21 +498,21 @@
 
     map(q) { return CG.recommended(q, 'map'); },
 
-    search() { location.href = 'search.html?type=jobs'; },
+    search() { location.href = '/search?type=jobs'; },
 
     async saved() {
       const { results } = await api.get('/api/caregiver/saved-jobs');
-      main.innerHTML = h2('Saved jobs') + (results.length ? html`<div class="cards-list">${results.map(j => raw(jobItem(j, html`${j.open ? raw(html`<a class="btn main sm" href="job.html?id=${j.id}">View job</a>`) : raw('<span class="muted">No longer open</span>')}<button type="button" class="btn line sm" data-unsave="${j.id}">Remove</button>`)))}</div>` : empty('No saved jobs yet.', '<a class="btn main" href="#recommended">See recommended jobs</a>'));
+      main.innerHTML = h2('Saved jobs') + (results.length ? html`<div class="cards-list">${results.map(j => raw(jobItem(j, html`${j.open ? raw(html`<a class="btn main sm" href="/job?id=${j.id}">View job</a>`) : raw('<span class="muted">No longer open</span>')}<button type="button" class="btn line sm" data-unsave="${j.id}">Remove</button>`)))}</div>` : empty('No saved jobs yet.', '<a class="btn main" href="#recommended">See recommended jobs</a>'));
       wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/caregiver/saved-jobs/${b.dataset.unsave}`); CG.saved(); }) });
     },
 
     async applications() {
       const { results } = await api.get('/api/caregiver/applications');
       main.innerHTML = h2('My applications') + (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item">
-        <div class="rhead"><h3><a href="job.html?id=${a.job.id}">${a.job.title}</a></h3>${raw(statusBadge(a.status))}</div>
+        <div class="rhead"><h3><a href="/job?id=${a.job.id}">${a.job.title}</a></h3>${raw(statusBadge(a.status))}</div>
         <p class="meta">${a.job.employer.name} · Applied ${date(a.appliedAt)} · ${pay(a.job.pay)}</p>
         <ol class="timeline">${a.history.map(h => raw(html`<li><span>${STATUS[h.status]}</span><small>${dateTime(h.at)}</small></li>`))}</ol>
-        <div class="ractions"><a class="btn line sm" href="job.html?id=${a.job.id}">View job</a>${a.status === 'withdrawn' ? '' : raw(html`<button type="button" class="btn main sm" data-msg="${a.job.employer.id}" data-name="${a.job.employer.name}" data-job="${a.job.id}">Message employer</button>`)}${['accepted', 'rejected', 'withdrawn'].includes(a.status) ? '' : raw(html`<button type="button" class="btn line sm" data-withdraw="${a.id}">Withdraw</button>`)}
+        <div class="ractions"><a class="btn line sm" href="/job?id=${a.job.id}">View job</a>${a.status === 'withdrawn' ? '' : raw(html`<button type="button" class="btn main sm" data-msg="${a.job.employer.id}" data-name="${a.job.employer.name}" data-job="${a.job.id}">Message employer</button>`)}${['accepted', 'rejected', 'withdrawn'].includes(a.status) ? '' : raw(html`<button type="button" class="btn line sm" data-withdraw="${a.id}">Withdraw</button>`)}
         ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review employer</button>`) : ''}</div></article>`))}</div>`
         : empty("You haven't applied to any jobs yet.", '<a class="btn main" href="#recommended">See recommended jobs</a>'));
       wire(main, {
@@ -525,10 +525,10 @@
     async invitations() {
       const { results } = await api.get('/api/caregiver/invitations');
       main.innerHTML = h2('Invitations') + (results.length ? html`<div class="cards-list">${results.map(i => raw(html`<article class="item">
-        <div class="rhead"><h3><a href="job.html?id=${i.job.id}">${i.job.title}</a></h3>${raw(statusBadge(i.status))}</div>
+        <div class="rhead"><h3><a href="/job?id=${i.job.id}">${i.job.title}</a></h3>${raw(statusBadge(i.status))}</div>
         <p class="meta">From ${i.employer.name} · ${date(i.createdAt)}${['sent', 'viewed'].includes(i.status) ? ` · Expires ${date(i.expiresAt)}` : ''}</p>
         ${i.message ? raw(html`<blockquote>${i.message}</blockquote>`) : ''}
-        <div class="ractions"><a class="btn line sm" href="job.html?id=${i.job.id}">View job</a><button type="button" class="btn line sm" data-msg="${i.employer.id}" data-name="${i.employer.name}" data-job="${i.job.id}">Message employer</button>${['sent', 'viewed'].includes(i.status) ? raw(html`<button type="button" class="btn main sm" data-accept="${i.id}">Accept and apply</button><button type="button" class="btn line sm" data-decline="${i.id}">Decline</button>`) : ''}</div></article>`))}</div>`
+        <div class="ractions"><a class="btn line sm" href="/job?id=${i.job.id}">View job</a><button type="button" class="btn line sm" data-msg="${i.employer.id}" data-name="${i.employer.name}" data-job="${i.job.id}">Message employer</button>${['sent', 'viewed'].includes(i.status) ? raw(html`<button type="button" class="btn main sm" data-accept="${i.id}">Accept and apply</button><button type="button" class="btn line sm" data-decline="${i.id}">Decline</button>`) : ''}</div></article>`))}</div>`
         : empty('No invitations yet. Employers can invite you when your profile matches their job.'));
       wire(main, {
         '[data-accept]': b => openDlg(html`<form novalidate><h2>Accept and apply</h2>${raw(needVerified())}${raw(field('coverNote', 'A short note to the employer (optional)', textarea('coverNote', '', 4, 3000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send application</button></div></form>`,
@@ -596,15 +596,15 @@
   };
   const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'images/hero-poster.jpg';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
-    <a class="tile-img" href="job.html?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${coverFor(j)}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
-    <div class="tile-body"><div class="tile-top"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
+    <a class="tile-img" href="/job?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${coverFor(j)}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
+    <div class="tile-body"><div class="tile-top"><h3><a href="/job?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
     <p class="meta">${j.sourceType === 'aggregated' ? raw(html`${raw(CJB.kindBadge(j))} ${j.employer.name}`) : raw(html`<button type="button" class="emp-link" data-emp="${j.id}">${j.employer.name}</button>`)} · ${CJB.catLabel(j)}</p>
     <p class="meta">${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''} · ${EMPLOYMENT[j.employmentType] || ''}</p>
     <p class="meta">${shortSchedule(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     <p class="tile-price"><b>${pay(j.pay)}</b></p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const cgTile = (c, extra = '') => html`<article class="tile" id="r-${c.id}" data-id="${c.id}">
-    <a class="tile-img person" href="caregiver.html?id=${c.id}" tabindex="-1" aria-hidden="true">${c.photoUrl ? raw(html`<img src="${c.photoUrl}" alt="" loading="lazy">`) : raw(html`<span class="initial">${c.name[0]}</span>`)}${raw(fitBadge(c.match))}</a>
-    <div class="tile-body"><div class="tile-top"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${c.verified?.email && c.verified?.phone ? raw('<span class="tick" title="Email and phone verified">Verified</span>') : ''}</div>
+    <a class="tile-img person" href="/caregiver?id=${c.id}" tabindex="-1" aria-hidden="true">${c.photoUrl ? raw(html`<img src="${c.photoUrl}" alt="" loading="lazy">`) : raw(html`<span class="initial">${c.name[0]}</span>`)}${raw(fitBadge(c.match))}</a>
+    <div class="tile-body"><div class="tile-top"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${c.verified?.email && c.verified?.phone ? raw('<span class="tick" title="Email and phone verified">Verified</span>') : ''}</div>
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta">${c.experienceYears} yrs experience${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.location ? ` · ${c.location.city}` : ''}</p>
     ${c.availability ? raw(html`<p class="meta">${shortSchedule(c.availability)}${c.availability.tz ? ` (${c.availability.tz.split('/').pop().replace(/_/g, ' ')} time)` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
@@ -628,7 +628,7 @@
     linkMap(m);
     return m;
   }
-  const jobPopup = p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><button type="button" class="linkish" data-emp="${esc(p.id)}">${p.j.careCategory === 'dishwashing' ? 'Restaurant info &amp; contact' : 'Employer info &amp; contact'}</button> · <a href="job.html?id=${esc(p.id)}">View job</a></div>`;
+  const jobPopup = p => `<div class="pop"><b>${esc(p.j.title)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.j.employer?.name || '')}<br>${esc(pay(p.j.pay))}${p.j.distanceMiles != null ? ` · ${esc(miles(p.j.distanceMiles))}` : ''}<br><button type="button" class="linkish" data-emp="${esc(p.id)}">${p.j.careCategory === 'dishwashing' ? 'Restaurant info &amp; contact' : 'Employer info &amp; contact'}</button> · <a href="/job?id=${esc(p.id)}">View job</a></div>`;
   /** Job-type chips above the job seeker's recommendations, like category tabs. */
   const catChips = (current, sec) => `<nav class="chips" aria-label="Job type">${[['', 'My job types'], ...Object.entries(CATEGORY).filter(([k]) => k !== 'dishwashing'), ['all', 'All care jobs']]
     .map(([k, l]) => html`<a href="#${sec}${k ? `?cat=${k}` : ''}" ${current === k ? raw('aria-current="true"') : ''}>${l}</a>`).join('')}</nav>`;
@@ -645,7 +645,7 @@
     const s = j.match?.score ?? 0;
     return html`<article class="jr" id="r-${j.id}" data-id="${j.id}">
       <div class="jr-main">
-        <h3><a href="job.html?id=${j.id}">${j.title}</a></h3>
+        <h3><a href="/job?id=${j.id}">${j.title}</a></h3>
         <p class="meta"><button type="button" class="emp-link" data-emp="${j.id}">${j.employer.name}</button>${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
         <div class="jr-tags"><span>${EMPLOYMENT[j.employmentType] || ''}</span><span>${shortSchedule(j.schedule)}</span>${j.startDate ? raw(html`<span>Starts ${date(j.startDate)}</span>`) : ''}<span class="pay-tag">${pay(j.pay)}</span></div>
         <div class="jr-factors">${raw(bars)}</div>
@@ -694,7 +694,7 @@
   }
 
   const cgItem = (c, extra = '') => html`<article class="item person" id="r-${c.id}">${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}<div>
-    <div class="rhead"><h3><a href="caregiver.html?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
+    <div class="rhead"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${raw(matchPill(c.match))}</div>
     <p class="meta">${c.headline || ''}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.certifications?.length ? ` · ${c.certifications.join(', ')}` : ''}</p>
     ${c.availability || c.availableFrom ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
@@ -892,7 +892,7 @@
     async jobs() {
       const { results } = await api.get('/api/employer/jobs');
       main.innerHTML = h2('Manage jobs', '<a class="btn main sm" href="#post">Post a job</a>') + (results.length ? html`<div class="cards-list">${results.map(j => raw(html`<article class="item">
-        <div class="rhead"><h3>${j.status === 'published' ? raw(html`<a href="job.html?id=${j.id}">${j.title}</a>`) : j.title}</h3>${raw(statusBadge(j.status))}</div>
+        <div class="rhead"><h3>${j.status === 'published' ? raw(html`<a href="/job?id=${j.id}">${j.title}</a>`) : j.title}</h3>${raw(statusBadge(j.status))}</div>
         <p class="meta">${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
         <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}${j.publishedAt ? ` · Published ${date(j.publishedAt)}` : ''}${j.deadline ? ` · Closes ${date(j.deadline)}` : ''}${j.startDate ? ` · Starts ${date(j.startDate)}${j.showStartDate ? '' : ' (hidden)'}` : ''}</p>
         ${j.moderationNote ? raw(html`<p class="note">Note from our team: ${j.moderationNote}</p>`) : ''}
@@ -906,7 +906,7 @@
       });
     },
 
-    find() { location.href = 'search.html?type=caregivers'; },
+    find() { location.href = '/search?type=caregivers'; },
 
     async dish() {
       const [{ results }, { profile }, ipRes] = await Promise.all([api.get('/api/employer/jobs'), api.get('/api/employer/profile'), fetch('/api/geo/ip', { credentials: 'same-origin' }).then(x => x.json()).catch(() => ({}))]);
@@ -972,14 +972,14 @@
       main.innerHTML = h2('Recommended candidates', radiusPicker(r.radius, 'recommended', q.get('all')).replace('<form class="radius"', `<form class="radius" data-job="${esc(jobId)}"`)) +
         html`<form class="inline-pick"><label for="pick-job">For job</label>${raw(select('pickjob', jobs.map(j => [j.id, j.title]), jobId).replace('id="f-pickjob"', 'id="pick-job"'))}</form>
         <p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'candidate' : 'candidates'}</b> within ${r.radius} miles, ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically.</p>` +
-        (r.results.length ? splitView(r.results.map(c => cgTile(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)).join(''), 'Map of recommended candidates')
+        (r.results.length ? splitView(r.results.map(c => cgTile(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="/caregiver?id=${c.id}">Profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)).join(''), 'Map of recommended candidates')
           : empty('No candidates match within this distance yet.', html`<a class="btn line" href="#recommended?job=${jobId}&radius=50&all=1">Widen the search</a>`));
       $('#pick-job').addEventListener('change', e => { location.hash = `recommended?job=${e.target.value}`; });
       if (r.results.length) {
         const m = makeMap($('#dmap'), { legend: true });
         m.show(r.origin, r.radius,
           r.results.filter(c => c.mapPoint).map(c => ({ id: c.id, lat: c.mapPoint.lat, lng: c.mapPoint.lng, score: c.match?.score, name: c.name, c })),
-          p => `<div class="pop"><b>${esc(p.c.name)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.c.headline || '')}<br>${esc(rate(p.c.rate))}${p.c.distanceMiles != null ? ` · about ${esc(miles(p.c.distanceMiles))}` : ''}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a></div>`,
+          p => `<div class="pop"><b>${esc(p.c.name)}</b>${p.score != null ? ` · ${p.score}% fit` : ''}<br>${esc(p.c.headline || '')}<br>${esc(rate(p.c.rate))}${p.c.distanceMiles != null ? ` · about ${esc(miles(p.c.distanceMiles))}` : ''}<br><a href="/caregiver?id=${esc(p.id)}">View profile</a></div>`,
           pinClick);
         linkMap(m);
       }
@@ -1019,10 +1019,10 @@
       try {
         const [list, pts] = await Promise.all([api.get(`/api/caregivers/nearby?${sq}`), api.get(`/api/caregivers/map?${sq}`)]);
         $('#mcount').textContent = `${list.total} candidates within ${list.radius} miles of ${list.origin.label}. Pins show approximate areas.`;
-        $('#mlist').innerHTML = list.results.map(c => cgTile(c, html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a>`)).join('') || empty('No candidates in this area yet. Try a larger distance.');
+        $('#mlist').innerHTML = list.results.map(c => cgTile(c, html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><a class="btn line sm" href="/caregiver?id=${c.id}">Profile</a>`)).join('') || empty('No candidates in this area yet. Try a larger distance.');
         const m = makeMap($('#dmap'), { legend: false });
         m?.show(list.origin, list.radius, pts.points,
-          p => `<div class="pop"><b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a></div>`,
+          p => `<div class="pop"><b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="/caregiver?id=${esc(p.id)}">View profile</a></div>`,
           pinClick);
         if (m) linkMap(m);
         wireCaregiverActions(jobId);
@@ -1042,7 +1042,7 @@
         (results.length ? html`<div class="cards-list">${results.map(a => raw(cgItem({ ...a.caregiver, match: a.matchScore != null ? { score: a.matchScore, reasons: [], gaps: [] } : null }, html`
           <span class="app-meta">${raw(statusBadge(a.status))} <small>${a.job.title} · applied ${date(a.appliedAt)}</small></span>
           ${a.coverNote ? raw(html`<blockquote>${a.coverNote}</blockquote>`) : ''}
-          <a class="btn line sm" href="caregiver.html?id=${a.caregiver.id}" data-open="${a.id}">View profile</a>
+          <a class="btn line sm" href="/caregiver?id=${a.caregiver.id}" data-open="${a.id}">View profile</a>
           <button type="button" class="btn main sm" data-msg="${a.caregiver.id}" data-name="${a.caregiver.name}" data-job="${a.job.id}">Chat</button>
           ${['withdrawn', 'accepted', 'rejected'].includes(a.status) ? '' : raw(html`
             ${a.status !== 'shortlisted' ? raw(html`<button type="button" class="btn line sm" data-app="${a.id}:shortlisted">Shortlist</button>`) : ''}
@@ -1063,7 +1063,7 @@
         '[data-interview]': b => openDlg(html`<form novalidate><h2>Request an interview with ${b.dataset.name}</h2>${raw(needVerified())}
           ${raw(field('scheduledAt', 'Date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}
           <div class="grid2">${raw(field('mode', 'How', select('mode', [['video', 'Video call'], ['phone', 'Phone call'], ['in_person', 'In person']], 'video')))}${raw(field('durationMinutes', 'Length (minutes)', input('durationMinutes', 30, 'type="number" min="10" max="480"')))}</div>
-          ${raw(field('details', 'Details (optional)', textarea('details', '', 3, 1000)))}<p class="hint">For in-person interviews, meet somewhere public first. See our <a href="safety.html">Safety center</a>.</p>
+          ${raw(field('details', 'Details (optional)', textarea('details', '', 3, 1000)))}<p class="hint">For in-person interviews, meet somewhere public first. See our <a href="/safety">Safety center</a>.</p>
           <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send request</button></div></form>`,
           async f => {
             if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.', { scheduledAt: 'Choose a date and time.' });
@@ -1078,13 +1078,13 @@
     async invitations() {
       const { results, quota } = await api.get('/api/employer/invitations');
       main.innerHTML = h2('Invitations') + html`<p class="quota"><b>${quota.remaining}</b> of ${quota.limit} invitations left in this ${quota.windowDays}-day period (${quota.plan === 'paid' ? 'Paid' : 'Free'} plan).${quota.nextSlotAt ? ` Next one frees up ${date(quota.nextSlotAt)}.` : ''} ${quota.plan === 'free' ? raw('<a href="#subscription">See plans</a>') : ''}</p>` +
-        (results.length ? html`<table class="table"><thead><tr><th>Candidate</th><th>Job</th><th>Sent</th><th>Status</th></tr></thead><tbody>${results.map(i => raw(html`<tr><td><a href="caregiver.html?id=${i.caregiver.id}">${i.caregiver.name}</a></td><td>${i.job.title}</td><td>${date(i.createdAt)}</td><td>${raw(statusBadge(i.status))}</td></tr>`))}</tbody></table>`
+        (results.length ? html`<table class="table"><thead><tr><th>Candidate</th><th>Job</th><th>Sent</th><th>Status</th></tr></thead><tbody>${results.map(i => raw(html`<tr><td><a href="/caregiver?id=${i.caregiver.id}">${i.caregiver.name}</a></td><td>${i.job.title}</td><td>${date(i.createdAt)}</td><td>${raw(statusBadge(i.status))}</td></tr>`))}</tbody></table>`
           : empty("You haven't invited anyone yet.", '<a class="btn main" href="#recommended">See recommended candidates</a>'));
     },
 
     async saved() {
       const { results } = await api.get('/api/employer/saved-caregivers');
-      main.innerHTML = h2('Saved candidates') + (results.length ? html`<div class="cards-list">${results.map(c => raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><button type="button" class="linkish" data-unsave="${c.id}">Remove</button>`)))}</div>` : empty('No saved candidates yet.', '<a class="btn main" href="search.html?type=caregivers">Find candidates</a>'));
+      main.innerHTML = h2('Saved candidates') + (results.length ? html`<div class="cards-list">${results.map(c => raw(cgItem(c, html`<a class="btn line sm" href="/caregiver?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><button type="button" class="linkish" data-unsave="${c.id}">Remove</button>`)))}</div>` : empty('No saved candidates yet.', '<a class="btn main" href="/search?type=caregivers">Find candidates</a>'));
       wireCaregiverActions();
       wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/employer/saved-caregivers/${b.dataset.unsave}`); EMP.saved(); }) });
     },
@@ -1093,7 +1093,7 @@
       const s = await api.get('/api/employer/subscription');
       main.innerHTML = h2('Subscription') + html`<div class="cards three plans">
         <div class="card ${s.plan === 'free' ? 'current' : ''}"><h3>Free</h3><p class="price">$0</p><ul><li>Post jobs and receive applications</li><li>Recommended candidates and map search</li><li>${s.invitations.plan === 'free' ? s.invitations.limit : 2} invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'free' ? raw('<p class="badge s-accepted">Your plan</p>') : ''}</div>
-        <div class="card ${s.plan === 'paid' ? 'current' : ''}"><h3>Paid</h3><p class="price">${s.pricing?.paid_monthly_usd != null ? `$${s.pricing.paid_monthly_usd}/mo` : 'Pricing coming soon'}</p><ul><li>Everything in Free</li><li>50 invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'paid' ? raw(html`<p class="badge s-accepted">Your plan${s.endsAt ? ` until ${date(s.endsAt)}` : ''}</p>`) : raw('<a class="btn line" href="help.html#contact">Contact us to upgrade</a>')}</div></div>
+        <div class="card ${s.plan === 'paid' ? 'current' : ''}"><h3>Paid</h3><p class="price">${s.pricing?.paid_monthly_usd != null ? `$${s.pricing.paid_monthly_usd}/mo` : 'Pricing coming soon'}</p><ul><li>Everything in Free</li><li>50 invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'paid' ? raw(html`<p class="badge s-accepted">Your plan${s.endsAt ? ` until ${date(s.endsAt)}` : ''}</p>`) : raw('<a class="btn line" href="/help#contact">Contact us to upgrade</a>')}</div></div>
         <p class="quota">This period: <b>${s.invitations.used}</b> of ${s.invitations.limit} invitations used.</p>
         <p class="hint">Online payment isn't available yet. Our team activates paid plans.</p>`;
     },

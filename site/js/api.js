@@ -51,8 +51,8 @@
   /** Send people to log in (and back here afterwards) when a page needs an account. */
   async function requireUser(role) {
     const u = await me();
-    if (!u) { location.href = 'login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search + location.hash); return new Promise(() => {}); }
-    if (role && u.role !== role) { location.href = 'dashboard.html'; return new Promise(() => {}); }
+    if (!u) { location.href = '/login?next=' + encodeURIComponent('/' + location.pathname.split('/').pop().replace(/\.html$/, '') + location.search + location.hash); return new Promise(() => {}); }
+    if (role && u.role !== role) { location.href = '/dashboard'; return new Promise(() => {}); }
     return u;
   }
 
@@ -319,7 +319,7 @@
       ${p.distanceMiles != null ? row('Distance', `${esc(miles(p.distanceMiles))}${originLabel ? ` from ${esc(originLabel)}` : ''}`) : ''}
       ${row('Type', esc([EMPLOYMENT[p.employmentType], catLabel(p)].filter(Boolean).join(' · ')))}${row('Posted', esc(daysAgo(p.postedAt || p.publishedAt)))}</dl>
       <div class="jp-contact" data-job-contact="${esc(p.id)}" data-ext="${ext ? 1 : 0}" data-domain="${esc(domain)}">${ext ? `<b>Contact</b><span>Apply and contact the employer on <b>${esc(domain || 'their own site')}</b>.</span>` : '<span class="muted">Loading contact details…</span>'}</div>
-      <a class="btn main sm" href="job.html?id=${esc(p.id)}">View job ›</a></div></div>`;
+      <a class="btn main sm" href="/job?id=${esc(p.id)}">View job ›</a></div></div>`;
   };
   const CONTACT_WHY = { sign_in: 'Sign in as a job seeker to see it', after_applying: 'Shown after you apply', after_interview: 'Shown once an interview is scheduled', not_shared: null };
   /** Fill in a popup's contact details (direct employer jobs only; external jobs are contacted on the employer's site). */
@@ -539,17 +539,17 @@
     const nav = $('.top .nav'); const bar = $('.plain .bar .alt');
     const u = await me();
     if (!u) return;
-    const login = nav && $('a.tab[href="login.html"]', nav);
-    const join = nav && $('a.btn[href="register.html"]', nav);
-    if (login) { login.textContent = 'My dashboard'; login.href = 'dashboard.html'; }
+    const login = nav && $('a.tab[href="/login"]', nav);
+    const join = nav && $('a.btn[href="/register"]', nav);
+    if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }
     if (join) {
       // Account settings: name, email, phone, password, contact privacy and devices (dashboard → Account settings).
-      const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = 'dashboard.html#settings';
+      const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = '/dashboard#settings';
       gear.title = 'Account settings'; gear.innerHTML = GEAR_ICON + '<span class="gear-label">Account settings</span>';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sun'; b.textContent = 'Log out';
       b.addEventListener('click', logout); join.replaceWith(gear, b);
     }
-    if (bar && !location.pathname.endsWith('dashboard.html')) { bar.textContent = 'My dashboard'; bar.href = 'dashboard.html'; }
+    if (bar && !location.pathname.endsWith('/dashboard')) { bar.textContent = 'My dashboard'; bar.href = '/dashboard'; }
     try {
       const c = await api.get('/api/notifications/unread-count');
       const n = c.notifications + c.messages;
@@ -558,7 +558,7 @@
   }
   async function logout() {
     try { await api.post('/api/auth/logout'); } catch { /* signed out anyway */ }
-    state.me = null; state.csrf = null; location.href = 'index.html';
+    state.me = null; state.csrf = null; location.href = '/';
   }
 
   // ---------- Employer info for job seekers (dashboard panel and job page) ----------
@@ -581,7 +581,7 @@
       <h3>Open positions <span class="count-pill">${d.totalOpenPositions} ${d.totalOpenPositions === 1 ? 'opening' : 'openings'}</span></h3>
       <ul class="ei-jobs">${raw(d.openings.map(j => html`<li class="${j.id === d.jobId ? 'this' : ''}"><div><b>${j.title}</b> <span class="muted">· ${CATEGORY[j.careCategory] || ''}</span>
         <p class="meta">${j.openPositions} of ${j.positions} ${j.positions === 1 ? 'position' : 'positions'} open · ${availabilityText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''} · ${pay(j.pay)}</p></div>
-        ${j.id === d.jobId ? raw('<span class="muted small">This job</span>') : raw(html`<a class="btn line sm" href="job.html?id=${j.id}">Details</a>`)}</li>`).join(''))}</ul>
+        ${j.id === d.jobId ? raw('<span class="muted small">This job</span>') : raw(html`<a class="btn line sm" href="/job?id=${j.id}">Details</a>`)}</li>`).join(''))}</ul>
       <h3>Contact</h3>
       <dl class="ei-contact">
         ${raw(e.contactPerson ? html`<div><dt>Contact person</dt><dd>${e.contactPerson}</dd></div>` : '')}

@@ -67,7 +67,7 @@ async function sendMessage(conv, me, body) {
     await c.query('UPDATE conversation_participants SET last_read_at=now() WHERE conversation_id=$1 AND user_id=$2', [conv.id, me.id]);
     return m;
   });
-  await notifySafe(other.role, other.user_id, { type: 'message.new', title: `New message from ${displayName(me.first_name, me.last_name)}`, body: body.slice(0, 140), link: `dashboard.html#messages?c=${conv.id}`, email: !hadUnread });
+  await notifySafe(other.role, other.user_id, { type: 'message.new', title: `New message from ${displayName(me.first_name, me.last_name)}`, body: body.slice(0, 140), link: `/dashboard#messages?c=${conv.id}`, email: !hadUnread });
   return msg;
 }
 
