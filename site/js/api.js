@@ -352,9 +352,29 @@
   }
   const legendHtml = '<div class="map-legend" aria-hidden="true"><span><span class="pin hi">90%</span>Strong fit (75%+)</span><span><span class="pin mid">60%</span>Good fit (50-74%)</span><span><span class="pin lo">30%</span>Partial fit</span><span class="muted">Pins show approximate areas, never addresses.</span></div>';
 
+  /** Like Google Maps: Ctrl (or Cmd) + mouse wheel zooms the map where the pointer is; the wheel alone scrolls the
+   *  page and shows a short hint. Keyboard: click the map, then + / - to zoom and the arrow keys to move. */
+  function wheelZoom(map) {
+    const box = map.getContainer();
+    const hint = document.createElement('div');
+    hint.className = 'map-hint'; hint.hidden = true;
+    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Use \u2318 + scroll to zoom the map' : 'Use Ctrl + scroll to zoom the map';
+    box.appendChild(hint);
+    let t;
+    box.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + (e.deltaY < 0 ? 1 : -1)));
+        map.setZoomAround(map.mouseEventToContainerPoint(e), z);
+        hint.hidden = true;
+      } else { hint.hidden = false; clearTimeout(t); t = setTimeout(() => (hint.hidden = true), 1200); }
+    }, { passive: false });
+  }
+
   function leafletMap(el) {
     if (!window.L) { el.innerHTML = '<p class="empty">The map could not load.</p>'; return null; }
     const map = L.map(el, { scrollWheelZoom: false }).setView([39.8, -98.6], 4);
+    wheelZoom(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     map.on('popupopen', e => hydrateContact(e.popup.getElement()));
@@ -501,6 +521,7 @@
       if (!map) {
         const c = pin || await zipCentre() || { lat: 39.8, lng: -98.6 };
         map = L.map($('.loc-map', box), { scrollWheelZoom: false }).setView([c.lat, c.lng], pin ? 16 : c.zip ? 13 : 4);
+        wheelZoom(map);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
         marker = L.marker([c.lat, c.lng], { draggable: true, autoPan: true, keyboard: true, title: 'Drag to the exact spot',
           icon: L.divIcon({ className: 'pin-wrap', html: '<span class="pin me" aria-hidden="true"></span>', iconSize: [0, 0] }) }).addTo(map);
