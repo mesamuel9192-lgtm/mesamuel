@@ -152,7 +152,23 @@
       <div class="gear-hub"><img src="images/logo-mark.svg" alt="SkiledJob" width="48" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
     const label = $('.gear-name', box);
     const name = slug => results.find(c => c.slug === slug)?.name || '';
-    const show = el => { label.textContent = el ? name(el.dataset.cat) : ''; box.classList.toggle('named', !!el); };
+    // The name must stay inside the white circle: long names ("Security & Building Services") get smaller text.
+    const hub = $('.gear-hub', box), logo = $('img', hub);
+    const fits = () => {
+      const r = hub.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, rad = r.width / 2 - 8;
+      const inside = (x, y) => Math.hypot(x - cx, y - cy) <= rad;
+      for (const el of [label, logo]) {
+        const b = el.getBoundingClientRect();
+        if (![[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].every(([x, y]) => inside(x, y))) return false;
+      }
+      return label.scrollWidth <= label.clientWidth + 1;
+    };
+    const fit = () => {
+      label.style.fontSize = '';
+      let px = parseFloat(getComputedStyle(label).fontSize);
+      for (let i = 0; i < 40 && px > 9 && !fits(); i++) label.style.fontSize = (px -= 0.5) + 'px';
+    };
+    const show = el => { label.textContent = el ? name(el.dataset.cat) : ''; box.classList.toggle('named', !!el); if (el) fit(); };
     box.addEventListener('pointerover', e => show(e.target.closest('.gear-mark')));
     box.addEventListener('pointerleave', () => show(null));
     box.addEventListener('focusin', e => show(e.target.closest('.gear-mark')));
