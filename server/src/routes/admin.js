@@ -35,7 +35,7 @@ import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
 import { checkJobCategories } from '../services/jobTypes.js';
-import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders } from '../services/templates.js';
+import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders, render } from '../services/templates.js';
 import { sendMail } from '../services/mailer.js';
 import { CARE_CATEGORIES, EMPLOYMENT_TYPES, zTags } from '../lib/http.js';
 import crypto from 'node:crypto';
@@ -715,14 +715,11 @@ r.post('/templates/:key/test', tplPerm, async (req, res) => {
   checkTemplate(key, t);
   const me = await A.one('SELECT email FROM admin_users WHERE id=$1', [req.admin.id]);
   let subject, text;
-  if (def.kind === 'email') { subject = fill(t.subject, def.vars); text = fill(t.text, def.vars); }
-  else {
-    const title = fill(t.title, def.vars), body = fill(t.body, def.vars);
-    const layout = (await loadTemplates()).templates['email.notification'];
-    const v = { firstName: 'Maria', title, body, link: `${config.appUrl}/dashboard#notifications` };
-    subject = fill(layout.subject, v); text = fill(layout.text, v);
-  }
-  await sendMail({ to: me.email, subject: `[Test] ${subject}`.slice(0, 250), text: text.replace(/\n{3,}/g, '\n\n').trim() });
+  // The same text + designed HTML members get (services/templates.js render).
+  const mail = def.kind === 'email' ? await render(key, def.vars)
+    : await render('email.notification', { firstName: 'Maria', title: fill(t.title, def.vars), body: fill(t.body, def.vars), link: `${config.appUrl}/dashboard#notifications` });
+  subject = mail.subject; text = mail.text;
+  await sendMail({ to: me.email, subject: `[Test] ${subject}`.slice(0, 250), text, html: mail.html });
   await audit(req, 'template.test_send', 'template', key, {});
   res.json({ ok: true, to: me.email, delivered: config.mail.driver === 'smtp' });
 });

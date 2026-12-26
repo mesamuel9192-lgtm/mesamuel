@@ -24,7 +24,7 @@ export async function notify(role, userId, { tpl, vars = {}, link = null, email 
         if (!to?.email_verified_at || to.status !== 'active') return;
         const url = link ? config.appUrl + '/' + link.replace(/^\//, '') : config.appUrl;
         const mail = await render('email.notification', { firstName: to.first_name, title: t.title, body: t.body || '', link: url });
-        await sendMail({ to: to.email, subject: mail.subject || t.title, text: mail.text });
+        await sendMail({ to: to.email, subject: mail.subject || t.title, text: mail.text, html: mail.html });
         await u.query('UPDATE notifications SET emailed_at = now() WHERE id=$1', [n.id]);
       } catch (e) {
         if (!config.isTest) console.error('notification email failed', e.message);

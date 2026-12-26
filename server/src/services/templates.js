@@ -5,6 +5,7 @@
 // Text uses {{name}} placeholders. Only the placeholders listed for a template can be used, and a few are
 // required (a verification email without {{code}} would be useless), which the admin route checks on save.
 import { getSetting } from './settings.js';
+import { emailHtml } from './emailHtml.js';
 
 export const TEMPLATE_SETTING = 'message_templates';
 
@@ -14,21 +15,21 @@ export const TEMPLATES = {
   'email.verify': {
     kind: 'email', group: 'Account emails', label: 'Email verification code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
-    subject: 'Your SkiledJob verification code',
-    text: "Hi {{firstName}},\n\nYour email verification code is {{code}}. It expires in {{minutes}} minutes.\n\nIf you didn't create an account, you can ignore this email.",
+    subject: 'Your SkiledJob verification code', heading: 'Verify your email',
+    text: "Hi {{firstName}},\n\nEnter this code on SkiledJob to confirm your email address:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask for this, you can ignore this email.",
   },
   'email.password_reset': {
     kind: 'email', group: 'Account emails', label: 'Password reset code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
-    subject: 'Reset your SkiledJob password',
-    text: "Hi {{firstName}},\n\nYour password reset code is {{code}}. It expires in {{minutes}} minutes.\n\nIf you didn't ask to reset your password, you can ignore this email. Your password won't change.",
+    subject: 'Reset your SkiledJob password', heading: 'Reset your password',
+    text: "Hi {{firstName}},\n\nEnter this code on SkiledJob to choose a new password:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
   },
   'email.notification': {
     kind: 'email', group: 'Account emails', label: 'Notification email (the layout of every alarm email)',
     vars: { firstName: 'Maria', title: 'New application for Line cook', body: 'Sam Lee applied (86% match).', link: 'https://skiledjob.com/dashboard#applications' },
     required: ['link'],
-    subject: '{{title}}',
-    text: "{{title}}\n\n{{body}}\n\n{{link}}\n\nYou're receiving this because you have a SkiledJob account.",
+    subject: '{{title}}', heading: '{{title}}',
+    text: "Hi {{firstName}},\n\n{{body}}\n\n{{link}}\n\nYou're receiving this because you have a SkiledJob account.",
   },
 
   // ---------- Alarms for job seekers ----------
@@ -172,12 +173,16 @@ export async function loadTemplates() {
   return { templates: out, sound: saved.sound !== false };
 }
 
-/** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text }. */
+/** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text, html }. */
 export async function render(key, vars) {
   const { templates } = await loadTemplates();
   const t = templates[key];
   if (!t) throw new Error(`Unknown template ${key}`);
-  if (t.kind === 'email') return { subject: fill(t.subject, vars).trim(), text: fill(t.text, vars).replace(/\n{3,}/g, '\n\n').trim() };
+  if (t.kind === 'email') {
+    const text = fill(t.text, vars).replace(/\n{3,}/g, '\n\n').trim(), subject = fill(t.subject, vars).trim();
+    // The HTML version goes out with the text (see emailHtml.js); its heading is fixed per email, the words are the admin's.
+    return { subject, text, html: emailHtml({ heading: fill(TEMPLATES[key].heading || t.subject, vars).trim() || subject, text, code: vars?.code }) };
+  }
   const body = fill(t.body, vars).trim();
   return { title: fill(t.title, vars).trim().slice(0, 300), body: body || null, email: t.email !== false, alarm: !!t.alarm };
 }

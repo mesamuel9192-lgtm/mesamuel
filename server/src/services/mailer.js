@@ -7,11 +7,12 @@ let transport;
 /** Sent emails are kept in memory in tests so they can be inspected. */
 export const testOutbox = [];
 
-export async function sendMail({ to, subject, text }) {
-  if (config.isTest) { testOutbox.push({ to, subject, text }); return; }
+/** text is always sent; html (optional) goes with it as the designed version. */
+export async function sendMail({ to, subject, text, html }) {
+  if (config.isTest) { testOutbox.push({ to, subject, text, html }); return; }
   if (config.mail.driver === 'smtp') {
     transport ??= nodemailer.createTransport(config.mail.smtpUrl);
-    await transport.sendMail({ from: config.mail.from, to, subject, text });
+    await transport.sendMail({ from: config.mail.from, to, subject, text, ...(html ? { html } : {}) });
     return;
   }
   // Development: write to the console and logs/outbox.log instead of sending.
