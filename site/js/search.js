@@ -1,8 +1,9 @@
 // Map + list search for caregivers (families) or jobs (caregivers).
-(() => {
+(async () => {
   const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, deviceLocation, scheduleText, availabilityText, date } = CJB;
   const params = new URLSearchParams(location.search);
   const type = params.get('type') === 'jobs' ? 'jobs' : 'caregivers';
+  if (!(await CJB.memberGate(type === 'caregivers' ? 'caregivers' : 'jobs'))) return;   // members only
   const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
   let device = null; // used for this search only, never saved
   let page = 1;

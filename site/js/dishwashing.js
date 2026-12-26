@@ -1,7 +1,8 @@
 // Dishwasher / dishwashing jobs page: open jobs near the visitor on a map, plus the ways in for job seekers
 // and restaurants. The area comes from the visitor's ZIP, or a guess from their internet connection (never stored).
-(() => {
+(async () => {
   const { $, api, html, raw, esc, pay, miles, date, makeMap, me, toast } = CJB;
+  if (!(await CJB.memberGate('jobs'))) return;   // members only
   const form = $('#dw-form'), list = $('#dw-list'), count = $('#dw-count');
   const map = makeMap($('#dw-map'), { legend: false });
   const short = s => {

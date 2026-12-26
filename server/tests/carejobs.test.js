@@ -152,7 +152,7 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
   });
 
   test('Care Jobs on the site: feed jobs with their type, stated pay and source; filters by care job type, state and city', async () => {
-    const c = client();
+    const c = await signUp('employer');
     const care = await c.get('/api/jobs/nearby?care=1&zip=60614&radius=25');
     assert.equal(care.status, 200);
     const titles = care.body.results.map(j => j.title);

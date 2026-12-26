@@ -1,6 +1,7 @@
 // Job details: apply, save, message the employer, report.
-(() => {
+(async () => {
   const { $, api, html, raw, esc, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, availabilityView, statusBadge, toast, me, showErrors, busy } = CJB;
+  if (!(await CJB.memberGate('jobs'))) return;   // members only
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#job');
 

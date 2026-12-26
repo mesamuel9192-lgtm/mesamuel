@@ -1,7 +1,8 @@
 // Manual locations: job seekers and employers place their exact spot on a map; it is used for distances only.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob, member } from './helpers.js';
+const pub = member();
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -46,7 +47,7 @@ describe('manual location', { skip }, () => {
   test('the exact pin is never shown to others', async () => {
     await seeker.put('/api/caregiver/profile', { zip: '60614', manualLocation: PIN });
     for (const url of [`/api/caregivers/${seeker.user.id}`, '/api/caregivers/nearby?zip=60614&radius=25', '/api/caregivers/map?zip=60614&radius=25']) {
-      const text = JSON.stringify((await client().get(url)).body);
+      const text = JSON.stringify((await pub.get(url)).body);
       assert.ok(!text.includes(String(PIN.lat)) && !text.includes(String(PIN.lng)), `${url} leaks the pin`);
     }
   });
@@ -64,7 +65,7 @@ describe('manual location', { skip }, () => {
     assert.equal(row.precision, 'manual');
     assert.ok(Math.abs(row.lat - PIN.lat) < 1e-4 && Math.abs(row.lng - PIN.lng) < 1e-4);
     // Public job views still show only the city.
-    const text = JSON.stringify((await client().get(`/api/jobs/${job.id}`)).body);
+    const text = JSON.stringify((await pub.get(`/api/jobs/${job.id}`)).body);
     assert.ok(!text.includes(String(PIN.lat)), 'job page leaks the pin');
 
     const other = await publishedJob(emp, { zip: '60657' });

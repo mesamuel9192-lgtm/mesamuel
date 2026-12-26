@@ -5,7 +5,7 @@ import {
   parse, notFound, zText, zZip, zDate, zTags, zAvailability, zResumeUrl, zEmail, zPhone, paging,
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
-import { requireRole } from '../middleware/auth.js';
+import { requireRole, membersOnly } from '../middleware/auth.js';
 import { createLocation, searchOrigin, searchRadius } from '../services/geo.js';
 import { caregiverCard, CAREGIVER_CARD_SQL, attachRatings } from '../services/present.js';
 import { searchCaregivers } from '../services/jobs.js';
@@ -164,7 +164,7 @@ function sortCards(cards, sort) {
   return by ? cards.sort(by) : cards;
 }
 
-r.get('/caregivers/nearby', async (req, res) => {
+r.get('/caregivers/nearby', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query);
   const radius = await searchRadius(req.query);
   const { page, pageSize, offset } = paging(req.query);
@@ -174,7 +174,7 @@ r.get('/caregivers/nearby', async (req, res) => {
 });
 
 /** Map points: approximate (ZIP-centre) positions only. */
-r.get('/caregivers/map', async (req, res) => {
+r.get('/caregivers/map', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query);
   const radius = await searchRadius(req.query);
   const rows = await searchCaregivers(req.query, { origin, radius, limit: 500 });
@@ -184,8 +184,8 @@ r.get('/caregivers/map', async (req, res) => {
   });
 });
 
-// ---------- Public profile ----------
-r.get('/caregivers/:id', async (req, res) => {
+// ---------- Profile (members only) ----------
+r.get('/caregivers/:id', membersOnly, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Caregiver not found.');
   const row = await js.one(
     `SELECT ${CAREGIVER_CARD_SQL}, p.intro, p.experience_text, p.education, p.is_visible, p.resume_url, p.resume_public,

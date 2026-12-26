@@ -496,6 +496,27 @@
     };
   }
 
+  /** Job search, job pages, caregiver search and profiles are for members. For a visitor, the page shows a card
+   *  with Join now and Log in (which comes back to this page) and resolves null; for a member, the user. */
+  async function memberGate(what = 'jobs') {
+    const u = await me();
+    if (u) return u;
+    const main = document.querySelector('main');
+    const next = location.pathname + location.search;
+    const t = {
+      jobs: ['Join free to search and apply for jobs', 'Searching jobs, seeing job details and applying are for members. Create a free account or log in. It takes a minute.'],
+      caregivers: ['Join free to find caregivers', 'Searching caregivers and seeing their profiles are for members. Create a free account or log in. It takes a minute.'],
+    }[what] || [];
+    if (main) {
+      main.className = 'gate-main';
+      main.innerHTML = html`<section class="wrap gate"><div class="gate-card">
+        <h1>${t[0]}</h1><p>${t[1]}</p>
+        <div class="gate-actions"><a class="btn main" href="/register">Join now</a><a class="btn line" href="/login?next=${encodeURIComponent(next)}">Log in</a></div>
+        <p class="muted">Already a member? Log in and you come straight back here.</p></div></section>`;
+    }
+    return null;
+  }
+
   /** Ask for device location once, only when the user clicks. Never stored unless they save it to their profile. */
   function deviceLocation() {
     return new Promise((resolve, reject) => {
@@ -805,7 +826,7 @@
   const webPoint = x => ({ id: x.id, lat: x.mapPoint.lat, lng: x.mapPoint.lng, kind: 'web', title: x.title, w: x });
   const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.detailUrl || w.url)}">View</a> · <a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the company site</a> · ${esc(w.source || '')}</div>`;
 
-  window.CJB = {
+  window.CJB = { memberGate,
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,

@@ -97,6 +97,8 @@ export function csrf(req, _res, next) {
 }
 
 export const requireAuth = (req, _res, next) => (req.user ? next() : next(unauthorized()));
+/** Job search, job pages, caregiver search and profiles are for signed-in members only. */
+export const membersOnly = (req, _res, next) => (req.user ? next() : next(unauthorized('Log in or join free to search and apply for jobs.')));
 
 export const requireRole = (...roles) => (req, _res, next) => {
   if (!req.user) return next(unauthorized());

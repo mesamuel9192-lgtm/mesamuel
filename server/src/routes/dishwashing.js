@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireRole } from '../middleware/auth.js';
+import { requireRole, membersOnly } from '../middleware/auth.js';
 import { badRequest, paging, DAYS } from '../lib/http.js';
 import { searchRadius } from '../services/geo.js';
 import { jobCard } from '../services/present.js';
@@ -89,11 +89,11 @@ r.get('/caregiver/dishwashing-jobs', requireRole('caregiver'), async (req, res) 
 });
 
 /**
- * GET /api/external-jobs?zip=&radius=   (public, no sign-in)
+ * GET /api/external-jobs?zip=&radius=   (members only)
  * External dishwashing listings near a ZIP code, nearest first: collected from authorized sources into the unified
  * jobs table (see collector/). Each one is applied to on the employer's own site, never here.
  */
-r.get('/external-jobs', async (req, res) => {
+r.get('/external-jobs', membersOnly, async (req, res) => {
   const origin = await searchOrigin({ zip: req.query.zip });
   const radius = await searchRadius({ radius: req.query.radius });
   const [rows, sources] = await Promise.all([nearbyExternal(origin, radius), sourceCredits()]);
@@ -101,12 +101,12 @@ r.get('/external-jobs', async (req, res) => {
 });
 
 /**
- * GET /api/restaurants?zip=&radius=   (public, no sign-in)
+ * GET /api/restaurants?zip=&radius=   (members only)
  * Restaurants, cafés and fast-food places near a ZIP code, nearest first (at most 150, within 10 miles), from the
  * Overture Maps open places data loaded into the Website project: places a job seeker can ask about dishwasher
  * work. Not job openings.
  */
-r.get('/restaurants', async (req, res) => {
+r.get('/restaurants', membersOnly, async (req, res) => {
   const origin = await searchOrigin({ zip: req.query.zip });
   const radius = Math.min(await searchRadius({ radius: req.query.radius }), 10);
   const results = await nearbyRestaurants(origin, radius);

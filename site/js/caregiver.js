@@ -1,6 +1,7 @@
 // Caregiver profile: employers can save, invite to a job, and message.
-(() => {
+(async () => {
   const { $, api, html, raw, rate, date, CATEGORY, EMPLOYMENT, availabilityView, toast, me, showErrors, busy } = CJB;
+  if (!(await CJB.memberGate('caregivers'))) return;   // members only
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#cg');
   const list = xs => (xs?.length ? raw(html`<ul class="tags">${xs.map(x => raw(html`<li>${x}</li>`))}</ul>`) : raw('<p class="muted">None listed</p>'));

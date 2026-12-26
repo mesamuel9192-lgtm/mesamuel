@@ -4,8 +4,10 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from 'otplib';
 import {
-  db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob, testOutbox, testSms, lastCode,
+  db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob, testOutbox, testSms, lastCode, member,
 } from './helpers.js';
+const pub = member();
+const seekerView = member('caregiver');
 import { flushOutbox, enqueue } from '../src/services/sync.js';
 import { emailHash } from '../src/services/accounts.js';
 import { hashPassword } from '../src/lib/crypto.js';
@@ -135,6 +137,13 @@ describe('login, sessions and access control', { skip }, () => {
 
   test('unauthenticated users get 401 on protected endpoints', async () => {
     const anon = client();
+    const someId = '00000000-0000-4000-8000-000000000000';
+    for (const url of ['/api/jobs/nearby?zip=60614', '/api/jobs/map?zip=60614', `/api/jobs/${someId}`, `/api/jobs/${someId}/employer`, `/api/jobs/${someId}/apply-external`,
+      '/api/caregivers/nearby?zip=60614', '/api/caregivers/map?zip=60614', `/api/caregivers/${someId}`, '/api/external-jobs?zip=60614', '/api/restaurants?zip=60614']) {
+      const r = await anon.get(url);
+      assert.equal(r.status, 401, url);
+      assert.equal(r.body.error, 'Log in or join free to search and apply for jobs.');
+    }
     for (const url of ['/api/caregiver/profile', '/api/employer/jobs', '/api/employer/applications', '/api/conversations', '/api/notifications', '/api/caregiver/recommended-jobs']) {
       assert.equal((await anon.get(url)).status, 401, url);
     }
@@ -202,7 +211,7 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     const saved = await cgNear.put('/api/caregiver/profile', { resumeUrl: url });
     assert.equal(saved.body.profile.resumeUrl, url);
     assert.equal((await cgNear.get(`/api/caregivers/${cgNear.user.id}`)).body.caregiver.resumeUrl, url); // own profile
-    assert.equal((await client().get(`/api/caregivers/${cgNear.user.id}`)).body.caregiver.resumeUrl, undefined);
+    assert.equal((await seekerView.get(`/api/caregivers/${cgNear.user.id}`)).body.caregiver.resumeUrl, undefined);
     assert.equal((await cgNear.put('/api/caregiver/profile', { resumeUrl: '' })).body.profile.resumeUrl, null);
     await cgNear.put('/api/caregiver/profile', { resumeUrl: url });
   });
@@ -223,9 +232,7 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     assert.deepEqual(seen.resumeFiles, []);
     assert.equal(seen.references, undefined, 'references are only for related employers');
     assert.equal(seen.documents, undefined);
-    const visitor = await view(client());
-    assert.equal(visitor.resumePublic, true);
-    assert.equal(visitor.resumeUrl, undefined, 'visitors must log in as an employer');
+    assert.equal((await client().get(`/api/caregivers/${seeker.user.id}`)).status, 401, 'visitors must log in');
     assert.equal((await view(await signUp('caregiver'))).resumeUrl, undefined, 'other job seekers do not see it');
 
     await seeker.put('/api/caregiver/profile', { resumePublic: false });
@@ -240,7 +247,7 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
 
   test('job search is radius-limited and sorted by distance', async () => {
     await publishedJob(emp, { title: 'Far job', zip: '90210' });
-    const res = await client().get('/api/jobs/nearby?zip=60614&radius=10');
+    const res = await pub.get('/api/jobs/nearby?zip=60614&radius=10');
     assert.equal(res.status, 200);
     assert.ok(res.body.results.some(j => j.id === job.id));
     assert.ok(!res.body.results.some(j => j.title === 'Far job'));
@@ -249,7 +256,7 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
   });
 
   test('job search filters by pay, day and start date', async () => {
-    const anon = client();
+    const anon = pub;
     assert.equal((await anon.get('/api/jobs/nearby?zip=60614&radius=10&payMin=30')).body.results.length, 0);
     assert.ok((await anon.get('/api/jobs/nearby?zip=60614&radius=10&day=mon')).body.results.length >= 1);
     assert.equal((await anon.get('/api/jobs/nearby?zip=60614&radius=10&day=sun')).body.results.length, 0);
@@ -258,21 +265,21 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
 
   test('drafts are not searchable', async () => {
     const draft = await emp.post('/api/employer/jobs', { title: 'Secret draft', description: 'x', careCategory: 'senior-care', employmentType: 'part_time', zip: '60614' });
-    const res = await client().get('/api/jobs/nearby?zip=60614&radius=50');
+    const res = await pub.get('/api/jobs/nearby?zip=60614&radius=50');
     assert.ok(!res.body.results.some(j => j.id === draft.body.job.id));
-    assert.equal((await client().get(`/api/jobs/${draft.body.job.id}`)).status, 404);
+    assert.equal((await pub.get(`/api/jobs/${draft.body.job.id}`)).status, 404);
   });
 
   test('a hidden start date is not shown to caregivers', async () => {
     const hidden = await publishedJob(emp, { title: 'Hidden start', showStartDate: false });
-    const res = await client().get(`/api/jobs/${hidden.id}`);
+    const res = await pub.get(`/api/jobs/${hidden.id}`);
     assert.equal(res.body.job.startDate, null);
   });
 
   test('caregiver search and map never expose contact details or exact locations', async () => {
     // Give the caregiver a precise device location; it must never come back.
     await cgNear.put('/api/caregiver/profile', { zip: '60614', deviceLocation: { lat: 41.92101, lng: -87.64777 } });
-    const anon = client();
+    const anon = pub;
     for (const url of ['/api/caregivers/nearby?zip=60614&radius=25', '/api/caregivers/map?zip=60614&radius=25']) {
       const text = JSON.stringify((await anon.get(url)).body);
       assert.ok(!text.includes('@example.com'), 'no emails');
@@ -286,9 +293,9 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
   });
 
   test('profile contact details: hidden from the public, verified opt-in only for employers', async () => {
-    const pub = await client().get(`/api/caregivers/${cgNear.user.id}`);
-    assert.equal(pub.body.caregiver.contact, undefined);
-    assert.equal(pub.body.caregiver.references, undefined);
+    const seen = await seekerView.get(`/api/caregivers/${cgNear.user.id}`);
+    assert.equal(seen.body.caregiver.contact, undefined);
+    assert.equal(seen.body.caregiver.references, undefined);
     const forEmp = await emp.get(`/api/caregivers/${cgNear.user.id}`);
     assert.equal(forEmp.body.caregiver.contact.email, null, 'email not shown: caregiver chose not to');
     assert.equal(forEmp.body.caregiver.contact.phone, cgNear.user.phone, 'verified phone shown by choice');

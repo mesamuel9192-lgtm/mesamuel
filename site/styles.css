@@ -1513,3 +1513,23 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 
 /* Pay from a job feed: the source is named with a link (CareJobs.Now asks for this) */
 .pay-credit{font-size:12.5px;color:var(--soft)}.pay-credit a{color:var(--link);text-decoration:underline}
+
+/* Members-only pages: the Join / Log in card visitors see */
+.gate-main{min-height:60vh;display:flex;align-items:center}
+.gate{padding:64px 20px;display:flex;justify-content:center}
+.gate-card{max-width:560px;background:#fff;border:1px solid var(--line,#e4e4e7);border-radius:20px;padding:40px 36px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.06)}
+.gate-card h1{font-size:clamp(26px,4vw,34px);margin:0 0 12px}
+.gate-card p{margin:0 0 20px;color:var(--soft,#52525b)}
+.gate-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+.gate-card .muted{font-size:14px;margin:0}
+
+/* Home: Search jobs and Find jobs, in a bar under the hero graphic (nothing is placed over the graphic) */
+.home-cta{background:#0a1230;padding:8px 0 40px}
+.home-cta-in{display:flex;gap:12px;align-items:stretch;justify-content:center;flex-wrap:wrap}
+.cta-search{display:flex;flex:1 1 560px;max-width:720px;background:#fff;border-radius:999px;padding:6px;gap:6px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.cta-search input{flex:1 1 0;min-width:0;border:0;background:transparent;padding:0 18px;font:500 16px/1 var(--body);color:#18181b;outline-offset:2px}
+.cta-search input + input{border-left:1px solid #e4e4e7}
+.cta-search .btn{border-radius:999px;padding-inline:26px;white-space:nowrap}
+.cta-find{border-radius:999px;padding-inline:30px;background:#fff;color:#0f1b3d;font-weight:700;display:inline-flex;align-items:center}
+.cta-find:hover{background:#eef2ff}
+@media(max-width:700px){.cta-search{flex-wrap:wrap;border-radius:20px}.cta-search input{flex:1 1 100%;padding:14px 16px}.cta-search input + input{border-left:0;border-top:1px solid #e4e4e7}.cta-search .btn{flex:1 1 100%;border-radius:14px}.cta-find{flex:1 1 100%;justify-content:center;border-radius:14px;padding-block:14px}}

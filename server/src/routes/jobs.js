@@ -7,7 +7,7 @@ import {
   parse, notFound, badRequest, conflict, paging, zText, zReqText, zZip, zDate, zTags, zWeekGrid, zAvailability,
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
-import { requireRole, requireVerified } from '../middleware/auth.js';
+import { requireRole, requireVerified, membersOnly } from '../middleware/auth.js';
 import { createLocation, searchOrigin, searchRadius } from '../services/geo.js';
 import { jobCard, ownJob, JOB_CARD_SQL } from '../services/present.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
@@ -62,7 +62,7 @@ async function defaultOrigin(user) {
   return cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null;
 }
 
-// ---------- Public job search ----------
+// ---------- Job search (members only: visitors see a Join / Log in card) ----------
 /** GET /api/job-categories: the enabled job categories (configurable in Admin → Job collection), for the search filter. */
 r.get('/job-categories', async (_req, res) => {
   // jobTypes: the job titles inside a category (e.g. the driving jobs), each with its typical work and search words.
@@ -70,7 +70,7 @@ r.get('/job-categories', async (_req, res) => {
   res.json({ results: rows.map(c => ({ slug: c.slug, name: c.name, jobTypes: c.job_types })) });
 });
 
-r.get('/jobs/nearby', async (req, res) => {
+r.get('/jobs/nearby', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
   const radius = await searchRadius(req.query);
   const { page, pageSize, offset } = paging(req.query);
@@ -79,7 +79,7 @@ r.get('/jobs/nearby', async (req, res) => {
   res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
 });
 
-r.get('/jobs/map', async (req, res) => {
+r.get('/jobs/map', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
   const radius = await searchRadius(req.query);
   const rows = await searchJobs(req.query, { origin, radius, limit: 500 });
@@ -115,7 +115,7 @@ r.get('/jobs/:id/logo', async (req, res) => {
   res.send(img.body);
 });
 
-r.get('/jobs/:id', async (req, res) => {
+r.get('/jobs/:id', membersOnly, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
   const row = await getJobRow(req.params.id);
   const isOwner = row && req.user?.id === row.employer_id;
@@ -144,7 +144,7 @@ r.get('/jobs/:id', async (req, res) => {
  * GET /api/jobs/:id/apply-external: an external listing's application page on the employer's own site.
  * A redirect (not a form): SkiledJob does not submit or record external applications.
  */
-r.get('/jobs/:id/apply-external', async (req, res) => {
+r.get('/jobs/:id/apply-external', membersOnly, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
   const row = await getJobRow(req.params.id);
   if (!row || row.application_type !== 'external' || !jobIsOpen(row) || !/^https?:\/\//.test(row.application_url || '')) throw notFound('This listing is no longer available.');
@@ -155,7 +155,7 @@ r.get('/jobs/:id/apply-external', async (req, res) => {
  * The employer behind a job: who they are, their open positions, and the contact details this viewer may see
  * (decided on the server, see services/employerInfo.js). Open jobs only, or the employer's own.
  */
-r.get('/jobs/:id/employer', async (req, res) => {
+r.get('/jobs/:id/employer', membersOnly, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Job not found.');
   const row = await getJobRow(req.params.id);
   const today = new Date().toISOString().slice(0, 10);

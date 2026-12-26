@@ -3,7 +3,8 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from 'otplib';
-import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob, member } from './helpers.js';
+const pub = member();
 import { hashPassword } from '../src/lib/crypto.js';
 import { createLocation } from '../src/services/geo.js';
 import { setBoardFetcher } from '../src/services/boardCheck.js';
@@ -59,7 +60,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     await em().query("UPDATE jobs SET pay_min=40, pay_max=45 WHERE id=$1", [extra]);
     const unsorted = await externalJob(source, 'a7', { title: 'Software engineer', care: 'other', category: null, zip: '60614' });
     try {
-      const titles = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.title);
+      const titles = async q => (await pub.get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.title);
       const special = await titles('special=1');
       assert.ok(special.includes('Dishwasher') && special.includes('Evening dishwasher'), 'web and direct onsite jobs');
       assert.ok(special.includes('Shift supervisor'), 'no pay cap unless the searcher picks one');
@@ -76,28 +77,28 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     const nopay = await externalJob(source, 'a8', { title: 'Prep cook', care: 'other', category: 'restaurant-food-service', zip: '60614' });
     await em().query('UPDATE jobs SET pay_min=NULL, pay_max=NULL WHERE id=$1', [nopay]);
     try {
-      const r = (await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&sort=distance')).body.results;
+      const r = (await pub.get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&sort=distance')).body.results;
       const firstNoPay = r.findIndex(j => j.pay.min == null && j.pay.max == null);
       assert.ok(firstNoPay > 0, 'some jobs show pay, and they come first');
       assert.ok(r.slice(firstNoPay).every(j => j.pay.min == null && j.pay.max == null), 'every job after the first without pay also has none');
-      const only = (await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=unlisted')).body.results;
+      const only = (await pub.get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=unlisted')).body.results;
       assert.ok(only.length && only.every(j => j.pay.min == null && j.pay.max == null));
       assert.ok(only.some(j => j.title === 'Prep cook'));
     } finally { await em().query('DELETE FROM jobs WHERE id=$1', [nopay]); }
   });
 
   test('search radius goes up to 3,000 miles; map points carry what the popup shows; job images are served only when safe', async () => {
-    const wide = (await client().get('/api/jobs/nearby?zip=60614&radius=1000&special=1')).body;
+    const wide = (await pub.get('/api/jobs/nearby?zip=60614&radius=1000&special=1')).body;
     assert.equal(wide.radius, 1000, 'a 1,000-mile search is not cut to 100');
-    assert.equal((await client().get('/api/jobs/nearby?zip=60614&radius=10000')).body.radius, 3000, 'capped at the maximum');
-    const pts = (await client().get('/api/jobs/map?zip=60614&radius=25&special=1')).body.points;
+    assert.equal((await pub.get('/api/jobs/nearby?zip=60614&radius=10000')).body.radius, 3000, 'capped at the maximum');
+    const pts = (await pub.get('/api/jobs/map?zip=60614&radius=25&special=1')).body.points;
     const p = pts.find(x => x.id === ext);
     assert.ok(p.location.city && p.category && 'postedAt' in p && 'imageUrl' in p && 'employmentType' in p && p.applyDomain);
     assert.equal(p.imageUrl, null);
     assert.equal((await client().get(`/api/jobs/${ext}/image`)).status, 404, 'no image yet');
     await em().query("UPDATE jobs SET image_url='https://127.0.0.1/secret.png' WHERE id=$1", [ext]);
     try {
-      assert.equal((await client().get(`/api/jobs/${ext}`)).body.job.imageUrl, `/api/jobs/${ext}/image`);
+      assert.equal((await pub.get(`/api/jobs/${ext}`)).body.job.imageUrl, `/api/jobs/${ext}/image`);
       assert.equal((await client().get(`/api/jobs/${ext}/image`)).status, 404, 'an address inside the network is never fetched');
     } finally { await em().query('UPDATE jobs SET image_url=NULL WHERE id=$1', [ext]); }
   });
@@ -107,7 +108,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     const id = await externalJob(source, 'a9', { title: 'Kitchen helper', care: 'other', category: 'restaurant-food-service', zip: '60614' });
     await em().query('UPDATE jobs SET description=$2 WHERE id=$1', [id, raw]);
     try {
-      const d = (await client().get(`/api/jobs/${id}`)).body.job;
+      const d = (await pub.get(`/api/jobs/${id}`)).body.job;
       assert.equal(d.description, 'Join our team & grow.\n\n• Wash dishes\n• Keep the kitchen clean');
       assert.ok(!/[<>]/.test(d.description));
       assert.equal((await em().one('SELECT description FROM jobs WHERE id=$1', [id])).description, raw, 'the original text is kept');
@@ -115,7 +116,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
   });
 
   test('search shows both kinds together, each labelled, and only open, approved listings', async () => {
-    const r = await client().get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
+    const r = await pub.get('/api/jobs/nearby?zip=60614&radius=25&pageSize=50');
     const byId = new Map(r.body.results.map(j => [j.id, j]));
     assert.equal(byId.get(direct.id).sourceType, 'employer');
     assert.equal(byId.get(direct.id).external, null);
@@ -132,10 +133,10 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
   });
 
   test('filters: source, job category, date posted', async () => {
-    const ids = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
+    const ids = async q => (await pub.get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
     assert.deepEqual(await ids('source=employer'), [direct.id]);
     assert.ok(!(await ids('source=aggregated')).includes(direct.id));
-    assert.deepEqual((await client().get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
+    assert.deepEqual((await pub.get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
     // The 16 categories, in order; Transportation & Delivery lists its 16 driving job types.
     const cats = (await client().get('/api/job-categories')).body.results;
     assert.equal(cats.length, 16);
@@ -147,7 +148,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
   });
 
   test('the map shows both kinds', async () => {
-    const pts = (await client().get('/api/jobs/map?zip=60614&radius=25')).body.points;
+    const pts = (await pub.get('/api/jobs/map?zip=60614&radius=25')).body.points;
     assert.ok(pts.some(p => p.id === direct.id && p.sourceType === 'employer'));
     assert.ok(pts.some(p => p.id === ext && p.sourceType === 'aggregated' && p.source === 'Blue Plate'));
   });
@@ -162,23 +163,23 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
   });
 
   test('external jobs: no application here, a redirect to the employer’s own page instead', async () => {
-    const detail = (await client().get(`/api/jobs/${ext}`)).body.job;
+    const detail = (await pub.get(`/api/jobs/${ext}`)).body.job;
     assert.equal(detail.appliesHere, false);
     assert.equal(detail.external.applyUrl, `/api/jobs/${ext}/apply-external`);
     const apply = await seeker.post(`/api/jobs/${ext}/apply`, {});
     assert.equal(apply.status, 400);
     assert.match(apply.body.error, /external listing/);
     await assert.rejects(em().query("INSERT INTO applications (job_id, caregiver_id) VALUES ($1, $2)", [ext, seeker.user.id]), /external jobs/, 'the database refuses it too');
-    const go = await client().get(`/api/jobs/${ext}/apply-external`);
+    const go = await pub.get(`/api/jobs/${ext}/apply-external`);
     assert.equal(go.status, 302);
     assert.equal(go.headers.location, 'https://jobs.example.com/blue/a1');
-    assert.equal((await client().get(`/api/jobs/${extClosed}/apply-external`)).status, 404);
-    assert.equal((await client().get(`/api/jobs/${direct.id}/apply-external`)).status, 404);
-    assert.equal((await client().get(`/api/jobs/${ext}/employer`)).status, 404);
+    assert.equal((await pub.get(`/api/jobs/${extClosed}/apply-external`)).status, 404);
+    assert.equal((await pub.get(`/api/jobs/${direct.id}/apply-external`)).status, 404);
+    assert.equal((await pub.get(`/api/jobs/${ext}/employer`)).status, 404);
   });
 
   test('direct jobs: applications through SkiledJob reach the employer', async () => {
-    assert.equal((await client().get(`/api/jobs/${direct.id}`)).body.job.appliesHere, true);
+    assert.equal((await pub.get(`/api/jobs/${direct.id}`)).body.job.appliesHere, true);
     const a = await seeker.post(`/api/jobs/${direct.id}/apply`, { coverNote: 'Hi' });
     assert.equal(a.status, 201);
     const mine = await emp.get(`/api/employer/applications?jobId=${direct.id}`);
@@ -187,7 +188,7 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
   });
 
   test('the dishwasher pages list external listings from the same table', async () => {
-    const r = await client().get('/api/external-jobs?zip=60614&radius=25');
+    const r = await pub.get('/api/external-jobs?zip=60614&radius=25');
     assert.equal(r.body.configured, true);
     assert.deepEqual(r.body.results.map(x => x.jobId), [ext]);
     assert.equal(r.body.results[0].url, `/api/jobs/${ext}/apply-external`);
@@ -255,10 +256,10 @@ describe('Admin → Job collection', { skip }, () => {
     assert.deepEqual(list.body.results.map(j => j.id), [held]);
     assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'reject' })).status, 400, 'reject needs a reason');
     assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'approve' })).status, 200);
-    const pub = await client().get(`/api/jobs/${held}`);
-    assert.equal(pub.status, 200);
+    const shown = await pub.get(`/api/jobs/${held}`);
+    assert.equal(shown.status, 200);
     assert.equal((await staff.post(`/api/admin/collector/jobs/${held}/moderate`, { action: 'expire', note: 'Filled, the employer told us' })).status, 200);
-    assert.equal((await client().get(`/api/jobs/${held}/apply-external`)).status, 404);
+    assert.equal((await pub.get(`/api/jobs/${held}/apply-external`)).status, 404);
   });
 
   test('categories are configurable; global settings are Super Admin only', async () => {
@@ -489,16 +490,16 @@ describe('job collection: requirement filters and the company registry', { skip 
     const c = await externalJob(source, 'r-3', { title: 'Prep Cook' });
     await em().query("UPDATE jobs SET entry_level=true, experience_required='none', education_required='high_school', employment_type='contract' WHERE id=$1", [a]);
     await em().query("UPDATE jobs SET skilled_trade=true, experience_required='some', education_required='degree', pay_min=NULL, pay_max=NULL WHERE id=$1", [b]);
-    const titles = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=any&${q}`)).body.results.map(j => j.title).sort();
+    const titles = async q => (await pub.get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&special=1&payMax=any&${q}`)).body.results.map(j => j.title).sort();
     assert.deepEqual(await titles('requirement=entry'), ['Dishwasher']);
     assert.deepEqual(await titles('requirement=no-experience'), ['Dishwasher']);
     assert.deepEqual(await titles('requirement=no-degree'), ['Dishwasher'], 'a listing that does not say is not counted as "no degree"');
     assert.deepEqual(await titles('requirement=trade'), ['Journeyman Electrician']);
     assert.deepEqual(await titles('requirement=pay'), ['Dishwasher', 'Prep Cook']);
     assert.deepEqual(await titles('employmentType=contract'), ['Dishwasher']);
-    const job = (await client().get(`/api/jobs/${a}`)).body.job;
+    const job = (await pub.get(`/api/jobs/${a}`)).body.job;
     assert.deepEqual(job.requirements, { entryLevel: true, experience: 'none', education: 'high_school', skilledTrade: false, remote: false });
-    assert.equal((await client().get(`/api/jobs/${c}`)).body.job.requirements.education, null);
+    assert.equal((await pub.get(`/api/jobs/${c}`)).body.job.requirements.education, null);
   });
 
   test('an admin registers a company: the board is checked through its public API, then collected', async () => {
@@ -588,7 +589,7 @@ describe('job types at sign-up, Special jobs posted here, admin posting for an e
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.job.category.slug, 'warehouse-distribution');
     await employer.post(`/api/employer/jobs/${r.body.job.id}/status`, { status: 'published' });
-    const ids = async q => (await client().get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
+    const ids = async q => (await pub.get(`/api/jobs/nearby?zip=60614&radius=25&pageSize=50&${q}`)).body.results.map(j => j.id);
     assert.ok((await ids('special=1')).includes(r.body.job.id));
     assert.ok(!(await ids('care=1')).includes(r.body.job.id));
     // Edit into a Care job: the category follows the care type again.

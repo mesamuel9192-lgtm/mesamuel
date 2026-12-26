@@ -1,7 +1,8 @@
 // Employer info and contact details for job seekers, and dishwashing listings imported from other job sites.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob, member } from './helpers.js';
+const pub = member();
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -48,14 +49,10 @@ describe('employer info and contact for job seekers', { skip }, () => {
     assert.equal(r.body.contact.hidden.email, 'not_shared');
   });
 
-  test('signed out: who they are and the openings, no contact details', async () => {
+  test('signed out: nothing, the visitor is asked to log in or join', async () => {
     const r = await client().get(`/api/jobs/${dishJob.id}/employer`);
-    assert.equal(r.status, 200);
-    assert.equal(r.body.contact.phone, null);
-    assert.equal(r.body.contact.address, null);
-    assert.equal(r.body.contact.hidden.phone, 'sign_in');
-    assert.equal(r.body.employer.contactPerson, null);
-    assert.equal(r.body.openings.length, 2);
+    assert.equal(r.status, 401);
+    assert.equal(r.body.contact, undefined);
   });
 
   test('a private home: area only; phone and email after applying; the address only once hired', async () => {
@@ -156,7 +153,7 @@ describe('restaurants near a ZIP code (Overture open data)', { skip }, () => {
 
   test('stored restaurants/cafés/fast food come back nearest first, with tidy public details', async () => {
     assert.equal((await db.website.one('SELECT count(*)::int AS n FROM restaurants')).n, 4, 'no name, a bar or no state: not stored');
-    const r = await client().get('/api/restaurants?zip=60614&radius=10');
+    const r = await pub.get('/api/restaurants?zip=60614&radius=10');
     assert.equal(r.status, 200);
     assert.equal(r.body.source.name, 'Overture Maps Foundation');
     assert.deepEqual(r.body.results.map(x => x.name), ['Burger Spot', 'Corner Diner', 'Far Cafe']);
@@ -168,7 +165,7 @@ describe('restaurants near a ZIP code (Overture open data)', { skip }, () => {
     assert.equal(r.body.results.find(x => x.name === 'Far Cafe').kind, 'cafe');
     assert.equal(r.body.results.find(x => x.name === 'Burger Spot').kind, 'fast_food');
     // The radius is capped at 10 miles; Downstate Grill is far away.
-    const wide = await client().get('/api/restaurants?zip=60614&radius=100');
+    const wide = await pub.get('/api/restaurants?zip=60614&radius=100');
     assert.equal(wide.body.radius, 10);
     assert.ok(!wide.body.results.some(x => x.name === 'Downstate Grill'));
     // Restaurants are not jobs on this site.
@@ -176,7 +173,7 @@ describe('restaurants near a ZIP code (Overture open data)', { skip }, () => {
   });
 
   test('an area with no stored restaurants gives an empty list', async () => {
-    const r = await client().get('/api/restaurants?zip=90210');
+    const r = await pub.get('/api/restaurants?zip=90210');
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.results, []);
   });

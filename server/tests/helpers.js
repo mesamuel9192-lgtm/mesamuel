@@ -35,7 +35,9 @@ const KEEP = ['schema_migrations', 'settings', 'security_config', 'care_categori
 /** Let fire-and-forget work (risk analysis, emails) from the previous test finish before wiping tables. */
 const settle = () => new Promise(r => setTimeout(r, 50));
 
+let resetGen = 0;
 export async function resetDb() {
+  resetGen++;
   await migrate({ quiet: true });
   await settle();
   for (const p of PROJECTS) {
@@ -99,6 +101,13 @@ export async function signUp(role, { zip = '60614', verify = true, first = 'Test
     c.remember(await c.post('/api/auth/verify/phone', { code: sms.code }));
   }
   return c;
+}
+/** A signed-in member, for what only members can see (job search, job pages, caregiver search and profiles).
+ *  Signed up on first use, and again after each database reset. */
+export function member(role = 'employer') {
+  let c = null, gen = -1;
+  const ready = async () => { if (!c || gen !== resetGen) { c = await signUp(role); gen = resetGen; } return c; };
+  return { get: async url => (await ready()).get(url) };
 }
 export const lastCode = text => text.match(/\b(\d{6})\b/)[1];
 
