@@ -132,7 +132,7 @@
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp · ${c.location ? `${c.location.city}, ${c.location.state}` : ''} · ${miles(c.distanceMiles)}</p>
     ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
-    <p class="meta">${c.verified.account ? raw(html`<span class="tick">${c.verified.email && c.verified.phone ? 'Email and phone verified' : 'Email verified'}</span>`) : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
+    <p class="meta">${c.verified.account ? raw(html`<span class="tick">Email verified</span>`) : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
     <div class="ractions"><a class="btn main sm" href="/caregiver?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
 
   async function run({ push = true } = {}) {

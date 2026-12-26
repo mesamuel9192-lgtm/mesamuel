@@ -25,8 +25,8 @@
       onboarding.careType = 'dishwashing';
       $('h1').textContent = role === 'employer' ? 'Create your restaurant account' : 'Create your dishwasher account';
       $('#onboarding-note').textContent = role === 'employer'
-        ? "After you verify your email and phone, you'll post your dishwasher shifts."
-        : "After you verify your email and phone, you'll add your times, ZIP code and start date to get matched with dishwashing jobs.";
+        ? "After you verify your email, you'll post your dishwasher shifts."
+        : "After you verify your email, you'll add your times, ZIP code and start date to get matched with dishwashing jobs.";
     }
     if (onboarding.zip || onboarding.careType) {
       $('#onboarding-note').textContent = `We'll use your answers${onboarding.zip ? ` (ZIP ${onboarding.zip})` : ''} to set up your account.`;
@@ -59,24 +59,22 @@
     });
   }
 
-  // ---------- Verify email and phone ----------
+  // ---------- Verify email ----------
   const verify = $('#verify');
   if (verify && params.get('signup')) (async () => {
     // Sign-up waiting for its codes. The account is created when both codes are right.
     const go = params.get('go') === 'dish' ? '/dashboard#dish' : '/dashboard#profile';
-    $('h1').textContent = 'Enter your codes to create your account';
-    $('#verify .sub').textContent = 'Your account is created only after your codes are entered. Codes work for 30 minutes. After 5 wrong codes the sign-up is cancelled, and an email with too many requests is blocked for 24 hours.';
+    $('h1').textContent = 'Enter your code to create your account';
+    $('#verify .sub').textContent = 'Your account is created only after you enter the code from your email. Codes work for 30 minutes. After 5 wrong codes the sign-up is cancelled, and an email with too many requests is blocked for 24 hours.';
     document.querySelectorAll('a[href="/dashboard"]').forEach(a => { if (a.closest('.fine')) a.closest('.fine').hidden = true; else { a.href = '/login'; a.textContent = 'Log in'; } });
     const startAgain = msg => {
-      $('#email-box').hidden = $('#phone-box').hidden = true;
+      $('#email-box').hidden = true;
       $('#verify-done').hidden = false;
       $('#verify-done').innerHTML = html`<p class="err form-error">${msg}</p><a class="btn main" href="/register">Start again</a>`;
     };
     const render = p => {
       $('#email-target').textContent = p.email;
-      $('#phone-target').textContent = p.phone;
-      $('#phone-box').hidden = !p.phoneRequired;
-      for (const kind of ['email', 'phone']) {
+      for (const kind of ['email']) {
         const done = kind === 'email' ? p.emailVerified : p.phoneVerified;
         $(`#${kind}-box`).classList.toggle('done', done);
         $(`#${kind}-form`).hidden = done;
@@ -87,7 +85,7 @@
     try { ({ pending } = await api.get('/api/auth/register/pending')); } catch { pending = null; }
     if (!pending) return startAgain('This sign-up has expired or was cancelled. No account was made.');
     render(pending);
-    for (const kind of ['email', 'phone']) {
+    for (const kind of ['email']) {
       const form = $(`#${kind}-form`);
       onSubmit(form, async f => {
         try {
@@ -115,18 +113,13 @@
     const u = await CJB.requireUser();
     const render = user => {
       $('#email-target').textContent = user.email;
-      $('#phone-target').textContent = user.phone;
       $('#email-box').classList.toggle('done', user.emailVerified);
-      $('#phone-box').hidden = !user.phoneCodes;   // no SMS yet: the email code is enough
-      $('#phone-box').classList.toggle('done', user.phoneVerified);
       $('#email-form').hidden = user.emailVerified;
-      $('#phone-form').hidden = user.phoneVerified;
       $('#email-ok').hidden = !user.emailVerified;
-      $('#phone-ok').hidden = !user.phoneVerified;
       $('#verify-done').hidden = !user.verified;
     };
     render(u);
-    for (const kind of ['email', 'phone']) {
+    for (const kind of ['email']) {
       onSubmit($(`#${kind}-form`), async f => {
         const res = await api.post(`/api/auth/verify/${kind}`, { code: f.elements.code.value.trim() });
         setMe(res.user); render(res.user);

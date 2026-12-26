@@ -81,7 +81,7 @@
     else if (!user) action = html`<a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="/signup?role=caregiver">Create a caregiver account</a></p>`;
     else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="/dashboard#jobs">Manage this job</a>` : '';
     else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="/dashboard#applications">Track your application</a>`;
-    else if (!verified) action = html`<p class="note">Verify your email and phone to apply.</p><a class="btn main" href="/verify">Verify now</a>`;
+    else if (!verified) action = html`<p class="note">Verify your email to apply.</p><a class="btn main" href="/verify">Verify now</a>`;
     else action = html`<button type="button" class="btn main" id="apply-btn">Apply now</button>`;
 
     box.innerHTML = html`<div class="detail">

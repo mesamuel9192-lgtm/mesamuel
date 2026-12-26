@@ -41,7 +41,7 @@
 
     let actions = '';
     if (!user) actions = html`<a class="btn main" href="/login?next=${encodeURIComponent('/caregiver?id=' + id)}">Log in to contact</a><p class="fine">Looking for care? <a href="/signup?role=employer">Create a free account</a></p>`;
-    else if (isEmployer && !verified) actions = html`<p class="note">Verify your email and phone to invite or message caregivers.</p><a class="btn main" href="/verify">Verify now</a>`;
+    else if (isEmployer && !verified) actions = html`<p class="note">Verify your email to invite or message caregivers.</p><a class="btn main" href="/verify">Verify now</a>`;
     else if (isEmployer) actions = html`<button type="button" class="btn main" id="invite-btn">Invite to apply</button><button type="button" class="btn line" id="msg-btn">Send a message</button>`;
 
     const contact = c.contact && (c.contact.email || c.contact.phone)
@@ -69,7 +69,7 @@
           <div><dt>Care types</dt><dd>${(c.careCategories || []).map(x => CATEGORY[x]).join(', ') || 'Not set'}</dd></div>
           <div><dt>Looking for</dt><dd>${(c.employmentTypes || []).map(x => EMPLOYMENT[x]).join(', ') || 'Any'}</dd></div>
           <div><dt>Transportation</dt><dd>${c.hasTransportation ? 'Has own transportation' : 'Not specified'}</dd></div>
-          <div><dt>Verified</dt><dd>${[c.verified.email && 'Email', c.verified.phone && 'Phone'].filter(Boolean).join(' and ') || 'Not yet'}</dd></div>
+          <div><dt>Verified</dt><dd>${c.verified.email ? 'Email' : 'Not yet'}</dd></div>
         </dl>
         <div class="side-actions">${raw(actions)}</div>
         ${isEmployer ? raw(html`<div class="side-links"><button type="button" class="linkish" id="save-btn" aria-pressed="${!!c.saved}">${c.saved ? 'Saved' : 'Save caregiver'}</button></div>`) : ''}

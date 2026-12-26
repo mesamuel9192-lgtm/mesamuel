@@ -54,7 +54,7 @@
   const textarea = (name, value = '', rows = 4, max = 2000) => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}">${value ?? ''}</textarea>`;
   const select = (name, options, value) => html`<select class="field" id="f-${name}" name="${name}">${options.map(([v, l]) => raw(html`<option value="${v}" ${String(v) === String(value ?? '') ? raw('selected') : ''}>${l}</option>`))}</select>`;
   const checkedValues = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
-  const needVerified = () => user.verified ? '' : html`<p class="note">Verify your ${user.phoneCodes ? 'email and phone' : 'email'} first. <a href="/verify">Verify now</a></p>`;
+  const needVerified = () => user.verified ? '' : html`<p class="note">Verify your email first. <a href="/verify">Verify now</a></p>`;
 
   function openDlg(content, onSubmit) {
     dlg.innerHTML = content;
@@ -352,7 +352,7 @@
         <form class="card form-card" id="acct" novalidate><h3>Contact details</h3>
           <div class="grid2">${raw(field('firstName', 'First name', input('firstName', u.firstName, 'autocomplete="given-name"')))}${raw(field('lastName', 'Last name', input('lastName', u.lastName, 'autocomplete="family-name"')))}</div>
           <div class="grid2">${raw(field('email', raw(html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`), input('email', u.email, 'type="email"')))}
-          ${raw(field('phone', raw(html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : u.phoneCodes ? '<a href="/verify">Not verified</a>' : '<span class="muted">Not checked yet</span>')}`), input('phone', u.phone, 'type="tel"')))}</div>
+          ${raw(field('phone', 'Phone', input('phone', u.phone, 'type="tel"')))}</div>
           <p class="hint">If you change your email or phone, we'll send a new code to verify it.</p>
           <div class="grid2">${raw(field('preferredContact', 'Best way to contact you', select('preferredContact', [['email', 'Email'], ['phone', 'Phone'], ['both', 'Both']], u.preferredContact)))}
           ${raw(field('bestTimeToContact', 'Best time to contact you', select('bestTimeToContact', [['', 'No preference'], ['Mornings', 'Mornings'], ['Afternoons', 'Afternoons'], ['Evenings', 'Evenings'], ['Weekends', 'Weekends'], ['Any time', 'Any time']], u.bestTimeToContact)))}</div>
@@ -718,7 +718,7 @@
     <p class="tile-price"><b>${pay(j.pay)}</b></p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const cgTile = (c, extra = '') => html`<article class="tile" id="r-${c.id}" data-id="${c.id}">
     <a class="tile-img person" href="/caregiver?id=${c.id}" tabindex="-1" aria-hidden="true">${c.photoUrl ? raw(html`<img src="${c.photoUrl}" alt="" loading="lazy">`) : raw(html`<span class="initial">${c.name[0]}</span>`)}${raw(fitBadge(c.match))}</a>
-    <div class="tile-body"><div class="tile-top"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${c.verified?.account ? raw(html`<span class="tick" title="${c.verified.phone ? 'Email and phone verified' : 'Email verified'}">Verified</span>`) : ''}</div>
+    <div class="tile-body"><div class="tile-top"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${c.verified?.account ? raw(html`<span class="tick" title="Email verified">Verified</span>`) : ''}</div>
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta">${c.experienceYears} yrs experience${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.location ? ` · ${c.location.city}` : ''}</p>
     ${c.availability ? raw(html`<p class="meta">${shortSchedule(c.availability)}${c.availability.tz ? ` (${c.availability.tz.split('/').pop().replace(/_/g, ' ')} time)` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
