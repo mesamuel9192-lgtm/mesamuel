@@ -1293,12 +1293,20 @@ img.rv.in{scale:1}
 .hero.cover.hero-plain{background:radial-gradient(ellipse at 50% 45%,#1d2f6b 0%,#0f1b3d 55%,#0a1230 100%)}
 .hero-plain .gear{right:auto;left:50%;margin-left:calc(var(--g) / -2);--g:min(78vh,90vw)}
 /* Home hero photo (a job seeker searching local jobs); the gear train sits on the right, smaller */
-.hero.cover.hero-photo .hero-bg{object-position:35% 45%}
-.hero.cover.hero-video.hero-photo::before{content:"";background:linear-gradient(90deg,rgb(15 27 61/0) 30%,rgb(15 27 61/.35) 62%,rgb(15 27 61/.6) 100%)}
+/* Home hero background: a slowly moving wall of photos of SkiledJob members (shared with their permission) */
+.member-wall{position:absolute;inset:0;z-index:-2;display:flex;gap:14px;padding:0 14px;overflow:hidden;background:#0f1b3d}
+.mw-col{flex:1;min-width:0}
+.mw-track{display:flex;flex-direction:column;gap:14px;animation:mw-up var(--dur,70s) linear infinite;animation-delay:var(--delay,0s)}
+.mw-col.down .mw-track{animation-direction:reverse}
+.mw-track img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#1d2f6b}
+.member-wall.paused .mw-track{animation-play-state:paused}
+@keyframes mw-up{to{transform:translateY(calc(-50% - 7px))}}
+@media(prefers-reduced-motion:reduce){.mw-track{animation:none}}
+.hero.cover.hero-video.hero-photo::before{content:"";background:linear-gradient(90deg,rgb(15 27 61/.25) 0%,rgb(15 27 61/.35) 50%,rgb(15 27 61/.7) 100%)}
 .hero-photo .gear{--g:min(46vh,30vw);left:auto;right:max(3vw,20px);margin-left:0}
 .hero-photo .gear-hub{width:calc(var(--g) * .44);height:calc(var(--g) * .44)}
 .hero-photo .gear-hub .gear-name{font-size:calc(var(--g) * .042)}
-@media(max-width:860px){.hero.cover.hero-video.hero-photo::before{background:rgb(15 27 61/.35)}.hero-photo .gear{--g:min(74vw,46vh);right:auto;left:50%;margin-left:calc(var(--g) / -2)}}
+@media(max-width:860px){.hero.cover.hero-video.hero-photo::before{background:rgb(15 27 61/.5)}.hero-photo .gear{--g:min(74vw,46vh);right:auto;left:50%;margin-left:calc(var(--g) / -2)}}
 
 /* About us page */
 .about h2{font-size:clamp(30px,3.4vw,44px);line-height:1.1;margin:0 0 18px}

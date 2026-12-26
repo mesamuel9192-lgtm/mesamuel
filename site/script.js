@@ -221,3 +221,26 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
   const sync=()=>top.classList.toggle('solid',scrollY>8);
   addEventListener('scroll',sync,{passive:true});sync();
 })();
+
+// Home hero: a slowly moving wall of member photos (used with each member's permission). Columns drift up and down;
+// a visible button pauses the motion, and visitors who prefer reduced motion see it still (CSS).
+(()=>{
+  const wall=document.getElementById('member-wall'),btn=document.getElementById('wall-pause');if(!wall)return;
+  const N=8,w=innerWidth,cols=w<560?3:w<1000?4:w<1600?6:7;
+  for(let c=0;c<cols;c++){
+    const col=document.createElement('div');col.className='mw-col'+(c%2?' down':'');
+    const track=document.createElement('div');track.className='mw-track';
+    track.style.setProperty('--dur',`${60+(c*13)%35}s`);track.style.setProperty('--delay',`-${(c*17)%50}s`);
+    const order=Array.from({length:N},(_,i)=>(i*3+c*5)%N+1);
+    for(const n of [...order,...order]){const img=new Image();img.src=`images/members/member-${n}.jpg`;img.alt='';img.decoding='async';track.append(img)}
+    col.append(track);wall.append(col);
+  }
+  if(btn&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    btn.hidden=false;
+    btn.addEventListener('click',()=>{
+      const pause=!wall.classList.contains('paused');wall.classList.toggle('paused',pause);
+      btn.setAttribute('aria-pressed',String(pause));btn.querySelector('span').textContent=pause?'Play motion':'Pause motion';
+      btn.querySelector('path').setAttribute('d',pause?'M8 5l11 7-11 7z':'M8 5v14M16 5v14');
+    });
+  }
+})();
