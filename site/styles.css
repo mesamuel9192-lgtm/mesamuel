@@ -1307,7 +1307,7 @@ img.rv.in{scale:1}
 .member-wall.paused .mw-track{animation-play-state:paused}
 @keyframes mw-up{to{transform:translateY(calc(-50% - 7px))}}
 @media(prefers-reduced-motion:reduce){.mw-track{animation:none}}
-.hero.cover.hero-video.hero-photo::before{content:"";background:linear-gradient(90deg,rgb(15 27 61/.25) 0%,rgb(15 27 61/.35) 50%,rgb(15 27 61/.7) 100%)}
+.hero.cover.hero-video.hero-photo:not(.hero-dark)::before{content:"";background:linear-gradient(90deg,rgb(15 27 61/.25) 0%,rgb(15 27 61/.35) 50%,rgb(15 27 61/.7) 100%)}
 .hero-photo .gear{--g:min(46vh,30vw);left:auto;right:max(3vw,20px);margin-left:0}
 .hero-photo .gear-hub{width:calc(var(--g) * .44);height:calc(var(--g) * .44)}
 .hero-photo .gear-hub .gear-name{font-size:calc(var(--g) * .042)}
