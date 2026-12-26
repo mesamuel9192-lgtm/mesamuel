@@ -98,7 +98,7 @@ export function experienceFactor(required, have) {
 
 /** Weekly schedule overlap, then reduced if the caregiver can only start after the job's start date. */
 export function availabilityFactor(jobSchedule, jobStart, cgAvailability, cgAvailableFrom) {
-  const need = slots(jobSchedule), have = new Set(slots(availabilityGrid(cgAvailability)));
+  const need = slots(availabilityGrid(jobSchedule)), have = new Set(slots(availabilityGrid(cgAvailability)));
   let score, detail;
   if (!need.length) { score = 1; detail = 'Flexible schedule'; }
   else if (!have.size) { score = 0.5; detail = 'Weekly availability not shared yet'; }

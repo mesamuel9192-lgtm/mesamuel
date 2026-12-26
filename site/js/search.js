@@ -11,7 +11,7 @@
   // unless changed), Care Jobs (caregiving jobs posted here) and caregivers (for families).
   const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));
-  const TITLES = { special: ['Special Jobs near you', 'Find jobs'], care: ['Care jobs near you', 'Find care jobs'], caregivers: ['Find caregivers near you', 'Find caregivers'] };
+  const TITLES = { special: ['Special Jobs near you', 'Find jobs'], care: ['Care jobs near you', 'Find care jobs'], caregivers: ['Find candidates near you', 'Find candidates'] };
   $('#s-title').textContent = TITLES[mode][0];
   document.title = TITLES[mode][1] + ' | SkiledJob';
   if (type === 'jobs') {
@@ -90,7 +90,7 @@
     <div class="rhead"><h2><a href="job.html?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
     <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''} · ${miles(j.distanceMiles)}</p>
-    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${scheduleText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
+    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
     <div class="ractions"><a class="btn main sm" href="job.html?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
 

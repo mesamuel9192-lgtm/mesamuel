@@ -36,9 +36,9 @@
       ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['settings', 'Account settings'],
     ],
     employer: [
-      ['profile', 'Employer profile'], ['dish', 'Dishwasher hiring'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Find caregivers'],
-      ['map', 'Nearby caregivers map'], ['recommended', 'Recommended caregivers'], ['applications', 'Job applications'],
-      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved caregivers'],
+      ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
+      ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['applications', 'Applications'],
+      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved candidates'],
       ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
     ],
   };
@@ -284,7 +284,7 @@
   const jobItem = (j, extra = '') => html`<article class="item"><div class="rhead"><h3><a href="job.html?id=${j.id}">${j.title}</a></h3>${raw(matchPill(j.match))}</div>
     <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]}</p>
     <p class="meta"><b>${pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</p>
-    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${scheduleText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
+    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></article>`;
 
   // ---------- Look of the job seeker's account: layout and colour theme, chosen by the job seeker ----------
   const LAYOUTS = [['map', 'Map and list'], ['cards', 'Cards'], ['list', 'Compact list']];
@@ -791,13 +791,13 @@
       ${raw(field('description', 'Job description', textarea('description', j.description, 5, 5000)))}
       ${raw(field('responsibilities', 'Responsibilities (optional)', textarea('responsibilities', j.responsibilities, 3, 3000)))}
       <fieldset class="group"><legend>Requirements</legend>
-        ${raw(field('skills', 'Required skills', input('skills', (j.skills || []).join(', ')), 'Separate with commas. Used to rank caregivers.'))}
+        ${raw(field('skills', 'Required skills', input('skills', (j.skills || []).join(', ')), 'Separate with commas. Used to rank candidates.'))}
         <div class="grid2">${raw(field('certifications', 'Required certifications', input('certifications', (j.certifications || []).join(', '))))}${raw(field('experienceYears', 'Years of experience required', input('experienceYears', j.experienceYears ?? 0, 'type="number" min="0" max="40" step="0.5"')))}</div></fieldset>
       <fieldset class="group"><legend>Pay and benefits</legend><div class="grid3">${raw(field('payMin', 'Pay from ($)', input('payMin', j.pay?.min, 'type="number" min="0" step="0.5"')))}${raw(field('payMax', 'Pay up to ($)', input('payMax', j.pay?.max, 'type="number" min="0" step="0.5"')))}${raw(field('payUnit', 'Per', select('payUnit', [['hour', 'Hour'], ['year', 'Year']], j.pay?.unit || 'hour')))}</div>
         ${raw(field('benefits', 'Benefits (optional)', textarea('benefits', j.benefits, 2, 2000)))}</fieldset>
-      <fieldset class="group"><legend>Schedule and start date</legend><div id="jgrid"></div>${raw(field('scheduleNote', 'Schedule notes (optional)', input('scheduleNote', j.scheduleNote, 'maxlength="300" placeholder="e.g. 3-6pm on school days"')))}
+      <fieldset class="group"><legend>Schedule and start date</legend><div id="jgrid"></div>${raw(field('scheduleNote', 'Schedule notes (optional)', input('scheduleNote', j.scheduleNote, 'maxlength="300" placeholder="e.g. Breaks: 30 minutes for lunch"')))}
         <div class="grid3">${raw(field('startDate', 'Start date', input('startDate', j.startDate, 'type="date"')))}${raw(field('positions', 'Number of positions', input('positions', j.positions ?? 1, 'type="number" min="1" max="100"')))}${raw(field('deadline', 'Application deadline (optional)', input('deadline', j.deadline, 'type="date"')))}</div>
-        ${raw(check('showStartDate', 'true', 'Show the start date to caregivers', j.showStartDate ?? true))}</fieldset>
+        ${raw(check('showStartDate', 'true', 'Show the start date to candidates', j.showStartDate ?? true))}</fieldset>
       <fieldset class="group"><legend>Location</legend>${raw(field('zip', special ? 'ZIP code where the work is' : 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Job seekers see the city and an approximate map area, never the address.'))}</fieldset>
       ${raw(check('allowReapply', 'true', 'Let applicants who withdrew apply again', j.allowReapply))}
       <div class="sticky-save"><button class="btn line" name="draft" value="1">Save as draft</button><button class="btn main" name="publish" value="1">${j.id ? 'Save changes' : 'Save and publish'}</button></div></form>`;
@@ -806,7 +806,7 @@
     const form = $('#jf');
     const legendFor = k => (k === 'special' ? 'When is the work needed?' : 'When is care needed?');
     const kindNow = () => form.elements.jobKind.value;
-    const grid = weekGrid($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: legendFor(kindNow()) });
+    const grid = availabilityEditor($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: legendFor(kindNow()) });
     const syncKind = () => {
       const special = kindNow() === 'special';
       $('.kind-care', form).hidden = special; $('.kind-special', form).hidden = !special;
@@ -833,7 +833,7 @@
       if (submitter === 'publish' && ['draft', 'rejected'].includes(job.status)) {
         try {
           const p = await api.post(`/api/employer/jobs/${job.id}/status`, { status: 'published' });
-          toast(p.job.status === 'pending_approval' ? 'Saved. Your job will go live once our team approves it.' : 'Your job is live. Matching caregivers nearby are being notified.');
+          toast(p.job.status === 'pending_approval' ? 'Saved. Your job will go live once our team approves it.' : 'Your job is live. Matching candidates nearby are being notified.');
         } catch (err) { toast(`Saved as a draft. ${err.message}`); }
       } else toast(existing ? 'Changes saved.' : 'Draft saved.');
       location.hash = 'jobs';
@@ -896,7 +896,7 @@
         <p class="meta">${CJB.catLabel(j)} · ${EMPLOYMENT[j.employmentType]} · ${pay(j.pay)} · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}</p>
         <p class="meta">${j.applicationCount} application${j.applicationCount === 1 ? '' : 's'}${j.publishedAt ? ` · Published ${date(j.publishedAt)}` : ''}${j.deadline ? ` · Closes ${date(j.deadline)}` : ''}${j.startDate ? ` · Starts ${date(j.startDate)}${j.showStartDate ? '' : ' (hidden)'}` : ''}</p>
         ${j.moderationNote ? raw(html`<p class="note">Note from our team: ${j.moderationNote}</p>`) : ''}
-        <div class="ractions"><a class="btn line sm" href="#applications?job=${j.id}">Applicants</a>${j.status === 'published' ? raw(html`<a class="btn line sm" href="#recommended?job=${j.id}">Recommended caregivers</a>`) : ''}<a class="btn line sm" href="#post?edit=${j.id}">Edit</a>
+        <div class="ractions"><a class="btn line sm" href="#applications?job=${j.id}">Applicants</a>${j.status === 'published' ? raw(html`<a class="btn line sm" href="#recommended?job=${j.id}">Recommended candidates</a>`) : ''}<a class="btn line sm" href="#post?edit=${j.id}">Edit</a>
         ${(JOB_ACTIONS[j.status] || []).map(([s, l]) => raw(html`<button type="button" class="btn line sm" data-status="${j.id}:${s}">${l}</button>`))}
         ${j.status === 'draft' ? raw(html`<button type="button" class="linkish" data-delete="${j.id}">Delete</button>`) : ''}</div></article>`))}</div>`
         : empty("You haven't posted any jobs yet.", '<a class="btn main" href="#post">Post your first job</a>'));
@@ -965,15 +965,15 @@
 
     async recommended(q) {
       const jobs = await jobOptions();
-      if (!jobs.length) { main.innerHTML = h2('Recommended caregivers') + empty('Publish a job to see caregivers ranked for it.', '<a class="btn main" href="#post">Post a job</a>'); return; }
+      if (!jobs.length) { main.innerHTML = h2('Recommended candidates') + empty('Publish a job to see candidates ranked for it.', '<a class="btn main" href="#post">Post a job</a>'); return; }
       const jobId = q.get('job') && jobs.some(j => j.id === q.get('job')) ? q.get('job') : jobs[0].id;
       const radius = q.get('radius') || '';
       const r = await api.get(`/api/employer/jobs/${jobId}/recommended-caregivers?pageSize=50${radius ? '&radius=' + radius : ''}${q.get('all') ? '&allCategories=true' : ''}`);
-      main.innerHTML = h2('Recommended caregivers', radiusPicker(r.radius, 'recommended', q.get('all')).replace('<form class="radius"', `<form class="radius" data-job="${esc(jobId)}"`)) +
+      main.innerHTML = h2('Recommended candidates', radiusPicker(r.radius, 'recommended', q.get('all')).replace('<form class="radius"', `<form class="radius" data-job="${esc(jobId)}"`)) +
         html`<form class="inline-pick"><label for="pick-job">For job</label>${raw(select('pickjob', jobs.map(j => [j.id, j.title]), jobId).replace('id="f-pickjob"', 'id="pick-job"'))}</form>
-        <p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'caregiver' : 'caregivers'}</b> within ${r.radius} miles, ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically.</p>` +
-        (r.results.length ? splitView(r.results.map(c => cgTile(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)).join(''), 'Map of recommended caregivers')
-          : empty('No caregivers match within this distance yet.', html`<a class="btn line" href="#recommended?job=${jobId}&radius=50&all=1">Widen the search</a>`));
+        <p class="muted rec-sum"><b>${r.total} ${r.total === 1 ? 'candidate' : 'candidates'}</b> within ${r.radius} miles, ranked by distance from the job, required skills, experience, availability and start date, certifications and pay. Rankings help you decide; they never reject anyone automatically.</p>` +
+        (r.results.length ? splitView(r.results.map(c => cgTile(c, html`${c.applied ? raw('<span class="badge s-submitted">Applied</span>') : c.invited ? raw('<span class="badge s-sent">Invited</span>') : raw(html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite to apply</button>`)}<a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a><button type="button" class="btn line sm" data-msg="${c.id}" data-name="${c.name}">Message</button><button type="button" class="linkish" data-savecg="${c.id}">Save</button>`)).join(''), 'Map of recommended candidates')
+          : empty('No candidates match within this distance yet.', html`<a class="btn line" href="#recommended?job=${jobId}&radius=50&all=1">Widen the search</a>`));
       $('#pick-job').addEventListener('change', e => { location.hash = `recommended?job=${e.target.value}`; });
       if (r.results.length) {
         const m = makeMap($('#dmap'), { legend: true });
@@ -994,7 +994,7 @@
       const { profile } = await api.get('/api/employer/profile');
       const zip = q.get('zip') || job?.location?.zip || profile.location?.zip || '';
       const radius = q.get('radius') || 25;
-      main.innerHTML = h2('Nearby caregivers map') + html`<form class="card searchbar mini" id="mf" novalidate><div class="row1">
+      main.innerHTML = h2('Candidates map') + html`<form class="card searchbar mini" id="mf" novalidate><div class="row1">
         ${raw(field('mzip', 'ZIP code (your job location)', input('mzip', zip, 'inputmode="numeric" maxlength="5"')))}
         ${raw(field('mrad', 'Distance', select('mrad', [['5', '5 miles'], ['10', '10 miles'], ['25', '25 miles'], ['50', '50 miles'], ['custom', 'Custom']], [5, 10, 25, 50].includes(+radius) ? radius : 'custom')))}
         ${raw(field('mcustom', 'Miles', input('mcustom', radius, 'type="number" min="1" max="100"')))}
@@ -1013,13 +1013,13 @@
         if (jobId) p.set('job', jobId);
         location.hash = `map?${p}`;
       });
-      if (!zip) { $('#mlist').innerHTML = empty('Enter a ZIP code to see caregivers nearby.'); return; }
+      if (!zip) { $('#mlist').innerHTML = empty('Enter a ZIP code to see candidates nearby.'); return; }
       const sq = new URLSearchParams({ zip, radius, pageSize: 50 });
       for (const k of ['skills', 'certifications', 'minExperience', 'availableBy']) if (q.get(k)) sq.set(k, q.get(k));
       try {
         const [list, pts] = await Promise.all([api.get(`/api/caregivers/nearby?${sq}`), api.get(`/api/caregivers/map?${sq}`)]);
-        $('#mcount').textContent = `${list.total} caregivers within ${list.radius} miles of ${list.origin.label}. Pins show approximate areas.`;
-        $('#mlist').innerHTML = list.results.map(c => cgTile(c, html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a>`)).join('') || empty('No caregivers in this area yet. Try a larger distance.');
+        $('#mcount').textContent = `${list.total} candidates within ${list.radius} miles of ${list.origin.label}. Pins show approximate areas.`;
+        $('#mlist').innerHTML = list.results.map(c => cgTile(c, html`<button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><a class="btn line sm" href="caregiver.html?id=${c.id}">Profile</a>`)).join('') || empty('No candidates in this area yet. Try a larger distance.');
         const m = makeMap($('#dmap'), { legend: false });
         m?.show(list.origin, list.radius, pts.points,
           p => `<div class="pop"><b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))}<br><a href="caregiver.html?id=${esc(p.id)}">View profile</a></div>`,
@@ -1035,7 +1035,7 @@
       const p = new URLSearchParams({ sort }); if (jobId) p.set('jobId', jobId); if (status) p.set('status', status);
       const { results } = await api.get(`/api/employer/applications?${p}`);
       const statuses = ['submitted', 'under_review', 'shortlisted', 'interview_requested', 'interview_scheduled', 'accepted', 'rejected', 'withdrawn'];
-      main.innerHTML = h2('Job applications') + html`<form class="filters-row" id="af">
+      main.innerHTML = h2('Applications') + html`<form class="filters-row" id="af">
         <label>Job ${raw(select('job', [['', 'All jobs'], ...jobs.map(j => [j.id, j.title])], jobId))}</label>
         <label>Status ${raw(select('status', [['', 'All active'], ...statuses.map(s => [s, STATUS[s]])], status))}</label>
         <label>Sort ${raw(select('sort', [['newest', 'Newest'], ['oldest', 'Oldest'], ['match', 'Best match'], ['experience', 'Most experience']], sort))}</label></form>` +
@@ -1049,15 +1049,15 @@
             <button type="button" class="btn line sm" data-interview="${a.id}" data-name="${a.caregiver.name}">Request interview</button>
             <button type="button" class="btn main sm" data-app="${a.id}:accepted">Hire</button>
             <button type="button" class="btn line sm" data-app="${a.id}:rejected">Reject</button>`)}
-          ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review caregiver</button>`) : ''}`)))}</div>`
-          : empty('No applications yet. Invite recommended caregivers to apply.', '<a class="btn main" href="#recommended">See recommended caregivers</a>'));
+          ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review candidate</button>`) : ''}`)))}</div>`
+          : empty('No applications yet. Invite recommended candidates to apply.', '<a class="btn main" href="#recommended">See recommended candidates</a>'));
       $('#af').addEventListener('change', e => { const f = e.currentTarget; const n = new URLSearchParams(); for (const k of ['job', 'status', 'sort']) if (f.elements[k].value) n.set(k, f.elements[k].value); location.hash = `applications?${n}`; });
       wire(main, {
         '[data-open]': (a, e) => { e.preventDefault(); api.get(`/api/employer/applications/${a.dataset.open}`).finally(() => (location.href = a.href)); },
         '[data-app]': b => {
           const [id, s] = b.dataset.app.split(':');
           if (s === 'rejected' && !confirm("Reject this application? We'll let the caregiver know.")) return;
-          if (s === 'accepted' && !confirm('Hire this caregiver? We\'ll let them know they were accepted.')) return;
+          if (s === 'accepted' && !confirm('Hire this candidate? We\'ll let them know they were accepted.')) return;
           act(b, async () => { await api.post(`/api/employer/applications/${id}/status`, { status: s }); toast(`Marked as ${STATUS[s].toLowerCase()}.`); route(); });
         },
         '[data-interview]': b => openDlg(html`<form novalidate><h2>Request an interview with ${b.dataset.name}</h2>${raw(needVerified())}
@@ -1078,13 +1078,13 @@
     async invitations() {
       const { results, quota } = await api.get('/api/employer/invitations');
       main.innerHTML = h2('Invitations') + html`<p class="quota"><b>${quota.remaining}</b> of ${quota.limit} invitations left in this ${quota.windowDays}-day period (${quota.plan === 'paid' ? 'Paid' : 'Free'} plan).${quota.nextSlotAt ? ` Next one frees up ${date(quota.nextSlotAt)}.` : ''} ${quota.plan === 'free' ? raw('<a href="#subscription">See plans</a>') : ''}</p>` +
-        (results.length ? html`<table class="table"><thead><tr><th>Caregiver</th><th>Job</th><th>Sent</th><th>Status</th></tr></thead><tbody>${results.map(i => raw(html`<tr><td><a href="caregiver.html?id=${i.caregiver.id}">${i.caregiver.name}</a></td><td>${i.job.title}</td><td>${date(i.createdAt)}</td><td>${raw(statusBadge(i.status))}</td></tr>`))}</tbody></table>`
-          : empty("You haven't invited anyone yet.", '<a class="btn main" href="#recommended">See recommended caregivers</a>'));
+        (results.length ? html`<table class="table"><thead><tr><th>Candidate</th><th>Job</th><th>Sent</th><th>Status</th></tr></thead><tbody>${results.map(i => raw(html`<tr><td><a href="caregiver.html?id=${i.caregiver.id}">${i.caregiver.name}</a></td><td>${i.job.title}</td><td>${date(i.createdAt)}</td><td>${raw(statusBadge(i.status))}</td></tr>`))}</tbody></table>`
+          : empty("You haven't invited anyone yet.", '<a class="btn main" href="#recommended">See recommended candidates</a>'));
     },
 
     async saved() {
       const { results } = await api.get('/api/employer/saved-caregivers');
-      main.innerHTML = h2('Saved caregivers') + (results.length ? html`<div class="cards-list">${results.map(c => raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><button type="button" class="linkish" data-unsave="${c.id}">Remove</button>`)))}</div>` : empty('No saved caregivers yet.', '<a class="btn main" href="search.html?type=caregivers">Find caregivers</a>'));
+      main.innerHTML = h2('Saved candidates') + (results.length ? html`<div class="cards-list">${results.map(c => raw(cgItem(c, html`<a class="btn line sm" href="caregiver.html?id=${c.id}">View profile</a><button type="button" class="btn main sm" data-invite="${c.id}" data-name="${c.name}">Invite</button><button type="button" class="linkish" data-unsave="${c.id}">Remove</button>`)))}</div>` : empty('No saved candidates yet.', '<a class="btn main" href="search.html?type=caregivers">Find candidates</a>'));
       wireCaregiverActions();
       wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/employer/saved-caregivers/${b.dataset.unsave}`); EMP.saved(); }) });
     },
@@ -1092,7 +1092,7 @@
     async subscription() {
       const s = await api.get('/api/employer/subscription');
       main.innerHTML = h2('Subscription') + html`<div class="cards three plans">
-        <div class="card ${s.plan === 'free' ? 'current' : ''}"><h3>Free</h3><p class="price">$0</p><ul><li>Post jobs and receive applications</li><li>Recommended caregivers and map search</li><li>${s.invitations.plan === 'free' ? s.invitations.limit : 2} invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'free' ? raw('<p class="badge s-accepted">Your plan</p>') : ''}</div>
+        <div class="card ${s.plan === 'free' ? 'current' : ''}"><h3>Free</h3><p class="price">$0</p><ul><li>Post jobs and receive applications</li><li>Recommended candidates and map search</li><li>${s.invitations.plan === 'free' ? s.invitations.limit : 2} invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'free' ? raw('<p class="badge s-accepted">Your plan</p>') : ''}</div>
         <div class="card ${s.plan === 'paid' ? 'current' : ''}"><h3>Paid</h3><p class="price">${s.pricing?.paid_monthly_usd != null ? `$${s.pricing.paid_monthly_usd}/mo` : 'Pricing coming soon'}</p><ul><li>Everything in Free</li><li>50 invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'paid' ? raw(html`<p class="badge s-accepted">Your plan${s.endsAt ? ` until ${date(s.endsAt)}` : ''}</p>`) : raw('<a class="btn line" href="help.html#contact">Contact us to upgrade</a>')}</div></div>
         <p class="quota">This period: <b>${s.invitations.used}</b> of ${s.invitations.limit} invitations used.</p>
         <p class="hint">Online payment isn't available yet. Our team activates paid plans.</p>`;

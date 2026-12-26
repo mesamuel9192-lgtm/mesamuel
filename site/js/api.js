@@ -194,12 +194,12 @@
     return html`<dl class="avail-view">${DAYS.map(([k, l]) => raw(html`<div><dt>${l}</dt><dd>${av.days[k]?.length ? av.days[k].map(fmtRange).join(', ') : raw('<span class="muted">Not available</span>')}</dd></div>`))}</dl><p class="muted">Times are in ${tzName(av.tz)}.</p>`;
   }
   /** Editor: a row per day (tick + up to 3 time ranges) and a time zone. read() returns { tz, days }. */
-  function availabilityEditor(container, value, { legend = 'When can you work?' } = {}) {
+  function availabilityEditor(container, value, { legend = 'When can you work?', name = 'availability' } = {}) {
     const days = value?.days || gridToDays(value || {});
     const tz = value?.tz || deviceTz();
     const zones = TIME_ZONES.some(([k]) => k === tz) ? TIME_ZONES : [...TIME_ZONES, [tz, tz.replace(/_/g, ' ')]];
     const rangeRow = (r = { from: '09:00', to: '17:00' }) => html`<div class="range"><input type="time" class="field" step="900" aria-label="From" value="${r.from}"><span>to</span><input type="time" class="field" step="900" aria-label="To" value="${r.to}"><button type="button" class="linkish" data-remove>Remove</button></div>`;
-    container.innerHTML = html`<fieldset class="avail" data-field="availability"><legend>${legend}</legend>
+    container.innerHTML = html`<fieldset class="avail" data-field="${name}"><legend>${legend}</legend>
       <div class="avail-tz"><label class="lab" for="avail-tz">Time zone</label><select class="field" id="avail-tz">${zones.map(([k, l]) => raw(html`<option value="${k}" ${k === tz ? raw('selected') : ''}>${l}</option>`))}</select></div>
       ${DAYS.map(([d, l]) => raw(html`<div class="avail-day" data-d="${d}"><label class="avail-on"><input type="checkbox" ${days[d]?.length ? raw('checked') : ''}> <b>${l}</b></label>
         <div class="avail-ranges"><div class="list">${raw((days[d] || []).map(rangeRow).join(''))}</div><button type="button" class="linkish" data-add>+ Add another time</button></div>
@@ -580,7 +580,7 @@
       ${e.description ? raw(html`<p class="ei-about">${e.description}</p>`) : ''}
       <h3>Open positions <span class="count-pill">${d.totalOpenPositions} ${d.totalOpenPositions === 1 ? 'opening' : 'openings'}</span></h3>
       <ul class="ei-jobs">${raw(d.openings.map(j => html`<li class="${j.id === d.jobId ? 'this' : ''}"><div><b>${j.title}</b> <span class="muted">· ${CATEGORY[j.careCategory] || ''}</span>
-        <p class="meta">${j.openPositions} of ${j.positions} ${j.positions === 1 ? 'position' : 'positions'} open · ${scheduleText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''} · ${pay(j.pay)}</p></div>
+        <p class="meta">${j.openPositions} of ${j.positions} ${j.positions === 1 ? 'position' : 'positions'} open · ${availabilityText(j.schedule)}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''} · ${pay(j.pay)}</p></div>
         ${j.id === d.jobId ? raw('<span class="muted small">This job</span>') : raw(html`<a class="btn line sm" href="job.html?id=${j.id}">Details</a>`)}</li>`).join(''))}</ul>
       <h3>Contact</h3>
       <dl class="ei-contact">

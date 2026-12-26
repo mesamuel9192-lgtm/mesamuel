@@ -330,6 +330,28 @@ describe('profiles, jobs, search, maps and privacy', { skip }, () => {
     assert.equal(noZip.status, 400);
   });
 
+  test('a job schedule can give exact hours per day; matching and the day filter read them', async () => {
+    const job = await publishedJob(emp, {
+      title: 'Kitchen helper, weekend evenings', description: 'Prep and clean in a busy kitchen.',
+      careCategory: 'dishwashing', skills: ['Kitchen cleaning'], certifications: [], experienceYears: 0, zip: '60614',
+      schedule: { tz: 'America/Chicago', days: { sat: [{ from: '17:00', to: '23:00' }], sun: [{ from: '16:30', to: '22:00' }] } },
+    });
+    assert.deepEqual(job.schedule.days.sat, [{ from: '17:00', to: '23:00' }], 'kept as entered');
+    const fits = await caregiverWithProfile({
+      careCategories: ['dishwashing'], skills: ['Kitchen cleaning'], certifications: [],
+      availability: { tz: 'America/Chicago', days: { sat: [{ from: '15:00', to: '23:30' }], sun: [{ from: '15:00', to: '23:30' }] } },
+    }, { zip: '60614' });
+    const rec = await fits.get('/api/caregiver/recommended-jobs?radius=25');
+    const mine = rec.body.results.find(j => j.id === job.id);
+    assert.ok(mine, 'recommended');
+    assert.equal(mine.match.factors.availability.score, 1, 'free for every hour the job needs');
+    const sat = await fits.get('/api/jobs/nearby?day=sat&category=dishwashing&radius=25&zip=60614');
+    assert.ok(sat.body.results.some(j => j.id === job.id), 'found by the Saturday filter');
+    const bad = await emp.post('/api/employer/jobs', { title: 'x', description: 'y', careCategory: 'dishwashing', employmentType: 'part_time', zip: '60614', startDate: '2027-03-01',
+      schedule: { tz: 'America/Chicago', days: { mon: [{ from: '9am', to: '17:00' }] } } });
+    assert.equal(bad.status, 400);
+  });
+
   test('dishwashing recommendations need times, ZIP and start date; IP area is a hint; ranked, sortable, filterable', async () => {
     // Chicago (60614) IP headers, as Vercel would add them.
     const ipChicago = r => r.set('x-vercel-ip-country', 'US').set('x-vercel-ip-latitude', '41.92').set('x-vercel-ip-longitude', '-87.65').set('x-vercel-ip-postal-code', '60614');

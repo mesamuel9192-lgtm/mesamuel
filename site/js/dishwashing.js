@@ -5,6 +5,7 @@
   const form = $('#dw-form'), list = $('#dw-list'), count = $('#dw-count');
   const map = makeMap($('#dw-map'), { legend: false });
   const short = s => {
+    if (s?.days) return CJB.availabilityText(s);
     const days = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
     const on = days.filter(([k]) => s?.[k]?.length);
     if (!on.length) return 'Flexible shifts';

@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
 import {
-  parse, notFound, badRequest, conflict, paging, zText, zReqText, zZip, zDate, zTags, zWeekGrid,
+  parse, notFound, badRequest, conflict, paging, zText, zReqText, zZip, zDate, zTags, zWeekGrid, zAvailability,
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
 import { requireRole, requireVerified } from '../middleware/auth.js';
@@ -223,7 +223,8 @@ export const jobSchema = z.object({
   payMin: z.number().min(0).max(1_000_000).nullable().optional(),
   payMax: z.number().min(0).max(1_000_000).nullable().optional(),
   payUnit: z.enum(['hour', 'year']).default('hour'),
-  schedule: zWeekGrid.default({}),
+  // Exact hours ({ tz, days: { mon: [{ from, to }] } }); jobs saved earlier keep the older shift grid.
+  schedule: z.union([zAvailability, zWeekGrid]).default({}),
   scheduleNote: zText(300).nullable().optional(),
   startDate: zDate.nullable().optional(),
   showStartDate: z.boolean().default(true),
@@ -235,7 +236,7 @@ export const jobSchema = z.object({
   .refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] })
   .refine(b => !b.deadline || b.deadline >= new Date().toISOString().slice(0, 10), { message: 'The deadline must be today or later.', path: ['deadline'] })
   // Dishwasher jobs are matched on shifts, area and start date, so those are required for them.
-  .refine(b => b.careCategory !== 'dishwashing' || Object.values(b.schedule).some(v => v.length), { message: 'Choose the shifts you need a dishwasher for.', path: ['schedule'] })
+  .refine(b => b.careCategory !== 'dishwashing' || Object.values(b.schedule.days || b.schedule).some(v => Array.isArray(v) && v.length), { message: 'Choose the shifts you need a dishwasher for.', path: ['schedule'] })
   .refine(b => b.careCategory !== 'dishwashing' || !!b.startDate, { message: 'Enter the date the dishwasher starts.', path: ['startDate'] });
 
 const ownJobQuery = (id, userId) => em.one(`SELECT ${JOB_CARD_SQL}, j.moderation_note, j.location_id ${JOB_FROM} WHERE j.id=$1 AND j.employer_id=$2`, [id, userId]);

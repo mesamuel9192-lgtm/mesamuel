@@ -62,7 +62,7 @@ r.get('/caregiver/dishwashing-jobs', requireRole('caregiver'), async (req, res) 
 
   // Direct employer jobs here; external listings come from /api/external-jobs (shown in their own section).
   const rows = (await searchJobs({ category: 'dishwashing', source: 'employer' }, { origin, radius, excludeAppliedBy: req.user.id }))
-    .filter(j => !shift || DAYS.some(d => (j.schedule?.[d] || []).includes(shift)));
+    .filter(j => { if (!shift) return true; const g = availabilityGrid(j.schedule); return DAYS.some(d => (g[d] || []).includes(shift)); });
   const weights = await getWeights('jobs');
   const results = rows.map(row => {
     const m = scoreMatch(row, cg, { distanceMiles: row.distance_miles, radius, weights });

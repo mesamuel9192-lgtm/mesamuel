@@ -1,6 +1,6 @@
 // Job details: apply, save, message the employer, report.
 (() => {
-  const { $, api, html, raw, esc, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, statusBadge, toast, me, showErrors, busy } = CJB;
+  const { $, api, html, raw, esc, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, availabilityView, statusBadge, toast, me, showErrors, busy } = CJB;
   const id = new URLSearchParams(location.search).get('id');
   const box = $('#job');
 
@@ -94,7 +94,7 @@
           ${ext.lastVerifiedAt ? raw(html`<div><dt>Last checked</dt><dd>${date(ext.lastVerifiedAt)}</dd></div>`) : ''}<div><dt>Apply at</dt><dd>${ext.applyDomain || ''}</dd></div></dl>
           <p class="fine">Contact the employer and apply through their site. ${ext.originalUrl ? raw(ext.followOriginal ? html`<a href="${ext.originalUrl}" target="_blank" rel="noopener">View this job on Remote OK ↗</a>` : html`<a href="${ext.originalUrl}" target="_blank" rel="noopener nofollow">Original listing ↗</a>`) : ''}</p></section>`)
         : raw(html`<section class="card emp-info" id="employer"><h2>${job.careCategory === 'dishwashing' ? 'Restaurant' : 'Employer'} info &amp; contact</h2><p class="muted">Loading...</p></section>`)}
-        ${ext && !Object.keys(job.schedule || {}).length ? '' : raw(html`<section class="card"><h2>Schedule</h2>${raw(weekView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>`)}
+        ${ext && !Object.keys(job.schedule || {}).length ? '' : raw(html`<section class="card"><h2>Schedule</h2>${raw(availabilityView(job.schedule))}${job.scheduleNote ? raw(html`<p>${job.scheduleNote}</p>`) : ''}</section>`)}
         <section class="card"><h2>Requirements</h2><h3>Skills</h3>${list(job.skills)}<h3>Certifications</h3>${list(job.certifications)}${job.preferredSkills?.length ? raw(html`<h3>Preferred</h3>${list(job.preferredSkills)}`) : ''}<p><b>Experience:</b> ${job.experienceYears ? `${job.experienceYears}+ years` : 'Not required'}</p></section>
       </div>
       <aside class="detail-side card">

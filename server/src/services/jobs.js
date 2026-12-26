@@ -87,7 +87,7 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   const payCap = ['any', 'unlisted'].includes(q.payMax) ? null : Number(q.payMax) > 0 ? Number(q.payMax) : special ? 25 : null;
   if (payCap) add(`(${HOURLY_LOW} IS NULL OR ${HOURLY_LOW} <= ?)`, payCap);
   if (q.skills) add('lower((j.skills || j.preferred_skills)::text)::text[] && ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
-  if (q.day && DAYS.includes(q.day)) add('jsonb_exists(j.schedule, ?)', q.day);
+  if (q.day && DAYS.includes(q.day)) add("(jsonb_exists(j.schedule, ?) OR jsonb_exists(COALESCE(j.schedule->'days', '{}'::jsonb), ?))", q.day);
   if (q.startsBefore) add('j.show_start_date AND j.start_date <= ?::date', q.startsBefore);
   if (q.startsAfter) add('j.show_start_date AND j.start_date >= ?::date', q.startsAfter);
   if (q.q) add("(j.title ILIKE '%' || ? || '%' OR j.description ILIKE '%' || ? || '%')", String(q.q).slice(0, 80).replace(/[%_\\]/g, ''));
