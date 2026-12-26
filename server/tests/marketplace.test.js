@@ -3,7 +3,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from 'otplib';
-import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob, member } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, register, caregiverWithProfile, publishedJob, member } from './helpers.js';
 const pub = member();
 import { hashPassword } from '../src/lib/crypto.js';
 import { createLocation } from '../src/services/geo.js';
@@ -565,7 +565,7 @@ describe('job types at sign-up, Special jobs posted here, admin posting for an e
     assert.equal((await client().post('/api/auth/register', { role: 'caregiver', ...base(3), onboarding: { jobCategories: ['no-such-type'] } })).status, 400);
 
     const c = client();
-    const ok = c.remember(await c.post('/api/auth/register', { role: 'caregiver', ...base(4), onboarding: { careTypes: ['senior-care'], jobCategories: ['warehouse-distribution', 'restaurant-food-service'] } }));
+    const ok = await register(c, { role: 'caregiver', ...base(4), onboarding: { careTypes: ['senior-care'], jobCategories: ['warehouse-distribution', 'restaurant-food-service'] } });
     assert.equal(ok.status, 201);
     const p = (await c.get('/api/caregiver/profile')).body.profile;
     assert.deepEqual(p.careCategories, ['senior-care']);
@@ -573,7 +573,7 @@ describe('job types at sign-up, Special jobs posted here, admin posting for an e
     assert.equal((await c.put('/api/caregiver/profile', { jobCategories: ['bogus'] })).status, 400);
 
     const e = client();
-    e.remember(await e.post('/api/auth/register', { role: 'employer', ...base(5), onboarding: { jobCategories: ['warehouse-distribution'] } }));
+    await register(e, { role: 'employer', ...base(5), onboarding: { jobCategories: ['warehouse-distribution'] } });
     assert.deepEqual((await e.get('/api/employer/profile')).body.profile.jobCategories, ['warehouse-distribution']);
     assert.equal((await e.put('/api/employer/profile', { careCategories: ['child-care'], jobCategories: [] })).status, 200);
     assert.deepEqual((await e.get('/api/employer/profile')).body.profile.careCategories, ['child-care']);

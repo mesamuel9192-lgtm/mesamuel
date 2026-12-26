@@ -53,15 +53,65 @@
           careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),
           jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },
       });
-      setMe(res.user);
-      sessionStorage.removeItem('cjb_onboarding');
-      location.href = dish ? '/verify?new=1&go=dish' : '/verify?new=1';
+      // No account yet: it is created only after the codes are entered.
+      if (res.user) { setMe(res.user); sessionStorage.removeItem('cjb_onboarding'); location.href = dish ? '/verify?new=1&go=dish' : '/verify?new=1'; return; }
+      location.href = dish ? '/verify?signup=1&go=dish' : '/verify?signup=1';
     });
   }
 
   // ---------- Verify email and phone ----------
   const verify = $('#verify');
-  if (verify) (async () => {
+  if (verify && params.get('signup')) (async () => {
+    // Sign-up waiting for its codes. The account is created when both codes are right.
+    const go = params.get('go') === 'dish' ? '/dashboard#dish' : '/dashboard#profile';
+    $('h1').textContent = 'Enter your codes to create your account';
+    $('#verify .sub').textContent = 'Your account is created only after your codes are entered. Codes work for 30 minutes. After 5 wrong codes the sign-up is cancelled, and an email with too many requests is blocked for 24 hours.';
+    document.querySelectorAll('a[href="/dashboard"]').forEach(a => { if (a.closest('.fine')) a.closest('.fine').hidden = true; else { a.href = '/login'; a.textContent = 'Log in'; } });
+    const startAgain = msg => {
+      $('#email-box').hidden = $('#phone-box').hidden = true;
+      $('#verify-done').hidden = false;
+      $('#verify-done').innerHTML = html`<p class="err form-error">${msg}</p><a class="btn main" href="/register">Start again</a>`;
+    };
+    const render = p => {
+      $('#email-target').textContent = p.email;
+      $('#phone-target').textContent = p.phone;
+      $('#phone-box').hidden = !p.phoneRequired;
+      for (const kind of ['email', 'phone']) {
+        const done = kind === 'email' ? p.emailVerified : p.phoneVerified;
+        $(`#${kind}-box`).classList.toggle('done', done);
+        $(`#${kind}-form`).hidden = done;
+        $(`#${kind}-ok`).hidden = !done;
+      }
+    };
+    let pending;
+    try { ({ pending } = await api.get('/api/auth/register/pending')); } catch { pending = null; }
+    if (!pending) return startAgain('This sign-up has expired or was cancelled. No account was made.');
+    render(pending);
+    for (const kind of ['email', 'phone']) {
+      const form = $(`#${kind}-form`);
+      onSubmit(form, async f => {
+        try {
+          const res = await api.post('/api/auth/register/verify', { kind, code: f.elements.code.value.trim() });
+          if (res.user) {
+            setMe(res.user); sessionStorage.removeItem('cjb_onboarding');
+            toast('Your account is ready.');
+            location.href = go;
+            return;
+          }
+          render(res.pending); f.reset();
+          toast(kind === 'email' ? 'Email confirmed.' : 'Phone number confirmed.');
+        } catch (err) {
+          if (err instanceof ApiError && (err.status === 410 || err.body?.cancelled)) return startAgain(err.message);
+          throw err;
+        }
+      });
+      $(`#${kind}-resend`).addEventListener('click', e => busy(e.currentTarget, async () => {
+        try { await api.post('/api/auth/register/resend', { kind }); toast('A new code is on its way.'); }
+        catch (err) { if (err instanceof ApiError && err.status === 410) startAgain(err.message); else toast(err.message); }
+      }, 'Sending...'));
+    }
+  })();
+  else if (verify) (async () => {
     const u = await CJB.requireUser();
     const render = user => {
       $('#email-target').textContent = user.email;

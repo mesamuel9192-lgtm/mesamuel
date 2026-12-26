@@ -1,7 +1,7 @@
 // Employer info and contact details for job seekers, and dishwashing listings imported from other job sites.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { db, closeAll, dbAvailable, resetDb, client, signUp, caregiverWithProfile, publishedJob, member } from './helpers.js';
+import { db, closeAll, dbAvailable, resetDb, client, signUp, register, caregiverWithProfile, publishedJob, member } from './helpers.js';
 const pub = member();
 
 const ok = await dbAvailable();
@@ -115,7 +115,7 @@ function fakeApi(results) {
 
 describe('dishwasher and restaurant accounts', { skip }, () => {
   before(resetDb);
-  const reg = (role, onboarding, n) => client().post('/api/auth/register', {
+  const reg = (role, onboarding, n) => register(client(), {
     role, firstName: 'Dana', lastName: 'Lee', email: `dish${n}@example.com`, phone: String(3125559100 + n),
     password: 'Password123', preferredContact: 'both', heardFrom: 'search', onboarding,
   });

@@ -27,6 +27,7 @@ import { memberNames, notifyMatchingCaregivers } from '../services/jobs.js';
 import { ACCOUNT_ACTIONS, performAccountAction, deleteMemberAccount } from '../services/accounts.js';
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
+import { listBlockedSignupEmails, releaseSignupEmail } from '../services/signup.js';
 import { lookupIp } from '../services/ipintel.js';
 import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
@@ -364,6 +365,19 @@ r.post('/fraud/alerts/:id', requirePermission('fraud.review'), async (req, res) 
       WHERE id=$1 RETURNING id, account_id`, [Number(req.params.id) || 0, b.status, b.note || null, req.admin.id]);
   if (!row) throw notFound('Alert not found.');
   await audit(req, 'admin.alert_update', 'fraud_alert', String(row.id), { accountId: row.account_id, ...b });
+  res.json({ ok: true });
+});
+
+/** Emails blocked from signing up for too many requests or failed codes. Only a masked hint is kept. */
+r.get('/fraud/blocked-emails', requirePermission('fraud.review'), async (req, res) => {
+  res.json({ results: await listBlockedSignupEmails() });
+});
+
+r.post('/fraud/blocked-emails/:id/release', requirePermission('fraud.review'), async (req, res) => {
+  if (!/^[0-9a-f]{64}$/.test(req.params.id)) throw notFound('Block not found.');
+  const row = await releaseSignupEmail(req.params.id, req.admin.id);
+  if (!row) throw notFound('Block not found.');
+  await audit(req, 'admin.signup_block_release', 'signup_email', row.emailHint);
   res.json({ ok: true });
 });
 

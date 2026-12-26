@@ -994,6 +994,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     async fraud(q) {
       const status = q.get('status') || 'open';
       const [alerts, shared] = await Promise.all([api.get(`/api/admin/fraud/alerts?status=${status}`), api.get('/api/admin/fraud/shared-ips?days=30')]);
+      const blocked = await api.get('/api/admin/fraud/blocked-emails').catch(() => ({ results: [] }));
       main.innerHTML = h2('Fraud monitoring') + html`<p class="muted">Risk scores and alerts are signals for a person to review. A VPN, a proxy or a shared address is not proof of fraud on its own: families, offices and mobile networks share addresses, and many people use VPNs for privacy. Nothing here acts automatically.</p>
         <form class="filters-row" id="ipf"><label>Look up an IP address <input class="field" name="ip" placeholder="203.0.113.7"></label><button class="btn main sm">Look up</button></form><div id="ip-out"></div>
         <h3>Alerts</h3><div class="seg" role="group" aria-label="Status">${[['open', 'Open'], ['acknowledged', 'Acknowledged'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed'], ['all', 'All']].map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="#fraud?status=${v}">${l}</a>`))}</div>` +
@@ -1001,6 +1002,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <td>${raw(sevBadge(x.severity))}</td><td>${x.risk_score}</td><td>${x.status}${x.account_status !== 'active' ? ` (account ${x.account_status})` : ''}</td><td class="small">${(x.details.fired || []).join(', ')}</td>
           <td class="ractions"><button type="button" class="btn line sm" data-acct="${x.account_id}">Investigate</button>
           ${['open', 'acknowledged'].includes(x.status) ? raw(html`${x.status === 'open' ? raw(html`<button type="button" class="btn line sm" data-alert="${x.id}:acknowledged">Acknowledge</button>`) : ''}<button type="button" class="btn line sm" data-alert="${x.id}:resolved">Resolve</button><button type="button" class="btn line sm" data-alert="${x.id}:dismissed">Dismiss</button>`) : ''}</td></tr>`)) +
+        html`<h3>Emails blocked from signing up</h3><p class="muted small">An email is blocked for 24 hours after more than 6 sign-up or code requests in an hour, or after 2 sign-ups cancelled for wrong codes in a day. Only a masked hint of the email is kept.</p>` +
+        table(['Email', 'Reason', 'Blocked until', ''], blocked.results.map(x => html`<tr><td>${x.emailHint}</td><td>${x.reason}</td><td>${dateTime(x.blockedUntil)}</td><td><button type="button" class="btn line sm" data-unblock="${x.id}">Lift block</button></td></tr>`)) +
         html`<h3>Addresses used by several accounts (30 days)</h3>` +
         table(['IP', 'Accounts', 'Flags', 'Approx. location', 'Last seen', ''], shared.results.map(x => html`<tr><td><code>${x.ip}</code></td><td>${x.accounts}</td><td>${ipFlags(x)}</td><td>${place(x)}</td><td>${dateTime(x.last_seen)}</td><td><button type="button" class="btn line sm" data-ip="${x.ip}">Accounts</button></td></tr>`));
       const lookup = async ip => {
@@ -1014,6 +1017,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       wire({
         ...openAccount,
         '[data-ip]': b => act(b, () => lookup(b.dataset.ip)),
+        '[data-unblock]': b => act(b, async () => { await api.post(`/api/admin/fraud/blocked-emails/${b.dataset.unblock}/release`); toast('Block lifted.'); route(); }),
         '[data-alert]': b => {
           const [id, s] = b.dataset.alert.split(':');
           reasonDlg({ acknowledged: 'Acknowledge alert', resolved: 'Resolve alert', dismissed: 'Dismiss alert' }[s], 'Note (optional)', async note => { await api.post(`/api/admin/fraud/alerts/${id}`, { status: s, note: note || undefined }); route(); }, false);

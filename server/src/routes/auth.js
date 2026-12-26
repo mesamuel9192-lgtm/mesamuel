@@ -13,7 +13,11 @@ import { authLimiter, codeLimiter } from '../middleware/limits.js';
 import { sendEmailCode, sendPhoneCode, sendPasswordResetCode, checkCode } from '../services/verification.js';
 import { audit, securityEvent } from '../services/audit.js';
 import { createLocation } from '../services/geo.js';
-import { createAccount, changeContact } from '../services/accounts.js';
+import { createAccount, changeContact, takenFields } from '../services/accounts.js';
+import {
+  SIGNUP_COOKIE, signupCookieOpts, assertNotBlocked, recordAttempt, startSignup, findPending, pendingOut,
+  checkSignupCode, resendSignupCode, signupComplete,
+} from '../services/signup.js';
 import { emit } from '../services/sync.js';
 import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
@@ -82,14 +86,56 @@ const registerSchema = z.object({
   }
 });
 
+// Sign-up has two steps, and no account exists until both codes are confirmed:
+//  1. POST /register checks the details and sends a code to the email and to the phone (a pending sign-up, 30 min)
+//  2. POST /register/verify takes each code; when both are right, the account is created and signed in.
+// Repeated requests for one email block it for a while (services/signup.js).
 r.post('/register', authLimiter, async (req, res) => {
   const b = parse(registerSchema, req.body);
+  await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
+  const ip = clientIp(req);
+  await assertNotBlocked(b.email);
+  await recordAttempt(b.email, 'request', ip);
+  const taken = await takenFields(b.email, b.phone);
+  if (taken) throw taken;
+  const { password, ...data } = b;
+  const { token, pending } = await startSignup(b.role, { email: b.email, phone: b.phone, passwordHash: await hashPassword(password), data, ip });
+  res.cookie(SIGNUP_COOKIE, token, signupCookieOpts);
+  res.status(202).json({ pending: pendingOut({ ...pending, role: b.role }) });
+});
+
+r.get('/register/pending', async (req, res) => {
+  const p = await findPending(req.cookies?.[SIGNUP_COOKIE]);
+  res.json({ pending: p ? pendingOut(p) : null });
+});
+
+r.post('/register/resend', codeLimiter, async (req, res) => {
+  const p = await findPending(req.cookies?.[SIGNUP_COOKIE]);
+  if (!p) throw new HttpError(410, 'Your sign-up has expired. Please start again.');
+  const kind = req.body?.kind === 'phone' ? 'phone' : 'email';
+  await resendSignupCode(p, kind, clientIp(req));
+  res.json({ ok: true });
+});
+
+r.post('/register/verify', authLimiter, async (req, res) => {
+  let p = await findPending(req.cookies?.[SIGNUP_COOKIE]);
+  if (!p) throw new HttpError(410, 'Your sign-up has expired. Please start again.');
+  const kind = req.body?.kind === 'phone' ? 'phone' : 'email';
+  try {
+    p = await checkSignupCode(p, kind, req.body?.code, clientIp(req));
+  } catch (e) {
+    if (e.extra?.cancelled) res.clearCookie(SIGNUP_COOKIE, { path: signupCookieOpts.path });
+    throw e;
+  }
+  if (!signupComplete(p)) return res.json({ pending: pendingOut(p) });
+
+  // Both codes are right: create the account now, already verified.
+  const b = p.data;
+  const id = crypto.randomUUID();
   const careTypes = [...new Set([...(b.onboarding?.careTypes || []), ...(b.onboarding?.careType ? [b.onboarding.careType] : [])])];
   const jobCategories = await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
-  const id = crypto.randomUUID();
-  const pwHash = await hashPassword(b.password);
   const ip = clientIp(req);
-
+  const pwHash = p.password_hash;
   await createAccount({ id, role: b.role, email: b.email, phone: b.phone, ip, userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) }, async c => {
     await c.query(
       `INSERT INTO users (id, first_name, last_name, email, phone, password_hash, preferred_contact, best_time_to_contact, additional_contact, registration_ip, heard_from, heard_from_other)
@@ -97,6 +143,8 @@ r.post('/register', authLimiter, async (req, res) => {
       [id, b.firstName, b.lastName, b.email, b.phone, pwHash, b.preferredContact, b.bestTimeToContact || null, b.additionalContact || null, ip,
         b.heardFrom, b.heardFrom === 'other' ? (b.heardFromOther || null) : null],
     );
+    await c.query('UPDATE users SET email_verified_at=now(), phone_verified_at = CASE WHEN $2 THEN now() END WHERE id=$1', [id, p.phone_ok]);
+    await c.query('DELETE FROM pending_signups WHERE id=$1', [p.id]);
     const zip = b.onboarding?.zip;
     const locationId = zip ? await createLocation(c, { zip }).catch(() => null) : null;
     if (b.role === 'caregiver') {
@@ -111,7 +159,8 @@ r.post('/register', authLimiter, async (req, res) => {
   const user = await fullUser(b.role, id);
   req.user = user;
   await audit(req, 'user.register', 'account', id, { role: b.role });
-  await Promise.allSettled([sendEmailCode(user), sendPhoneCode(user)]);
+  if (p.phone_ok) await emit(userDb(b.role), 'account_verified', { accountId: id });
+  res.clearCookie(SIGNUP_COOKIE, { path: signupCookieOpts.path });
   const csrf = await createSession(req, res, user);
   res.status(201).json(meResponse(user, csrf));
 });

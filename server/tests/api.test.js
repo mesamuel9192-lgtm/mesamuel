@@ -4,7 +4,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from 'otplib';
 import {
-  db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob, testOutbox, testSms, lastCode, member,
+  db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, register, caregiverWithProfile, publishedJob, testOutbox, testSms, lastCode, member,
 } from './helpers.js';
 const pub = member();
 const seekerView = member('caregiver');
@@ -21,16 +21,16 @@ describe('registration and verification', { skip }, () => {
 
   test('registers a caregiver with contact details and preferences', async () => {
     const c = client();
-    const res = c.remember(await c.post('/api/auth/register', {
-      role: 'caregiver', firstName: 'Ana', lastName: 'Lee', email: 'Ana@Example.com', phone: '(312) 555-1000',
+    const res = await register(c, {
+      role: 'caregiver', firstName: 'Ana', lastName: 'Lee', email: 'ana@example.com', phone: '(312) 555-1000',
       password: 'Password123', preferredContact: 'phone', heardFrom: 'search', bestTimeToContact: 'Weekday mornings', onboarding: { careTypes: ['child-care'] },
-    }));
+    });
     assert.equal(res.status, 201);
     assert.equal(res.body.user.email, 'ana@example.com');
     assert.equal(res.body.user.phone, '+13125551000');
     assert.equal(res.body.user.preferredContact, 'phone');
-    assert.equal(res.body.user.emailVerified, false);
-    assert.equal(res.body.user.phoneVerified, false);
+    assert.equal(res.body.user.emailVerified, true, 'the account exists only once both codes were confirmed');
+    assert.equal(res.body.user.phoneVerified, true);
     const row = await db.jobseeker.one('SELECT password_hash FROM users WHERE email=$1', ['ana@example.com']);
     assert.match(row.password_hash, /^\$argon2id\$/);
   });
@@ -54,10 +54,10 @@ describe('registration and verification', { skip }, () => {
     assert.ok(missing.body.fields.heardFrom);
     const bad = await c.post('/api/auth/register', { ...base, role: 'caregiver', email: 'heard0@example.com', phone: '3125554400', heardFrom: 'billboard' });
     assert.equal(bad.status, 400);
-    const other = await client().post('/api/auth/register', { ...base, role: 'employer', email: 'heard1@example.com', phone: '3125554401', heardFrom: 'other', heardFromOther: 'Church bulletin' });
+    const other = await register(client(), { ...base, role: 'employer', email: 'heard1@example.com', phone: '3125554401', heardFrom: 'other', heardFromOther: 'Church bulletin' });
     assert.equal(other.status, 201);
     assert.deepEqual(await db.employer.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard1@example.com']), { heard_from: 'other', heard_from_other: 'Church bulletin' });
-    const friend = await client().post('/api/auth/register', { ...base, role: 'caregiver', email: 'heard2@example.com', phone: '3125554402', heardFrom: 'friend', heardFromOther: 'ignored' });
+    const friend = await register(client(), { ...base, role: 'caregiver', email: 'heard2@example.com', phone: '3125554402', heardFrom: 'friend', heardFromOther: 'ignored' });
     assert.equal(friend.status, 201);
     assert.deepEqual(await db.jobseeker.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard2@example.com']), { heard_from: 'friend', heard_from_other: null });
   });
@@ -71,19 +71,68 @@ describe('registration and verification', { skip }, () => {
     assert.equal(admin.status, 400);
   });
 
-  test('verifies email and phone only with the right codes', async () => {
+  test('sign-up: no account until both codes are right; wrong codes and expired sign-ups create nothing', async () => {
     const c = client();
-    c.remember(await c.post('/api/auth/register', { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both', heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
-    const wrong = await c.post('/api/auth/verify/email', { code: '000000' });
+    const body = { role: 'employer', firstName: 'Eve', lastName: 'Ray', email: 'eve@example.com', phone: '3125551001', password: 'Password123', preferredContact: 'both', heardFrom: 'search', onboarding: { careTypes: ['senior-care'] } };
+    const start = await c.post('/api/auth/register', body);
+    assert.equal(start.status, 202);
+    assert.equal(start.body.pending.email, 'eve@example.com');
+    assert.equal(await db.employer.one("SELECT 1 FROM users WHERE email='eve@example.com'"), null, 'no account yet');
+    assert.equal((await c.post('/api/auth/login', { email: 'eve@example.com', password: 'Password123' })).status, 401, 'cannot log in before verifying');
+    assert.equal((await client().post('/api/auth/register/verify', { kind: 'email', code: '123456' })).status, 410, 'codes only work in the browser that signed up');
+
+    const wrong = await c.post('/api/auth/register/verify', { kind: 'email', code: '000000' });
     assert.equal(wrong.status, 400);
-    const code = lastCode(testOutbox.find(m => m.to === 'eve@example.com').text);
-    const good = await c.post('/api/auth/verify/email', { code });
-    assert.equal(good.body.user.emailVerified, true);
-    const reuse = await c.post('/api/auth/verify/email', { code });
-    assert.equal(reuse.status, 400, 'codes are single-use');
-    const sms = testSms.find(s => s.to === '+13125551001');
-    const phone = await c.post('/api/auth/verify/phone', { code: sms.code });
-    assert.equal(phone.body.user.phoneVerified, true);
+    assert.match(wrong.body.fields.code, /4 tries left/);
+    const emailCode = lastCode(testOutbox.filter(m => m.to === 'eve@example.com').at(-1).text);
+    const half = await c.post('/api/auth/register/verify', { kind: 'email', code: emailCode });
+    assert.equal(half.status, 200);
+    assert.equal(half.body.pending.emailVerified, true);
+    assert.equal(await db.employer.one("SELECT 1 FROM users WHERE email='eve@example.com'"), null, 'still no account with only the email code');
+    const sms = testSms.filter(x => x.to === '+13125551001').at(-1);
+    const done = c.remember(await c.post('/api/auth/register/verify', { kind: 'phone', code: sms.code }));
+    assert.equal(done.status, 201);
+    assert.equal(done.body.user.emailVerified, true);
+    assert.equal(done.body.user.phoneVerified, true);
+    assert.equal((await c.get('/api/auth/me')).body.user.email, 'eve@example.com', 'signed in');
+    assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM pending_signups WHERE email='eve@example.com'")).n, 0);
+
+    // Five wrong codes cancel the sign-up: nothing is created and the codes stop working.
+    const d = client();
+    const b2 = { ...body, email: 'dan@example.com', phone: '3125551002' };
+    assert.equal((await d.post('/api/auth/register', b2)).status, 202);
+    for (let i = 0; i < 4; i++) assert.equal((await d.post('/api/auth/register/verify', { kind: 'phone', code: '111111' })).status, 400);
+    const cancelled = await d.post('/api/auth/register/verify', { kind: 'phone', code: '111111' });
+    assert.equal(cancelled.status, 400);
+    assert.equal(cancelled.body.cancelled, true);
+    const late = await d.post('/api/auth/register/verify', { kind: 'email', code: lastCode(testOutbox.filter(m => m.to === 'dan@example.com').at(-1).text) });
+    assert.equal(late.status, 410);
+    assert.equal(await db.employer.one("SELECT 1 FROM users WHERE email='dan@example.com'"), null);
+  });
+
+  test('an email that sends too many sign-up requests is blocked for 24 hours; admins can lift it', async () => {
+    const body = n => ({ role: 'caregiver', firstName: 'Spam', lastName: 'Bot', email: 'spam@example.com', phone: `31255520${10 + n}`, password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] } });
+    for (let i = 0; i < 6; i++) assert.equal((await client().post('/api/auth/register', body(i))).status, 202, `request ${i + 1}`);
+    const blocked = await client().post('/api/auth/register', body(7));
+    assert.equal(blocked.status, 429);
+    assert.match(blocked.body.error, /blocked for 24 hours/);
+    const again = await client().post('/api/auth/register', body(8));
+    assert.equal(again.status, 429);
+    assert.match(again.body.error, /blocked from signing up until/);
+    const row = await db.admin.one("SELECT email_hint, blocked_until > now() + interval '23 hours' AS long FROM blocked_signup_emails");
+    assert.deepEqual(row, { email_hint: 'sp***@example.com', long: true }, 'only a masked hint is stored');
+    assert.equal((await client().post('/api/auth/register', { ...body(9), email: 'someone.else@example.com' })).status, 202, 'other emails are not affected');
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','blk'),('::1/128','blk6') ON CONFLICT DO NOTHING");
+    await db.admin.query("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('super_admin','Bo','Lock','blocks@example.com',$1)", [await hashPassword('AdminPassword1')]);
+    const admin = adminClient();
+    const s1 = admin.remember(await admin.post('/api/admin/auth/login', { email: 'blocks@example.com', password: 'AdminPassword1' }));
+    assert.equal((await admin.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+    const list = await admin.get('/api/admin/fraud/blocked-emails');
+    assert.equal(list.status, 200);
+    assert.deepEqual(list.body.results.map(b => b.emailHint), ['sp***@example.com']);
+    assert.equal((await admin.post(`/api/admin/fraud/blocked-emails/${list.body.results[0].id}/release`, {})).status, 200);
+    assert.equal((await client().post('/api/auth/register', body(10))).status, 202, 'lifted');
+    await db.admin.query("DELETE FROM vpn_networks WHERE label IN ('blk','blk6')");
   });
 
   test('changing phone clears its verification', async () => {
@@ -161,7 +210,7 @@ describe('login, sessions and access control', { skip }, () => {
   });
 
   test('the admin API is not served by the public site, and member cookies mean nothing to the admin app', async () => {
-    const reg = await client().post('/api/auth/register', {
+    const reg = await register(client(), {
       role: 'caregiver', firstName: 'A', lastName: 'B', email: 'cookie@example.com', phone: '3125550777', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] },
     });
     assert.equal(reg.status, 201);
@@ -801,7 +850,7 @@ describe('four projects working together', { skip }, () => {
     assert.equal((await c.post('/api/auth/register', body)).status, 400, 'validation fails before anything is reserved');
     assert.equal(await db.admin.one("SELECT 1 FROM accounts WHERE email_hash=$1 AND state <> 'released'", [emailHash('retry@example.com')]), null);
     body.onboarding = { careTypes: ['child-care'] };
-    assert.equal((await c.post('/api/auth/register', body)).status, 201);
+    assert.equal((await register(c, body)).status, 201);
   });
 
   test('applications: stored in the Employer project, visible on both dashboards', async () => {

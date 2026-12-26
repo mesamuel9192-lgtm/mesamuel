@@ -26,7 +26,7 @@
     if (data.csrfToken) state.csrf = data.csrfToken;
     if (!res.ok) {
       const msg = data.error || (res.status >= 500 ? 'Something went wrong on our side. Please try again.' : 'That didn\'t work. Please try again.');
-      throw new ApiError(res.status, msg, data.fields, data.code);
+      throw Object.assign(new ApiError(res.status, msg, data.fields, data.code), { body: data });
     }
     return data;
   }

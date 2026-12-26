@@ -86,19 +86,32 @@ export const adminClient = () => client(adminApp);
 
 let phoneSeq = 3125550000;
 /** Register through the API, then verify email and phone with the codes that were "sent". */
+/**
+ * Sign-up as the site does it: POST /register (codes sent, no account yet), then both codes. Returns the final
+ * response (201 with the user) or the first error. c must be a client() so the sign-up cookie is kept.
+ */
+export async function register(c, body) {
+  const start = c.remember(await c.post('/api/auth/register', body));
+  if (start.status !== 202) return start;
+  const mail = testOutbox.filter(m => m.to === body.email).at(-1);
+  const sms = testSms.filter(x => x.to === start.body.pending.phone).at(-1);
+  const e = c.remember(await c.post('/api/auth/register/verify', { kind: 'email', code: lastCode(mail.text) }));
+  if (e.status !== 200 || !start.body.pending.phoneRequired) return e;
+  return c.remember(await c.post('/api/auth/register/verify', { kind: 'phone', code: sms.code }));
+}
+
+/** verify: false gives an account that still has to verify (as accounts made before verification-first sign-up). */
 export async function signUp(role, { zip = '60614', verify = true, first = 'Test', last = 'User', email } = {}) {
   const c = client();
   const n = phoneSeq++;
-  const res = c.remember(await c.post('/api/auth/register', {
+  const res = await register(c, {
     role, firstName: first, lastName: last, email: email || `${role}${n}@example.com`, phone: String(n),
     password: 'Password123', preferredContact: 'both', heardFrom: 'search', bestTimeToContact: 'Evenings', onboarding: { zip, careTypes: role === 'employer' ? ['senior-care'] : ['child-care', 'senior-care', 'adult-care', 'pet-care', 'housekeeping', 'tutoring', 'dishwashing'] },
-  }));
+  });
   if (res.status !== 201) throw new Error('register failed: ' + JSON.stringify(res.body));
-  if (verify) {
-    const emailCode = lastCode(testOutbox.filter(m => m.to === c.user.email).at(-1).text);
-    c.remember(await c.post('/api/auth/verify/email', { code: emailCode }));
-    const sms = testSms.filter(s => s.to === c.user.phone).at(-1);
-    c.remember(await c.post('/api/auth/verify/phone', { code: sms.code }));
+  if (!verify) {
+    await db[role === 'employer' ? 'employer' : 'jobseeker'].query('UPDATE users SET email_verified_at=NULL, phone_verified_at=NULL WHERE id=$1', [c.user.id]);
+    c.user = { ...c.user, emailVerified: false, phoneVerified: false };
   }
   return c;
 }
@@ -109,6 +122,7 @@ export function member(role = 'employer') {
   const ready = async () => { if (!c || gen !== resetGen) { c = await signUp(role); gen = resetGen; } return c; };
   return { get: async url => (await ready()).get(url) };
 }
+
 export const lastCode = text => text.match(/\b(\d{6})\b/)[1];
 
 export async function caregiverWithProfile(profile = {}, opts = {}) {

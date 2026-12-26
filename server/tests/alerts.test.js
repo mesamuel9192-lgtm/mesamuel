@@ -54,11 +54,14 @@ describe('templates, alerts and reminders', { skip }, () => {
     assert.equal(saved.body.template.changed, true);
     clearSettingsCache();
     for (const role of ['caregiver', 'employer']) {
-      const c = await signUp(role, { first: 'Nia', verify: false });
-      const mail = testOutbox.filter(m => m.to === c.user.email).at(-1);
+      const c = client();
+      const email = `nia.${role}@example.com`;
+      const reg = c.remember(await c.post('/api/auth/register', { role, firstName: 'Nia', lastName: 'Test', email, phone: role === 'caregiver' ? '3125551201' : '3125551202', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
+      assert.equal(reg.status, 202, JSON.stringify(reg.body));
+      const mail = testOutbox.filter(m => m.to === email).at(-1);
       assert.match(mail.subject, /^Your SkiledJob code: \d{6}$/, role);
       assert.match(mail.text, /^Hi Nia, welcome to SkiledJob\. Your code is \d{6}\.$/);
-      assert.equal((await c.post('/api/auth/verify/email', { code: lastCode(mail.text) })).status, 200, 'the code in the edited email works');
+      assert.equal((await c.post('/api/auth/register/verify', { kind: 'email', code: lastCode(mail.text) })).status, 200, 'the code in the edited email works');
     }
     const audit = await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='template.update'");
     assert.ok(audit.n >= 1, 'template changes are in the audit log');

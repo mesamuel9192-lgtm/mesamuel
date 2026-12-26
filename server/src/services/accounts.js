@@ -24,7 +24,7 @@ function duplicateError(e) {
 }
 
 /** Which of these details are already taken (Postgres reports only the first unique violation). */
-async function takenFields(email, phone, exceptId = null) {
+export async function takenFields(email, phone, exceptId = null) {
   const rows = await db.admin.many(
     "SELECT email_hash = $1 AS e, phone_hash = $2 AS p FROM accounts WHERE state <> 'released' AND (email_hash = $1 OR phone_hash = $2) AND ($3::uuid IS NULL OR id <> $3)",
     [email ? emailHash(email) : null, phone ? phoneHash(phone) : null, exceptId]).catch(() => []);
