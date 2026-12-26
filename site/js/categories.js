@@ -63,12 +63,9 @@
     let dlg = $('#jc-about');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'jc-about'; dlg.className = 'dlg jc-about'; dlg.setAttribute('aria-labelledby', 'jc-about-h'); document.body.append(dlg); }
     dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
-    grid.addEventListener('click', e => {
-      const card = e.target.closest('a.jc[data-cat]');
-      if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-      const c = results.find(x => x.slug === card.dataset.cat), a = ABOUT[card.dataset.cat];
-      if (!c || !a) return;
-      e.preventDefault();
+    const open = slug => {
+      const c = results.find(x => x.slug === slug), a = ABOUT[slug];
+      if (!c || !a) return false;
       const photo = c.slug === 'transportation-delivery' ? DRIVE[1] : PHOTO[c.slug];
       dlg.innerHTML = html`<div class="jc-about-in">
         ${photo ? raw(html`<img class="jc-about-img" src="images/${photo}" alt="" decoding="async">`) : ''}
@@ -81,7 +78,72 @@
           <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button><a class="btn main" href="${jobsUrl(c.slug)}">See open ${c.name} jobs</a></div>
         </div></div>`;
       dlg.showModal();
+      return true;
+    };
+    grid.addEventListener('click', e => {
+      const card = e.target.closest('a.jc[data-cat]');
+      if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      if (open(card.dataset.cat)) e.preventDefault();
     });
+    return open;
+  }
+
+  /** Line icon for each job type (24 x 24, drawn with strokes). */
+  const MARK = {
+    'restaurant-food-service': '<path d="M7 3v7a2 2 0 0 0 2 2v9M5 3v5M9 3v5M17 3c-2.5 2-2.5 7 0 9v9"/>',
+    'cleaning-janitorial': '<path d="M15 3l-5 9M5 12h9l2 9H3z"/><path d="M8 16v5M12 16v5"/>',
+    'warehouse-distribution': '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+    'retail-grocery': '<path d="M3 4h2l2.5 11h10L20 7H6.2"/><circle cx="9" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>',
+    'hotel-hospitality': '<path d="M3 18V7M3 14h18v4M21 14v-1a3 3 0 0 0-3-3h-7v4"/><circle cx="7" cy="11" r="1.6"/>',
+    'general-labor-construction': '<path d="M4 16a8 8 0 0 1 16 0"/><path d="M2 16h20v3H2zM10 8V5h4v3"/>',
+    'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
+    'transportation-delivery': '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+    'healthcare-support': '<path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/><path d="M12 9v6M9 12h6"/>',
+    'childcare-education': '<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>',
+    'security-building-services': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+    'office-administrative': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
+    'automotive-car-services': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    'agriculture-outdoor': '<path d="M12 21v-8M12 13c-4 0-7-3-7-8 5 0 7 3 7 8zM12 13c4 0 7-3 7-8-5 0-7 3-7 8z"/>',
+    'personal-community-services': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
+    'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+  };
+
+  /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
+  function gearPath(n, r, R) {
+    const pts = [], step = (Math.PI * 2) / n;
+    for (let i = 0; i < n; i++) {
+      const a = i * step;
+      [[a - step * 0.5, r], [a - step * 0.28, r], [a - step * 0.18, R], [a + step * 0.18, R], [a + step * 0.28, r]]
+        .forEach(([t, rad]) => pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`));
+    }
+    return `M${pts.join('L')}Z`;
+  }
+
+  /** Home hero: a slowly turning toothed wheel with a mark for every job type. Pointing at a mark names it in the
+   *  middle; clicking opens its description. It stops turning while the pointer or keyboard is on it, and does not
+   *  turn at all for people who prefer less motion. */
+  function heroGear(results, open) {
+    const box = $('#hero-gear'); if (!box) return;
+    const list = results.filter(c => MARK[c.slug]);
+    if (!list.length) return;
+    const n = list.length;
+    box.innerHTML = `<div class="gear-turn"><svg class="gear-shape" viewBox="-110 -110 220 220" aria-hidden="true">
+        <path d="${gearPath(Math.max(n, 12) + 8, 92, 104)}"/><circle r="70"/><circle class="gear-hub-ring" r="34"/></svg>
+      ${list.map((c, i) => `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" style="--a:${(360 / n) * i - 90}deg" aria-label="${CJB.esc ? CJB.esc(c.name) : c.name}"><span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`).join('')}
+      </div><div class="gear-hub" aria-live="polite"><b>${n}</b><span>job types</span></div>`;
+    const hub = $('.gear-hub', box), idle = hub.innerHTML;
+    const name = slug => results.find(c => c.slug === slug)?.name || '';
+    const show = m => { hub.innerHTML = m ? `<span class="gear-name">${CJB.esc ? CJB.esc(name(m.dataset.cat)) : name(m.dataset.cat)}</span>` : idle; };
+    box.addEventListener('pointerover', e => show(e.target.closest('.gear-mark')));
+    box.addEventListener('pointerleave', () => show(null));
+    box.addEventListener('focusin', e => show(e.target.closest('.gear-mark')));
+    box.addEventListener('focusout', () => show(null));
+    box.addEventListener('click', e => {
+      const m = e.target.closest('.gear-mark');
+      if (!m || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      if (open && open(m.dataset.cat)) e.preventDefault();
+    });
+    box.hidden = false;
   }
 
   api.get('/api/job-categories').then(({ results }) => {
@@ -90,7 +152,7 @@
     const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
     grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}" data-cat="${c.slug}">${raw(media(c).replace(/<\/span>$/, blurb(c) + '</span>'))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
     slider();
-    aboutDialog(results);
+    heroGear(results, aboutDialog(results));
     const t = results.find(c => c.slug === 'transportation-delivery');
     if (!drive || !t || !t.jobTypes.length) return;
     $('#drive-list').innerHTML = t.jobTypes.map(j => html`<li><a href="${jobsUrl(t.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');
