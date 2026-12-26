@@ -650,7 +650,10 @@
       const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = '/dashboard#settings';
       gear.title = 'Account settings'; gear.innerHTML = GEAR_ICON + '<span class="gear-label">Account settings</span>';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sun'; b.textContent = 'Log out';
-      b.addEventListener('click', logout); join.replaceWith(gear, bell(), b);
+      b.addEventListener('click', logout);
+      // The bell: job seekers have it right after "My dashboard", employers after "Account settings".
+      if (u.role === 'caregiver' && login) { login.after(bell()); join.replaceWith(gear, b); }
+      else join.replaceWith(gear, bell(), b);
     }
     if (bar && !location.pathname.endsWith('/dashboard')) { bar.textContent = 'My dashboard'; bar.href = '/dashboard'; }
     refreshBell();

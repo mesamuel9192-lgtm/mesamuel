@@ -351,8 +351,8 @@
       main.innerHTML = h2('Account settings') + html`
         <form class="card form-card" id="acct" novalidate><h3>Contact details</h3>
           <div class="grid2">${raw(field('firstName', 'First name', input('firstName', u.firstName, 'autocomplete="given-name"')))}${raw(field('lastName', 'Last name', input('lastName', u.lastName, 'autocomplete="family-name"')))}</div>
-          <div class="grid2">${raw(field('email', html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`, input('email', u.email, 'type="email"')))}
-          ${raw(field('phone', html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`, input('phone', u.phone, 'type="tel"')))}</div>
+          <div class="grid2">${raw(field('email', raw(html`Email ${raw(u.emailVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`), input('email', u.email, 'type="email"')))}
+          ${raw(field('phone', raw(html`Phone ${raw(u.phoneVerified ? '<span class="tick">Verified</span>' : '<a href="/verify">Not verified</a>')}`), input('phone', u.phone, 'type="tel"')))}</div>
           <p class="hint">If you change your email or phone, we'll send a new code to verify it.</p>
           <div class="grid2">${raw(field('preferredContact', 'Best way to contact you', select('preferredContact', [['email', 'Email'], ['phone', 'Phone'], ['both', 'Both']], u.preferredContact)))}
           ${raw(field('bestTimeToContact', 'Best time to contact you', select('bestTimeToContact', [['', 'No preference'], ['Mornings', 'Mornings'], ['Afternoons', 'Afternoons'], ['Evenings', 'Evenings'], ['Weekends', 'Weekends'], ['Any time', 'Any time']], u.bestTimeToContact)))}</div>
