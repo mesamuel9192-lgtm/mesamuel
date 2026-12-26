@@ -243,6 +243,36 @@ r.get('/jobs', async (req, res) => {
   res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => ({ ...x, description: htmlToText(x.description).slice(0, 600) })) });
 });
 
+/** Approve or reject many listings at once (the ticked rows on Imported listings). Same rules as one at a time. */
+r.post('/jobs/moderate-many', async (req, res) => {
+  const b = parse(z.object({
+    ids: z.array(z.string().regex(/^[0-9a-f-]{36}$/i)).min(1).max(200),
+    action: z.enum(['approve', 'reject']),
+    note: zText(500).optional(),
+  }), req.body);
+  if (b.action === 'reject' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
+  const ids = [...new Set(b.ids)];
+  // Approve: only listings waiting for approval. Reject: any listing not already rejected.
+  const done = await em.tx(async c => {
+    const rows = (await c.query(
+      `UPDATE jobs j SET status = $2::job_status, moderation_note = $3, updated_at = now(),
+              published_at = CASE WHEN $2::job_status = 'published' THEN coalesce(j.published_at, now()) ELSE j.published_at END,
+              suspicious_reasons = CASE WHEN $2::job_status = 'published' THEN '{}' ELSE j.suspicious_reasons END
+         FROM (SELECT id, status AS old FROM jobs WHERE id = ANY($1::uuid[]) AND source_type = 'aggregated'
+                 AND (CASE WHEN $2::job_status = 'published' THEN status = 'pending_approval' ELSE status <> 'rejected' END) FOR UPDATE) x
+        WHERE j.id = x.id RETURNING j.id, x.old`, [ids, b.action === 'approve' ? 'published' : 'rejected', b.note || null])).rows;
+    if (rows.length) {
+      await c.query(
+        `INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note)
+         SELECT x.id, x.old::job_status, $2::job_status, $3, $4 FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, old text)`,
+        [JSON.stringify(rows), b.action === 'approve' ? 'published' : 'rejected', req.admin.id, b.note || `admin: ${b.action} (bulk)`]);
+    }
+    return rows;
+  });
+  if (done.length) await audit(req, `collector.listing_${b.action}_bulk`, 'job', null, { count: done.length, ids: done.map(r => r.id), note: b.note });
+  res.json({ ok: true, changed: done.length, skipped: ids.length - done.length, ids: done.map(r => r.id) });
+});
+
 r.post('/jobs/:id/moderate', async (req, res) => {
   const b = parse(z.object({ action: z.enum(['approve', 'reject', 'expire', 'restore']), note: zText(500).optional() }), req.body);
   const j = await em.one("SELECT id, status, title, verification_status FROM jobs WHERE id=$1 AND source_type='aggregated'", [req.params.id]).catch(() => null);

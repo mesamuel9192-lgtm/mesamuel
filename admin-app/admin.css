@@ -339,3 +339,8 @@ body.adm-login .muted,body.adm-login .hint{color:var(--ad-muted)}
 .pv-alarm{display:flex;gap:10px;background:#fff;color:#0f1b3d;border-left:4px solid #FF6B1A;border-radius:12px;padding:12px 14px;max-width:380px}
 .pv-alarm .alarm-text{display:flex;flex-direction:column;gap:4px}
 .pv-alarm .alarm-text span{color:#5b6478;font-size:14px}
+
+/* Bulk approve / reject on Imported listings */
+.bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line,#2a3350);border-radius:12px}
+.bulk-bar .check{display:flex;align-items:center;gap:8px;margin:0}
+td.pick{width:34px}td.pick input,.bulk-bar input{width:18px;height:18px;accent-color:#FF6B1A;cursor:pointer}

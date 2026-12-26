@@ -730,13 +730,39 @@
           <label>Source<select class="field" name="source"><option value="">All sources</option>${raw(d.sources.map(x => html`<option value="${x.id}" ${String(x.id) === q.get('source') ? raw('selected') : ''}>${x.name}</option>`).join(''))}</select></label>
           <label>Title or company<input class="field" name="q" value="${q.get('q') || ''}"></label><button class="btn line sm">Apply</button></form>` +
           `<p class="muted" id="lf-count">${num(r.total)} listings</p>` +
-          table(['Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
+          // Ticked rows can be approved or rejected together.
+          html`<div class="bulk-bar" id="bulk-bar"><label class="check"><input type="checkbox" id="bulk-all"> Select all on this page</label>
+            <span class="muted" id="bulk-n">0 selected</span>
+            <button type="button" class="btn main sm" id="bulk-approve" disabled>Approve selected</button>
+            <button type="button" class="btn line sm" id="bulk-reject" disabled>Reject selected</button></div>` +
+          table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
             <td>${j.source_name}<br><a href="${j.original_job_url || j.application_url}" target="_blank" rel="noopener noreferrer">Original listing ↗</a></td>
             <td>${raw(badge(j.status === 'published' ? 'accepted' : j.status === 'pending_approval' ? 'under_review' : 'rejected', STATUS[j.status] || j.status))}<br><small class="muted">${j.verification_status}${j.verification_note ? `: ${j.verification_note}` : ''}</small></td>
             <td><small>Seen ${j.last_seen_at ? date(j.last_seen_at) : '-'}<br>Checked ${j.last_verified_at ? date(j.last_verified_at) : '-'}</small></td>
             <td>${raw([j.status === 'pending_approval' && html`<button type="button" class="btn main sm" data-mod="approve" data-id="${j.id}">Approve</button>`, j.status !== 'rejected' && html`<button type="button" class="btn line sm" data-mod="reject" data-id="${j.id}">Reject</button>`, j.status === 'published' && html`<button type="button" class="btn line sm" data-mod="expire" data-id="${j.id}">Close</button>`, ['rejected', 'expired'].includes(j.status) && html`<button type="button" class="btn line sm" data-mod="restore" data-id="${j.id}">Restore</button>`].filter(Boolean).join(' '))}</td></tr>`)) +
           pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'listings'); return n; })());
         $('#lf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'listings' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
+        // Bulk approve / reject.
+        const picks = () => $$('.bulk-pick:checked');
+        const syncBulk = () => {
+          const sel = picks(), all = $$('.bulk-pick');
+          $('#bulk-n').textContent = `${sel.length} selected`;
+          $('#bulk-approve').disabled = !sel.some(x => x.dataset.status === 'pending_approval');
+          $('#bulk-reject').disabled = !sel.some(x => x.dataset.status !== 'rejected');
+          $('#bulk-all').checked = all.length > 0 && sel.length === all.length;
+          $('#bulk-all').indeterminate = sel.length > 0 && sel.length < all.length;
+        };
+        $('#bulk-all').addEventListener('change', e => { $$('.bulk-pick').forEach(x => { x.checked = e.target.checked; }); syncBulk(); });
+        $$('.bulk-pick').forEach(x => x.addEventListener('change', syncBulk));
+        const bulk = async (action, note) => {
+          const ids = picks().map(x => x.value);
+          const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { ids, action, ...(note ? { note } : {}) });
+          toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval)` : ''}.`);
+          route();
+        };
+        $('#bulk-approve').addEventListener('click', e => act(e.currentTarget, () => bulk('approve')));
+        $('#bulk-reject').addEventListener('click', () => reasonDlg(`Reject ${picks().length} listings`, 'Reason (kept in the audit log)', note => bulk('reject', note)));
+        syncBulk();
         wire({ '[data-mod]': b => {
           const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };
           const waiting = ['held', 'suspicious'].includes(filter), row = b.closest('tr');

@@ -32,7 +32,7 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 | `auth-login.jpg` | [a woman sat with coffee at the foot of a sofa](https://www.shopify.com/stock-photos/photos/a-woman-sat-with-coffee-at-the-foot-of-a-sofa) | Sarah Pflug | Burst license |
 | `auth-reset.jpg` | [person laying on a duvet and looking at their cell phone](https://www.shopify.com/stock-photos/photos/person-laying-on-a-duvet-and-looking-at-their-cell-phone) | Laura BC | Burst license |
 | `auth-signup.jpg` | [mom enjoying family time](https://www.shopify.com/stock-photos/photos/mom-enjoying-family-time) | Samantha Hurley | Burst license |
-| `auth-verify.jpg` | [man smiles with phone](https://www.shopify.com/stock-photos/photos/man-smiles-with-phone) | Shopify Photos | Burst license |
+| `auth-verify.jpg` | [modern man using smartphone](https://www.shopify.com/stock-photos/photos/modern-man-using-smartphone) | Sajjad Hussain M | Burst license |
 | `biz-affiliate.jpg` | [business women talking](https://www.shopify.com/stock-photos/photos/business-women-talking) | Sarah Pflug | Burst license |
 | `biz-camps.jpg` | [children lined up](https://www.shopify.com/stock-photos/photos/children-lined-up) | Matthew Henry | Burst license |
 | `biz-early-learning.jpg` | [kids playing with block toys](https://www.shopify.com/stock-photos/photos/kids-playing-with-block-toys) | Sarah Pflug | Burst license |

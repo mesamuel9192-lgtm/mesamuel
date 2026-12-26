@@ -1362,7 +1362,7 @@ body:not(.acct) .burger{background:var(--primary-soft);color:var(--ink)}
 .jc{border-radius:var(--r-card)}
 .jc-media img,.read-img,.side-img{border-radius:12px}
 /* four start cards under the home hero */
-.feat{position:relative;z-index:2;margin-top:-64px;padding-bottom:24px}
+.feat{position:relative;z-index:2;margin-top:0;padding-top:32px;padding-bottom:24px}
 .feat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
 .ft{display:flex;flex-direction:column;gap:6px;padding:22px;color:var(--ink);text-decoration:none;box-shadow:0 12px 30px -18px #0f1b3d55}
 .ft b{font:700 19px/1.2 var(--head);letter-spacing:-.01em;margin-top:6px}
@@ -1375,7 +1375,7 @@ body:not(.acct) .burger{background:var(--primary-soft);color:var(--ink)}
 .ft-ico svg{width:24px;height:24px;fill:none;stroke:var(--green);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .ft:nth-child(even) .ft-ico svg{stroke:var(--accent)}
 @media(max-width:980px){.feat-row{grid-template-columns:1fr 1fr}}
-@media(max-width:520px){.feat-row{grid-template-columns:1fr}.feat{margin-top:-40px}}
+@media(max-width:520px){.feat-row{grid-template-columns:1fr}.feat{margin-top:0;padding-top:24px}}
 /* hero: make room for the white header and the start cards */
 .hero.cover.hero-plain{padding-top:64px}
 /* gears: solid, modern */

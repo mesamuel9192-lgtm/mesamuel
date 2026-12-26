@@ -226,6 +226,19 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal(audit.n, 0, 'nothing started, nothing logged');
     const s = await careFeedStatus();
     assert.equal(s.running, false);
+    // Approve or reject many listings at once.
+    const held = (await db.employer.many("UPDATE jobs SET status='pending_approval' WHERE external_identifier IN ('cg-1','hha-1') RETURNING id")).map(r => r.id);
+    const pub = (await db.employer.one("SELECT id FROM jobs WHERE external_identifier='dsp-1'")).id;
+    const many = await a.post('/api/admin/collector/jobs/moderate-many', { ids: [...held, pub], action: 'approve' });
+    assert.equal(many.status, 200, JSON.stringify(many.body));
+    assert.deepEqual([many.body.changed, many.body.skipped], [2, 1], 'only listings waiting for approval are approved');
+    assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM jobs WHERE id = ANY($1) AND status='published'", [held])).n, 2);
+    assert.equal((await a.post('/api/admin/collector/jobs/moderate-many', { ids: held, action: 'reject' })).status, 400, 'a reason is needed');
+    const rej = await a.post('/api/admin/collector/jobs/moderate-many', { ids: held, action: 'reject', note: 'Not a real opening' });
+    assert.equal(rej.body.changed, 2);
+    assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM job_status_history WHERE job_id = ANY($1)", [held])).n >= 4, true);
+    assert.equal((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'collector.listing_%_bulk'")).n, 2);
+    assert.equal((await other.post('/api/admin/collector/jobs/moderate-many', { ids: held, action: 'approve' })).status, 403);
     await db.admin.query("DELETE FROM vpn_networks WHERE label IN ('cj','cj6')");
   });
 });
