@@ -1292,6 +1292,11 @@ img.rv.in{scale:1}
 /* Home hero without video: plain dark background, gear train in the middle */
 .hero.cover.hero-plain{background:radial-gradient(ellipse at 50% 45%,#1d2f6b 0%,#0f1b3d 55%,#0a1230 100%)}
 .hero-plain .gear{right:auto;left:50%;margin-left:calc(var(--g) / -2);--g:min(78vh,90vw)}
+/* Home hero photo (a job seeker searching local jobs); the gear train sits on the right, smaller */
+.hero.cover.hero-photo .hero-bg{object-position:35% 45%}
+.hero.cover.hero-video.hero-photo::before{content:"";background:linear-gradient(90deg,rgb(15 27 61/0) 30%,rgb(15 27 61/.35) 62%,rgb(15 27 61/.6) 100%)}
+.hero-photo .gear{--g:min(60vh,40vw);left:auto;right:max(4vw,24px);margin-left:0}
+@media(max-width:860px){.hero.cover.hero-video.hero-photo::before{background:rgb(15 27 61/.35)}.hero-photo .gear{--g:min(78vw,50vh);right:auto;left:50%;margin-left:calc(var(--g) / -2)}}
 
 /* About us page */
 .about h2{font-size:clamp(30px,3.4vw,44px);line-height:1.1;margin:0 0 18px}
