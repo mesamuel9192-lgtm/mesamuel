@@ -22,6 +22,8 @@
     messages: '<path d="M4 5h16v11H9l-5 4z"/>',
     interviews: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     notifications: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    alerts: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4M18.5 3.5a7 7 0 0 1 2.5 4M5.5 3.5a7 7 0 0 0-2.5 4"/>',
+    reminders: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     post: '<path d="M12 5v14M5 12h14"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
@@ -33,13 +35,13 @@
     caregiver: [
       ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
       ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
-      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['settings', 'Account settings'],
+      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['settings', 'Account settings'],
     ],
     employer: [
       ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
       ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['applications', 'Applications'],
       ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved candidates'],
-      ['notifications', 'Notifications'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
+      ['notifications', 'Notifications'], ['alerts', 'Candidate alerts'], ['reminders', 'Reminders'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
     ],
   };
 
@@ -150,6 +152,82 @@
   // Shared sections
   // =====================================================================
   const COMMON = {
+    // ---------- Alerts: job seekers get new jobs, employers get new candidates, near a ZIP code ----------
+    async alerts() {
+      const seeker = user.role === 'caregiver';
+      const base = seeker ? '/api/caregiver/job-alerts' : '/api/employer/candidate-alerts';
+      const [{ results, max }, cats, prof] = await Promise.all([api.get(base), api.get('/api/job-categories').catch(() => ({ results: [] })),
+        api.get(seeker ? '/api/caregiver/profile' : '/api/employer/profile').catch(() => ({ profile: {} }))]);
+      const zip = prof.profile?.location?.zip || '';
+      const typeOpts = [['', seeker ? 'Any job type' : 'Any job type'], ...(cats.results || []).map(c => [c.slug, c.name])];
+      const radius = select('radius', [['5', 'Within 5 miles'], ['10', 'Within 10 miles'], ['25', 'Within 25 miles'], ['50', 'Within 50 miles'], ['100', 'Within 100 miles']], '25');
+      main.innerHTML = h2(seeker ? 'Job alerts' : 'Candidate alerts') + html`<p class="lede-s">${seeker
+        ? 'Tell us what work you want. When a new job like it is posted near you, the alarm rings here and we email you.'
+        : 'Tell us who you are looking for. When a new candidate like that joins near you, the alarm rings here and we email you.'}</p>
+        <form class="card form-card" id="alf" novalidate><h3>New alert</h3>
+          ${seeker ? raw(html`<div class="grid3">${raw(field('section', 'Which jobs', select('section', [['special', 'Special Jobs'], ['care', 'Care jobs'], ['all', 'All jobs']], 'special')))}
+            ${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
+            ${raw(field('keywords', 'Keywords (optional)', input('keywords', '', 'maxlength="80" placeholder="e.g. cook, forklift, nanny"')))}</div>`)
+          : raw(html`<div class="grid2">${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
+            ${raw(field('careCategory', 'Or type of care', select('careCategory', [['', 'Any'], ...Object.entries(CATEGORY)], '')))}</div>`)}
+          <div class="grid3">${raw(field('zip', 'ZIP code', input('zip', zip, 'inputmode="numeric" maxlength="5" required')))}${raw(field('radius', 'Distance', radius))}<div class="fieldwrap al-email">${raw(check('email', 'true', 'Also email me', true))}</div></div>
+          <button class="btn main">Create alert</button> <span class="hint">You can keep up to ${max} alerts.</span></form>
+        <h3 class="list-head">Your alerts</h3>` +
+        (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item al-item ${a.active ? '' : 'paused'}">
+          <div class="rhead"><h3>${a.label}</h3><span class="badge ${a.active ? 'ok' : ''}">${a.active ? 'On' : 'Paused'}</span></div>
+          <p class="meta">Near ${a.place} · within ${a.radius} miles · ${a.email ? 'Alarm and email' : 'Alarm only'}${a.lastSentAt ? ` · Last alert ${ago(a.lastSentAt)}` : ''}</p>
+          <div class="ractions"><a class="btn line sm" href="${a.link}">${seeker ? 'See matching jobs' : 'See matching candidates'}</a>
+            <button type="button" class="btn line sm" data-toggle="${a.id}:${a.active ? 0 : 1}">${a.active ? 'Pause' : 'Turn on'}</button>
+            <button type="button" class="btn line sm" data-mail="${a.id}:${a.email ? 0 : 1}">${a.email ? 'Stop emails' : 'Email me too'}</button>
+            <button type="button" class="linkish" data-del="${a.id}">Delete</button></div></article>`))}</div>`
+          : empty(seeker ? 'No job alerts yet. Create one above.' : 'No candidate alerts yet. Create one above.'));
+      CJB.onSubmit($('#alf'), async f => {
+        const v = k => f.elements[k]?.value?.trim();
+        const body = { zip: v('zip'), radius: Number(v('radius')), email: f.elements.email.checked, jobCategory: v('jobCategory') || null };
+        if (seeker) Object.assign(body, { section: v('section'), keywords: v('keywords') || null });
+        else body.careCategory = v('careCategory') || null;
+        await api.post(base, body);
+        toast('Alert created. We will let you know about new ones.');
+        COMMON.alerts();
+      });
+      wire(main, {
+        '[data-toggle]': b => { const [id, on] = b.dataset.toggle.split(':'); act(b, async () => { await api.patch(`${base}/${id}`, { active: on === '1' }); COMMON.alerts(); }); },
+        '[data-mail]': b => { const [id, on] = b.dataset.mail.split(':'); act(b, async () => { await api.patch(`${base}/${id}`, { email: on === '1' }); COMMON.alerts(); }); },
+        '[data-del]': b => { if (confirm('Delete this alert?')) act(b, async () => { await api.del(`${base}/${b.dataset.del}`); COMMON.alerts(); }); },
+      });
+    },
+
+    // ---------- Reminders: a note that rings at the time the member chooses ----------
+    async reminders() {
+      const { results, max } = await api.get('/api/reminders');
+      const pad = n => String(n).padStart(2, '0');
+      const local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const inHour = new Date(Date.now() + 3600_000); inHour.setMinutes(Math.ceil(inHour.getMinutes() / 5) * 5, 0, 0);
+      const upcoming = results.filter(x => !x.sentAt), done = results.filter(x => x.sentAt);
+      const when = x => new Date(x.remindAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const card = x => html`<article class="item rem-item ${x.sentAt ? 'done' : ''}"><div class="rhead"><h3>${x.title}</h3><span class="badge ${x.sentAt ? '' : 'ok'}">${x.sentAt ? 'Done' : when(x)}</span></div>
+        ${x.note ? raw(html`<p>${x.note}</p>`) : ''}<p class="meta">${x.sentAt ? `Rang ${ago(x.sentAt)}` : `Rings ${when(x)}`} · ${x.email ? 'Alarm and email' : 'Alarm only'}</p>
+        <div class="ractions">${x.link ? raw(html`<a class="btn line sm" href="${x.link}">Open</a>`) : ''}<button type="button" class="linkish" data-del="${x.id}">Delete</button></div></article>`;
+      main.innerHTML = h2('Reminders') + html`<p class="lede-s">Set a reminder for anything: calling someone back, an interview, a start date. At that time the alarm rings on SkiledJob and we email you.</p>
+        <form class="card form-card" id="remf" novalidate><h3>New reminder</h3>
+          ${raw(field('title', 'Remind me to', input('title', '', 'maxlength="120" required placeholder="e.g. Call the restaurant back"')))}
+          <div class="grid2">${raw(field('remindAt', 'When', input('remindAt', local(inHour), `type="datetime-local" min="${local(new Date())}" required`)))}
+            ${raw(field('link', 'Open this page (optional)', select('link', [['', 'Nothing'], ['/dashboard#messages', 'Messages'], ['/dashboard#interviews', 'Interviews'], ['/dashboard#applications', user.role === 'caregiver' ? 'My applications' : 'Applications'], ['/dashboard#invitations', 'Invitations'], [user.role === 'caregiver' ? '/dashboard#saved' : '/dashboard#jobs', user.role === 'caregiver' ? 'Saved jobs' : 'Manage jobs']], '')))}</div>
+          ${raw(field('note', 'Note (optional)', textarea('note', '', 2, 500)))}
+          ${raw(check('email', 'true', 'Also email me', true))}
+          <button class="btn main">Add reminder</button> <span class="hint">Up to ${max} upcoming reminders.</span></form>
+        <h3 class="list-head">Coming up</h3>${upcoming.length ? raw(html`<div class="cards-list">${upcoming.map(x => raw(card(x)))}</div>`) : raw(empty('No reminders coming up.'))}
+        ${done.length ? raw(html`<h3 class="list-head">Done (last 30 days)</h3><div class="cards-list">${done.map(x => raw(card(x)))}</div>`) : ''}`;
+      CJB.onSubmit($('#remf'), async f => {
+        const at = f.elements.remindAt.value;
+        if (!at) throw new CJB.ApiError(400, 'Choose when.', { remindAt: 'Choose when.' });
+        await api.post('/api/reminders', { title: f.elements.title.value.trim(), note: f.elements.note.value.trim() || null, remindAt: new Date(at).toISOString(), link: f.elements.link.value || null, email: f.elements.email.checked });
+        toast('Reminder added.');
+        COMMON.reminders();
+      });
+      wire(main, { '[data-del]': b => { if (confirm('Delete this reminder?')) act(b, async () => { await api.del(`/api/reminders/${b.dataset.del}`); COMMON.reminders(); }); } });
+    },
+
     async messages(q) {
       const { results } = await api.get('/api/conversations');
       const active = q.get('c') || results[0]?.id;
@@ -917,13 +995,26 @@
 
     async post(q) {
       const editId = q.get('edit');
-      const [existing, cats, prof] = await Promise.all([editId ? api.get(`/api/employer/jobs/${editId}`).then(r => r.job) : null,
-        api.get('/api/job-categories').catch(() => ({ results: [] })), api.get('/api/employer/profile').catch(() => ({ profile: {} }))]);
+      const [existing, cats, prof, tpls] = await Promise.all([editId ? api.get(`/api/employer/jobs/${editId}`).then(r => r.job) : null,
+        api.get('/api/job-categories').catch(() => ({ results: [] })), api.get('/api/employer/profile').catch(() => ({ profile: {} })),
+        editId ? { results: [] } : api.get('/api/job-ad-templates').catch(() => ({ results: [] }))]);
+      // A job ad template (made by our team in Admin → Job ad templates) fills the form; the employer edits it freely.
+      const tpl = (tpls.results || []).find(t => t.id === q.get('tpl'));
       // New jobs start in the section the employer chose at sign-up (Special if they chose only Special job types).
       const p = prof.profile || {};
-      const kind = existing ? (existing.careCategory === 'other' ? 'special' : 'care') : (q.get('kind') === 'special' || (p.jobCategories?.length && !p.careCategories?.length) ? 'special' : 'care');
-      const preset = existing || (kind === 'special' && p.jobCategories?.length === 1 ? { category: { slug: p.jobCategories[0] } } : kind === 'care' && p.careCategories?.length === 1 ? { careCategory: p.careCategories[0] } : {});
-      main.innerHTML = h2(existing ? 'Edit job' : 'Post a job') + needVerified() + jobForm(preset, { jobCats: cats.results || [], kind });
+      const kind = existing ? (existing.careCategory === 'other' ? 'special' : 'care') : tpl ? tpl.kind : (q.get('kind') === 'special' || (p.jobCategories?.length && !p.careCategories?.length) ? 'special' : 'care');
+      const fromTpl = tpl && {
+        title: tpl.title, description: tpl.description, responsibilities: tpl.responsibilities, benefits: tpl.benefits, employmentType: tpl.employmentType,
+        skills: tpl.skills, certifications: tpl.certifications, experienceYears: tpl.experienceYears,
+        pay: { min: tpl.payMin, max: tpl.payMax, unit: tpl.payUnit }, payUnit: tpl.payUnit,
+        careCategory: tpl.kind === 'care' ? tpl.careCategory : 'other', category: tpl.jobCategory ? { slug: tpl.jobCategory } : null,
+      };
+      const preset = existing || fromTpl || (kind === 'special' && p.jobCategories?.length === 1 ? { category: { slug: p.jobCategories[0] } } : kind === 'care' && p.careCategories?.length === 1 ? { careCategory: p.careCategories[0] } : {});
+      const picker = !existing && tpls.results?.length ? html`<div class="card form-card tpl-pick"><label class="lab" for="tpl-sel">Start from a template</label>
+        <select class="field" id="tpl-sel"><option value="">Blank job post</option>${tpls.results.map(t => raw(html`<option value="${t.id}" ${t.id === tpl?.id ? raw('selected') : ''}>${t.name}</option>`))}</select>
+        <p class="hint">Ready-made job posts from our team. Choose one, then change anything you like before you publish.</p></div>` : '';
+      main.innerHTML = h2(existing ? 'Edit job' : 'Post a job') + needVerified() + picker + jobForm(preset, { jobCats: cats.results || [], kind });
+      $('#tpl-sel')?.addEventListener('change', e => { location.hash = e.target.value ? `post?tpl=${e.target.value}` : 'post'; });
       bindJobForm(existing);
     },
 

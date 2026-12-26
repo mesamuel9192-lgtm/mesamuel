@@ -21,6 +21,8 @@ import adminRoutes from './routes/admin.js';
 import geoRoutes from './routes/geo.js';
 import dishwashingRoutes from './routes/dishwashing.js';
 import trackRoutes from './routes/track.js';
+import alertRoutes from './routes/alerts.js';
+import { jobAdTemplatesForEmployers } from './routes/admin.js';
 
 export function createApp() {
   const app = express();
@@ -51,6 +53,8 @@ export function createApp() {
   api.use(trackRoutes);
   api.use(applicationRoutes);
   api.use(socialRoutes);
+  api.use(alertRoutes);
+  api.get('/job-ad-templates', jobAdTemplatesForEmployers);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
   api.use(errorHandler);
   app.use('/api', api);

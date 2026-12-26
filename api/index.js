@@ -21,8 +21,10 @@ function load() {
       assertConfig();
       const { createApp, createAdminApp } = await import('../server/src/app.js');
       const { runMaintenance } = await import('../server/src/maintenance.js');
+      const { runAlerts } = await import('../server/src/services/alerts.js');
       const app = config.serve === 'admin' ? createAdminApp() : createApp();
-      return (req, res) => (req.url.split('?')[0] === '/api/cron/maintenance' ? cron(req, res, config, runMaintenance) : app(req, res));
+      const jobs = { '/api/cron/maintenance': runMaintenance, '/api/cron/alerts': runAlerts };
+      return (req, res) => { const job = jobs[req.url.split('?')[0]]; return job ? cron(req, res, config, job) : app(req, res); };
     } catch (e) {
       console.error(`[startup] ${e?.stack || e}`);
       return notConfigured;
@@ -38,7 +40,7 @@ function notConfigured(_req, res) {
   res.end('This site is not configured yet. The owner can find the reason in the Vercel project logs (search for "[startup]").');
 }
 
-/** Background jobs (outbox delivery, reconciliation, expiry, retention), called by Vercel Cron with CRON_SECRET. */
+/** Background jobs, called with CRON_SECRET: maintenance (daily, Vercel Cron) and alerts / reminders (every 10 minutes, GitHub Actions). */
 async function cron(req, res, config, runMaintenance) {
   const send = (status, body) => {
     res.statusCode = status;

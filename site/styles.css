@@ -1495,3 +1495,13 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
  .bell-wrap{margin:0 4px}
  .bell-count{top:-2px;left:auto;right:-4px}
 }
+
+/* Alerts and reminders (dashboard) */
+.lede-s{color:var(--soft);margin:-4px 0 16px;max-width:70ch}
+.list-head{margin:26px 0 12px;font:700 18px var(--head)}
+.badge.ok{background:var(--accent-soft);color:var(--green-dark)}
+.al-item.paused,.rem-item.done{opacity:.72}
+.al-email{display:flex;align-items:flex-end;padding-bottom:10px}
+.tpl-pick{margin-bottom:16px}
+.tpl-pick .field{max-width:420px}
+#alf > .btn.main,#remf > .btn.main{margin-top:12px}

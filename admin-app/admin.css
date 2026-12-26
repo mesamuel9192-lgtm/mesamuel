@@ -314,3 +314,28 @@ body.adm-login .muted,body.adm-login .hint{color:var(--ad-muted)}
 .type-chip.t-adm{background:rgb(251 146 60/.18);color:#fb923c}
 .type-chip.t-vis{background:rgb(148 163 184/.16);color:#cbd5e1}
 .flag-hit{color:#f87171}.flag-ok{color:#4ade80}
+
+/* Email & alarm templates, job ad templates */
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:rgb(148 163 184/.16);color:var(--ad-muted,#94a3b8);white-space:nowrap}
+.tag.t-on{background:rgb(52 211 153/.16);color:#34d399}
+.tag.t-changed{background:rgb(251 146 60/.18);color:#fb923c}
+.tpl-group{margin:26px 0 10px;font-size:15px;letter-spacing:.04em;text-transform:uppercase;color:var(--ad-muted,#94a3b8)}
+.tpl-card{padding:0;margin-bottom:10px;overflow:hidden}
+.tpl-card summary{width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;cursor:pointer;list-style:none}
+.tpl-card summary::-webkit-details-marker{display:none}
+.tpl-card summary:hover{background:var(--ad-hover,rgb(255 255 255/.04))}
+.tpl-card[open] summary{border-bottom:1px solid var(--ad-line,rgb(255 255 255/.08))}
+.tpl-name{font-weight:600}
+.tpl-flags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tpl-form{padding:16px 18px 18px;display:grid;gap:12px}
+.tpl-form .mono{font-family:ui-monospace,Consolas,monospace;font-size:13.5px}
+.tpl-switches{display:flex;gap:22px;flex-wrap:wrap}
+.var-chip{border:1px solid var(--ad-line,rgb(255 255 255/.12));background:transparent;color:var(--ad-orange,#fb923c);border-radius:8px;padding:2px 8px;margin:2px 4px 2px 0;font:600 12.5px ui-monospace,Consolas,monospace;cursor:pointer}
+.var-chip:hover{background:rgb(251 146 60/.12)}
+.tpl-preview .lab{margin-bottom:6px}
+.tpl-prev-box{border:1px dashed var(--ad-line,rgb(255 255 255/.14));border-radius:12px;padding:14px;background:rgb(255 255 255/.02)}
+.pv-subj{margin:0 0 8px;font-weight:700}
+.pv-text{margin:0;white-space:pre-wrap;font:14px/1.55 var(--ad-font,inherit)}
+.pv-alarm{display:flex;gap:10px;background:#fff;color:#0f1b3d;border-left:4px solid #FF6B1A;border-radius:12px;padding:12px 14px;max-width:380px}
+.pv-alarm .alarm-text{display:flex;flex-direction:column;gap:4px}
+.pv-alarm .alarm-text span{color:#5b6478;font-size:14px}

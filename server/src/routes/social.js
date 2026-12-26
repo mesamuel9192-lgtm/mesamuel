@@ -13,6 +13,8 @@ import { displayName } from '../services/present.js';
 import { memberNames } from '../services/jobs.js';
 import { lookupZip } from '../services/geo.js';
 import { getSetting } from '../services/settings.js';
+import { alarmSettings } from '../services/templates.js';
+import { deliverDueReminders } from '../services/alerts.js';
 
 const r = Router();
 const em = db.employer;
@@ -67,7 +69,7 @@ async function sendMessage(conv, me, body) {
     await c.query('UPDATE conversation_participants SET last_read_at=now() WHERE conversation_id=$1 AND user_id=$2', [conv.id, me.id]);
     return m;
   });
-  await notifySafe(other.role, other.user_id, { type: 'message.new', title: `New message from ${displayName(me.first_name, me.last_name)}`, body: body.slice(0, 140), link: `/dashboard#messages?c=${conv.id}`, email: !hadUnread });
+  await notifySafe(other.role, other.user_id, { tpl: 'message.new', vars: { senderName: displayName(me.first_name, me.last_name), preview: body.slice(0, 140) }, link: `/dashboard#messages?c=${conv.id}`, email: !hadUnread });
   return msg;
 }
 
@@ -195,16 +197,22 @@ r.post('/reports', requireAuth, async (req, res) => {
 });
 
 // ---------- Notifications (member's own project) ----------
+// Reminders whose time has come are delivered on these polls too, so they ring on time while the site is open.
+const dueReminders = req => (['caregiver', 'employer'].includes(req.user.role) ? deliverDueReminders(req.user.role, req.user.id).catch(() => 0) : 0);
 r.get('/notifications', requireAuth, async (req, res) => {
   const { pageSize, offset } = paging(req.query);
   const u = userDb(req.user.role);
+  await dueReminders(req);
+  const alarms = await alarmSettings();
   const rows = await u.many(
     `SELECT id, type, title, body, link, read_at, created_at FROM notifications WHERE user_id=$1 AND ($2::boolean IS NOT TRUE OR read_at IS NULL)
       ORDER BY created_at DESC LIMIT $3 OFFSET $4`, [req.user.id, req.query.unread === 'true', pageSize, offset]);
   const { n } = await u.one('SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND read_at IS NULL', [req.user.id]);
-  res.json({ unread: n, results: rows.map(x => ({ id: x.id, type: x.type, title: x.title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at })) });
+  // alarm: whether this type rings the pop-up alarm (Admin → Templates decides); sound: whether the alarm plays a chime.
+  res.json({ unread: n, sound: alarms.sound, results: rows.map(x => ({ id: x.id, type: x.type, title: x.title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, alarm: alarms.types.has(x.type) })) });
 });
 r.get('/notifications/unread-count', requireAuth, async (req, res) => {
+  await dueReminders(req);
   const { n } = await userDb(req.user.role).one('SELECT count(*)::int AS n FROM notifications WHERE user_id=$1 AND read_at IS NULL', [req.user.id]);
   const { m } = await em.one(
     `SELECT count(*)::int AS m FROM messages msg JOIN conversation_participants p ON p.conversation_id=msg.conversation_id AND p.user_id=$1
@@ -230,7 +238,7 @@ r.post('/reviews', member, requireVerified, async (req, res) => {
   await em.query('INSERT INTO reviews (reviewer_id, reviewer_role, subject_id, application_id, rating, body) VALUES ($1,$2,$3,$4,$5,$6)',
     [req.user.id, req.user.role, subject, app.id, b.rating, b.body || null])
     .catch(e => { if (e.code === '23505') throw conflict("You've already reviewed this job."); throw e; });
-  await notifySafe(subjectIsCaregiver ? 'caregiver' : 'employer', subject, { type: 'review.new', title: `You received a ${b.rating}-star review` });
+  await notifySafe(subjectIsCaregiver ? 'caregiver' : 'employer', subject, { tpl: 'review.new', vars: { rating: b.rating } });
   res.status(201).json({ ok: true });
 });
 r.get('/users/:id/reviews', async (req, res) => {

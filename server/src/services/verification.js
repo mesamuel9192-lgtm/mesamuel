@@ -2,6 +2,7 @@ import { userDb } from '../db.js';
 import { randomCode, sha256, safeEqual } from '../lib/crypto.js';
 import { badRequest, tooMany } from '../lib/http.js';
 import { sendMail } from './mailer.js';
+import { render } from './templates.js';
 import { startPhoneVerification, providerOwnsCodes, checkPhoneWithProvider } from './sms.js';
 
 const TTL_MIN = { email: 30, phone: 10, password_reset: 30 };
@@ -29,11 +30,7 @@ async function issue(user, purpose, target) {
 
 export async function sendEmailCode(user) {
   const code = await issue(user, 'email', user.email);
-  await sendMail({
-    to: user.email,
-    subject: 'Your SkiledJob verification code',
-    text: `Hi ${user.first_name},\n\nYour email verification code is ${code}. It expires in ${TTL_MIN.email} minutes.\n\nIf you didn't create an account, you can ignore this email.`,
-  });
+  await sendMail({ to: user.email, ...(await render('email.verify', { firstName: user.first_name, code, minutes: TTL_MIN.email })) });
 }
 
 export async function sendPhoneCode(user) {
@@ -44,11 +41,7 @@ export async function sendPhoneCode(user) {
 
 export async function sendPasswordResetCode(user) {
   const code = await issue(user, 'password_reset', user.email);
-  await sendMail({
-    to: user.email,
-    subject: 'Reset your SkiledJob password',
-    text: `Hi ${user.first_name},\n\nYour password reset code is ${code}. It expires in ${TTL_MIN.password_reset} minutes.\n\nIf you didn't ask to reset your password, you can ignore this email. Your password won't change.`,
-  });
+  await sendMail({ to: user.email, ...(await render('email.password_reset', { firstName: user.first_name, code, minutes: TTL_MIN.password_reset })) });
 }
 
 /**

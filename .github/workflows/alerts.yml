@@ -1,0 +1,29 @@
+# Job alerts, candidate alerts and reminders: asks the live site to check them every 10 minutes.
+# (Vercel Cron on this plan runs only once a day.) The site checks the secret; the work itself runs on the site.
+# Needs the repository secret SITE_CRON_SECRET = the site's CRON_SECRET (Vercel project "mesamuel").
+name: Alerts and reminders
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check alerts and deliver reminders
+        env:
+          CRON_SECRET: ${{ secrets.SITE_CRON_SECRET }}
+          SITE_URL: https://skiledjob.com
+        run: |
+          if [ -z "$CRON_SECRET" ]; then echo "SITE_CRON_SECRET is not set"; exit 1; fi
+          code=$(curl -s -o out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$SITE_URL/api/cron/alerts")
+          echo "HTTP $code"
+          head -c 800 out.json; echo
+          test "$code" = 200

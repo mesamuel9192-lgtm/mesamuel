@@ -1,0 +1,189 @@
+// Email and alarm templates. The defaults below are the built-in wording; admins (permission templates.manage)
+// can change the wording and switch email / pop-up alarm on or off per type in Admin → Templates. Their changes
+// are stored in the Website project's settings (key message_templates) and only hold what differs from the default.
+//
+// Text uses {{name}} placeholders. Only the placeholders listed for a template can be used, and a few are
+// required (a verification email without {{code}} would be useless), which the admin route checks on save.
+import { getSetting } from './settings.js';
+
+export const TEMPLATE_SETTING = 'message_templates';
+
+/** kind 'email': subject + text. kind 'alarm': in-app notification title + body, plus email / alarm switches. */
+export const TEMPLATES = {
+  // ---------- Emails ----------
+  'email.verify': {
+    kind: 'email', group: 'Account emails', label: 'Email verification code',
+    vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
+    subject: 'Your SkiledJob verification code',
+    text: "Hi {{firstName}},\n\nYour email verification code is {{code}}. It expires in {{minutes}} minutes.\n\nIf you didn't create an account, you can ignore this email.",
+  },
+  'email.password_reset': {
+    kind: 'email', group: 'Account emails', label: 'Password reset code',
+    vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
+    subject: 'Reset your SkiledJob password',
+    text: "Hi {{firstName}},\n\nYour password reset code is {{code}}. It expires in {{minutes}} minutes.\n\nIf you didn't ask to reset your password, you can ignore this email. Your password won't change.",
+  },
+  'email.notification': {
+    kind: 'email', group: 'Account emails', label: 'Notification email (the layout of every alarm email)',
+    vars: { firstName: 'Maria', title: 'New application for Line cook', body: 'Sam Lee applied (86% match).', link: 'https://skiledjob.com/dashboard#applications' },
+    required: ['link'],
+    subject: '{{title}}',
+    text: "{{title}}\n\n{{body}}\n\n{{link}}\n\nYou're receiving this because you have a SkiledJob account.",
+  },
+
+  // ---------- Alarms for job seekers ----------
+  'invitation.new': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Invited to apply for a job',
+    vars: { jobTitle: 'Line cook', message: 'We would love to have you on our team.' },
+    title: "You're invited to apply: {{jobTitle}}", body: '{{message}}', email: true, alarm: true,
+  },
+  'application.status': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Application status changed',
+    vars: { jobTitle: 'Line cook', status: 'was shortlisted' },
+    title: 'Your application for {{jobTitle}} {{status}}', body: '', email: true, alarm: false,
+  },
+  'interview.request': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Interview request',
+    vars: { jobTitle: 'Line cook', when: 'Tue, 05 Jan 2027 15:00:00 GMT' },
+    title: 'Interview request for {{jobTitle}}', body: 'Proposed for {{when}}. Accept or decline from your dashboard.', email: true, alarm: true,
+  },
+  'interview.update': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Interview changed by the employer',
+    vars: { jobTitle: 'Line cook', what: 'was cancelled' },
+    title: 'Your interview for {{jobTitle}} {{what}}', body: '', email: true, alarm: false,
+  },
+  'job.match': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'New job that matches the profile',
+    vars: { jobTitle: 'Line cook', score: '86', miles: '3.2' },
+    title: 'New job match: {{jobTitle}}', body: '{{score}}% match, {{miles}} miles away.', email: true, alarm: false,
+  },
+  'alert.jobs': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Job alert: new jobs for a saved alert',
+    vars: { count: '3', alertName: 'Restaurant jobs near Chicago, IL 60614', titles: 'Line cook · Dishwasher · Host' },
+    title: '{{count}} new jobs for your alert: {{alertName}}', body: '{{titles}}', email: true, alarm: true,
+  },
+
+  // ---------- Alarms for employers ----------
+  'application.new': {
+    kind: 'alarm', group: 'Employer alarms', label: 'New application',
+    vars: { jobTitle: 'Line cook', applicantName: 'Sam L.', match: ' (86% match)' },
+    title: 'New application for {{jobTitle}}', body: '{{applicantName}} applied{{match}}.', email: true, alarm: true,
+  },
+  'application.withdrawn': {
+    kind: 'alarm', group: 'Employer alarms', label: 'An applicant withdrew',
+    vars: { jobTitle: 'Line cook' },
+    title: 'An applicant withdrew from {{jobTitle}}', body: '', email: false, alarm: false,
+  },
+  'invitation.accepted': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Invitation accepted (the candidate applied)',
+    vars: { candidateName: 'Sam L.', jobTitle: 'Line cook' },
+    title: '{{candidateName}} accepted your invitation and applied for {{jobTitle}}', body: '', email: true, alarm: true,
+  },
+  'invitation.declined': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Invitation declined',
+    vars: { candidateName: 'Sam L.', jobTitle: 'Line cook' },
+    title: '{{candidateName}} declined your invitation for {{jobTitle}}', body: '', email: true, alarm: false,
+  },
+  'interview.response': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Candidate answered an interview request',
+    vars: { jobTitle: 'Line cook', answer: 'confirmed' },
+    title: 'The caregiver {{answer}} the interview for {{jobTitle}}', body: '', email: true, alarm: true,
+  },
+  'job.approved': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Job approved by our team',
+    vars: { jobTitle: 'Line cook', note: '' },
+    title: 'Your job "{{jobTitle}}" is live', body: '{{note}}', email: true, alarm: false,
+  },
+  'job.rejected': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Job not approved',
+    vars: { jobTitle: 'Line cook', note: 'Please add the pay range.' },
+    title: 'Your job "{{jobTitle}}" was not approved', body: '{{note}}', email: true, alarm: false,
+  },
+  'job.expiring': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Job closes in 3 days',
+    vars: { jobTitle: 'Line cook', deadline: '2027-01-08' },
+    title: '"{{jobTitle}}" closes on {{deadline}}', body: 'Extend the deadline if you are still hiring.', email: true, alarm: false,
+  },
+  'job.expired': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Job expired',
+    vars: { jobTitle: 'Line cook' },
+    title: 'Your job "{{jobTitle}}" has expired', body: 'You can repost it from your dashboard.', email: true, alarm: false,
+  },
+  'employer.verified': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Organization verified',
+    vars: { note: '' },
+    title: 'Your organization is verified', body: '{{note}}', email: true, alarm: false,
+  },
+  'employer.not_verified': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Organization could not be verified',
+    vars: { note: 'The document was not readable.' },
+    title: "We couldn't verify your organization", body: '{{note}}', email: true, alarm: false,
+  },
+  'subscription.paid': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Paid plan started',
+    vars: {}, title: 'Your paid plan is active', body: '', email: false, alarm: false,
+  },
+  'subscription.free': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Plan changed to Free',
+    vars: {}, title: 'Your plan changed to Free', body: '', email: false, alarm: false,
+  },
+  'alert.candidates': {
+    kind: 'alarm', group: 'Employer alarms', label: 'Candidate alert: new candidates for a saved alert',
+    vars: { count: '2', alertName: 'Restaurant workers near Chicago, IL 60614', names: 'Maria L. · Sam K.' },
+    title: '{{count}} new candidates for your alert: {{alertName}}', body: '{{names}}', email: true, alarm: true,
+  },
+
+  // ---------- Alarms for both ----------
+  'message.new': {
+    kind: 'alarm', group: 'Alarms for both', label: 'New chat message',
+    vars: { senderName: 'Sam L.', preview: 'Hi, are you free tomorrow?' },
+    title: 'New message from {{senderName}}', body: '{{preview}}', email: true, alarm: false,
+  },
+  'interview.reminder': {
+    kind: 'alarm', group: 'Alarms for both', label: 'Interview tomorrow (reminder)',
+    vars: { jobTitle: 'Line cook', when: 'Tue, 05 Jan 2027 15:00:00 GMT' },
+    title: 'Reminder: interview for {{jobTitle}}', body: 'Scheduled for {{when}}.', email: true, alarm: true,
+  },
+  'review.new': {
+    kind: 'alarm', group: 'Alarms for both', label: 'New review received',
+    vars: { rating: '5' }, title: 'You received a {{rating}}-star review', body: '', email: false, alarm: false,
+  },
+  reminder: {
+    kind: 'alarm', group: 'Alarms for both', label: 'Reminder the person set for themselves',
+    vars: { title: 'Call the restaurant back', note: 'Ask about the weekend shift.' },
+    title: 'Reminder: {{title}}', body: '{{note}}', email: true, alarm: true,
+  },
+};
+
+const PLACEHOLDER = /\{\{\s*([a-zA-Z]\w*)\s*\}\}/g;
+export const placeholders = s => [...String(s || '').matchAll(PLACEHOLDER)].map(m => m[1]);
+
+/** Fill {{name}} placeholders. Unknown or missing values become empty text. */
+export function fill(text, vars = {}) {
+  return String(text ?? '').replace(PLACEHOLDER, (_m, k) => (vars[k] == null ? '' : String(vars[k])));
+}
+
+/** The admin's changes, merged over the defaults: { key: { ...template } } plus the global alarm sound switch. */
+export async function loadTemplates() {
+  const saved = (await getSetting(TEMPLATE_SETTING).catch(() => null)) || {};
+  const over = saved.templates || {};
+  const out = {};
+  for (const [k, d] of Object.entries(TEMPLATES)) out[k] = { ...d, ...(over[k] || {}), key: k, changed: !!over[k] };
+  return { templates: out, sound: saved.sound !== false };
+}
+
+/** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text }. */
+export async function render(key, vars) {
+  const { templates } = await loadTemplates();
+  const t = templates[key];
+  if (!t) throw new Error(`Unknown template ${key}`);
+  if (t.kind === 'email') return { subject: fill(t.subject, vars).trim(), text: fill(t.text, vars).replace(/\n{3,}/g, '\n\n').trim() };
+  const body = fill(t.body, vars).trim();
+  return { title: fill(t.title, vars).trim().slice(0, 300), body: body || null, email: t.email !== false, alarm: !!t.alarm };
+}
+
+/** Which notification types ring the pop-up alarm (for the site), and whether it plays a sound. */
+export async function alarmSettings() {
+  const { templates, sound } = await loadTemplates();
+  return { types: new Set(Object.values(templates).filter(t => t.kind === 'alarm' && t.alarm).map(t => t.key)), sound };
+}

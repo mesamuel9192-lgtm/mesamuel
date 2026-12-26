@@ -32,6 +32,7 @@
     ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', ['analytics.view', 'fraud.review', 'users.manage']],
     ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
+    ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
     ['admins', 'Administrators', 'super', 'Super Admin'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
@@ -241,6 +242,8 @@
     collector: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
     audit: '<path d="M8 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6"/><path d="M8 4a2 2 0 0 0-2 2v3h4M12 9h5M12 13h5"/>',
     admins: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    templates: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    jobads: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     rules: '<path d="M4 6h10M4 12h16M4 18h7M17 4v4M14 18h6M17 16v4"/>',
     announcements: '<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>',
@@ -1096,6 +1099,115 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         '[data-astatus]': b => { const [id, status] = b.dataset.astatus.split(':'); reasonDlg(status === 'suspended' ? 'Suspend administrator' : 'Reactivate administrator', 'Reason', async reason => { await api.post(`/api/admin/admins/${id}/status`, { status, reason }); route(); }); },
         '[data-mfa]': b => { if (confirm('Reset two-step verification? They will be signed out and must set it up again.')) act(b, async () => { await api.post(`/api/admin/admins/${b.dataset.mfa}/reset-mfa`); toast('Two-step verification reset.'); route(); }); },
       });
+    },
+
+    // ---------- Email and alarm templates (permission templates.manage) ----------
+    async templates(q) {
+      const { results, sound } = await api.get('/api/admin/templates');
+      const open = q.get('t');
+      const groups = [...new Set(results.map(t => t.group))];
+      const fill = (text, vars) => String(text || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k) => vars[k] ?? '');
+      const chips = t => Object.keys(t.vars).map(v => html`<button type="button" class="var-chip" data-var="${v}" title="Insert">{{${v}}}</button>`).join('');
+      const tplCard = t => {
+        const isMail = t.kind === 'email';
+        return html`<details class="card tpl-card" data-key="${t.key}" ${t.key === open ? raw('open') : ''}><summary><span class="tpl-name">${t.label}</span>
+          <span class="tpl-flags">${t.changed ? raw('<span class="tag t-changed">Changed</span>') : raw('<span class="tag">Default</span>')}
+          ${!isMail ? raw(html`<span class="tag ${t.alarm ? 't-on' : ''}">Pop-up ${t.alarm ? 'on' : 'off'}</span><span class="tag ${t.email ? 't-on' : ''}">Email ${t.email ? 'on' : 'off'}</span>`) : ''}</span></summary>
+          <form class="tpl-form" novalidate>
+            ${isMail ? raw(html`<div class="fieldwrap"><label class="lab">Subject</label><input class="field" name="subject" maxlength="200" value="${t.subject}"></div>
+              <div class="fieldwrap"><label class="lab">Email text</label><textarea class="field mono" name="text" rows="8" maxlength="5000">${t.text}</textarea></div>`)
+            : raw(html`<div class="fieldwrap"><label class="lab">Title (shown in the pop-up, the bell and as the email subject)</label><input class="field" name="title" maxlength="300" value="${t.title}"></div>
+              <div class="fieldwrap"><label class="lab">Text (optional)</label><textarea class="field" name="body" rows="3" maxlength="1000">${t.body}</textarea></div>
+              <div class="tpl-switches"><label class="check"><input type="checkbox" name="alarm" ${t.alarm ? raw('checked') : ''}> Pop-up alarm on the site (with sound)</label>
+              <label class="check"><input type="checkbox" name="email" ${t.email ? raw('checked') : ''}> Also send it by email</label></div>`)}
+            <p class="hint">Fields you can use (click to insert): ${raw(chips(t))}${t.required.length ? raw(html` · Must keep: <b>{{${t.required.join('}}, {{')}}}</b>`) : ''}</p>
+            <div class="tpl-preview"><p class="lab">Preview with sample values</p><div class="tpl-prev-box"></div></div>
+            <div class="ractions"><button class="btn main sm">Save</button><button type="button" class="btn line sm" data-test>Send a test email to me</button>
+              ${t.changed ? raw('<button type="button" class="linkish" data-reset>Reset to the default</button>') : ''}</div>
+          </form></details>`;
+      };
+      main.innerHTML = h2('Email & alarm templates') + html`<p class="muted">The wording of every email and alarm the site sends. Change the text, and turn the pop-up alarm or the email on or off for each kind. Words in {{double braces}} are filled in for each person (for example their name or the job title). Every change is saved in the audit log.</p>
+        <div class="card form-card"><label class="check"><input type="checkbox" id="snd" ${sound ? raw('checked') : ''}> Play a short sound with pop-up alarms</label></div>` +
+        groups.map(g => html`<h3 class="tpl-group">${g}</h3>${raw(results.filter(t => t.group === g).map(tplCard).join(''))}`).join('');
+
+      $('#snd').addEventListener('change', e => act(e.target, async () => { await api.put('/api/admin/templates-sound', { sound: e.target.checked }); toast(e.target.checked ? 'Alarm sound on.' : 'Alarm sound off.'); }));
+      $$('.tpl-card', main).forEach(card => {
+        const t = results.find(x => x.key === card.dataset.key), f = $('form', card), prev = $('.tpl-prev-box', card);
+        const read = () => t.kind === 'email' ? { subject: f.elements.subject.value, text: f.elements.text.value }
+          : { title: f.elements.title.value, body: f.elements.body.value, alarm: f.elements.alarm.checked, email: f.elements.email.checked };
+        const draw = () => {
+          const v = read();
+          prev.innerHTML = t.kind === 'email'
+            ? html`<p class="pv-subj">${fill(v.subject, t.vars)}</p><pre class="pv-text">${fill(v.text, t.vars)}</pre>`
+            : html`<div class="alarm pv-alarm"><div class="alarm-text"><b>${fill(v.title, t.vars)}</b>${fill(v.body, t.vars) ? raw(html`<span>${fill(v.body, t.vars)}</span>`) : ''}</div></div>`;
+        };
+        let last = null;
+        f.addEventListener('focusin', e => { if (e.target.matches('input.field, textarea')) last = e.target; });
+        f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
+        $$('[data-var]', f).forEach(b => b.addEventListener('click', () => {
+          const el = last || f.querySelector('textarea, input.field'), token = `{{${b.dataset.var}}}`;
+          const [a, z] = [el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length];
+          el.value = el.value.slice(0, a) + token + el.value.slice(z); el.focus(); el.setSelectionRange(a + token.length, a + token.length); draw();
+        }));
+        CJB.onSubmit(f, async () => { await api.put(`/api/admin/templates/${t.key}`, read()); toast('Template saved. It is used from now on.'); go('templates', new URLSearchParams({ t: t.key })); route(); });
+        $('[data-test]', f).addEventListener('click', e => act(e.target, async () => {
+          const r = await api.post(`/api/admin/templates/${t.key}/test`, read());
+          toast(r.delivered ? `Test email sent to ${r.to}.` : `Email sending is not set up yet, so the test went to the server log instead of ${r.to}.`);
+        }));
+        $('[data-reset]', f)?.addEventListener('click', e => { if (confirm('Go back to the built-in text for this template?')) act(e.target, async () => { await api.del(`/api/admin/templates/${t.key}`); toast('Back to the default.'); route(); }); });
+      });
+    },
+
+    // ---------- Job ad templates: ready-made job posts employers can start from ----------
+    async jobads(q) {
+      const { results, categories } = await api.get('/api/admin/job-ad-templates');
+      const editing = results.find(t => t.id === q.get('edit')) || (q.get('new') ? { kind: 'special', payUnit: 'hour', active: true, skills: [], certifications: [], experienceYears: 0 } : null);
+      const opt = (list, v) => list.map(([k, l]) => html`<option value="${k}" ${String(k) === String(v ?? '') ? raw('selected') : ''}>${l}</option>`).join('');
+      const catName = s => categories.find(c => c.slug === s)?.name || s;
+      const form = t => html`<form class="card form-card" id="jaf" novalidate><h3>${t.id ? 'Edit template' : 'New template'}</h3>
+        <div class="grid2"><div class="fieldwrap"><label class="lab" for="ja-name">Template name (employers see this)</label><input class="field" id="ja-name" name="name" maxlength="80" value="${t.name || ''}" placeholder="e.g. Line cook, evenings"></div>
+          <div class="fieldwrap"><label class="lab" for="ja-kind">Kind of job</label><select class="field" id="ja-kind" name="kind">${raw(opt([['special', 'Special job'], ['care', 'Care job']], t.kind))}</select></div></div>
+        <div class="grid2"><div class="fieldwrap ja-special"><label class="lab" for="ja-cat">Job category</label><select class="field" id="ja-cat" name="jobCategory"><option value="">Choose...</option>${raw(opt(categories.map(c => [c.slug, c.name]), t.jobCategory))}</select></div>
+          <div class="fieldwrap ja-care"><label class="lab" for="ja-care">Type of care</label><select class="field" id="ja-care" name="careCategory"><option value="">Choose...</option>${raw(opt(Object.entries(CJB.CATEGORY), t.careCategory))}</select></div>
+          <div class="fieldwrap"><label class="lab" for="ja-emp">Employment type</label><select class="field" id="ja-emp" name="employmentType"><option value="">Let the employer choose</option>${raw(opt(Object.entries(CJB.EMPLOYMENT), t.employmentType))}</select></div></div>
+        <div class="fieldwrap"><label class="lab" for="ja-title">Job title</label><input class="field" id="ja-title" name="title" maxlength="120" value="${t.title || ''}"></div>
+        <div class="fieldwrap"><label class="lab" for="ja-desc">Job description</label><textarea class="field" id="ja-desc" name="description" rows="5" maxlength="5000">${t.description || ''}</textarea></div>
+        <div class="fieldwrap"><label class="lab" for="ja-resp">Responsibilities (optional)</label><textarea class="field" id="ja-resp" name="responsibilities" rows="3" maxlength="3000">${t.responsibilities || ''}</textarea></div>
+        <div class="grid3"><div class="fieldwrap"><label class="lab" for="ja-skills">Skills (commas)</label><input class="field" id="ja-skills" name="skills" value="${(t.skills || []).join(', ')}"></div>
+          <div class="fieldwrap"><label class="lab" for="ja-certs">Certifications (commas)</label><input class="field" id="ja-certs" name="certifications" value="${(t.certifications || []).join(', ')}"></div>
+          <div class="fieldwrap"><label class="lab" for="ja-exp">Years of experience</label><input class="field" id="ja-exp" name="experienceYears" type="number" min="0" max="40" step="0.5" value="${t.experienceYears ?? 0}"></div></div>
+        <div class="grid3"><div class="fieldwrap"><label class="lab" for="ja-pmin">Pay from ($)</label><input class="field" id="ja-pmin" name="payMin" type="number" min="0" step="0.5" value="${t.payMin ?? ''}"></div>
+          <div class="fieldwrap"><label class="lab" for="ja-pmax">Pay up to ($)</label><input class="field" id="ja-pmax" name="payMax" type="number" min="0" step="0.5" value="${t.payMax ?? ''}"></div>
+          <div class="fieldwrap"><label class="lab" for="ja-unit">Per</label><select class="field" id="ja-unit" name="payUnit">${raw(opt([['hour', 'Hour'], ['year', 'Year']], t.payUnit))}</select></div></div>
+        <div class="fieldwrap"><label class="lab" for="ja-ben">Benefits (optional)</label><textarea class="field" id="ja-ben" name="benefits" rows="2" maxlength="2000">${t.benefits || ''}</textarea></div>
+        <label class="check"><input type="checkbox" name="active" ${t.active !== false ? raw('checked') : ''}> Offer this template to employers</label>
+        <div class="ractions"><button class="btn main">${t.id ? 'Save template' : 'Create template'}</button><a class="btn line" href="#jobads">Cancel</a></div></form>`;
+      main.innerHTML = h2('Job ad templates', editing ? '' : '<a class="btn main sm" href="#jobads?new=1">New template</a>') +
+        html`<p class="muted">Ready-made job posts. When an employer posts a job, they can pick one of these to fill the form, then change anything before publishing. Nothing is posted automatically.</p>` +
+        (editing ? form(editing) : '') +
+        (results.length ? html`<div class="cards-list">${results.map(t => raw(html`<article class="item"><div class="rhead"><h3>${t.name}</h3><span class="tag ${t.active !== false ? 't-on' : ''}">${t.active !== false ? 'Offered' : 'Hidden'}</span></div>
+          <p class="meta">${t.title} · ${t.kind === 'special' ? catName(t.jobCategory) : CJB.CATEGORY[t.careCategory] || t.careCategory}${t.payMin || t.payMax ? ` · $${t.payMin ?? ''}${t.payMax ? '–' + t.payMax : ''}/${t.payUnit === 'year' ? 'yr' : 'hr'}` : ''}</p>
+          <div class="ractions"><a class="btn line sm" href="#jobads?edit=${t.id}">Edit</a><button type="button" class="linkish" data-del="${t.id}">Delete</button></div></article>`))}</div>`
+          : editing ? '' : empty('No job ad templates yet. Create the first one.'));
+      const f = $('#jaf');
+      if (f) {
+        const sync = () => { const sp = f.elements.kind.value === 'special'; $('.ja-special', f).hidden = !sp; $('.ja-care', f).hidden = sp; };
+        f.elements.kind.addEventListener('change', sync); sync();
+        CJB.onSubmit(f, async () => {
+          const v = k => f.elements[k].value.trim(), n = k => (v(k) === '' ? null : Number(v(k)));
+          const list = k => v(k).split(',').map(x => x.trim()).filter(Boolean);
+          const body = {
+            name: v('name'), kind: v('kind'), jobCategory: v('kind') === 'special' ? v('jobCategory') || null : null, careCategory: v('kind') === 'care' ? v('careCategory') || null : null,
+            employmentType: v('employmentType') || null, title: v('title'), description: v('description'), responsibilities: v('responsibilities') || null,
+            benefits: v('benefits') || null, skills: list('skills'), certifications: list('certifications'), experienceYears: n('experienceYears') ?? 0,
+            payMin: n('payMin'), payMax: n('payMax'), payUnit: v('payUnit'), active: f.elements.active.checked,
+          };
+          if (editing.id) await api.put(`/api/admin/job-ad-templates/${editing.id}`, body); else await api.post('/api/admin/job-ad-templates', body);
+          toast('Template saved. Employers can use it now.');
+          location.hash = 'jobads';
+        });
+      }
+      $$('[data-del]', main).forEach(b => b.addEventListener('click', () => { if (confirm('Delete this template? Jobs already posted from it stay as they are.')) act(b, async () => { await api.del(`/api/admin/job-ad-templates/${b.dataset.del}`); route(); }); }));
     },
 
     async settings() {

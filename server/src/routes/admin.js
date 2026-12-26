@@ -34,6 +34,10 @@ import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
 import { checkJobCategories } from '../services/jobTypes.js';
+import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders } from '../services/templates.js';
+import { sendMail } from '../services/mailer.js';
+import { CARE_CATEGORIES, EMPLOYMENT_TYPES, zTags } from '../lib/http.js';
+import crypto from 'node:crypto';
 
 const r = Router();
 const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
@@ -476,7 +480,7 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
     await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || null]);
   });
   await audit(req, `admin.job_${b.action}`, 'job', j.id, { note: b.note });
-  await notifySafe('employer', j.employer_id, { type: 'job.moderation', title: b.action === 'approve' ? `Your job "${j.title}" is live` : `Your job "${j.title}" was not approved`, body: b.note, link: '/dashboard#jobs', email: true });
+  await notifySafe('employer', j.employer_id, { tpl: b.action === 'approve' ? 'job.approved' : 'job.rejected', vars: { jobTitle: j.title, note: b.note || '' }, link: '/dashboard#jobs' });
   if (to === 'published') background(notifyMatchingCaregivers(j.id), 'match notify');
   res.json({ ok: true, status: to });
 });
@@ -568,7 +572,7 @@ r.post('/employers/:id/verification', requirePermission('employers.verify'), asy
   const p = await em.one('UPDATE employer_profiles SET verification_status=$2, updated_at=now() WHERE user_id=$1 RETURNING user_id', [req.params.id, b.status]).catch(() => null);
   if (!p) throw notFound('Employer not found.');
   await audit(req, 'admin.employer_verification', 'account', p.user_id, b);
-  await notifySafe('employer', p.user_id, { type: 'employer.verification', title: b.status === 'verified' ? 'Your organization is verified' : "We couldn't verify your organization", body: b.note, link: '/dashboard#profile', email: true });
+  await notifySafe('employer', p.user_id, { tpl: b.status === 'verified' ? 'employer.verified' : 'employer.not_verified', vars: { note: b.note || '' }, link: '/dashboard#profile' });
   res.json({ ok: true });
 });
 
@@ -582,6 +586,158 @@ r.get('/audit-logs', requirePermission('audit.view'), async (req, res) => {
       ORDER BY a.created_at DESC LIMIT $3 OFFSET $4`, [req.query.action || null, req.query.actorType || null, pageSize, offset]);
   const names = await memberNames(rows.filter(x => x.actor_type === 'caregiver' || x.actor_type === 'employer').map(x => x.actor_id));
   res.json({ results: rows.map(x => ({ ...x, actor: x.admin_email || (names.get(x.actor_id) ? nameOf(names.get(x.actor_id)) : x.actor_type) })) });
+});
+
+// ================= Templates: email texts, alarm texts, job ad templates (permission templates.manage) =================
+// Stored in the Website project's settings. Only what differs from the built-in default is kept, so "Reset" simply
+// removes the admin's version. Every change is recorded in the audit log (Admin project).
+const tplPerm = requirePermission('templates.manage');
+const tplEdit = z.object({
+  subject: zText(200).optional(), text: zText(5000).optional(),
+  title: zText(300).optional(), body: zText(1000).optional(),
+  email: z.boolean().optional(), alarm: z.boolean().optional(),
+});
+function checkTemplate(key, t) {
+  const def = TEMPLATES[key];
+  const fields = def.kind === 'email' ? ['subject', 'text'] : ['title', 'body'];
+  const errors = {};
+  for (const f of fields) {
+    const v = t[f] ?? def[f];
+    const unknown = placeholders(v).filter(p => !(p in def.vars));
+    if (unknown.length) errors[f] = `Unknown field: {{${unknown.join('}}, {{')}}}. You can use: ${Object.keys(def.vars).map(v => `{{${v}}}`).join(', ') || 'none'}.`;
+  }
+  if (def.kind === 'email' && !String(t.subject ?? def.subject).trim()) errors.subject = 'Write a subject.';
+  if (def.kind === 'alarm' && !String(t.title ?? def.title).trim()) errors.title = 'Write a title.';
+  for (const need of def.required || []) {
+    if (!fields.some(f => placeholders(t[f] ?? def[f]).includes(need))) errors[fields[1]] = `Keep {{${need}}} in the text: without it this email is useless.`;
+  }
+  if (Object.keys(errors).length) throw badRequest('Check the template.', errors);
+}
+const tplOut = t => ({
+  key: t.key, kind: t.kind, group: t.group, label: t.label, vars: t.vars, required: t.required || [], changed: t.changed,
+  subject: t.subject, text: t.text, title: t.title, body: t.body, email: t.email, alarm: t.alarm,
+  defaults: { subject: TEMPLATES[t.key].subject, text: TEMPLATES[t.key].text, title: TEMPLATES[t.key].title, body: TEMPLATES[t.key].body, email: TEMPLATES[t.key].email, alarm: TEMPLATES[t.key].alarm },
+});
+const savedTemplates = async () => (await getSetting(TEMPLATE_SETTING)) || {};
+
+r.get('/templates', tplPerm, async (_req, res) => {
+  const { templates, sound } = await loadTemplates();
+  res.json({ sound, results: Object.values(templates).map(tplOut) });
+});
+r.put('/templates/:key', tplPerm, async (req, res) => {
+  const key = req.params.key;
+  if (!TEMPLATES[key]) throw notFound('Unknown template.');
+  const b = parse(tplEdit, req.body);
+  const def = TEMPLATES[key];
+  // Keep only fields that belong to this kind of template and differ from the default.
+  const allowed = def.kind === 'email' ? ['subject', 'text'] : ['title', 'body', 'email', 'alarm'];
+  const mine = Object.fromEntries(allowed.filter(f => b[f] !== undefined && b[f] !== def[f]).map(f => [f, b[f]]));
+  checkTemplate(key, mine);
+  const saved = await savedTemplates();
+  const before = saved.templates?.[key] || null;
+  const templates = { ...(saved.templates || {}) };
+  if (Object.keys(mine).length) templates[key] = mine; else delete templates[key];
+  await setSetting(TEMPLATE_SETTING, { ...saved, templates }, req.admin.id);
+  await audit(req, 'template.update', 'template', key, { before, after: templates[key] || null });
+  res.json({ template: tplOut((await loadTemplates()).templates[key]) });
+});
+r.delete('/templates/:key', tplPerm, async (req, res) => {
+  const key = req.params.key;
+  if (!TEMPLATES[key]) throw notFound('Unknown template.');
+  const saved = await savedTemplates();
+  const before = saved.templates?.[key] || null;
+  const templates = { ...(saved.templates || {}) };
+  delete templates[key];
+  await setSetting(TEMPLATE_SETTING, { ...saved, templates }, req.admin.id);
+  await audit(req, 'template.reset', 'template', key, { before });
+  res.json({ template: tplOut((await loadTemplates()).templates[key]) });
+});
+r.put('/templates-sound', tplPerm, async (req, res) => {
+  const { sound } = parse(z.object({ sound: z.boolean() }), req.body);
+  const saved = await savedTemplates();
+  await setSetting(TEMPLATE_SETTING, { ...saved, sound }, req.admin.id);
+  await audit(req, 'template.sound', 'template', 'sound', { sound });
+  res.json({ sound });
+});
+/** Send one template, filled with its sample values, to the signed-in admin's own address. */
+r.post('/templates/:key/test', tplPerm, async (req, res) => {
+  const key = req.params.key;
+  if (!TEMPLATES[key]) throw notFound('Unknown template.');
+  const b = parse(tplEdit, req.body || {});
+  const def = TEMPLATES[key];
+  const t = { ...(await loadTemplates()).templates[key], ...Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) };
+  checkTemplate(key, t);
+  const me = await A.one('SELECT email FROM admin_users WHERE id=$1', [req.admin.id]);
+  let subject, text;
+  if (def.kind === 'email') { subject = fill(t.subject, def.vars); text = fill(t.text, def.vars); }
+  else {
+    const title = fill(t.title, def.vars), body = fill(t.body, def.vars);
+    const layout = (await loadTemplates()).templates['email.notification'];
+    const v = { firstName: 'Maria', title, body, link: `${config.appUrl}/dashboard#notifications` };
+    subject = fill(layout.subject, v); text = fill(layout.text, v);
+  }
+  await sendMail({ to: me.email, subject: `[Test] ${subject}`.slice(0, 250), text: text.replace(/\n{3,}/g, '\n\n').trim() });
+  await audit(req, 'template.test_send', 'template', key, {});
+  res.json({ ok: true, to: me.email, delivered: config.mail.driver === 'smtp' });
+});
+
+// ----- Job ad templates: ready-made job posts employers can start from -----
+const JOB_AD_SETTING = 'job_ad_templates';
+const jobAdIn = z.object({
+  name: zText(80).refine(s => s.trim().length > 0, 'Give the template a name.'),
+  kind: z.enum(['care', 'special']),
+  careCategory: z.enum(CARE_CATEGORIES).nullable().optional(),
+  jobCategory: z.string().regex(/^[a-z0-9-]{2,40}$/).nullable().optional(),
+  title: zText(120).refine(s => s.trim().length > 0, 'Write a job title.'),
+  employmentType: z.enum(EMPLOYMENT_TYPES).nullable().optional(),
+  description: zText(5000).refine(s => s.trim().length > 0, 'Write a description.'),
+  responsibilities: zText(3000).nullable().optional(),
+  benefits: zText(2000).nullable().optional(),
+  skills: zTags(30).default([]),
+  certifications: zTags(15).default([]),
+  experienceYears: z.number().min(0).max(40).default(0),
+  payMin: z.number().min(0).max(1_000_000).nullable().optional(),
+  payMax: z.number().min(0).max(1_000_000).nullable().optional(),
+  payUnit: z.enum(['hour', 'year']).default('hour'),
+  active: z.boolean().default(true),
+}).refine(b => b.kind !== 'special' || !!b.jobCategory, { message: 'Choose a job category.', path: ['jobCategory'] })
+  .refine(b => b.kind !== 'care' || !!b.careCategory, { message: 'Choose a type of care.', path: ['careCategory'] })
+  .refine(b => b.payMin == null || b.payMax == null || b.payMax >= b.payMin, { message: 'The maximum pay must be at least the minimum.', path: ['payMax'] });
+const jobAds = async () => (await getSetting(JOB_AD_SETTING))?.templates || [];
+async function saveJobAds(list, req, action, id, meta) {
+  await setSetting(JOB_AD_SETTING, { templates: list }, req.admin.id);
+  await audit(req, action, 'job_ad_template', id, meta);
+}
+r.get('/job-ad-templates', tplPerm, async (_req, res) => res.json({
+  results: await jobAds(),
+  categories: await em.many('SELECT slug, name FROM job_categories ORDER BY sort, name'),
+}));
+r.post('/job-ad-templates', tplPerm, async (req, res) => {
+  const b = parse(jobAdIn, req.body);
+  if (b.jobCategory) await checkJobCategories([b.jobCategory]);
+  const list = await jobAds();
+  if (list.length >= 100) throw conflict('You can keep up to 100 job ad templates.');
+  const t = { id: crypto.randomUUID(), ...b, updatedAt: new Date().toISOString() };
+  await saveJobAds([...list, t], req, 'job_ad_template.create', t.id, { name: t.name });
+  res.status(201).json({ template: t });
+});
+r.put('/job-ad-templates/:id', tplPerm, async (req, res) => {
+  const b = parse(jobAdIn, req.body);
+  if (b.jobCategory) await checkJobCategories([b.jobCategory]);
+  const list = await jobAds();
+  const i = list.findIndex(t => t.id === req.params.id);
+  if (i < 0) throw notFound('Template not found.');
+  const t = { ...list[i], ...b, updatedAt: new Date().toISOString() };
+  const next = [...list]; next[i] = t;
+  await saveJobAds(next, req, 'job_ad_template.update', t.id, { name: t.name });
+  res.json({ template: t });
+});
+r.delete('/job-ad-templates/:id', tplPerm, async (req, res) => {
+  const list = await jobAds();
+  const t = list.find(x => x.id === req.params.id);
+  if (!t) throw notFound('Template not found.');
+  await saveJobAds(list.filter(x => x.id !== t.id), req, 'job_ad_template.delete', t.id, { name: t.name });
+  res.json({ ok: true });
 });
 
 // ================= Super Admin only =================
@@ -801,7 +957,7 @@ r.post('/subscriptions', async (req, res) => {
       [emp.id, b.plan, b.months, req.admin.id, b.note || null]);
   });
   await audit(req, 'super.subscription_set', 'account', emp.id, b);
-  await notifySafe('employer', emp.id, { type: 'subscription', title: b.plan === 'paid' ? 'Your paid plan is active' : 'Your plan changed to Free', link: '/dashboard#subscription' });
+  await notifySafe('employer', emp.id, { tpl: b.plan === 'paid' ? 'subscription.paid' : 'subscription.free', link: '/dashboard#subscription' });
   res.status(201).json({ ok: true });
 });
 
@@ -830,3 +986,10 @@ r.get('/analytics', async (_req, res) => {
 });
 
 export default r;
+
+/** For the site (employers posting a job): the active job ad templates, without admin details. */
+export async function jobAdTemplatesForEmployers(req, res) {
+  if (req.user?.role !== 'employer') throw forbidden('Only employers can use job ad templates.');
+  const list = ((await getSetting('job_ad_templates'))?.templates || []).filter(t => t.active !== false);
+  res.json({ results: list.map(({ active, updatedAt, ...t }) => t) });
+}

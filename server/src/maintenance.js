@@ -5,6 +5,7 @@ import { getSetting } from './services/settings.js';
 import { notifySafe } from './services/notify.js';
 import { flushOutbox } from './services/sync.js';
 import { reconcilePendingAccounts, reconcileActions } from './services/accounts.js';
+import { runAlerts } from './services/alerts.js';
 
 /**
  * Periodic housekeeping. Safe to run any number of times, and each part runs on its own,
@@ -27,6 +28,7 @@ export async function runMaintenance() {
   await step('pending_actions', reconcileActions);
   await step('jobs', expireJobs);
   await step('reminders', sendReminders);
+  await step('alerts', runAlerts);
   await step('retention', applyRetention);
   await step('traffic_retention', pruneTraffic);
   return out;
@@ -48,7 +50,7 @@ async function expireJobs() {
       RETURNING id, employer_id, title`, [jobsCfg.default_days_open]);
   for (const j of expired) {
     await em.query("INSERT INTO job_status_history (job_id, from_status, to_status, note) VALUES ($1,'published','expired','Deadline passed')", [j.id]);
-    await notifySafe('employer', j.employer_id, { type: 'job.expired', title: `Your job "${j.title}" has expired`, body: 'You can repost it from your dashboard.', link: '/dashboard#jobs', email: true });
+    await notifySafe('employer', j.employer_id, { tpl: 'job.expired', vars: { jobTitle: j.title }, link: '/dashboard#jobs' });
   }
   const inv = await em.query("UPDATE invitations SET status='expired' WHERE status IN ('sent','viewed') AND expires_at < now()");
   return { expiredJobs: expired.length, expiredInvitations: inv.rowCount };
@@ -61,7 +63,7 @@ async function sendReminders() {
       WHERE status='published' AND expiry_reminded_at IS NULL AND deadline IS NOT NULL AND deadline <= current_date + 3 AND deadline >= current_date
       RETURNING employer_id, title, deadline`);
   for (const j of soon) {
-    await notifySafe('employer', j.employer_id, { type: 'job.expiring', title: `"${j.title}" closes on ${j.deadline}`, body: 'Extend the deadline if you are still hiring.', link: '/dashboard#jobs', email: true });
+    await notifySafe('employer', j.employer_id, { tpl: 'job.expiring', vars: { jobTitle: j.title, deadline: j.deadline }, link: '/dashboard#jobs' });
   }
   const interviews = await em.many(
     `UPDATE interviews i SET reminder_sent_at=now() FROM applications a JOIN jobs j ON j.id=a.job_id
@@ -69,7 +71,7 @@ async function sendReminders() {
         AND i.scheduled_at BETWEEN now() AND now() + interval '24 hours'
       RETURNING i.employer_id, i.caregiver_id, i.scheduled_at, j.title`);
   for (const i of interviews) {
-    const n = { type: 'interview.reminder', title: `Reminder: interview for ${i.title}`, body: `Scheduled for ${new Date(i.scheduled_at).toUTCString()}.`, link: '/dashboard#interviews', email: true };
+    const n = { tpl: 'interview.reminder', vars: { jobTitle: i.title, when: new Date(i.scheduled_at).toUTCString() }, link: '/dashboard#interviews' };
     await notifySafe('employer', i.employer_id, n);
     await notifySafe('caregiver', i.caregiver_id, n);
   }
@@ -99,5 +101,7 @@ async function applyRetention() {
 export function startScheduler(everyMs = 5 * 60_000) {
   const tick = () => runMaintenance().catch(e => console.error('maintenance failed:', e.message));
   setTimeout(tick, 5_000);
+  // Alerts and reminders every minute (on Vercel: GitHub Actions calls /api/cron/alerts every 10 minutes).
+  setInterval(() => runAlerts().catch(e => console.error('alerts failed:', e.message)), 60_000);
   return setInterval(tick, everyMs);
 }

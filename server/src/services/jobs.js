@@ -75,6 +75,8 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
     if (f === 'trade') where.push('j.skilled_trade');
     if (f === 'pay') where.push('(j.pay_min IS NOT NULL OR j.pay_max IS NOT NULL)');
   }
+  // Job alerts: only jobs that went live after the alert's last check.
+  if (q.publishedAfter) add('j.published_at > ?::timestamptz', q.publishedAfter);
   if (q.payMin) add("(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) >= ?", Number(q.payMin) || 0);
   // Two job sections. Special Jobs: onsite work in the marketplace categories (posted here or found on job sites);
   // family care jobs stay out. Care Jobs: caregiving jobs posted here only.
@@ -128,6 +130,9 @@ export async function searchCaregivers(q, { origin, radius, limit = 200, categor
   if (q.category && CARE_CATEGORIES.includes(q.category)) add('? = ANY(p.care_categories)', q.category);
   if (categoryOrEmpty) add('(cardinality(p.care_categories)=0 OR ? = ANY(p.care_categories))', categoryOrEmpty);
   if (q.minExperience) add('p.experience_years >= ?', Number(q.minExperience) || 0);
+  if (q.jobCategory && /^[a-z0-9-]{2,40}$/.test(q.jobCategory)) add('? = ANY(p.job_categories)', q.jobCategory);
+  // Candidate alerts: only people who joined after the alert's last check.
+  if (q.joinedAfter) add('u.created_at > ?::timestamptz', q.joinedAfter);
   if (q.skills) add('lower(p.skills::text)::text[] @> ?', String(q.skills).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.certifications) add('lower(p.certifications::text)::text[] @> ?', String(q.certifications).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   if (q.maxRate) add('(p.rate_min IS NULL OR p.rate_min <= ?)', Number(q.maxRate));
@@ -247,7 +252,7 @@ export async function notifyMatchingCaregivers(jobId) {
       [job.id, c.uid, m.score, JSON.stringify(m.factors), notifyNow],
     );
     if (notifyNow) {
-      await notify('caregiver', c.uid, { type: 'job.match', title: `New job match: ${job.title}`, body: `${m.score}% match, ${c.distance_miles.toFixed(1)} miles away.`, link: `/job?id=${job.id}`, email: true })
+      await notify('caregiver', c.uid, { tpl: 'job.match', vars: { jobTitle: job.title, score: m.score, miles: c.distance_miles.toFixed(1) }, link: `/job?id=${job.id}` })
         .catch(e => { if (!config.isTest) console.error('match notify failed', e.message); });
       sent++;
     }

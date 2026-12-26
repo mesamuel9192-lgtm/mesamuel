@@ -572,7 +572,8 @@
   // While someone is signed in, every page asks for new notifications every 30 seconds (only while the tab is
   // visible, and right away when it becomes visible again). A new invitation or application rings: a pop-up with a
   // short chime, the count in the tab title, and a desktop notification when the person has allowed those.
-  const ALARM_TYPES = new Set(['invitation.new', 'application.new']);
+  // Which notifications ring, and whether there is a chime, is set by admins (Admin → Templates): the server marks
+  // each notification with alarm: true/false and sends sound: true/false.
   function startAlarms(u) {
     const KEY = `cjb_alarm_seen_${u.id}`, bare = () => document.title.replace(/^\(\d+\) /, '');
     let seen = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')), first = !localStorage.getItem(KEY), ringing = 0, timer;
@@ -595,7 +596,7 @@
     const popup = n => {
       const el = document.createElement('div');
       el.className = 'alarm'; el.setAttribute('role', 'alert');
-      const icon = n.type === 'application.new' ? '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>' : '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>';
+      const icon = n.type === 'application.new' ? '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>' : n.type === 'reminder' ? '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/>' : n.type.startsWith('alert.') ? '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>' : '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>';
       el.innerHTML = html`<span class="alarm-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${raw(icon)}</svg></span><div class="alarm-text"><b>${n.title}</b>${n.body ? raw(html`<span>${n.body}</span>`) : ''}
         <div class="alarm-actions"><a class="btn main sm" href="${n.link || '/dashboard#notifications'}">Open</a>${'Notification' in window && Notification.permission === 'default' ? raw('<button type="button" class="linkish" data-desk>Turn on desktop alerts</button>') : ''}</div></div>
         <button type="button" class="alarm-x" aria-label="Close">&times;</button>`;
@@ -617,14 +618,14 @@
       if (document.hidden) return;
       let r;
       try { r = await api.get('/api/notifications?unread=true&pageSize=10'); } catch { return; }
-      const fresh = r.results.filter(n => ALARM_TYPES.has(n.type) && !seen.has(n.id));
+      const fresh = r.results.filter(n => n.alarm && !seen.has(n.id));
       fresh.forEach(n => seen.add(n.id));
       if (first) { first = false; remember(); return; }   // first visit on this device: no ring for older items
       if (fresh.length) {
         remember();
         ringing += fresh.length;
         document.title = `(${ringing}) ${bare()}`;
-        chime();
+        if (r.sound !== false) chime();
         fresh.slice(0, 3).reverse().forEach(n => { popup(n); desktop(n); });
         document.dispatchEvent(new CustomEvent('cjb:notification', { detail: fresh }));
         refreshBell();
