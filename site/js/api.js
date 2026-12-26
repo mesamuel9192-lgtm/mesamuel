@@ -412,7 +412,7 @@
         layer.clearLayers(); byId = {};
         if (circle) circle.remove();
         if (origin) {
-          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#2453D6', weight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04 }).addTo(map);
+          circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#2E6B3F', weight: 1.5, fillColor: '#2E6B3F', fillOpacity: 0.04 }).addTo(map);
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
           L.marker([origin.lat, origin.lng], { icon: L.divIcon({ className: 'pin-wrap', html: flagHtml(origin), iconSize: [0, 0] }), keyboard: false, zIndexOffset: 10000 }).addTo(layer);
         }
@@ -455,7 +455,7 @@
       show(origin, radiusMiles, points, popup, onClick) {
         shapes.forEach(s => s.setMap(null)); shapes = []; byId = {};
         if (origin) {
-          const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#2453D6', strokeWeight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04, clickable: false });
+          const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#2E6B3F', strokeWeight: 1.5, fillColor: '#2E6B3F', fillOpacity: 0.04, clickable: false });
           shapes.push(c); map.fitBounds(c.getBounds(), 10);
           const you = new Tag(new maps.LatLng(origin.lat, origin.lng), flagHtml(origin), () => {});
           you.div.style.zIndex = '2000'; you.setMap(map); shapes.push(you);

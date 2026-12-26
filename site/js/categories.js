@@ -135,8 +135,8 @@
     box.style.setProperty('--sun-t', `${T}s`);
     box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
     box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#2F5FE6"/><stop offset="1" stop-color="#1B3FAE"/></radialGradient>
-        <radialGradient id="gear-orange"><stop offset="0" stop-color="#FF9550"/><stop offset="1" stop-color="#EE5A0A"/></radialGradient></defs>
+        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#3F8A55"/><stop offset="1" stop-color="#22522F"/></radialGradient>
+        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient></defs>
         <g class="gear-turn"><path class="sun-body" d="${sun}"/><circle class="sun-ring" r="58"/>
         ${Array.from({ length: 6 }, (_, k) => `<circle class="sun-hole" r="7" cx="${(Math.cos(k * Math.PI / 3) * 46).toFixed(2)}" cy="${(Math.sin(k * Math.PI / 3) * 46).toFixed(2)}"/>`).join('')}</g></svg>
       ${list.map((c, i) => {
