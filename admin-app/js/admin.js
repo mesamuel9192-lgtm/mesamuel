@@ -117,6 +117,25 @@
   /** Ask for a reason (kept in the audit log), then run fn(reason). */
   const reasonDlg = (title, label, fn, required = true, intro = '') => openDlg(html`<form novalidate><h2>${title}</h2>${intro ? raw(html`<p class="sub">${intro}</p>`) : ''}<label class="lab" for="r-why">${label}</label><textarea class="field" id="r-why" name="reason" rows="3" maxlength="500"></textarea><div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Confirm</button></div></form>`,
     async f => { const v = f.elements.reason.value.trim(); if (required && !v) throw new ApiError(400, 'Give a reason. It is kept in the audit log.', { reason: 'Required.' }); await fn(v); });
+  /** Permanent deletes: a reason for the audit log, and DELETE typed to confirm. fn(reason) does the delete. */
+  const deleteDlg = (title, intro, fn) => openDlg(html`<form novalidate><h2>${title}</h2><p class="sub">${intro}</p>
+    <label class="lab" for="d-why">Reason (kept in the audit log)</label><textarea class="field" id="d-why" name="reason" rows="3" maxlength="500"></textarea>
+    <label class="lab" for="d-confirm">Type DELETE to confirm</label><input class="field" id="d-confirm" name="confirm" autocomplete="off" spellcheck="false">
+    <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main danger">Delete permanently</button></div></form>`,
+    async f => {
+      const reason = f.elements.reason.value.trim(), confirm = f.elements.confirm.value.trim();
+      const fields = {};
+      if (!reason) fields.reason = 'Give a reason. It is kept in the audit log.';
+      if (confirm !== 'DELETE') fields.confirm = 'Type DELETE in capital letters.';
+      if (Object.keys(fields).length) throw new ApiError(400, 'Check the highlighted fields.', { fields });
+      await fn(reason);
+    });
+  /** The last IP's VPN and proxy check, as two small labels. Unknown when the IP couldn't be checked. */
+  const ipCheckChips = c => {
+    if (!c) return raw('<span class="ipchk unk" title="This IP has not been checked by the IP lookup service">Not checked</span>');
+    const chip = (label, v) => html`<span class="ipchk ${v === true ? 'yes' : v === false ? 'no' : 'unk'}">${label}: ${v === true ? 'Yes' : v === false ? 'No' : 'Unknown'}</span>`;
+    return raw(chip('VPN', c.vpn) + chip('Proxy', c.proxy) + (c.tor ? '<span class="ipchk yes">Tor</span>' : ''));
+  };
   const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
   const go = (sec, params) => { location.hash = `${sec}${params && [...params].length ? '?' + params : ''}`; };
 
@@ -961,10 +980,11 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <label>Risk <select class="field" name="minRisk"><option value="">Any</option>${opt('minRisk', '40', '40 or more')}${opt('minRisk', '70', '70 or more')}</select></label>
         <label>Sort <select class="field" name="sort"><option value="">Newest</option>${opt('sort', 'risk', 'Highest risk')}</select></label><button class="btn main sm">Search</button></form>
         <p class="count">${r.total} accounts</p>` +
-        table(['Name', 'Type', 'Email', 'Verified', 'Status', 'Risk', 'Alerts', 'Reports', 'Registered from', 'Joined', ''], r.results.map(u => html`<tr>
-          <td>${u.name || raw('<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}</td><td>${u.role}</td><td>${u.email || ''}</td>
+        html`<p class="hint">Last IP: the last sign-in, or the sign-up address if they never signed in again. VPN and proxy are signals to weigh, not proof of fraud.</p>` +
+        table(['Name', 'Type', 'Email', 'Verified', 'Status', 'Risk', 'Alerts', 'Reports', 'Last IP', 'Joined', ''], r.results.map(u => html`<tr>
+          <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td>${u.email || ''}</td>
           <td>${[u.emailVerified && 'Email', u.phoneVerified && 'Phone'].filter(Boolean).join(', ') || 'No'}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
-          <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td><code>${u.registration_ip || ''}</code></td><td>${date(u.created_at)}</td>
+          <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td class="lastip">${u.lastIp ? raw(html`<code>${u.lastIp}</code><div class="ipchks">${ipCheckChips(u.lastIpCheck)}</div>`) : raw('<span class="muted">None</span>')}</td><td>${date(u.created_at)}</td>
           <td><button type="button" class="btn line sm" data-acct="${u.id}">Open</button></td></tr>`)) +
         pager(r.total, r.page, r.pageSize, 'accounts', q);
       $('#uf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams(); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('accounts', n); });
@@ -1142,7 +1162,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <td>${a.role === 'super_admin' ? 'All' : a.permissions.join(', ') || 'None'}</td><td>${a.mfa_enabled_at ? 'Set up' : 'Not yet'}</td><td>${a.last_login_at ? dateTime(a.last_login_at) : 'Never'}</td><td>${a.status}</td>
           <td class="ractions">${a.id === admin.id ? raw('<span class="muted">You</span>') : raw(html`${a.role === 'admin' ? raw(html`<button type="button" class="btn line sm" data-perm="${a.id}" data-has="${a.permissions.join(',')}">Permissions</button>`) : ''}
             <button type="button" class="btn line sm" data-astatus="${a.id}:${a.status === 'active' ? 'suspended' : 'active'}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
-            <button type="button" class="btn line sm" data-mfa="${a.id}">Reset two-step</button>`)}</td></tr>`));
+            <button type="button" class="btn line sm" data-mfa="${a.id}">Reset two-step</button>
+            <button type="button" class="btn line sm danger-line" data-adel="${a.id}" data-name="${name(a)}">Delete</button>`)}</td></tr>`));
       const permChecks = has => perms.map(p => html`<label class="check"><input type="checkbox" name="perm" value="${p}" ${has.includes(p) ? raw('checked') : ''}> ${p}</label>`).join('');
       $('#new-admin').addEventListener('click', () => openDlg(html`<form novalidate><h2>Add administrator</h2><p class="sub">There is no public admin sign-up. They will set up two-step verification the first time they sign in, from an approved network.</p>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="n-first">First name</label><input class="field" id="n-first" name="firstName"></div><div class="fieldwrap"><label class="lab" for="n-last">Last name</label><input class="field" id="n-last" name="lastName"></div></div>
@@ -1156,6 +1177,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         '[data-perm]': b => openDlg(html`<form novalidate><h2>Permissions</h2>${raw(permChecks(b.dataset.has.split(',')))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`,
           async f => { await api.put(`/api/admin/admins/${b.dataset.perm}/permissions`, { permissions: $$('input[name=perm]:checked', f).map(i => i.value) }); toast('Permissions saved.'); route(); }),
         '[data-astatus]': b => { const [id, status] = b.dataset.astatus.split(':'); reasonDlg(status === 'suspended' ? 'Suspend administrator' : 'Reactivate administrator', 'Reason', async reason => { await api.post(`/api/admin/admins/${id}/status`, { status, reason }); route(); }); },
+        '[data-adel]': b => deleteDlg(`Delete administrator ${b.dataset.name}?`,
+          'They are signed out at once and can never sign in again. Their permissions and email are removed. Their name stays in the audit log so it still shows who did what. You cannot delete yourself or the last Super Admin.',
+          async reason => { await api.post(`/api/admin/admins/${b.dataset.adel}/delete`, { reason, confirm: 'DELETE' }); toast('Administrator deleted.'); route(); }),
         '[data-mfa]': b => { if (confirm('Reset two-step verification? They will be signed out and must set it up again.')) act(b, async () => { await api.post(`/api/admin/admins/${b.dataset.mfa}/reset-mfa`); toast('Two-step verification reset.'); route(); }); },
       });
     },
@@ -1426,7 +1450,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>
       <p>${a.role === 'caregiver' ? raw(html`<a href="${site(`/caregiver.html?id=${a.id}`)}" target="_blank" rel="noopener">Open public profile</a>`) : ''}</p>
       <div class="ractions">${available.map(k => raw(html`<button type="button" class="btn ${k === 'restore' ? 'main' : 'line'} sm" data-action="${k}">${ACTIONS[k][0]}</button>`))}
-        ${can('fraud.review') ? raw('<button type="button" class="btn line sm" id="a-analyze">Recompute risk</button>') : ''}</div>
+        ${can('fraud.review') ? raw('<button type="button" class="btn line sm" id="a-analyze">Recompute risk</button>') : ''}
+        <button type="button" class="btn line sm danger-line" id="a-delete">${a.state === 'deleting' ? 'Finish deleting' : 'Delete account'}</button></div>
+      ${a.state === 'deleting' ? raw('<p class="note">A deletion of this account started but did not finish in every project. The account is blocked. Press Finish deleting to complete it.</p>') : ''}
 
       <h3>Fraud alerts</h3>${raw(table(['Raised', 'Type', 'Severity', 'Status', 'Signals'], d.alerts.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.kind.replaceAll('_', ' ')}</td><td>${raw(sevBadge(x.severity))}</td><td>${x.status}</td><td class="small">${(x.details.fired || []).join(', ')}</td></tr>`)))}
       <h3>IP history</h3><p class="hint">Location is approximate. VPN and shared-address flags are signals to weigh, not proof.</p>
@@ -1442,6 +1468,13 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></div>`;
     if (!dlg.open) dlg.showModal();
     $$('[data-close]', dlg).forEach(b => (b.onclick = () => dlg.close()));
+    $('#a-delete', dlg)?.addEventListener('click', () => deleteDlg(`Delete ${who}?`,
+      `This permanently deletes the ${a.role === 'employer' ? 'employer account, its jobs and the applications to them' : 'job seeker account, its profile, resume and applications'}, their messages and saved items, in every project. It cannot be undone. The audit log and admin action records are kept, without their email or phone.`,
+      async reason => {
+        await api.post(`/api/admin/accounts/${a.id}/delete`, { reason, confirm: 'DELETE' });
+        toast('Account deleted.');
+        if (location.hash.startsWith('#accounts') || location.hash.startsWith('#fraud')) route();
+      }));
     $('#a-analyze', dlg)?.addEventListener('click', e => act(e.currentTarget, async () => { const r = await api.post(`/api/admin/accounts/${a.id}/analyze`); toast(`Risk score: ${r.score}`); accountDlg(a.id); }));
     CJB.onSubmit($('#a-note', dlg), async f => { await api.post(`/api/admin/accounts/${a.id}/notes`, { body: f.elements.body.value.trim() }); accountDlg(a.id); });
     $$('[data-action]', dlg).forEach(b => (b.onclick = () => {

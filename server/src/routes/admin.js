@@ -24,7 +24,7 @@ import { sendFile } from './files.js';
 import { FACTORS } from '../services/matching.js';
 import { displayName } from '../services/present.js';
 import { memberNames, notifyMatchingCaregivers } from '../services/jobs.js';
-import { ACCOUNT_ACTIONS, performAccountAction } from '../services/accounts.js';
+import { ACCOUNT_ACTIONS, performAccountAction, deleteMemberAccount } from '../services/accounts.js';
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { lookupIp } from '../services/ipintel.js';
@@ -225,7 +225,7 @@ async function memberDetails(rows) {
 r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
   const { pageSize, offset, page } = paging(req.query, 100);
   const params = [];
-  const where = ["a.state='active'"];
+  const where = ["a.state IN ('active','deleting')"];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
   if (['caregiver', 'employer'].includes(req.query.role)) add('a.role = ?', req.query.role);
   if (['active', 'suspended', 'banned'].includes(req.query.status)) add('a.status = ?', req.query.status);
@@ -235,23 +235,42 @@ r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
   const total = (await A.one(`SELECT count(*)::int AS n FROM accounts a WHERE ${where.join(' AND ')}`, params)).n;
   params.push(pageSize, offset);
   const rows = await A.many(
-    `SELECT a.id, a.role, a.status, a.risk_score, a.verification_required, host(a.registration_ip) AS registration_ip,
+    `SELECT a.id, a.role, a.state, a.status, a.risk_score, a.verification_required, host(a.registration_ip) AS registration_ip,
             a.created_at, a.last_login_at, host(a.last_login_ip) AS last_login_ip, a.is_sample,
             (SELECT count(*)::int FROM reports rp WHERE rp.reported_account_id=a.id AND rp.status IN ('open','reviewing')) AS open_reports,
             (SELECT count(*)::int FROM fraud_alerts f WHERE f.account_id=a.id AND f.status IN ('open','acknowledged')) AS open_alerts
        FROM accounts a WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
-  const det = await memberDetails(rows);
+  const [det, ipChecks] = await Promise.all([memberDetails(rows), lastIpChecks(rows)]);
   res.json({
     total, page, pageSize,
     results: rows.map(x => {
       const d = det.get(x.id);
+      const lastIp = x.last_login_ip || x.registration_ip || null;
       return {
         ...x, name: d ? (d.org_name || `${d.first_name} ${d.last_name}`) : null, email: d?.email ?? null, phone: d?.phone ?? null,
         emailVerified: !!d?.email_verified_at, phoneVerified: !!d?.phone_verified_at, projectReachable: !!d,
+        lastIp, lastIpCheck: lastIp ? ipChecks.get(lastIp) || null : null,
       };
     }),
   });
 });
+
+/**
+ * VPN / proxy indicators for each account's last IP (the last sign-in, else the registration IP), from the IP
+ * intelligence cache. IPs not checked yet are looked up now (at most 25 a page; results are cached). Indicators only:
+ * a VPN or a shared IP is not proof of fraud.
+ */
+async function lastIpChecks(rows) {
+  const ips = [...new Set(rows.map(x => x.last_login_ip || x.registration_ip).filter(Boolean))];
+  const out = new Map();
+  if (!ips.length) return out;
+  const known = await A.many('SELECT host(ip) AS ip, is_vpn, is_proxy, is_tor, is_datacenter, provider, fetched_at FROM ip_intel WHERE ip = ANY($1::inet[])', [ips]).catch(() => []);
+  const put = r => out.set(r.ip, { vpn: r.is_vpn, proxy: r.is_proxy, tor: r.is_tor, datacenter: r.is_datacenter, provider: r.provider, checkedAt: r.fetched_at });
+  known.forEach(put);
+  const missing = ips.filter(ip => !out.has(ip)).slice(0, 25);
+  await Promise.all(missing.map(async ip => { const r = await lookupIp(ip).catch(() => null); if (r) put({ ...r, ip }); }));
+  return out;
+}
 
 r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
   if (!UUID.test(req.params.id)) throw notFound('Account not found.');
@@ -290,6 +309,19 @@ r.post('/accounts/:id/actions', requirePermission('users.manage'), async (req, r
   const out = await performAccountAction(req.admin.id, req.params.id, b.action, b.reason);
   await audit(req, `admin.account_${b.action}`, 'account', req.params.id, { reason: b.reason, actionId: out.actionId });
   await securityEvent(req, `account_${b.action}`, { accountId: req.params.id, adminId: req.admin.id, meta: { reason: b.reason } });
+  res.json({ ok: true });
+});
+
+/** Delete a member account and its personal data in every project (services/accounts.js deleteMemberAccount). */
+r.post('/accounts/:id/delete', requirePermission('users.manage'), async (req, res) => {
+  const b = parse(z.object({
+    reason: zReqText(500, 'Give a reason. It is kept in the audit log.'),
+    confirm: z.literal('DELETE', { message: 'Type DELETE to confirm.' }),
+  }), req.body);
+  if (!UUID.test(req.params.id)) throw notFound('Account not found.');
+  const out = await deleteMemberAccount(req.admin.id, req.params.id, b.reason);
+  await audit(req, 'admin.account_delete', 'account', req.params.id, { reason: b.reason, role: out.role, actionId: out.actionId });
+  await securityEvent(req, 'account_deleted', { accountId: req.params.id, adminId: req.admin.id, meta: { reason: b.reason } });
   res.json({ ok: true });
 });
 
@@ -756,7 +788,7 @@ r.get('/admins', async (_req, res) => {
   const rows = await A.many(
     `SELECT u.id, u.role, u.first_name, u.last_name, u.email, u.status, u.mfa_enabled_at, u.last_login_at, u.created_at,
             coalesce(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions
-       FROM admin_users u LEFT JOIN admin_permissions p ON p.admin_id=u.id GROUP BY u.id ORDER BY u.created_at`);
+       FROM admin_users u LEFT JOIN admin_permissions p ON p.admin_id=u.id WHERE u.status <> 'deleted' GROUP BY u.id ORDER BY u.created_at`);
   res.json({ results: rows, availablePermissions: ADMIN_PERMISSIONS });
 });
 
@@ -799,6 +831,35 @@ r.post('/admins/:id/status', async (req, res) => {
   await A.query('UPDATE admin_users SET status=$2, status_reason=$3 WHERE id=$1', [u.id, b.status, b.reason]);
   if (b.status !== 'active') await revokeAdminSessions(u.id);
   await audit(req, 'super.admin_status', 'admin', u.id, b);
+  res.json({ ok: true });
+});
+
+/**
+ * Delete an administrator: sign-in, sessions, authenticator, permissions and email are removed at once. The row stays
+ * (status 'deleted', name kept) so the audit log still says who did what. Not yourself, and never the last Super Admin.
+ */
+r.post('/admins/:id/delete', async (req, res) => {
+  const b = parse(z.object({
+    reason: zReqText(300, 'Give a reason. It is kept in the audit log.'),
+    confirm: z.literal('DELETE', { message: 'Type DELETE to confirm.' }),
+  }), req.body);
+  if (req.params.id === req.admin.id) throw badRequest("You can't delete your own administrator account.");
+  const u = UUID.test(req.params.id) ? await A.one("SELECT id, role, email FROM admin_users WHERE id=$1 AND status <> 'deleted'", [req.params.id]) : null;
+  if (!u) throw notFound('Administrator not found.');
+  await A.tx(async c => {
+    if (u.role === 'super_admin') {
+      const others = (await c.query("SELECT count(*)::int AS n FROM admin_users WHERE role='super_admin' AND status='active' AND id<>$1", [u.id])).rows[0].n;
+      if (!others) throw badRequest('This is the last active Super Admin. Make another Super Admin first.');
+    }
+    await c.query(`UPDATE admin_users SET status='deleted', status_reason=$2, deleted_at=now(), deleted_by=$3,
+                     email='deleted-' || id::text || '@deleted.invalid', password_hash='!', mfa_secret=NULL, mfa_enabled_at=NULL WHERE id=$1`,
+      [u.id, b.reason, req.admin.id]);
+    await c.query('DELETE FROM admin_permissions WHERE admin_id=$1', [u.id]);
+  });
+  await revokeAdminSessions(u.id);
+  const hint = u.email.replace(/^(.).*(@.*)$/, '$1***$2');
+  await audit(req, 'super.admin_delete', 'admin', u.id, { reason: b.reason, role: u.role, email: hint });
+  await securityEvent(req, 'admin_deleted', { adminId: req.admin.id, meta: { deletedAdmin: u.id, role: u.role } });
   res.json({ ok: true });
 });
 

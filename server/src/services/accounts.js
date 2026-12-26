@@ -164,11 +164,65 @@ export async function performAccountAction(adminId, accountId, action, reason) {
   return { actionId: act.id, role: acc.role };
 }
 
+// ---------------------------------------------------------------- Deleting a member account
+/**
+ * Delete a member's account and personal data in every project. A transaction can't span four databases, so the
+ * steps are safe to repeat and run in this order:
+ *  1. the deletion is recorded (account_actions) and the registry marks the account 'deleting';
+ *  2. the user's own project: banned and signed out at once, so the account can't be used while the rest runs;
+ *  3. their data in the other projects: applications, invitations, interviews, saved items, reviews, blocks and the
+ *     conversations they took part in (Employer project), saved jobs that point at an employer's jobs (Job Seeker
+ *     project), and their user id on site traffic (Website project, kept without it);
+ *  4. the user row in their own project (its own tables go with it: profile, sessions, jobs, notifications...);
+ *  5. the registry keeps the account as 'deleted' with no email or phone, so the audit log and admin actions still
+ *     point at it, and the email can be used for a new account.
+ * If a step fails, the account stays 'deleting' (it can't be used) and pressing Delete again finishes the job.
+ */
+export async function deleteMemberAccount(adminId, accountId, reason) {
+  const acc = await db.admin.one("SELECT id, role, state FROM accounts WHERE id=$1 AND state IN ('active','deleting')", [accountId]).catch(() => { throw unavailable(); });
+  if (!acc) throw notFound('Account not found.');
+  const act = await db.admin.one("INSERT INTO account_actions (account_id, admin_id, action, reason) VALUES ($1,$2,'delete',$3) RETURNING id", [acc.id, adminId, reason]);
+  await db.admin.query("UPDATE accounts SET state='deleting', updated_at=now() WHERE id=$1", [acc.id]);
+  const own = userDb(acc.role);
+  try {
+    await own.query("UPDATE users SET status='banned', status_reason='Account being deleted', updated_at=now() WHERE id=$1", [acc.id]);
+    await own.query('UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [acc.id]);
+    await db.employer.tx(async c => {
+      const conv = (await c.query('SELECT conversation_id FROM conversation_participants WHERE user_id=$1', [acc.id])).rows.map(r => r.conversation_id);
+      if (conv.length) await c.query('DELETE FROM conversations WHERE id = ANY($1::uuid[])', [conv]);
+      await c.query('DELETE FROM blocks WHERE blocker_id=$1 OR blocked_id=$1', [acc.id]);
+      await c.query('DELETE FROM reviews WHERE reviewer_id=$1 OR subject_id=$1', [acc.id]);
+      if (acc.role === 'caregiver') {
+        for (const t of ['applications', 'invitations', 'interviews', 'match_scores', 'saved_caregivers']) await c.query(`DELETE FROM ${t} WHERE caregiver_id=$1`, [acc.id]);
+      }
+    });
+    if (acc.role === 'employer') {
+      const jobs = (await db.employer.many('SELECT id FROM jobs WHERE employer_id=$1', [acc.id])).map(r => r.id);
+      if (jobs.length) await db.jobseeker.query('DELETE FROM saved_jobs WHERE job_id = ANY($1::uuid[])', [jobs]);
+    }
+    await db.website.query('UPDATE site_events SET user_id=NULL WHERE user_id=$1', [acc.id]);
+    await own.tx(async c => {
+      await c.query("DELETE FROM outbox WHERE delivered_at IS NULL AND payload->>'accountId' = $1", [acc.id]);
+      await c.query('DELETE FROM users WHERE id=$1', [acc.id]);
+    });
+  } catch (e) {
+    await db.admin.query("UPDATE account_actions SET result='failed', error=$2, completed_at=now() WHERE id=$1", [act.id, String(e.message).slice(0, 300)]).catch(() => {});
+    console.error('[accounts] delete did not finish:', e.message);
+    throw new HttpError(502, 'The account could not be deleted everywhere yet. It is blocked from use; press Delete again to finish.');
+  }
+  await db.admin.tx(async c => {
+    await c.query(`UPDATE accounts SET state='deleted', deleted_at=now(), email_hash='deleted:' || id::text, phone_hash=NULL,
+                     status='banned', status_reason='Deleted by an administrator', updated_at=now() WHERE id=$1`, [acc.id]);
+    await c.query("UPDATE account_actions SET result='done', completed_at=now() WHERE id=$1", [act.id]);
+  });
+  return { actionId: act.id, role: acc.role };
+}
+
 /** Actions left pending (the server stopped mid-way, or the registry update failed): finish or fail them. */
 export async function reconcileActions() {
   const rows = await db.admin.many(
     `SELECT x.id, x.account_id, x.action, x.reason, x.created_at, a.role FROM account_actions x JOIN accounts a ON a.id=x.account_id
-      WHERE x.result='pending' AND x.created_at < now() - interval '2 minutes' ORDER BY x.id LIMIT 100`);
+      WHERE x.result='pending' AND x.action <> 'delete' AND x.created_at < now() - interval '2 minutes' ORDER BY x.id LIMIT 100`);
   let finished = 0, failed = 0;
   for (const r of rows) {
     const u = await userDb(r.role).one(

@@ -344,3 +344,16 @@ body.adm-login .muted,body.adm-login .hint{color:var(--ad-muted)}
 .bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 10px;padding:10px 14px;border:1px solid var(--line,#2a3350);border-radius:12px}
 .bulk-bar .check{display:flex;align-items:center;gap:8px;margin:0}
 td.pick{width:34px}td.pick input,.bulk-bar input{width:18px;height:18px;accent-color:#FF6B1A;cursor:pointer}
+
+/* Last IP with its VPN / proxy check (Accounts) */
+td.lastip code{white-space:nowrap}
+.ipchks{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.ipchk{display:inline-block;border-radius:99px;padding:1px 8px;font:600 11px/18px var(--ad-font);white-space:nowrap;background:#262a34;color:#c9ccd6}
+.ipchk.yes{background:#3d1717;color:#ff9a8f}
+.ipchk.no{background:#12342a;color:#6be0b3}
+.ipchk.unk{background:#262a34;color:#9ca0ad}
+/* Permanent delete buttons */
+.btn.danger-line{border-color:#7a2a24;color:#ff9a8f}
+.btn.danger-line:hover{background:#3d1717;border-color:#ff9a8f}
+.btn.main.danger{background:#c9372c;border-color:#c9372c;color:#fff}
+.btn.main.danger:hover{background:#a82d24}
