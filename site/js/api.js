@@ -568,11 +568,78 @@
   /** Gear icon for the Account settings buttons. */
   const GEAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
 
+  // ---------- Alarm: a new invitation (job seeker) or a new application (employer) ----------
+  // While someone is signed in, every page asks for new notifications every 30 seconds (only while the tab is
+  // visible, and right away when it becomes visible again). A new invitation or application rings: a pop-up with a
+  // short chime, the count in the tab title, and a desktop notification when the person has allowed those.
+  const ALARM_TYPES = new Set(['invitation.new', 'application.new']);
+  function startAlarms(u) {
+    const KEY = `cjb_alarm_seen_${u.id}`, bare = () => document.title.replace(/^\(\d+\) /, '');
+    let seen = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')), first = !localStorage.getItem(KEY), ringing = 0, timer;
+    const remember = () => localStorage.setItem(KEY, JSON.stringify([...seen].slice(-200)));
+    const chime = () => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [[880, 0], [1320, 0.16]].forEach(([f, t]) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+          g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+          g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.45);
+          o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.5);
+        });
+        setTimeout(() => ctx.close(), 1200);
+      } catch { /* sound is optional */ }
+    };
+    const box = () => $('#alarm-box') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'alarm-box', className: 'alarm-box' }));
+    const popup = n => {
+      const el = document.createElement('div');
+      el.className = 'alarm'; el.setAttribute('role', 'alert');
+      const icon = n.type === 'application.new' ? '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>' : '<path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/>';
+      el.innerHTML = html`<span class="alarm-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${raw(icon)}</svg></span><div class="alarm-text"><b>${n.title}</b>${n.body ? raw(html`<span>${n.body}</span>`) : ''}
+        <div class="alarm-actions"><a class="btn main sm" href="${n.link || '/dashboard#notifications'}">Open</a>${'Notification' in window && Notification.permission === 'default' ? raw('<button type="button" class="linkish" data-desk>Turn on desktop alerts</button>') : ''}</div></div>
+        <button type="button" class="alarm-x" aria-label="Close">&times;</button>`;
+      const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 300); };
+      el.querySelector('.alarm-x').onclick = close;
+      el.querySelector('a').addEventListener('click', () => api.post('/api/notifications/read', { ids: [n.id] }).catch(() => {}));
+      el.querySelector('[data-desk]')?.addEventListener('click', e => { Notification.requestPermission().then(() => e.target.remove()); });
+      box().prepend(el);
+      setTimeout(close, 20000);
+    };
+    const desktop = n => {
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+      try {
+        const d = new Notification(n.title, { body: n.body || '', icon: '/favicon-64.png', tag: `cjb-${n.id}` });
+        d.onclick = () => { window.focus(); location.href = n.link || '/dashboard#notifications'; d.close(); };
+      } catch { /* not allowed here */ }
+    };
+    async function poll() {
+      if (document.hidden) return;
+      let r;
+      try { r = await api.get('/api/notifications?unread=true&pageSize=10'); } catch { return; }
+      const fresh = r.results.filter(n => ALARM_TYPES.has(n.type) && !seen.has(n.id));
+      fresh.forEach(n => seen.add(n.id));
+      if (first) { first = false; remember(); return; }   // first visit on this device: no ring for older items
+      if (fresh.length) {
+        remember();
+        ringing += fresh.length;
+        document.title = `(${ringing}) ${bare()}`;
+        chime();
+        fresh.slice(0, 3).reverse().forEach(n => { popup(n); desktop(n); });
+        document.dispatchEvent(new CustomEvent('cjb:notification', { detail: fresh }));
+      }
+    }
+    const loop = () => { clearTimeout(timer); timer = setTimeout(async () => { await poll(); loop(); }, 30000); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { ringing = 0; document.title = bare(); poll(); } });
+    poll(); loop();
+  }
+
   // ---------- Header: show the account state on every page ----------
   async function header() {
     const nav = $('.top .nav'); const bar = $('.plain .bar .alt');
     const u = await me();
     if (!u) return;
+    if (['caregiver', 'employer'].includes(u.role)) startAlarms(u);
     const login = nav && $('a.tab[href="/login"]', nav);
     const join = nav && $('a.btn[href="/register"]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }

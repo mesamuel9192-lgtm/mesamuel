@@ -133,6 +133,8 @@
     refreshCounts();
     setInterval(refreshCounts, 30000);
   }
+  // A new invitation or application rang (js/api.js): update the menu counts, and the open list if it is that one.
+  document.addEventListener('cjb:notification', () => { refreshCounts(); if (/^#(notifications|invitations|applications)/.test(location.hash)) route(); });
   async function refreshCounts() {
     try {
       const c = await api.get('/api/notifications/unread-count');
