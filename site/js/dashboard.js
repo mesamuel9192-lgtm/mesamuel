@@ -718,7 +718,7 @@
     <p class="tile-price"><b>${pay(j.pay)}</b></p>${raw(matchWhy(j.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const cgTile = (c, extra = '') => html`<article class="tile" id="r-${c.id}" data-id="${c.id}">
     <a class="tile-img person" href="/caregiver?id=${c.id}" tabindex="-1" aria-hidden="true">${c.photoUrl ? raw(html`<img src="${c.photoUrl}" alt="" loading="lazy">`) : raw(html`<span class="initial">${c.name[0]}</span>`)}${raw(fitBadge(c.match))}</a>
-    <div class="tile-body"><div class="tile-top"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${c.verified?.email && c.verified?.phone ? raw('<span class="tick" title="Email and phone verified">Verified</span>') : ''}</div>
+    <div class="tile-body"><div class="tile-top"><h3><a href="/caregiver?id=${c.id}">${c.name}</a></h3>${c.verified?.account ? raw(html`<span class="tick" title="${c.verified.phone ? 'Email and phone verified' : 'Email verified'}">Verified</span>`) : ''}</div>
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta">${c.experienceYears} yrs experience${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.location ? ` · ${c.location.city}` : ''}</p>
     ${c.availability ? raw(html`<p class="meta">${shortSchedule(c.availability)}${c.availability.tz ? ` (${c.availability.tz.split('/').pop().replace(/_/g, ' ')} time)` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}

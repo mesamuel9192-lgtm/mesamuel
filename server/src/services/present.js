@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { companyDomain } from './companyLogo.js';
 import { htmlToText } from '../lib/text.js';
 /**
@@ -40,7 +41,8 @@ export function caregiverCard(r) {
     // ZIP centre only: never the caregiver's own point.
     mapPoint: r.public_lat != null ? { lat: r.public_lat, lng: r.public_lng, approximate: true } : null,
     distanceMiles: round1(r.distance_miles),
-    verified: { email: !!r.email_verified_at, phone: !!r.phone_verified_at },
+    // account: verified by the site's current rule (email, and phone too once phone codes are on).
+    verified: { email: !!r.email_verified_at, phone: !!r.phone_verified_at, account: !!r.email_verified_at && (!!r.phone_verified_at || !config.phoneCodes) },
     rating: r.review_count ? { average: r.rating, count: r.review_count } : null,
   };
 }
