@@ -682,6 +682,11 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 .pin.hi{background:#16A879;color:#fff}
 .pin.lo{color:#71717a}
 .pin.dot{width:16px;height:16px;padding:0;background:#2453D6;border:3px solid #fff}
+.you-pin{position:absolute;left:0;top:0;transform:translate(-8px,-49px);display:block;width:39px;height:52px;z-index:10;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));pointer-events:auto}
+.you-pin svg,.you-key svg{display:block}
+.you-pin svg{width:39px;height:52px}
+.you-key{display:inline-block;width:14px;height:19px}
+.you-key svg{width:14px;height:19px}
 .pin:hover,.pin.active{background:#2453D6;color:#fff;transform:translate(-50%,-50%) scale(1.12);z-index:5}
 .map-legend{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px;color:var(--soft);margin:10px 0 0}
 .map-legend>span{display:inline-flex;align-items:center;gap:6px}

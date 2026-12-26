@@ -356,7 +356,10 @@
       return { p, lat: p.lat + off * Math.sin(ang), lng: p.lng + off * Math.cos(ang) };
     });
   }
-  const legendHtml = '<div class="map-legend" aria-hidden="true"><span><span class="pin hi">90%</span>Strong fit (75%+)</span><span><span class="pin mid">60%</span>Good fit (50-74%)</span><span><span class="pin lo">30%</span>Partial fit</span><span class="muted">Pins show approximate areas, never addresses.</span></div>';
+  const legendHtml = () => `<div class="map-legend" aria-hidden="true"><span><span class="pin hi">90%</span>Strong fit (75%+)</span><span><span class="pin mid">60%</span>Good fit (50-74%)</span><span><span class="pin lo">30%</span>Partial fit</span><span><span class="you-key">${flagSvg}</span>Your location</span><span class="muted">Pins show approximate areas, never addresses.</span></div>`;
+  // The centre of a distance search ("your location"): a flag whose pole foot is the exact point.
+  const flagSvg = '<svg class="you-flag" viewBox="0 0 24 32" width="24" height="32" aria-hidden="true"><path d="M5 30V3" stroke="#1f2937" stroke-width="2.4" stroke-linecap="round"/><path d="M6 3h14l-4 5 4 5H6z" fill="#E5484D" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><circle cx="5" cy="30" r="2" fill="#1f2937" stroke="#fff" stroke-width="1"/></svg>';
+  const flagHtml = origin => `<span class="you-pin" title="${esc('Your location' + (origin.label ? ': ' + origin.label : ''))}">${flagSvg}</span>`;
 
   /** Like Google Maps: Ctrl (or Cmd) + mouse wheel zooms the map where the pointer is; the wheel alone scrolls the
    *  page and shows a short hint. Keyboard: click the map, then + / - to zoom and the arrow keys to move. */
@@ -409,6 +412,7 @@
         if (origin) {
           circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#2453D6', weight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04 }).addTo(map);
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
+          L.marker([origin.lat, origin.lng], { icon: L.divIcon({ className: 'pin-wrap', html: flagHtml(origin), iconSize: [0, 0] }), keyboard: false, zIndexOffset: 10000 }).addTo(layer);
         }
         const placed = spread(points);
         // A search with a centre shows the whole area searched (the circle, fitted above); the pins are inside it.
@@ -451,6 +455,8 @@
         if (origin) {
           const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#2453D6', strokeWeight: 1.5, fillColor: '#2453D6', fillOpacity: 0.04, clickable: false });
           shapes.push(c); map.fitBounds(c.getBounds(), 10);
+          const you = new Tag(new maps.LatLng(origin.lat, origin.lng), flagHtml(origin), () => {});
+          you.div.style.zIndex = '2000'; you.setMap(map); shapes.push(you);
         }
         const placed = spread(points);
         if (placed.length && !origin) {
@@ -469,7 +475,7 @@
 
   /** A map in el. Returns at once; show() draws as soon as the map is ready. */
   function makeMap(el, { legend = false } = {}) {
-    if (legend) el.insertAdjacentHTML('afterend', legendHtml);
+    if (legend) el.insertAdjacentHTML('afterend', legendHtml());
     let last = null, impl = null;
     const ready = siteMeta().then(async meta => {
       const key = meta?.map?.googleMapsKey;
