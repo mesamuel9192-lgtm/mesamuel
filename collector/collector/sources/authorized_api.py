@@ -147,13 +147,16 @@ def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
     return FetchResult(jobs=list(jobs.values()), complete=complete, requests=requests, notes=notes)
 
 
-APIS = ("jooble", "usajobs", "onjob", "yubhub")
+APIS = ("jooble", "usajobs", "onjob", "yubhub", "bandana")
 
 
 def fetch(source: dict, client, *, ctx) -> FetchResult:
     name = source["identifier"]
     if name == "usajobs":
         return fetch_usajobs(source, client, ctx=ctx)
+    if name == "bandana":
+        from . import bandana   # Bandana jobs through agent-data, with Bandana's approval
+        return bandana.fetch(source, client, ctx=ctx)
     if name in ("onjob", "yubhub"):
         from . import open_feeds   # free feeds whose publishers allow republishing (no key)
         return (open_feeds.fetch_onjob if name == "onjob" else open_feeds.fetch_yubhub)(source, client, ctx=ctx)

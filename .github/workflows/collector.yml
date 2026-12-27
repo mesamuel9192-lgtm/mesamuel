@@ -5,6 +5,7 @@
 #   JOOBLE_API_KEY             optional: the licensed Jooble search API
 #   USAJOBS_API_KEY            optional: the USAJOBS Search API (federal jobs)
 #   USAJOBS_EMAIL              optional: the email the USAJOBS key was issued to (sent as the User-Agent, as USAJOBS asks)
+#   AGENT_DATA_API_KEY         optional: agent-data.dev key for Bandana jobs (free plan; at most 30 calls a day)
 name: Job collector
 
 on:
@@ -44,6 +45,7 @@ jobs:
           JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+          AGENT_DATA_API_KEY: ${{ secrets.AGENT_DATA_API_KEY }}
           APP_URL: https://skiledjob.com
         run: |
           if [ -z "$EMPLOYER_MIGRATION_DB_URL" ] || [ -z "$WEBSITE_MIGRATION_DB_URL" ]; then

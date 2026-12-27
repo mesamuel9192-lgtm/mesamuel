@@ -24,7 +24,7 @@ export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
-export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub', 'bandana'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
 
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 
@@ -102,6 +102,7 @@ const sourceSchema = z.object({
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
   if (b.kind === 'authorized_api' && id === 'usajobs' && !(b.config.keywords || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
+  if (b.kind === 'authorized_api' && id === 'bandana' && !(b.config.areas || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Bandana needs at least one search area (north, south, east, west).' });
   if (b.kind === 'authorized_api' && id === 'jooble' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
   if (b.enabled && !b.termsNote) ctx.addIssue({ code: 'custom', path: ['termsNote'], message: 'Say why collecting from this source is permitted (public job board API, licence or written permission).' });
 });

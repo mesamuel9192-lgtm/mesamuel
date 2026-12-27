@@ -238,6 +238,31 @@ class JobRepository:
         return self.db.execute("SELECT id, content_hash, status, verification_status FROM jobs WHERE source_id=%s AND external_identifier=%s",
                                (source_id, external_id)).fetchone()
 
+    def known_external(self, source_id: int, ids: list[str]) -> dict:
+        """Which of a search's ids are already saved (as a listing or a duplicate) or were skipped before, so a
+        metered API is not asked about them again."""
+        saved = {r["external_identifier"] for r in self.db.execute(
+            "SELECT external_identifier FROM jobs WHERE source_id=%s AND external_identifier = ANY(%s)", (source_id, ids)).fetchall()}
+        dup = {r["external_identifier"] for r in self.db.execute(
+            "SELECT external_identifier FROM job_duplicates WHERE source_id=%s AND external_identifier = ANY(%s)", (source_id, ids)).fetchall()}
+        skipped = {r["external_identifier"] for r in self.db.execute(
+            "SELECT external_identifier FROM collection_skipped WHERE source_id=%s AND external_identifier = ANY(%s)", (source_id, ids)).fetchall()}
+        return {"saved": saved, "skipped": skipped | dup}
+
+    def touch_seen(self, source_id: int, ids: list[str]) -> int:
+        """Saved listings that the source still shows: seen again, so they don't expire as stale."""
+        if not ids:
+            return 0
+        return self.db.execute(
+            """UPDATE jobs SET last_seen_at=now() WHERE source_id=%s AND external_identifier = ANY(%s)
+                 AND status IN ('published','pending_approval')""", (source_id, ids)).rowcount
+
+    def skip_external(self, source_id: int, external_id: str, reason: str | None) -> None:
+        self.db.execute(
+            """INSERT INTO collection_skipped (source_id, external_identifier, reason) VALUES (%s,%s,%s)
+               ON CONFLICT (source_id, external_identifier) DO UPDATE SET reason=EXCLUDED.reason, skipped_at=now()""",
+            (source_id, external_id, (reason or "")[:200]))
+
     def by_url(self, url: str, *, exclude_source: int) -> dict | None:
         """Another source's listing with the same original URL (normalized)."""
         n = normalize_url(url)
