@@ -171,7 +171,7 @@
       return `<line class="${k % 5 ? 'clk-tick' : 'clk-tick big'}" x1="${f(c * r1)}" y1="${f(s2 * r1)}" x2="${f(c * 95)}" y2="${f(s2 * 95)}"/>`;
     }).join('');
     const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
-    const RI = 75, size = 23;                         // icon ring radius and icon box size, in the 200-unit dial
+    const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
     box.classList.add('clock');
     box.style.setProperty('--planet-t', '14s');
     box.innerHTML = `<svg class="clk-face" viewBox="-100 -100 200 200" aria-hidden="true"><defs>

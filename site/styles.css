@@ -1701,3 +1701,24 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear.clock .gear-planet{filter:drop-shadow(0 2px 3px #0005)}
 .gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#fff}
 @media(max-width:860px){.hero-photo .gear{--g:min(80vw,48vh)}}
+/* Clock: half the size, in the top-right corner; the job icons keep their size */
+.hero-photo .gear{--g:min(25vh,15.5vw);top:clamp(90px,12vh,120px);right:max(2.5vw,18px);margin-top:0}
+.hero-path{--glass-w:calc(min(50vh,31vw) + 2 * max(3vw,20px))}
+.gear.clock .gear-mark span{inset:8%}
+.gear.clock .gear-mark span svg{width:calc(min(50vh,31vw) * .044);height:calc(min(50vh,31vw) * .044)}
+.gear.clock .gear-hub{width:calc(var(--g) * .34);height:calc(var(--g) * .34)}
+.gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .3)!important}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .14)!important}
+.gear.clock .gear-hub .gear-name{font-size:calc(var(--g) * .052)}
+.gear.clock .clk-tick{stroke-width:1.1}.gear.clock .clk-tick.big{stroke-width:2.4}
+/* The poem, where the clock was: one line per phrase, centred in the soft panel */
+.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:54%;bottom:auto;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:.15em;font:italic 500 clamp(26px,2.5vw,46px)/1.25 Georgia,"Times New Roman",serif;letter-spacing:.01em;color:#fff7ea;text-shadow:0 2px 18px rgb(0 0 0/.55)}
+.hero-path-note span{display:block}
+.hero-path-note span:last-child{color:#ffd9a8}
+@media(max-width:860px){.hero-photo .gear{--g:min(56vw,34vh);top:96px;right:auto;left:50%;margin-left:calc(var(--g) / -2)}.gear.clock .gear-mark span svg{width:calc(min(80vw,48vh) * .044);height:calc(min(80vw,48vh) * .044)}.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:auto;bottom:78px;transform:none;font-size:24px}}
+/* Clock: show each small wheel fully; the icon sits right on its wheel (no golden disc over it) */
+.gear.clock .gear-mark span{inset:8%;background:transparent;box-shadow:none}
+.gear.clock .gear-mark span svg{stroke:#3a1d05;stroke-width:2.4;filter:drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff)}
+.gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#ffffffd9;box-shadow:0 3px 10px #0004}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#E85A8A;filter:none}
+@media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{bottom:128px}}
