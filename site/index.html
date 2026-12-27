@@ -18,7 +18,7 @@
 <meta name="description" content="Explore local job opportunities across the United States: restaurants, warehouses, retail, cleaning, transportation, hospitality and more.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="images/logo-road.webp?v=1" as="image"><link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=1799750000">
+<link rel="stylesheet" href="styles.css?v=1799760000">
 </head>
 <body>
 <header class="top"><a class="logo" href="/" aria-label="SkiledJob home"><img class="mark" src="images/logo-road.webp?v=1" alt="" width="70" height="44"><span class="logo-txt" aria-hidden="true"><span class="wm">Skiled<span>Job</span></span><span class="logo-tag">Don’t fear the road you cannot see</span></span></a>
@@ -29,7 +29,7 @@
 <p class="hero2-count" id="hero-count" aria-live="polite">Add your ZIP code, or use your location, to see open jobs near you.</p>
 <form class="qp" id="qp" action="/search" method="get" role="search" aria-label="Find jobs">
 <input type="hidden" name="type" value="jobs"><input type="hidden" name="special" value="1"><input type="hidden" name="jobCategory" disabled><input type="hidden" name="lat" disabled><input type="hidden" name="lng" disabled>
-<div class="qp-f qp-what"><label for="qp-what">I want a</label><div class="qp-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="qp-what" name="q" list="qp-cats" maxlength="80" placeholder="warehouse, cashier, cook..." autocomplete="off"><span class="qp-suffix" aria-hidden="true">job</span></div><datalist id="qp-cats"></datalist></div>
+<div class="qp-f qp-what"><label for="qp-what">I want a</label><div class="qp-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="qp-what" name="q" maxlength="80" placeholder="warehouse, cashier, cook..." autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qp-list"><span class="qp-suffix" aria-hidden="true">job</span></div><div class="qp-list" id="qp-list" role="listbox" aria-label="Job suggestions" hidden></div></div>
 <div class="qp-f qp-where"><label for="qp-zip">near</label><div class="qp-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.6 7-12a7 7 0 1 0-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg><input id="qp-zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" autocomplete="postal-code" aria-describedby="qp-geo-msg"><button type="button" class="qp-geo" id="qp-geo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg><span>Use my location</span></button></div></div>
 <div class="qp-f qp-when"><label for="qp-when">posted</label><div class="qp-box"><select id="qp-when" name="postedWithin"><option value="">any time</option><option value="7">this week</option><option value="1">today</option></select></div></div>
 <button class="btn main qp-go">Find Jobs</button>
@@ -89,9 +89,9 @@
 <div class="foot-bottom"><nav aria-label="Legal and safety"><a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a><a href="/safety">Safety &amp; avoiding job scams</a></nav></div>
 </div></footer>
 <div class="toast" role="status" hidden></div>
-<script src="js/api.js?v=1799750000"></script>
-<script src="script.js?v=1799750000"></script><script src="js/category-about.js?v=2"></script><script src="js/categories.js?v=40"></script>
-<script src="js/home.js?v=1799750000"></script>
+<script src="js/api.js?v=1799760000"></script>
+<script src="script.js?v=1799760000"></script><script src="js/category-about.js?v=2"></script><script src="js/categories.js?v=40"></script>
+<script src="js/home.js?v=1799760000"></script>
 <script src="js/motion.js?v=4"></script>
 </body>
 </html>

@@ -113,10 +113,56 @@
 
   // Quick picker: a category name (or its first word: "warehouse") searches that category; anything else is a keyword.
   let cats = [];
-  api.shared('/api/job-categories').then(({ results }) => {
-    cats = results;
-    $('#qp-cats').innerHTML = results.map(c => html`<option value="${c.name}"></option>`).join('');
-  }).catch(() => {});
+  api.shared('/api/job-categories').then(({ results }) => { cats = results; if (document.activeElement === whatIn) suggest(); }).catch(() => {});
+
+  // Suggestions under "I want a": the categories when the box is empty; matching categories and job titles while typing.
+  const list = $('#qp-list');
+  let opts = [], active = -1;
+  const words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const hits = (text, v) => words(text).some(w => w.startsWith(v)) || text.toLowerCase().includes(v);
+  function suggest() {
+    const v = whatIn.value.trim().toLowerCase();
+    if (!cats.length) return close();
+    let groups;
+    if (!v) groups = [{ h: 'Job categories', items: cats.map(c => ({ value: c.name, label: c.name })) }];
+    else {
+      const cs = cats.filter(c => hits(c.name, v)).slice(0, 4).map(c => ({ value: c.name, label: c.name, note: 'Category' }));
+      const seen = new Set();
+      const ts = cats.flatMap(c => (c.jobTypes || []).map(t => ({ t, c })))
+        .filter(({ t }) => hits(t.title, v) && !seen.has(t.title.toLowerCase()) && seen.add(t.title.toLowerCase()))
+        .sort((a, b) => (b.t.title.toLowerCase().startsWith(v) - a.t.title.toLowerCase().startsWith(v)) || a.t.title.length - b.t.title.length)
+        .slice(0, 6).map(({ t, c }) => ({ value: t.search || t.title, label: t.title, note: c.name }));
+      groups = [{ h: 'Categories', items: cs }, { h: 'Job titles', items: ts }].filter(g => g.items.length);
+    }
+    opts = groups.flatMap(g => g.items);
+    if (!opts.length) return close();
+    let i = 0;
+    list.innerHTML = groups.map(g => html`<div class="qp-grp" role="group" aria-label="${g.h}"><p class="qp-grp-h" aria-hidden="true">${g.h}</p>${g.items.map(o => raw(html`<div class="qp-opt" role="option" id="qp-o${i++}" aria-selected="false"><span>${o.label}</span>${o.note ? raw(html`<small>${o.note}</small>`) : ''}</div>`))}</div>`).join('');
+    active = -1;
+    list.hidden = false; whatIn.setAttribute('aria-expanded', 'true');
+  }
+  function close() { list.hidden = true; whatIn.setAttribute('aria-expanded', 'false'); whatIn.removeAttribute('aria-activedescendant'); active = -1; }
+  function move(to) {
+    const els = $$('.qp-opt', list); if (!els.length) return;
+    active = (to + els.length) % els.length;
+    els.forEach((el, k) => el.setAttribute('aria-selected', String(k === active)));
+    whatIn.setAttribute('aria-activedescendant', els[active].id);
+    els[active].scrollIntoView({ block: 'nearest' });
+  }
+  function pick(k) { whatIn.value = opts[k].value; close(); zipIn.focus(); }
+  whatIn.addEventListener('focus', suggest);
+  whatIn.addEventListener('input', suggest);
+  whatIn.addEventListener('blur', () => setTimeout(close, 120));
+  whatIn.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (list.hidden) suggest();
+      move(e.key === 'ArrowDown' ? active + 1 : (active < 0 ? -1 : active - 1));
+    } else if (e.key === 'Enter' && !list.hidden && active >= 0) { e.preventDefault(); pick(active); }
+    else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); close(); }
+  });
+  list.addEventListener('mousedown', e => e.preventDefault());   // keep the focus in the box
+  list.addEventListener('click', e => { const o = e.target.closest('.qp-opt'); if (o) pick(Number(o.id.slice(4))); });
   /** Leave empty or replaced fields out of the search address for this submit only. */
   const skip = (...els) => { els.forEach(el => { el.disabled = true; }); setTimeout(() => els.forEach(el => { el.disabled = false; }), 0); };
   form.addEventListener('submit', () => {
