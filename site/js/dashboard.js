@@ -780,6 +780,7 @@
           <div class="stat"><b>${s.qualified}</b><span>Qualified referrals</span></div>
           ${P.enabled || d.rewards.length ? raw(html`<div class="stat"><b>${s.points.approved.toLocaleString('en-US')}</b><span>Points approved${s.points.pending ? ` · ${s.points.pending.toLocaleString('en-US')} waiting` : ''}</span></div>`) : ''}
         </div>
+        <section class="card form-card" id="ref-board"><h3>Leaderboard</h3><p class="loading">Loading...</p></section>
         <h3 class="list-head">Friends who joined</h3>` +
         (d.referrals.length ? html`<div class="table-wrap"><table class="table ref-table"><thead><tr><th scope="col">Friend</th><th scope="col">Invited</th><th scope="col">Signed up</th><th scope="col">Status</th><th scope="col">Progress</th><th scope="col">Latest activity</th></tr></thead><tbody>
           ${d.referrals.map(r => raw(html`<tr><td>${r.name}</td><td>${r.invitedAt ? date(r.invitedAt) : '—'}</td><td>${date(r.registeredAt)}</td><td><span class="badge ${r.status === 'qualified' ? 'ok' : ''}">${STATUS_TXT[r.status]}</span></td><td>${raw(steps(r))}</td><td>${ACTIVITY[r.latestActivity] || ''} · ${ago(r.latestAt)}</td></tr>`))}</tbody></table></div>`
@@ -791,6 +792,15 @@
       const copy = async (text, done) => {
         try { await navigator.clipboard.writeText(text); toast(done); } catch { const el = $('#ref-url'); el.select(); toast('Press Ctrl+C (or Cmd+C) to copy.'); }
       };
+      const board = async () => {
+        const b = await api.get('/api/caregiver/referrals/leaderboard'), box = $('#ref-board'); if (!box) return;
+        box.innerHTML = html`<h3>Leaderboard</h3><p class="hint">Members with the most qualified referrals. Only people who choose to appear are listed, by first name and last initial.</p>
+          ${b.top.length ? raw(html`<ol class="board">${b.top.map(x => raw(html`<li class="${x.you ? 'you' : ''}"><span class="b-place">${x.place}</span><span class="b-name">${x.name}${x.you ? ' (you)' : ''}</span><b>${x.qualified}</b></li>`))}</ol>`) : raw('<p class="muted">Nobody is listed yet.</p>')}
+          <p class="meta">${b.me.qualified ? `You have ${b.me.qualified} qualified ${b.me.qualified === 1 ? 'referral' : 'referrals'}${b.showMe && b.me.place ? `, place ${b.me.place}` : ''}.` : 'Your qualified referrals will count here.'}</p>
+          <label class="check"><input type="checkbox" id="board-me" ${b.showMe ? raw('checked') : ''}> Show my name on the leaderboard</label>`;
+        $('#board-me').addEventListener('change', async e => { try { await api.put('/api/caregiver/referrals/leaderboard', { show: e.target.checked }); toast(e.target.checked ? 'You are on the leaderboard.' : 'Your name is hidden.'); board(); } catch (err) { toast(err.message); } });
+      };
+      board().catch(() => $('#ref-board')?.remove());
       wire(main, {
         '[data-copy]': b => copy(b.dataset.copy === 'msg' ? msg : d.link, b.dataset.copy === 'msg' ? 'Invitation message copied.' : 'Link copied.'),
         '[data-native]': () => navigator.share({ title: 'Join me on SkiledJob', text: msg, url: d.link }).catch(() => {}),

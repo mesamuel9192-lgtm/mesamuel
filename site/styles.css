@@ -2260,3 +2260,11 @@ main.sfull.s-list .show-on-map{display:none}
 .intro-offer p{margin:0 0 6px;color:var(--soft)}
 .intro-offer ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
 .intro-slot:empty{display:none}.intro-slot{margin-top:24px}
+.share-btn{display:inline-flex;gap:8px;align-items:center;margin-top:12px;width:100%}
+.share-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+#share-dialog .ref-share{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#share-dialog .ref-copy{display:flex;gap:8px}
+.board{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:4px}
+.board li{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#f7f7f9}
+.board li.you{background:var(--acc-soft,#E8F3EA);font-weight:700}
+.b-place{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;font-weight:800;font-size:13px}

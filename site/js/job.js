@@ -123,6 +123,7 @@
         <div class="side-actions">${raw(action)}</div>
         ${isCaregiver ? raw(html`<div class="side-links"><button type="button" class="linkish" id="save-btn" aria-pressed="${job.saved}">${job.saved ? 'Saved' : 'Save job'}</button>
           ${verified && !ext ? raw('<button type="button" class="linkish" id="msg-btn">Message employer</button>') : ''}</div>`) : ''}
+        <button type="button" class="btn line sm share-btn" id="share-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg> Share this job</button>
         ${user && user.id !== job.employer.id ? raw('<button type="button" class="linkish report" id="report-btn">Report this job</button>') : ''}
       </aside></div>`;
 
@@ -139,6 +140,7 @@
     if ($('#apply-btn') && params.get('apply') === '1') { history.replaceState(null, '', `/job?id=${encodeURIComponent(id)}`); startApply(); }
     $('#msg-btn')?.addEventListener('click', () => openDialog($('#msg-dialog')));
     $('#report-btn')?.addEventListener('click', () => openDialog($('#report-dialog')));
+    $('#share-btn')?.addEventListener('click', () => shareJob(job, isCaregiver));
     $('#save-btn')?.addEventListener('click', async e => {
       const b = e.currentTarget, on = b.getAttribute('aria-pressed') !== 'true';
       try {
@@ -160,4 +162,28 @@
     f.reset(); toast('Thanks. Our team will review this job.');
   });
   load().then(j => (job = j));
+
+  /** Share a job with a friend. A job seeker's link carries their referral code, so a friend who joins counts for them. */
+  async function shareJob(job, isCaregiver) {
+    let url = `${location.origin}/job?id=${encodeURIComponent(job.id)}`;
+    if (isCaregiver) { try { const r = await api.get('/api/caregiver/referrals'); url += `&ref=${encodeURIComponent(r.code)}`; } catch { /* share without a code */ } }
+    const text = `${job.title}${job.employer?.name ? ` at ${job.employer.name}` : ''}${job.location ? ` in ${job.location.city}, ${job.location.state}` : ''} on SkiledJob`;
+    const enc = encodeURIComponent;
+    const links = [
+      ['WhatsApp', `https://wa.me/?text=${enc(`${text}: ${url}`)}`], ['Text message', `sms:?&body=${enc(`${text}: ${url}`)}`],
+      ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`], ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}`],
+      ['Email', `mailto:?subject=${enc(job.title)}&body=${enc(`I saw this job and thought of you:\n\n${text}\n${url}`)}`],
+    ];
+    let d = document.getElementById('share-dialog');
+    if (!d) { d = document.createElement('dialog'); d.id = 'share-dialog'; d.className = 'dlg'; document.body.append(d); }
+    d.innerHTML = html`<h2>Share this job</h2><p class="muted">${text}</p>
+      <div class="ref-copy"><input class="field" id="share-url" value="${url}" readonly aria-label="Link to this job"><button type="button" class="btn main" id="share-copy">Copy link</button></div>
+      ${isCaregiver ? raw('<p class="hint">Your link includes your referral code: a friend who joins with it shows up under Invite friends in your dashboard.</p>') : ''}
+      <div class="ref-share">${links.map(([l, u]) => raw(html`<a class="btn line sm" href="${u}" ${/^(sms|mailto):/.test(u) ? '' : raw('target="_blank" rel="noopener"')}>${l}</a>`))}${navigator.share ? raw('<button type="button" class="btn line sm" id="share-more">More…</button>') : ''}</div>
+      <div class="dlg-actions"><button type="button" class="btn line" id="share-close">Close</button></div>`;
+    d.showModal();
+    d.querySelector('#share-close').onclick = () => d.close();
+    d.querySelector('#share-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch { d.querySelector('#share-url').select(); toast('Press Ctrl+C (or Cmd+C) to copy.'); } };
+    d.querySelector('#share-more')?.addEventListener('click', () => navigator.share({ title: job.title, text, url }).catch(() => {}));
+  }
 })();
