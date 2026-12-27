@@ -1,5 +1,5 @@
 /* Change the site's colours here. */
-:root{color-scheme:light;--green:#2E6B3F;--green-dark:#22522F;--butter:#ffffff;--butter-dark:#DCEFE0;--cream:#f7f7fb;--ink:#1d1b2e;--soft:#5e5c70;--link:#2A6139;--line:#e3e2ec;--markin:var(--green);--accent:#E85A8A;--accent-dark:#D6457A;--accent-ink:#A8325E;--accent-soft:#FDEBF2;--on-accent:#2A0A18;--brand-or:#E2557F;--primary-soft:#E8F3EA;--night:#13281C;--head:"Alegreya Sans","Gill Sans",Calibri,sans-serif;--body:"Hanken Grotesk","Segoe UI",Arial,sans-serif}
+:root{color-scheme:light;--green:#2E6B3F;--green-dark:#22522F;--butter:#ffffff;--butter-dark:#DCEFE0;--cream:#F4F2EA;--ink:#1C231E;--soft:#596058;--link:#2A6139;--line:#E4E1D6;--markin:var(--green);--accent:#D98B3A;--accent-dark:#BF7228;--accent-ink:#8A4A14;--accent-soft:#FBEFE1;--on-accent:#2A1600;--brand-or:#D98B3A;--primary-soft:#E8F3EA;--night:#13281C;--head:"Alegreya Sans","Gill Sans",Calibri,sans-serif;--body:"Hanken Grotesk","Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.5 var(--body);overflow-x:clip}
@@ -615,7 +615,7 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
    Account pages (dashboard): light theme, #2E6B3F primary, #16A879 for good matches.
    Recommendations: photo cards on the left, map with "fit %" tags on the right.
    =================================================================== */
-.acct{--green:#2E6B3F;--green-dark:#22522F;--butter:#fff;--butter-dark:#f2f1ff;--cream:#f7f7f9;--link:#2E6B3F;--line:#ebebeb;--ink:#222;--soft:#6a6a6a;
+.acct{--green:#2E6B3F;--green-dark:#22522F;--butter:#fff;--butter-dark:#f2f1ff;--cream:#F4F2EA;--link:#2E6B3F;--line:#E6E2D8;--ink:#222;--soft:#6a6a6a;
   --acc:#2E6B3F;--acc-d:#22522F;--acc-soft:#E8F3EA;--ok:#16A879;--ok-d:#11875f;--ok-soft:#e6f6ef;background:#fff}
 .acct .top{position:sticky;top:0;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);color:var(--ink);border-bottom:1px solid var(--line)}
 .acct .top .logo{color:var(--acc)}
@@ -703,7 +703,7 @@ label .opt,.lab .opt{all:unset;font-weight:400;color:var(--soft)}
 @media(max-width:1060px){.acct .nav{border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.15)}}
 
 /* ===================================================================
-   Site colours: #2E6B3F (primary blue), #E85A8A (orange accent), #13281C (navy)
+   Site colours: #2E6B3F (primary blue), #D98B3A (orange accent), #13281C (navy)
    =================================================================== */
 .btn.sun{background:var(--accent);color:var(--on-accent)}.btn.sun:hover{background:var(--accent-dark)}
 .btn.main{background:var(--green);color:#fff}
@@ -1044,13 +1044,13 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 /* ===================================================================
    Job seeker: Find jobs (map-first job board), layouts and colour themes
    =================================================================== */
-.pin.brief{width:38px;height:38px;padding:0;display:grid;place-items:center;transform:translate(-50%,-100%);background:var(--accent,#E85A8A);color:#fff;border:3px solid #fff;border-radius:50% 50% 50% 4px;rotate:-45deg;box-shadow:0 4px 12px rgba(15,27,61,.3)}
+.pin.brief{width:38px;height:38px;padding:0;display:grid;place-items:center;transform:translate(-50%,-100%);background:var(--accent,#D98B3A);color:#fff;border:3px solid #fff;border-radius:50% 50% 50% 4px;rotate:-45deg;box-shadow:0 4px 12px rgba(15,27,61,.3)}
 .pin.brief svg{width:18px;height:18px;rotate:45deg;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pin.brief:hover,.pin.brief.on{background:#13281C;z-index:5}
 .jb-hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 26px 20px;margin-bottom:14px;color:#13281C;
-  background:radial-gradient(circle at 92% 20%,rgb(36 83 214/.16),transparent 42%),radial-gradient(circle at 70% 120%,rgb(232 90 138/.16),transparent 40%),linear-gradient(135deg,#f3f8ff,#e8f1ff)}
+  background:radial-gradient(circle at 92% 20%,rgb(36 83 214/.16),transparent 42%),radial-gradient(circle at 70% 120%,rgb(217 139 58/.16),transparent 40%),linear-gradient(135deg,#f3f8ff,#e8f1ff)}
 .jb-hero .kicker{margin:0 0 6px;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
-.jb-hero h2{font-size:clamp(28px,3vw,42px);color:#13281C}.jb-hero h2 span{color:var(--accent-ink,#A8325E)}
+.jb-hero h2{font-size:clamp(28px,3vw,42px);color:#13281C}.jb-hero h2 span{color:var(--accent-ink,#8A4A14)}
 .jb-hero .muted{margin:8px 0 0;max-width:46em}
 .jb-search{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;margin-top:18px;padding:8px;background:#fff;border-radius:16px;box-shadow:0 6px 22px rgba(15,27,61,.10)}
 .jb-search .field{border-color:transparent;background:#f5f7fb;min-height:48px}.jb-search input.field{grid-column:1/-1}
@@ -1079,9 +1079,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--green)}
 .jb-pop b{display:block;font-size:16px;color:#13281C}
 .jb-pop-ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:#2E6B3F;color:#fff}
 .jb-pop-ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.jb-pop-co{display:block;color:#5e5c70}
+.jb-pop-co{display:block;color:#596058}
 .jb-pop-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin:6px 0 8px}.jb-pop-meta i{font-style:normal;font-weight:700}
-.jb-pop .btn.sun{min-height:36px;padding:4px 16px;background:var(--accent,#E85A8A);color:var(--on-accent,#2A0A18)}
+.jb-pop .btn.sun{min-height:36px;padding:4px 16px;background:var(--accent,#D98B3A);color:var(--on-accent,#2A1600)}
 @media(max-width:860px){.jb-search{grid-template-columns:1fr 1fr}.jb-search .field:first-of-type{grid-column:1/-1}.jb-row{grid-template-columns:40px minmax(0,1fr)}.jb-row .ractions{grid-column:1/-1;justify-content:flex-start}.jb-hero{padding:20px 16px 16px}}
 
 /* Colour themes for the job seeker's account (Change the look). Classic is the default above. */
@@ -1115,7 +1115,7 @@ body.acct[data-theme=forest] #verify-banner{background:#0f3a2d}
 /* Home rewrite: hero search, workers photos, Care Jobs section */
 .hero-search{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:8px;max-width:760px;margin-top:24px;padding:8px;background:#fff;border-radius:18px;box-shadow:0 18px 40px rgb(0 0 0/.25)}
 .hs-field{display:flex;flex-direction:column;justify-content:center;padding:4px 14px;border-radius:12px;background:#f3f5fa}
-.hs-field label{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#5e5c70}
+.hs-field label{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#596058}
 .hs-field input{border:0;background:transparent;padding:2px 0 4px;font-size:17px;color:#13281C;outline:none;min-width:0}
 .hs-field:focus-within{outline:3px solid #2f8ad0;outline-offset:1px}
 .hero-search .btn{min-height:56px;padding-inline:30px;font-size:17px}
@@ -1263,10 +1263,10 @@ body:not(.acct) :is(.toc,.map,.detail-side){top:84px}
 .gear-planet{position:absolute;inset:0;width:100%;height:100%}
 .gear-planet path{fill:rgb(25 36 80/.85);stroke:rgb(255 255 255/.7);stroke-width:.6;stroke-linejoin:round;transition:fill .2s}
 .gear-mark span{position:absolute;inset:22%;display:grid;place-items:center;border-radius:50%;background:#fff;box-shadow:0 4px 12px rgb(0 0 0/.35);transition:background .2s,scale .2s}
-.gear-mark span svg{width:62%;height:62%;fill:none;stroke:var(--accent,#E85A8A);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.gear-mark:hover span,.gear-mark:focus-visible span{background:var(--accent,#E85A8A);scale:1.12}
+.gear-mark span svg{width:62%;height:62%;fill:none;stroke:var(--accent,#D98B3A);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.gear-mark:hover span,.gear-mark:focus-visible span{background:var(--accent,#D98B3A);scale:1.12}
 .gear-mark:hover span svg,.gear-mark:focus-visible span svg{stroke:#fff}
-.gear-mark:hover .gear-planet path,.gear-mark:focus-visible .gear-planet path{fill:rgb(232 90 138/.55)}
+.gear-mark:hover .gear-planet path,.gear-mark:focus-visible .gear-planet path{fill:rgb(217 139 58/.55)}
 .gear-mark:focus-visible{outline:none}.gear-mark:focus-visible span{outline:3px solid #fff;outline-offset:2px}
 .gear:hover :is(.gear-turn,.gear-turn-back),.gear:focus-within :is(.gear-turn,.gear-turn-back){animation-play-state:paused}
 .gear-hub{position:absolute;left:50%;top:50%;width:calc(var(--g) * .3);height:calc(var(--g) * .3);transform:translate(-50%,-50%);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:8px;pointer-events:none}
@@ -1368,7 +1368,7 @@ img.rv.in{scale:1}
 @media(max-width:560px){.ab-grid{grid-template-columns:1fr}}
 
 /* ===== Modern theme (clean type, calm surfaces, soft cards); brand blue and orange unchanged ===== */
-:root{--head:"Outfit","Segoe UI",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,sans-serif;--line:#e6e8f0;--lift:0 2px 4px #13281C0d,0 20px 40px -20px #13281C40;--r-card:16px}
+:root{--head:"Outfit","Segoe UI",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,sans-serif;--line:#E4E1D6;--lift:0 2px 4px #13281C0d,0 20px 40px -20px #13281C40;--r-card:16px}
 body{font-size:16px;-webkit-font-smoothing:antialiased}
 h1,h2,h3{font-weight:700;letter-spacing:-.02em}
 .eyebrow,.kicker,.ab-eyebrow{display:block;font:600 12px/1.4 var(--body);text-transform:uppercase;letter-spacing:.18em;color:var(--accent-ink);margin:0 0 10px}
@@ -1412,7 +1412,7 @@ body:not(.acct) .burger{background:var(--primary-soft);color:var(--ink)}
 .gear-sun .sun-ring{fill:none;stroke:#ffffff26;stroke-width:1.2}
 .gear-sun .sun-hole{fill:#13281C;opacity:.45}
 .gear-sun{filter:drop-shadow(0 18px 30px #0008)}
-.gear-planet path{fill:url(#gear-orange);stroke:#D6457A;stroke-width:1;stroke-linejoin:round}
+.gear-planet path{fill:url(#gear-orange);stroke:#BF7228;stroke-width:1;stroke-linejoin:round}
 .gear-planet{filter:drop-shadow(0 6px 10px #0006)}
 .gear-mark span{inset:24%;background:#ffffff2e;box-shadow:inset 0 0 0 1.5px #ffffff59}
 .gear-mark span svg{stroke:#fff;stroke-width:2}
@@ -1677,12 +1677,12 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .clk-hand{transition:transform .3s cubic-bezier(.4,2.1,.6,1)}
 .clk-h line{stroke:#2B211A;stroke-width:5}
 .clk-m line{stroke:#2B211A;stroke-width:3.2}
-.clk-s line{stroke:#E85A8A;stroke-width:1.3}
-.clk-pin{fill:#E85A8A}
+.clk-s line{stroke:#D98B3A;stroke-width:1.3}
+.clk-pin{fill:#D98B3A}
 .gear.clock .gear-mark span{inset:10%;background:transparent;box-shadow:none;border-radius:50%;transition:background .2s,scale .2s}
 .gear.clock .gear-mark span svg{width:78%;height:78%;stroke:#4A3628;stroke-width:2}
 .gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#fff;box-shadow:0 4px 12px #0003;scale:1.12}
-.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#E85A8A}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#D98B3A}
 .gear.clock .gear-hub{width:calc(var(--g) * .44);height:calc(var(--g) * .44);background:#000;box-shadow:0 6px 18px #0005,inset 0 0 0 2px #B8955A;z-index:2}
 .gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .34)!important}
 .gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .16)!important}
@@ -1720,7 +1720,7 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear.clock .gear-mark span{inset:8%;background:transparent;box-shadow:none}
 .gear.clock .gear-mark span svg{stroke:#3a1d05;stroke-width:2.4;filter:drop-shadow(0 0 1.2px #fff) drop-shadow(0 0 1.2px #fff)}
 .gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#ffffffd9;box-shadow:0 3px 10px #0004}
-.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#E85A8A;filter:none}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#D98B3A;filter:none}
 @media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{bottom:128px}}
 /* Clockwork gears inside the clock face */
 .clk-gear path{fill:#D2AA62;stroke:#7d5d22;stroke-width:.7;stroke-linejoin:round}
@@ -1877,7 +1877,7 @@ body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:b
 /* Home: the job board's special points (replace the description paragraph) */
 .hero.cover.hero-video.hero-path .hero-in > .hero-points{display:grid;grid-template-columns:repeat(2,max-content);gap:8px 26px;list-style:none;padding:0;margin:2px 0 0}
 .hero-points li{display:flex;align-items:center;gap:9px;font:600 clamp(13px,.95vw,16px)/1.3 var(--body);color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.65)}
-.hero-points svg{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;background:#E85A8A;stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 2px 8px rgb(0 0 0/.3)}
+.hero-points svg{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;background:#D98B3A;stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 2px 8px rgb(0 0 0/.3)}
 @media(max-width:1180px){.hero.cover.hero-video.hero-path .hero-in > .hero-points{grid-template-columns:1fr}}
 @media(max-width:860px){.hero-points li{font-size:14px}}
 /* One smooth shade across the whole hero (left side for the text, bottom for "Show more"): no hard edge */
