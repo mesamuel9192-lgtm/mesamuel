@@ -124,6 +124,8 @@ r.get('/jobs/:id', membersOnly, async (req, res) => {
   if (!row || (!open && !isOwner && !['paused', 'filled', 'expired'].includes(row.status))) throw notFound('Job not found.');
   const job = isOwner ? ownJob(row) : jobCard(row, { full: true });
   job.acceptingApplications = !!open;
+  // Count the view for the employer's analytics (a member other than the employer, once a day, jobs posted here only).
+  if (!isOwner && req.user && (row.application_type || 'internal') === 'internal') em.query('INSERT INTO job_views (job_id, viewer_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [row.id, req.user.id]).catch(() => {});
   // External listings are applied to on the employer's own site, never through SkiledJob.
   job.appliesHere = row.application_type === 'internal';
   // The employer's questions are shown to signed-in job seekers who can apply (and to the employer).

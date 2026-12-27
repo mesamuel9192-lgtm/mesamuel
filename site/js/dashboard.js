@@ -28,20 +28,23 @@
     post: '<path d="M12 5v14M5 12h14"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
     refer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
+    overview: '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7.5 14h2M11 14h2M14.5 14h2M7.5 17.5h2M11 17.5h2"/>',
+    analytics: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     subscription: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   };
   const navIcon = k => `<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.recommended}</svg>`;
 
   const SECTIONS = {
     caregiver: [
-      ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
+      ['overview', 'Overview'], ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
       ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
-      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['refer', 'Invite friends'], ['settings', 'Account settings'],
+      ['interviews', 'Interviews'], ['calendar', 'Calendar'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['refer', 'Invite friends'], ['settings', 'Account settings'],
     ],
     employer: [
-      ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
-      ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['applications', 'Applications'],
-      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['saved', 'Saved candidates'],
+      ['overview', 'Overview'], ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
+      ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['applications', 'Applications'], ['analytics', 'Hiring analytics'],
+      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['calendar', 'Calendar'], ['saved', 'Saved candidates'],
       ['notifications', 'Notifications'], ['alerts', 'Candidate alerts'], ['reminders', 'Reminders'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
     ],
   };
@@ -330,21 +333,7 @@
         ${i.details ? raw(html`<p>${i.details}</p>`) : ''}
         ${i.proposedAt ? raw(html`<p class="note">${isEmp ? 'The caregiver suggested' : 'You suggested'} ${dateTime(i.proposedAt)} instead.</p>`) : ''}
         <div class="ractions">${raw(isEmp ? empInterviewActions(i) : cgInterviewActions(i))}</div></article>`))}</div>` : empty(isEmp ? 'No interviews yet. Request one from an application.' : 'No interviews yet.'));
-      wire(main, {
-        '[data-iv-respond]': b => {
-          const [id, action] = b.dataset.ivRespond.split(':');
-          if (action === 'propose') return openDlg(html`<form novalidate><h2>Suggest another time</h2>${raw(field('proposedAt', 'New date and time', '<input class="field" id="f-proposedAt" name="proposedAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send</button></div></form>`,
-            async f => { if (!f.elements.proposedAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/respond`, { action, proposedAt: new Date(f.elements.proposedAt.value).toISOString() }); toast('Suggestion sent.'); route(); });
-          act(b, async () => { await api.post(`/api/interviews/${id}/respond`, { action }); toast(action === 'accept' ? 'Interview confirmed.' : 'Interview declined.'); route(); });
-        },
-        '[data-iv-update]': b => {
-          const [id, action] = b.dataset.ivUpdate.split(':');
-          if (action === 'reschedule') return openDlg(html`<form novalidate><h2>Reschedule</h2>${raw(field('scheduledAt', 'New date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Reschedule</button></div></form>`,
-            async f => { if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/update`, { action, scheduledAt: new Date(f.elements.scheduledAt.value).toISOString() }); toast('New time sent. The caregiver needs to confirm it.'); route(); });
-          if (action === 'cancel' && !confirm('Cancel this interview?')) return;
-          act(b, async () => { await api.post(`/api/interviews/${id}/update`, { action }); route(); });
-        },
-      });
+      wire(main, interviewHandlers());
     },
 
     async settings() {
@@ -381,6 +370,23 @@
     },
   };
 
+  /** Interview buttons (answer, suggest a time, reschedule, cancel), for the list and the calendar. */
+  const interviewHandlers = (after = route) => ({
+    '[data-iv-respond]': b => {
+      const [id, action] = b.dataset.ivRespond.split(':');
+      if (action === 'propose') return openDlg(html`<form novalidate><h2>Suggest another time</h2>${raw(field('proposedAt', 'New date and time', '<input class="field" id="f-proposedAt" name="proposedAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send</button></div></form>`,
+        async f => { if (!f.elements.proposedAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/respond`, { action, proposedAt: new Date(f.elements.proposedAt.value).toISOString() }); toast('Suggestion sent.'); after(); });
+      act(b, async () => { await api.post(`/api/interviews/${id}/respond`, { action }); toast(action === 'accept' ? 'Interview confirmed.' : 'Interview declined.'); after(); });
+    },
+    '[data-iv-update]': b => {
+      const [id, action] = b.dataset.ivUpdate.split(':');
+      if (action === 'reschedule') return openDlg(html`<form novalidate><h2>Reschedule</h2>${raw(field('scheduledAt', 'New date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Reschedule</button></div></form>`,
+        async f => { if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.'); await api.post(`/api/interviews/${id}/update`, { action, scheduledAt: new Date(f.elements.scheduledAt.value).toISOString() }); toast('New time sent. The caregiver needs to confirm it.'); after(); });
+      if (action === 'cancel' && !confirm('Cancel this interview?')) return;
+      act(b, async () => { await api.post(`/api/interviews/${id}/update`, { action }); after(); });
+    },
+  });
+
   function reportDlg(type, id) {
     openDlg(html`<form novalidate><h2>Report</h2>${raw(field('reason', 'Reason', select('reason', [['harassment', 'Harassment'], ['scam', 'Scam'], ['inappropriate', 'Inappropriate'], ['safety', 'Safety concern'], ['discrimination', 'Discrimination'], ['other', 'Something else']])))}${raw(field('details', 'What happened? (at least 10 characters)', textarea('details', '', 3, 2000)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send report</button></div></form>`,
       async f => { await api.post('/api/reports', { targetType: type, targetId: String(id), reason: f.elements.reason.value, details: f.elements.details.value.trim() }); toast('Thanks. Our team will review it.'); });
@@ -389,6 +395,300 @@
     : i.status === 'scheduled' ? html`<button type="button" class="btn line sm" data-iv-respond="${i.id}:propose">Ask to reschedule</button><button type="button" class="btn line sm" data-iv-respond="${i.id}:decline">Cancel</button>` : '');
   const empInterviewActions = i => (['cancelled', 'declined', 'completed'].includes(i.status) ? ''
     : html`${i.status === 'reschedule_requested' ? raw(html`<button type="button" class="btn main sm" data-iv-update="${i.id}:accept_proposal">Accept suggested time</button>`) : ''}<button type="button" class="btn line sm" data-iv-update="${i.id}:reschedule">Reschedule</button>${i.status === 'scheduled' ? raw(html`<button type="button" class="btn line sm" data-iv-update="${i.id}:complete">Mark completed</button>`) : ''}<button type="button" class="btn line sm" data-iv-update="${i.id}:cancel">Cancel</button>`);
+
+  // =====================================================================
+  // Overview (the account's home), interview calendar and hiring analytics
+  // =====================================================================
+  const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const startOfWeek = d => addDays(startOfDay(d), -startOfDay(d).getDay());            // weeks start on Sunday
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const fromYmd = s => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? new Date(`${s}T00:00:00`) : null);
+  const timeOf = d => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const LIVE_IV = ['requested', 'scheduled', 'reschedule_requested'];
+  const MODE_KEY = { phone: 'phone', video: 'video', in_person: 'inperson' };
+  const ivEvents = list => list.map(i => {
+    const start = new Date(i.scheduledAt);
+    return { ...i, start, end: new Date(start.getTime() + i.durationMinutes * 60000), off: !LIVE_IV.includes(i.status) && i.status !== 'completed' };
+  }).sort((a, b) => a.start - b.start);
+  const upcomingIv = evs => evs.filter(e => LIVE_IV.includes(e.status) && e.end > new Date());
+  const ivWho = i => (i.otherName ? `with ${i.otherName}` : '');
+
+  /** A small month calendar; days with interviews get a dot and open that day in the Calendar. */
+  function miniMonth(month, evs, { nav = true, selected = null } = {}) {
+    const first = new Date(month.getFullYear(), month.getMonth(), 1), from = startOfWeek(first), today = new Date();
+    const prev = new Date(first.getFullYear(), first.getMonth() - 1, 1), next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
+    const cells = Array.from({ length: 42 }, (_, k) => addDays(from, k));
+    const rows = cells[35].getMonth() !== first.getMonth() ? 5 : 6;
+    return html`<div class="mini-cal"><div class="mc-head"><b>${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</b>
+      ${nav ? raw(html`<span><a class="mc-nav" href="#calendar?view=month&date=${ymd(prev)}" aria-label="Previous month">‹</a><a class="mc-nav" href="#calendar?view=month&date=${ymd(next)}" aria-label="Next month">›</a></span>`) : ''}</div>
+      <div class="mc-grid" role="grid">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => raw(html`<span class="mc-dow" aria-hidden="true">${d}</span>`))}
+      ${cells.slice(0, rows * 7).map(d => {
+        const n = evs.filter(e => !e.off && sameDay(e.start, d)).length;
+        const cls = [d.getMonth() !== first.getMonth() ? 'out' : '', sameDay(d, today) ? 'today' : '', selected && sameDay(d, selected) ? 'sel' : '', n ? 'has' : ''].join(' ');
+        return raw(html`<a class="mc-day ${cls}" href="#calendar?view=day&date=${ymd(d)}" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}${n ? `, ${n} interview${n > 1 ? 's' : ''}` : ''}">${d.getDate()}</a>`);
+      })}</div></div>`;
+  }
+  const ivLine = e => html`<li><button type="button" class="iv-line ev-${MODE_KEY[e.mode]}" data-ev="${e.id}"><span class="iv-date"><b>${e.start.getDate()}</b>${e.start.toLocaleDateString(undefined, { month: 'short' })}</span>
+    <span class="iv-text"><b>${e.jobTitle}</b><small>${e.start.toLocaleDateString(undefined, { weekday: 'short' })} ${timeOf(e.start)} · ${MODE[e.mode]} ${ivWho(e)}</small></span>${raw(statusBadge(e.status))}</button></li>`;
+
+  /** Download an interview as a calendar file (.ics) for Google, Outlook or Apple calendars. */
+  function downloadIcs(i) {
+    const f = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const t = s => String(s || '').replace(/[\\;,]/g, m => `\\${m}`).replace(/\r?\n/g, '\\n');
+    const s = new Date(i.scheduledAt), e = new Date(s.getTime() + i.durationMinutes * 60000);
+    const where = i.mode === 'video' ? (i.meetingLink || 'Video call') : i.mode === 'phone' ? 'Phone call' : (i.locationText || 'In person');
+    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SkiledJob//Interviews//EN', 'BEGIN:VEVENT', `UID:${i.id}@skiledjob.com`, `DTSTAMP:${f(new Date())}`,
+      `DTSTART:${f(s)}`, `DTEND:${f(e)}`, `SUMMARY:${t(`Interview: ${i.jobTitle}${i.otherName ? ` with ${i.otherName}` : ''}`)}`, `LOCATION:${t(where)}`,
+      `DESCRIPTION:${t(i.details || '')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([body], { type: 'text/calendar' })), download: 'interview.ics' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /** One interview: details and the same actions as the Interviews list. */
+  function interviewEventDlg(i, after) {
+    const isEmp = user.role === 'employer';
+    const acts = isEmp ? empInterviewActions(i) : cgInterviewActions(i);
+    openDlg(html`<div class="ev-dlg"><h2>${i.jobTitle}</h2><p class="meta">${raw(statusBadge(i.status))} ${MODE[i.mode]} interview ${ivWho(i)}</p>
+      <dl class="ea-facts"><div><dt>When</dt><dd>${new Date(i.scheduledAt).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</dd></div>
+        <div><dt>How long</dt><dd>${i.durationMinutes} minutes</dd></div>
+        ${i.mode === 'video' && i.meetingLink ? raw(html`<div class="wide"><dt>Meeting link</dt><dd><a href="${i.meetingLink}" target="_blank" rel="noopener nofollow">Join the video call</a></dd></div>`) : ''}
+        ${i.mode === 'in_person' && i.locationText ? raw(html`<div class="wide"><dt>Where</dt><dd>${i.locationText}</dd></div>`) : ''}
+        ${i.details ? raw(html`<div class="wide"><dt>Details</dt><dd>${i.details}</dd></div>`) : ''}
+        ${i.proposedAt ? raw(html`<div class="wide"><dt>Suggested new time</dt><dd>${dateTime(i.proposedAt)}</dd></div>`) : ''}</dl>
+      <div class="ractions">${raw(acts)}</div>
+      <div class="dlg-actions"><button type="button" class="btn line" id="ev-ics">Add to my calendar</button>${isEmp && i.applicationId ? raw('<button type="button" class="btn line" id="ev-app">View application</button>') : ''}<button type="button" class="btn main" data-close>Close</button></div></div>`);
+    $('#ev-ics', dlg).onclick = () => downloadIcs(i);
+    const appBtn = $('#ev-app', dlg); if (appBtn) appBtn.onclick = () => { dlg.close(); employerApplicationDlg(i.applicationId, after); };
+    wire(dlg, interviewHandlers(() => { if (dlg.open) dlg.close(); after(); }));
+  }
+
+  /** Lay out a day's timed events side by side when they overlap. */
+  function lanes(evs) {
+    const out = [], ends = [];
+    for (const e of evs) {
+      let k = ends.findIndex(t => t <= e.start); if (k < 0) { k = ends.length; ends.push(0); }
+      ends[k] = e.end; out.push({ e, lane: k });
+    }
+    return out.map(o => ({ ...o, of: ends.length }));
+  }
+
+  const OVERVIEW_TILE = (label, value, sub, href, icon) => html`<a class="ov-tile" href="${href}"><span class="ov-ico">${raw(navIcon(icon))}</span><span class="ov-num">${value}</span><span class="ov-lab">${label}</span>${sub ? raw(html`<small>${sub}</small>`) : ''}</a>`;
+  const card = (title, body, more = '') => html`<section class="ov-card"><div class="ov-card-head"><h3>${title}</h3>${raw(more)}</div>${raw(body)}</section>`;
+
+  Object.assign(COMMON, {
+    async overview() {
+      return user.role === 'employer' ? employerOverview() : seekerOverview();
+    },
+
+    // ---------- Calendar: interviews by month, week or day ----------
+    async calendar(q) {
+      const { results } = await api.get('/api/interviews');
+      const view = ['month', 'week', 'day', 'list'].includes(q.get('view')) ? q.get('view') : (innerWidth < 700 ? 'list' : 'month');
+      const at = fromYmd(q.get('date')) || startOfDay(new Date());
+      const showOff = q.get('all') === '1';
+      const all = ivEvents(results), evs = all.filter(e => showOff || !e.off);
+      const link = (v, d, extra = {}) => '#calendar?' + new URLSearchParams({ view: v, date: ymd(d), ...(showOff ? { all: '1' } : {}), ...extra });
+      const step = { month: d => new Date(d.getFullYear(), d.getMonth() + 1, 1), week: d => addDays(d, 7), day: d => addDays(d, 1), list: d => new Date(d.getFullYear(), d.getMonth() + 1, 1) }[view];
+      const back = { month: d => new Date(d.getFullYear(), d.getMonth() - 1, 1), week: d => addDays(d, -7), day: d => addDays(d, -1), list: d => new Date(d.getFullYear(), d.getMonth() - 1, 1) }[view];
+      const wk = startOfWeek(at);
+      const title = view === 'day' ? at.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+        : view === 'week' ? `${wk.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${addDays(wk, 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`
+          : at.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      const chip = e => html`<button type="button" class="ev ev-${MODE_KEY[e.mode]} st-${e.status}" data-ev="${e.id}" title="${e.jobTitle} · ${timeOf(e.start)}"><b>${timeOf(e.start)}</b> ${e.otherName || e.jobTitle}</button>`;
+
+      let grid;
+      if (view === 'month') {
+        const first = new Date(at.getFullYear(), at.getMonth(), 1), from = startOfWeek(first);
+        const days = Array.from({ length: 42 }, (_, k) => addDays(from, k));
+        const rows = days[35].getMonth() !== first.getMonth() ? 5 : 6;
+        grid = html`<div class="cal-month" style="--rows:${rows}"><div class="cal-dows">${[0, 1, 2, 3, 4, 5, 6].map(k => raw(html`<span>${addDays(from, k).toLocaleDateString(undefined, { weekday: 'short' })}</span>`))}</div>
+          <div class="cal-cells">${days.slice(0, rows * 7).map(d => {
+            const mine = evs.filter(e => sameDay(e.start, d));
+            return raw(html`<div class="cal-cell ${d.getMonth() !== first.getMonth() ? 'out' : ''} ${sameDay(d, new Date()) ? 'today' : ''}"><a class="cal-dnum" href="${link('day', d)}" aria-label="${d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}">${d.getDate()}</a>
+              ${mine.slice(0, 3).map(e => raw(chip(e)))}${mine.length > 3 ? raw(html`<a class="ev-more" href="${link('day', d)}">+${mine.length - 3} more</a>`) : ''}</div>`);
+          })}</div></div>`;
+      } else if (view === 'list') {
+        const month = evs.filter(e => e.start.getMonth() === at.getMonth() && e.start.getFullYear() === at.getFullYear());
+        const byDay = [...new Set(month.map(e => ymd(e.start)))];
+        grid = byDay.length ? html`<div class="cal-list">${byDay.map(k => raw(html`<h4>${fromYmd(k).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</h4><ul class="iv-lines">${month.filter(e => ymd(e.start) === k).map(e => raw(ivLine(e)))}</ul>`))}</div>`
+          : empty('No interviews this month.');
+      } else {
+        const cols = view === 'week' ? Array.from({ length: 7 }, (_, k) => addDays(wk, k)) : [at];
+        const shown = evs.filter(e => cols.some(c => sameDay(c, e.start)));
+        const h0 = Math.min(8, ...shown.map(e => e.start.getHours())), h1 = Math.max(19, ...shown.map(e => e.end.getHours() + (e.end.getMinutes() ? 1 : 0)));
+        const HOUR = 52;
+        grid = html`<div class="cal-time ${view}" style="--cols:${cols.length};--hour:${HOUR}px"><div class="ct-head"><span></span>${cols.map(c => raw(html`<a href="${link('day', c)}" class="${sameDay(c, new Date()) ? 'today' : ''}"><small>${c.toLocaleDateString(undefined, { weekday: 'short' })}</small><b>${c.getDate()}</b></a>`))}</div>
+          <div class="ct-body" style="height:${(h1 - h0) * HOUR}px"><div class="ct-hours">${Array.from({ length: h1 - h0 }, (_, k) => raw(html`<span style="top:${k * HOUR}px">${new Date(2000, 0, 1, h0 + k).toLocaleTimeString(undefined, { hour: 'numeric' })}</span>`))}</div>
+          ${cols.map(c => raw(html`<div class="ct-col">${lanes(shown.filter(e => sameDay(c, e.start))).map(({ e, lane, of }) => {
+            const top = ((e.start.getHours() - h0) * 60 + e.start.getMinutes()) / 60 * HOUR, hgt = Math.max(22, e.durationMinutes / 60 * HOUR - 2);
+            return raw(html`<button type="button" class="ev block ev-${MODE_KEY[e.mode]} st-${e.status}" data-ev="${e.id}" style="top:${top}px;height:${hgt}px;left:calc(${lane} * 100% / ${of});width:calc(100% / ${of} - 4px)"><b>${timeOf(e.start)}</b><span>${e.jobTitle}</span><small>${MODE[e.mode]} ${ivWho(e)}</small></button>`);
+          })}</div>`))}</div></div>`;
+      }
+
+      const up = upcomingIv(all);
+      const kinds = [['phone', 'Phone'], ['video', 'Video'], ['in_person', 'In person']];
+      main.innerHTML = h2('Calendar', `<a class="btn line sm" href="#interviews">List of interviews</a>`) +
+        html`<p class="lede-s">${user.role === 'employer' ? 'Every interview you have set up with candidates.' : 'Every interview employers have invited you to.'} Times are shown in your own time zone. Open an interview to answer, reschedule or add it to your phone's calendar.</p>
+        <div class="cal-wrap"><aside class="cal-side">${raw(miniMonth(at, all, { selected: at }))}
+          <div class="cal-key"><h4>Interview types</h4><ul>${kinds.map(([k, l]) => raw(html`<li><span class="key ev-${MODE_KEY[k]}" aria-hidden="true"></span>${l}<b>${up.filter(e => e.mode === k).length}</b></li>`))}</ul>
+            <p class="hint">Dashed: waiting for an answer. Numbers are upcoming interviews.</p></div>
+          <div class="cal-up"><h4>Coming up</h4>${up.length ? raw(html`<ul class="iv-lines">${up.slice(0, 5).map(e => raw(ivLine(e)))}</ul>`) : raw('<p class="muted">No interviews coming up.</p>')}</div></aside>
+        <section class="cal-main"><div class="cal-bar"><a class="btn line sm" href="${link(view, startOfDay(new Date()))}">Today</a>
+          <a class="cal-arrow" href="${link(view, back(at))}" aria-label="Earlier">‹</a><a class="cal-arrow" href="${link(view, step(at))}" aria-label="Later">›</a>
+          <h3>${title}</h3>
+          <label class="check cal-off"><input type="checkbox" id="cal-all" ${showOff ? raw('checked') : ''}> Show cancelled and declined</label>
+          <nav class="seg" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['list', 'List']].map(([v, l]) => raw(html`<a href="${link(v, at)}" ${v === view ? raw('aria-current="true"') : ''}>${l}</a>`))}</nav></div>
+          ${raw(grid)}</section></div>`;
+      $('#cal-all').addEventListener('change', e => { location.hash = '#calendar?' + new URLSearchParams({ view, date: ymd(at), ...(e.target.checked ? { all: '1' } : {}) }); });
+      $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(all.find(e => e.id === b.dataset.ev), route)));
+    },
+  });
+
+  async function seekerOverview() {
+    const [apps, ivs, saved, prof, recs, inv] = await Promise.all([
+      api.get('/api/caregiver/applications'), api.get('/api/interviews'), api.get('/api/caregiver/saved-jobs'), api.get('/api/caregiver/profile'),
+      api.get('/api/caregiver/recommended-jobs?' + new URLSearchParams({ pageSize: 6, special: '1', allCategories: 'true' })).catch(() => null),
+      api.get('/api/caregiver/invitations').catch(() => ({ results: [] }))]);
+    const p = prof.profile, evs = ivEvents(ivs.results), up = upcomingIv(evs);
+    const active = apps.results.filter(a => a.status !== 'withdrawn');
+    const moving = active.filter(a => !['accepted', 'rejected'].includes(a.status));
+    const openInv = inv.results.filter(i => ['sent', 'viewed'].includes(i.status));
+    const resumes = p.documents.filter(d => d.kind === 'resume');
+    // What the profile still needs (the same things employers look at and matching uses).
+    const steps = [
+      [!!p.photoUrl, 'Add a profile photo'], [!!p.headline, 'Write a headline'], [!!p.intro, 'Write a short introduction'], [!!p.location, 'Add your ZIP code'],
+      [(p.jobCategories || []).length + p.careCategories.length > 0, 'Choose the jobs you want'], [p.skills.length > 0, 'Add your skills'],
+      [!!(p.availability && Object.values(p.availability).some(v => v?.length)), 'Set your weekly availability'], [resumes.length > 0 || !!p.resumeUrl, 'Add your resume'],
+      [p.employment.length > 0 || !!p.experienceText, 'Add your work experience'],
+    ];
+    const done = steps.filter(s => s[0]).length, pctDone = Math.round(done / steps.length * 100);
+    const feed = recs && !recs.needsLocation ? recs.results.slice(0, 5) : [];
+    main.innerHTML = html`<div class="ov">
+      <div class="ov-tiles">
+        ${raw(OVERVIEW_TILE('Applications', active.length, moving.length ? `${moving.length} in progress` : 'Apply with Easy Apply', '#applications', 'applications'))}
+        ${raw(OVERVIEW_TILE('Upcoming interviews', up.length, up[0] ? `Next: ${up[0].start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${timeOf(up[0].start)}` : 'None scheduled', '#calendar', 'interviews'))}
+        ${raw(OVERVIEW_TILE('Invitations', openInv.length, openInv.length ? 'Waiting for your answer' : 'From employers', '#invitations', 'invitations'))}
+        ${raw(OVERVIEW_TILE('Saved jobs', saved.results.length, saved.results.filter(j => j.open).length + ' still open', '#saved', 'saved'))}
+      </div>
+      <div class="ov-grid">
+        <div class="ov-col wide">
+          ${raw(card('Jobs for you', feed.length ? html`<ul class="ov-feed">${feed.map(j => raw(html`<li><a href="/job?id=${j.id}"><span class="ov-logo" aria-hidden="true">${(j.employer?.name || j.title || '?').trim()[0].toUpperCase()}</span>
+            <span class="ov-ft"><b>${j.title}</b><small>${j.employer?.name || ''}${j.location ? ` · ${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</small></span>
+            <span class="ov-fr">${raw(CJB.kindBadge(j))}<small>${pay(j.pay)}</small></span></a></li>`))}</ul>`
+            : recs?.needsLocation ? empty('Add your ZIP code to see jobs near you.', '<a class="btn main sm" href="#profile">Add my ZIP code</a>') : empty('No jobs near you yet.'),
+            '<a class="more-link" href="#home">See all jobs</a>'))}
+          ${raw(card('Recent applications', active.length ? html`<ul class="ov-apps">${active.slice(0, 4).map(a => raw(html`<li><a href="#applications?id=${a.id}"><span class="ov-ft"><b>${a.job.title}</b><small>${a.job.employer.name} · applied ${date(a.appliedAt)}</small></span>${raw(statusBadge(a.status))}</a>${raw(appSteps(a.status))}</li>`))}</ul>`
+            : empty("You haven't applied to any jobs yet.", '<a class="btn main sm" href="#home">Find jobs</a>'), '<a class="more-link" href="#applications">All applications</a>'))}
+        </div>
+        <div class="ov-col">
+          ${raw(card('Interview calendar', miniMonth(new Date(), evs) + (up.length ? html`<ul class="iv-lines">${up.slice(0, 3).map(e => raw(ivLine(e)))}</ul>` : '<p class="muted">No interviews coming up.</p>'), '<a class="more-link" href="#calendar">Open calendar</a>'))}
+          ${raw(card('Your resume', html`${resumes.length ? raw(html`<ul class="ov-docs">${resumes.map(d => raw(html`<li><a href="${d.url}"><span class="doc-ico" aria-hidden="true">PDF</span><span class="ov-ft"><b>${d.name}</b><small>Uploaded ${date(d.createdAt)}</small></span></a></li>`))}</ul>`)
+            : p.resumeUrl ? raw(html`<p class="meta">Your resume link is saved. <a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">Open it</a></p>`) : raw('<p class="meta">Upload your resume once and choose it when you apply with Easy Apply.</p>')}
+            <label class="ov-upload"><input type="file" id="ov-cv" accept="application/pdf"><span>${resumes.length ? 'Upload another PDF' : 'Upload your resume (PDF)'}</span><small>Up to 8 MB</small></label>`))}
+          ${raw(card('Profile strength', html`<div class="ov-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pctDone}" aria-label="Profile ${pctDone}% complete"><span style="width:${pctDone}%"></span></div>
+            <p class="meta"><b>${pctDone}%</b> complete · ${done} of ${steps.length} steps</p>
+            ${done < steps.length ? raw(html`<ul class="ov-todo">${steps.filter(s => !s[0]).slice(0, 4).map(s => raw(html`<li><a href="#profile">${s[1]}</a></li>`))}</ul>`) : raw('<p class="meta">Your profile is complete. Employers see everything they need.</p>')}`,
+            '<a class="more-link" href="#profile">Edit profile</a>'))}
+          ${raw(card('Invite friends', '<p class="meta">Know someone looking for work? Share your personal link.</p>', '<a class="more-link" href="#refer">Invite</a>'))}
+        </div>
+      </div></div>`;
+    $('#ov-cv').addEventListener('change', async e => {
+      const file = e.target.files[0]; if (!file) return;
+      try { await api.upload('/api/caregiver/documents?kind=resume', file); toast('Resume uploaded.'); seekerOverview(); } catch (err) { toast(err.message); e.target.value = ''; }
+    });
+    $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(evs.find(e => e.id === b.dataset.ev), route)));
+  }
+
+  async function employerOverview() {
+    const [an, ivs, apps] = await Promise.all([api.get('/api/employer/analytics?days=30'), api.get('/api/interviews'), api.get('/api/employer/applications')]);
+    const evs = ivEvents(ivs.results), up = upcomingIv(evs);
+    const fresh = apps.results.filter(a => a.status === 'submitted');
+    const max = Math.max(1, ...an.funnel.map(f => f.n));
+    main.innerHTML = html`<div class="ov">
+      <div class="ov-tiles">
+        ${raw(OVERVIEW_TILE('Active jobs', an.jobs.active, `${an.jobs.posted} posted in 30 days`, '#jobs', 'jobs'))}
+        ${raw(OVERVIEW_TILE('New applications', fresh.length, `${an.applications.total} in the last 30 days`, '#applications?status=submitted', 'applications'))}
+        ${raw(OVERVIEW_TILE('Upcoming interviews', up.length, up[0] ? `Next: ${up[0].start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${timeOf(up[0].start)}` : 'None scheduled', '#calendar', 'interviews'))}
+        ${raw(OVERVIEW_TILE('Hires', an.hires.total, 'In the last 30 days', '#analytics', 'analytics'))}
+      </div>
+      <div class="ov-grid">
+        <div class="ov-col wide">
+          ${raw(card('Latest applications', apps.results.length ? html`<ul class="ov-apps">${apps.results.slice(0, 6).map(a => raw(html`<li><button type="button" class="ov-row" data-view="${a.id}">${a.caregiver.photoUrl ? raw(html`<img class="avatar" src="${a.caregiver.photoUrl}" alt="">`) : raw(html`<span class="ov-logo" aria-hidden="true">${(a.caregiver.name || '?')[0]}</span>`)}
+            <span class="ov-ft"><b>${a.caregiver.name}</b><small>${a.job.title} · ${ago(a.appliedAt)}${a.hasResume ? ' · resume' : ''}</small></span>${raw(statusBadge(a.status))}</button></li>`))}</ul>`
+            : empty('No applications yet.', '<a class="btn main sm" href="#recommended">Invite candidates</a>'), '<a class="more-link" href="#applications">All applications</a>'))}
+          ${raw(card('Your jobs', an.perJob.length ? html`<table class="ov-table"><thead><tr><th>Job</th><th>Views</th><th>Applied</th><th>Interviews</th><th>Hired</th></tr></thead><tbody>${an.perJob.slice(0, 6).map(j => raw(html`<tr><td><a href="/job?id=${j.id}">${j.title}</a> ${raw(statusBadge(j.status))}</td><td>${j.views}</td><td>${j.applications}</td><td>${j.interviews}</td><td>${j.hired}</td></tr>`))}</tbody></table><p class="hint">Last 30 days.</p>`
+            : empty('You have no open jobs.', '<a class="btn main sm" href="#post">Post a job</a>'), '<a class="more-link" href="#post">Post a job</a>'))}
+        </div>
+        <div class="ov-col">
+          ${raw(card('Interview calendar', miniMonth(new Date(), evs) + (up.length ? html`<ul class="iv-lines">${up.slice(0, 3).map(e => raw(ivLine(e)))}</ul>` : '<p class="muted">No interviews coming up.</p>'), '<a class="more-link" href="#calendar">Open calendar</a>'))}
+          ${raw(card('Hiring funnel', html`<ul class="fun">${an.funnel.map(f => raw(html`<li><span class="fun-l">${f.label}</span><span class="fun-bar"><span style="width:${Math.max(f.n ? 2 : 0, f.n / max * 100)}%"></span></span><b>${f.n}</b></li>`))}</ul><p class="hint">Applications in the last 30 days and how far they got.</p>`,
+            '<a class="more-link" href="#analytics">Analytics</a>'))}
+        </div>
+      </div></div>`;
+    wire(main, { '[data-view]': b => employerApplicationDlg(b.dataset.view, route) });
+    $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(evs.find(e => e.id === b.dataset.ev), route)));
+  }
+
+  // ---------- Hiring analytics (employers) ----------
+  const tip = (() => { let el; return { show(ev, text) { el ??= Object.assign(document.createElement('div'), { className: 'viz-tip', role: 'status' }); if (!el.isConnected) document.body.append(el); el.textContent = text; el.hidden = false; const r = el.getBoundingClientRect(); el.style.left = `${Math.min(innerWidth - r.width - 8, ev.clientX + 12)}px`; el.style.top = `${Math.max(8, ev.clientY - r.height - 12)}px`; }, hide() { if (el) el.hidden = true; } }; })();
+  /** Applications and hires per day or week: grouped bars on one axis (both are counts). */
+  function seriesChart(s) {
+    const pts = s.points, W = 760, H = 240, L = 34, B = 26, T = 10, max = Math.max(1, ...pts.map(p => Math.max(p.applications, p.hires)));
+    const nice = max <= 5 ? max : Math.ceil(max / 5) * 5, y = v => T + (H - T - B) * (1 - v / nice), gw = (W - L - 6) / pts.length, bw = Math.max(2, Math.min(16, gw / 2 - 3));
+    const lab = d => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const every = Math.ceil(pts.length / 8);
+    const ticks = [...new Set([0, nice / 2, nice].map(Math.round))];
+    const bar = (x, v, cls) => (v ? `<path class="${cls}" d="M${x},${y(0)}V${y(v) + 3}a3,3 0 0 1 3,-3h${bw - 6}a3,3 0 0 1 3,3V${y(0)}Z"/>` : '');
+    return `<svg class="viz" viewBox="0 0 ${W} ${H}" role="img" aria-label="Applications and hires per ${s.unit}">
+      ${ticks.map(t => `<line class="grid" x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}"/><text class="ax" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('')}
+      ${pts.map((p, k) => { const x = L + k * gw + gw / 2; return `<g class="grp" data-tip="${esc(`${s.unit === 'week' ? 'Week of ' : ''}${lab(p.start)}: ${p.applications} applications, ${p.hires} hires`)}">
+        <rect class="hit" x="${L + k * gw}" y="${T}" width="${gw}" height="${H - T - B}"/>${bar(x - bw - 1, p.applications, 's1')}${bar(x + 1, p.hires, 's2')}
+        ${k % every === 0 ? `<text class="ax" x="${x}" y="${H - 8}" text-anchor="middle">${lab(p.start)}</text>` : ''}</g>`; }).join('')}
+      <line class="base" x1="${L}" x2="${W}" y1="${y(0)}" y2="${y(0)}"/></svg>`;
+  }
+  const hbars = (rows, total) => {
+    const max = Math.max(1, ...rows.map(r => r.n));
+    return html`<ul class="fun">${rows.map(r => raw(html`<li><span class="fun-l">${r.label}</span><span class="fun-bar" data-tip="${r.label}: ${r.n}${total ? ` (${total ? Math.round(r.n / total * 100) : 0}% of applications)` : ''}"><span style="width:${Math.max(r.n ? 2 : 0, r.n / max * 100)}%"></span></span><b>${r.n}</b></li>`))}</ul>`;
+  };
+
+  Object.assign(COMMON, { analytics: q => analyticsSection(q) });
+  async function analyticsSection(q) {
+    const days = ['7', '30', '90', '365'].includes(q.get('days')) ? q.get('days') : '30', jobId = q.get('job') || '';
+    const p = new URLSearchParams({ days }); if (jobId) p.set('jobId', jobId);
+    const [d, jobs] = await Promise.all([api.get(`/api/employer/analytics?${p}`), jobOptions(() => true)]);
+    const dd = v => { if (v == null) return '–'; if (v < 1) { const h = Math.round(v * 24); return h < 1 ? 'Under 1 hour' : `${h} ${h === 1 ? 'hour' : 'hours'}`; } const n = Math.round(v * 10) / 10; return `${n} ${n === 1 ? 'day' : 'days'}`; }, pc = v => (v == null ? '–' : `${v}%`);
+    const tile = (label, value, sub) => html`<div class="ov-tile static"><span class="ov-num">${value}</span><span class="ov-lab">${label}</span>${sub ? raw(html`<small>${sub}</small>`) : ''}</div>`;
+    const periodName = { 7: 'last 7 days', 30: 'last 30 days', 90: 'last 90 days', 365: 'last 12 months' }[days];
+    main.innerHTML = h2('Hiring analytics') + html`<form class="filters-row" id="anf">
+        <label>Period ${raw(select('days', [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']], days))}</label>
+        <label>Job ${raw(select('job', [['', 'All jobs'], ...jobs.map(j => [j.id, j.title])], jobId))}</label></form>
+      <p class="lede-s">Your own jobs posted on SkiledJob, ${periodName}. Views count each signed-in person once a day; your own visits are not counted.</p>
+      <div class="ov-tiles six">
+        ${raw(tile('Job views', d.views.total, `${d.views.people} different people`))}
+        ${raw(tile('Applications', d.applications.total, `${pc(d.conversion.viewToApply)} of views`))}
+        ${raw(tile('Interviews', d.interviews.n, `${d.interviews.confirmed} confirmed`))}
+        ${raw(tile('Hires', d.hires.total, `${pc(d.conversion.applyToHire)} of applications`))}
+        ${raw(tile('Time to hire', dd(d.hires.medianDaysToHire), 'Median, application to hire'))}
+        ${raw(tile('First reply', dd(d.medianDaysToFirstResponse), 'Median time to move an application'))}
+      </div>
+      <div class="ov-grid an">
+        <div class="ov-col wide">
+          ${raw(card(`Applications and hires per ${d.series.unit}`, html`<div class="viz-legend"><span><i class="sw s1"></i>Applications</span><span><i class="sw s2"></i>Hires</span></div>${raw(seriesChart(d.series))}
+            <details class="viz-table"><summary>Show as a table</summary><table class="ov-table"><thead><tr><th>${d.series.unit === 'week' ? 'Week of' : 'Day'}</th><th>Applications</th><th>Hires</th></tr></thead><tbody>${d.series.points.map(x => raw(html`<tr><td>${date(x.start)}</td><td>${x.applications}</td><td>${x.hires}</td></tr>`))}</tbody></table></details>`))}
+          ${raw(card('Each job', d.perJob.length ? html`<div class="table-scroll"><table class="ov-table"><thead><tr><th>Job</th><th>Status</th><th>Views</th><th>Applied</th><th>Shortlisted</th><th>Interview</th><th>Hired</th><th>Hire rate</th></tr></thead>
+            <tbody>${d.perJob.map(j => raw(html`<tr><td><a href="#analytics?${new URLSearchParams({ days, job: j.id })}">${j.title}</a></td><td>${raw(statusBadge(j.status))}</td><td>${j.views}</td><td>${j.applications}</td><td>${j.shortlisted}</td><td>${j.interviews}</td><td>${j.hired}</td><td>${pc(j.conversion)}</td></tr>`))}</tbody></table></div>`
+            : empty('No jobs in this period.', '<a class="btn main sm" href="#post">Post a job</a>')))}
+        </div>
+        <div class="ov-col">
+          ${raw(card('Hiring funnel', hbars(d.funnel, d.applications.total) + html`<p class="hint">How far this period's applications got. ${d.applications.rejected} not selected, ${d.applications.withdrawn} withdrawn, ${d.applications.open} still waiting.</p>`))}
+          ${raw(card('Where applicants came from', hbars(d.sources, d.applications.total) + html`<p class="hint">Invitations sent: ${d.invitations.sent}, accepted: ${d.invitations.accepted}. ${d.referredApplicants} ${d.referredApplicants === 1 ? 'applicant' : 'applicants'} joined SkiledJob through a friend's invitation.</p>`))}
+        </div>
+      </div>`;
+    $('#anf').addEventListener('change', e => { const f = e.currentTarget, n = new URLSearchParams({ days: f.elements.days.value }); if (f.elements.job.value) n.set('job', f.elements.job.value); location.hash = `analytics?${n}`; });
+    $$('[data-tip]', main).forEach(g => { g.addEventListener('mousemove', ev => tip.show(ev, g.dataset.tip)); g.addEventListener('mouseleave', tip.hide); });
+  }
 
   // =====================================================================
   // Caregiver sections

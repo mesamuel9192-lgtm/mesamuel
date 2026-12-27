@@ -23,6 +23,7 @@ import geoRoutes from './routes/geo.js';
 import dishwashingRoutes from './routes/dishwashing.js';
 import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
+import analyticsRoutes from './routes/analytics.js';
 import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 
@@ -60,6 +61,7 @@ export function createApp() {
   api.use(applicationRoutes);
   api.use(socialRoutes);
   api.use(alertRoutes);
+  api.use(analyticsRoutes);
   api.get('/job-ad-templates', jobAdTemplatesForEmployers);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
   api.use(errorHandler);
