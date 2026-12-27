@@ -108,19 +108,7 @@
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
   };
 
-  /** Flower outlines for the small wheels. petals: how many; base: how deep the gaps between petals are;
-   *  tip: 'cosmos' (three-toothed tip), 'sakura' (one notch, like a cherry blossom) or '' (round tip). */
-  function flowerPath(R, petals, base, tip) {
-    const pts = [], per = 48;
-    for (let i = 0; i < petals * per; i++) {
-      const t = (i / (petals * per)) * Math.PI * 2, u = ((i % per) / per) * 2 - 1;   // u: -1..1 across one petal
-      let rad = R * (base + (1 - base) * Math.sqrt(Math.max(0, 1 - u * u)));
-      if (tip === 'cosmos') rad -= R * 0.09 * Math.exp(-(((Math.abs(u) - 0.3) / 0.09) ** 2));
-      if (tip === 'sakura') rad -= R * 0.2 * Math.exp(-((u / 0.13) ** 2));
-      pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`);
-    }
-    return `M${pts.join('L')}Z`;
-  }
+  /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
   function gearPath(n, r, R) {
     const pts = [], step = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
@@ -143,42 +131,23 @@
     // and hands that show the real time. The logo sits in the black centre.
     const f = v => v.toFixed(2), NP = 13, RP = 13, m = 2;
     const R = 15, at = (a, r) => `${f(Math.cos(a) * r)},${f(Math.sin(a) * r)}`;
-    // The small wheels: flowers, a snowflake, a tambourine, a real toothed gear; Food Service gets a brittle star and
-    // Security a sun mask.
-    const WHEEL = {
-      cosmos: `<path class="wh" d="${flowerPath(R, 8, 0.5, 'cosmos')}"/>`,
-      sakura: `<path class="wh" d="${flowerPath(R, 5, 0.3, 'sakura')}"/>`,
-      daisy: `<path class="wh" d="${flowerPath(R, 12, 0.55, '')}"/>`,
-      gear: `<path class="wh" d="${gearPath(NP, RP - 1.25 * m, R)}"/>`,
-      snow: `<circle class="wh-disc" r="${f(R * 0.45)}"/><path class="wh-line" d="${Array.from({ length: 6 }, (_, k) => {
-        const a = k * Math.PI / 3, b = (r, d) => `M${at(a, r)}L${at(a + d, r + R * 0.26)}`;
-        return `M0,0L${at(a, R * 0.95)}${b(R * 0.5, 0.5)}${b(R * 0.5, -0.5)}${b(R * 0.72, 0.38)}${b(R * 0.72, -0.38)}`;
-      }).join('')}"/>`,
-      tamb: `<circle class="wh-rim" r="${f(R * 0.82)}"/><circle class="wh-skin" r="${f(R * 0.64)}"/>${Array.from({ length: 5 }, (_, k) => {
-        const a = k * Math.PI * 2 / 5 - Math.PI / 2, [x, y] = at(a, R * 0.82).split(',');
-        return `<circle class="wh-jingle" cx="${x}" cy="${y}" r="${f(R * 0.2)}"/>`;
-      }).join('')}`,
-      star: `<path class="wh-arm" d="${Array.from({ length: 5 }, (_, k) => {
-        const a = k * Math.PI * 2 / 5 - Math.PI / 2;
-        return `M0,0Q${at(a + 0.35, R * 0.55)} ${at(a - 0.12, R * 0.95)}`;
-      }).join('')}"/><circle class="wh-body" r="${f(R * 0.46)}"/>`,
-      sun: `<path class="wh-ray" d="M${Array.from({ length: 24 }, (_, k) => at(k * Math.PI / 12, k % 2 ? R * 0.68 : R)).join('L')}Z"/><circle class="wh-face" r="${f(R * 0.66)}"/>`,
-    };
-    const MIX = ['cosmos', 'snow', 'sakura', 'tamb', 'daisy', 'gear'];
-    const kindOf = (slug, i) => slug === 'restaurant-food-service' ? 'star' : slug === 'security-building-services' ? 'sun' : MIX[i % MIX.length];
     const ticks = Array.from({ length: 60 }, (_, k) => {
       const a = k * Math.PI / 30, r1 = k % 5 ? 91 : 87, c = Math.cos(a), s2 = Math.sin(a);
       return `<line class="${k % 5 ? 'clk-tick' : 'clk-tick big'}" x1="${f(c * r1)}" y1="${f(s2 * r1)}" x2="${f(c * 95)}" y2="${f(s2 * 95)}"/>`;
     }).join('');
-    // Clockwork inside the dial: a brass gear around the centre and small gears meshing with it (they turn).
-    const works = `<g class="clk-works"><g class="clk-gear big"><path d="${gearPath(40, 37.5, 42)}"/><circle r="30" class="clk-gear-hole"/></g>${[-112, -68, -28, 152].map(a => {
+    // Clockwork you can see: the middle of the dial is open, showing a large brass gear (with cut-outs) around the
+    // centre and six small brass and steel gears meshing with it. They turn.
+    const holes = Array.from({ length: 6 }, (_, k) => {
+      const t = k * Math.PI / 3, x = Math.cos(t) * 33.5, y = Math.sin(t) * 33.5;
+      return `<circle class="clk-gear-cut" cx="${f(x)}" cy="${f(y)}" r="3.6"/>`;
+    }).join('');
+    const works = `<circle class="clk-open" r="61"/><g class="clk-works"><g class="clk-gear big"><path d="${gearPath(40, 37.5, 42)}"/><circle class="clk-gear-ring" r="29"/>${holes}</g>${[-90, -30, 30, 90, 150, 210].map((a, k) => {
       const t = a * Math.PI / 180, x = Math.cos(t) * 50, y = Math.sin(t) * 50;
-      return `<g transform="translate(${f(x)} ${f(y)})"><g class="clk-gear small"><path d="${gearPath(10, 7.5, 12)}"/><circle r="3" class="clk-gear-axle"/></g></g>`;
+      return `<g transform="translate(${f(x)} ${f(y)})"><g class="clk-gear small${k % 2 ? ' steel' : ''}"><path d="${gearPath(10, 7.5, 12)}"/><circle r="4.2" class="clk-gear-ring"/><circle r="1.8" class="clk-gear-axle"/></g></g>`;
     }).join('')}</g>`;
     const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
     const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
     box.classList.add('clock');
-    box.style.setProperty('--planet-t', '14s');
     box.innerHTML = `<svg class="clk-face" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
         <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient><radialGradient id="clk-nude" cx="40%" cy="35%"><stop offset="0" stop-color="#F6EADD"/><stop offset=".7" stop-color="#E9D3BE"/><stop offset="1" stop-color="#D8BC9F"/></radialGradient></defs>
         <circle class="clk-dial" r="98"/><circle class="clk-rim" r="98"/><circle class="clk-inner" r="62"/>${ticks}${works}
@@ -186,10 +155,8 @@
       ${list.map((c, i) => {
         const th = (Math.PI * 2 / n) * i - Math.PI / 2;
         const x = 50 + (Math.cos(th) * RI) / 2, y = 50 + (Math.sin(th) * RI) / 2;
-        const kind = kindOf(c.slug, i);
-        return `<a class="gear-mark wheel-${kind}" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
+        return `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
           style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%;width:${size / 2}%;height:${size / 2}%">
-          <svg class="gear-planet" viewBox="-15 -15 30 30" aria-hidden="true"><g class="gear-turn-back">${WHEEL[kind]}</g></svg>
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
       <div class="gear-hub"><img class="mark-road" src="images/logo-road-clear.png?v=2" alt="SkiledJob" width="60" height="40"><span class="gear-name" aria-live="polite"></span></div>`;

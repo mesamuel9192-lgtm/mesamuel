@@ -1731,3 +1731,23 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .clk-gear.small{animation-duration:15s;animation-direction:reverse}
 .clk-works{filter:drop-shadow(0 1px 1.5px #0004)}
 @media(prefers-reduced-motion:reduce){.clk-gear{animation:none}}
+/* Clock: plain job icons on the face; the middle is open so the real clockwork gears show */
+.clk-open{fill:#1b1611;stroke:#B8955A;stroke-width:2}
+.clk-gear path{fill:#C9A05A;stroke:#5f4518;stroke-width:.6}
+.clk-gear.big path{fill:#D4AE66}
+.clk-gear.steel path{fill:#B9C0CC;stroke:#59616e}
+.clk-gear-ring{fill:none;stroke:#5f4518;stroke-width:.8;opacity:.7}
+.clk-gear.steel .clk-gear-ring{stroke:#59616e}
+.clk-gear-cut{fill:#1b1611;stroke:#5f4518;stroke-width:.5}
+.clk-gear-axle{fill:#3a2c1e}
+.clk-gear.big{animation-duration:48s}
+.clk-gear.small{animation-duration:12s;animation-direction:reverse}
+.clk-works{filter:drop-shadow(0 1px 2px #000a)}
+.gear.clock .gear-mark span{inset:10%;background:transparent;box-shadow:none}
+.gear.clock .gear-mark span svg{stroke:#3a2414;stroke-width:2.2;filter:none}
+.gear.clock .gear-hub{width:calc(var(--g) * .27);height:calc(var(--g) * .27);box-shadow:0 0 0 2px #B8955A,0 4px 12px #0008}
+.gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .24)!important}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .1)!important}
+.gear.clock .gear-hub .gear-name{font-size:calc(var(--g) * .042)}
+.clk-h line{stroke:#f3e6d3;stroke-width:4.4}.clk-m line{stroke:#f3e6d3;stroke-width:3}
+.clk-h line,.clk-m line{filter:drop-shadow(0 0 1px #000)}
