@@ -1874,3 +1874,9 @@ body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:b
   .hero-path > .hero-slogan{font-size:19px}
 }
 @media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in{width:auto}.hero.cover.hero-video.hero-path .hero-in > h1{font-size:31px}}
+/* Home: the job board's special points (replace the description paragraph) */
+.hero.cover.hero-video.hero-path .hero-in > .hero-points{display:grid;grid-template-columns:repeat(2,max-content);gap:8px 26px;list-style:none;padding:0;margin:2px 0 0}
+.hero-points li{display:flex;align-items:center;gap:9px;font:600 clamp(13px,.95vw,16px)/1.3 var(--body);color:#fff;text-shadow:0 1px 8px rgb(0 0 0/.65)}
+.hero-points svg{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;background:#E85A8A;stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 2px 8px rgb(0 0 0/.3)}
+@media(max-width:1180px){.hero.cover.hero-video.hero-path .hero-in > .hero-points{grid-template-columns:1fr}}
+@media(max-width:860px){.hero-points li{font-size:14px}}
