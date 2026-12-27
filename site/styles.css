@@ -1086,7 +1086,7 @@ body.acct[data-theme=midnight]{--accent-ink:#FF9A62}
 body.acct[data-theme=forest] #verify-banner{background:#0f3a2d}
 :is(body.acct[data-theme=midnight],body.acct[data-theme=forest]) #verify-banner :is(p,b,span){color:var(--ink)}
 
-/* Home rewrite: hero search, workers photos{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:8px;max-width:760px;margin-top:24px;padding:8px;background:#fff;border-radius:18px;box-shadow:0 18px 40px rgb(0 0 0/.25)}
+
 
 .hero.cover .geo-line{color:#ffffffd0}
 
@@ -1228,7 +1228,7 @@ img.rv.in{scale:1}
 
 @media(prefers-reduced-motion:reduce){.rv{opacity:1;translate:none;scale:none;transition:none}.btn:hover,.read:hover,.cat:hover,.side-card:hover,.drive-list a:hover,.tile:hover{translate:none}}
 
-/* Home hero without video: plain dark background{background:radial-gradient(ellipse at 50% 45%,#24503A 0%,#13281C 55%,#0a1230 100%)}
+
 
 /* Home hero photo (a job seeker searching local jobs); the gear train sits on the right, smaller */
 /* Home hero background: a slowly moving wall of photos of SkiledJob members (shared with their permission) */
@@ -1336,7 +1336,7 @@ body:not(.acct) .burger{background:var(--primary-soft);color:var(--ink)}
 @media(max-width:980px){.feat-row{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.feat-row{grid-template-columns:1fr}.feat{margin-top:0;padding-top:24px}}
 
-/* gears: solid{fill:url(#gear-blue);stroke:#22522F;stroke-width:1.6;stroke-linejoin:round}
+
 /* ===== Motion (classes added by js/motion.js) ===== */
 @keyframes page-in{from{opacity:0;translate:0 10px}}
 @keyframes top-in{from{opacity:0;translate:0 -14px}}
@@ -1364,7 +1364,7 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 .leaflet-container .map-hint{position:absolute;inset:0;z-index:1000;display:grid;place-items:center;background:rgb(0 0 0/.45);color:#fff;font:600 20px/1.3 var(--body);text-align:center;padding:16px;pointer-events:none}
 .leaflet-container .map-hint[hidden]{display:none}
 
-/* "List your business": every kind of work{width:min(560px,92vw)}
+
 
 /* Alarm pop-ups: new invitation / new application */
 .alarm-box{position:fixed;top:84px;right:18px;z-index:60;display:flex;flex-direction:column;gap:12px;width:min(380px,calc(100vw - 36px))}
@@ -1452,9 +1452,9 @@ main a:not(.btn):not(.ft):not(.read):not(.jc):not(.cat){transition:color .2s}
 .gate-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
 .gate-card .muted{font-size:14px;margin:0}
 
-/* Home: Search jobs and Find jobs{background:#0a1230;padding:8px 0 40px}
 
-/* Home garden hero: one line on the path{display:block;position:absolute;z-index:1;left:max(4vw,24px);bottom:clamp(28px,9vh,90px);max-width:min(460px,42vw);margin:0;font:italic 700 clamp(20px,2.2vw,34px)/1.2 var(--head);color:#fff;text-shadow:0 2px 14px rgb(0 0 0/.65)}
+
+
 
 /* Road logo (picture with a dark background): rounded tile */
 /* Home garden hero: slow moving slideshow of path photos (like a video) */
@@ -1475,13 +1475,13 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 @keyframes more-bob{50%{transform:translateY(4px)}}
 
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
-/* Home hero: frosted (blurred) panel on the right behind the gear; the "Follow the path" line sits in it{--glass-w:calc(min(46vh,30vw) + 2 * max(3vw,20px))}
 
-/* Four kinds of small wheel, repeating: cosmos, cherry blossom, daisy{fill:url(#wheel-sakura);stroke:#E0709A}
 
-/* Soft edges: the frosted panel fades in from the left (no hard line){width:calc(var(--glass-w) + 180px);border-left:0;box-shadow:none;background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.28) 180px,rgb(19 40 28/.42) 100%);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.35) 70px,#000 180px);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.35) 70px,#000 180px)}
 
-/* Wider blur: covers a little over half the hero{width:max(calc(var(--glass-w) + 26vw),58vw);background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.22) 22vw,rgb(19 40 28/.4) 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.45) 9vw,rgb(0 0 0/.85) 17vw,#000 24vw);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.45) 9vw,rgb(0 0 0/.85) 17vw,#000 24vw);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
+
+
+
+
 
 /* Logo with a see-through background: no box and no fading needed */
 .mark-road{-webkit-mask-image:none;mask-image:none}
@@ -1493,7 +1493,7 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .hero-photo .gear{--g:min(50vh,31vw)}
 /* Clock: half the size, in the top-right corner; the job icons keep their size */
 .hero-photo .gear{--g:min(25vh,15.5vw);top:clamp(90px,12vh,120px);right:max(2.5vw,18px);margin-top:0}
-/* The poem, where the clock was: one line per phrase{top:54%;bottom:auto;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:.15em;font:italic 500 clamp(26px,2.5vw,46px)/1.25 Georgia,"Times New Roman",serif;letter-spacing:.01em;color:#fff7ea;text-shadow:0 2px 18px rgb(0 0 0/.55)}
+
 /* Clock, larger, with a watch movement in the open middle (wheels of different sizes, escape wheel, swinging balance) */
 .hero-photo .gear{--g:min(40vh,24vw)}
 /* Poem sits under the larger clock */
@@ -1501,22 +1501,22 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 
 /* Clock back to its original large size (top-right), poem below it */
 .hero-photo .gear{--g:min(50vh,31vw)}
-/* The slogan: the verse on the left (each line arrives in turn, like time moving forward){content:"";position:absolute;inset:0 auto 0 0;width:min(52vw,760px);z-index:0;pointer-events:none;background:linear-gradient(90deg,rgb(8 14 10/.62),rgb(8 14 10/.3) 60%,transparent)}
+
 
 @keyframes verse-in{to{opacity:1;transform:none}}
 
-/* Slogan fixes: soft shade behind the verse (no edge), slogan on single lines{content:none}
+
 /* After scrolling, the top bar stays frosted glass (blurs the page behind it) instead of solid black */
 body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-bottom:1px solid rgb(255 255 255/.14);box-shadow:0 6px 20px rgb(0 0 0/.18)}
 
 /* Pointing at an icon: the centre grows, so the hour and minute hands grow too and stay visible */
 .clk-h line,.clk-m line{transform-box:view-box;transform-origin:0 0;transition:transform .25s ease}
-/* ===== Home first screen: clearly a job board (left){position:absolute;z-index:1;left:max(5vw,28px);top:80px;bottom:56px;width:min(640px,calc(100vw - var(--glass-w) - 200px - max(5vw,28px)));max-width:none;margin:0;padding:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,1.6vh,16px);color:#fff}
 
-/* soft shade so the left text reads on every photo{content:"";position:absolute;inset:0 auto 0 0;width:min(62vw,980px);z-index:0;pointer-events:none;background:linear-gradient(90deg,rgb(6 12 8/.72) 0,rgb(6 12 8/.5) 45%,rgb(6 12 8/0) 100%)}
-/* the bold slogan{position:absolute;z-index:1;margin:0;right:0;width:var(--glass-w);box-sizing:border-box;padding-inline:8px;top:calc(clamp(90px,12vh,120px) + min(50vh,31vw) + 18px);display:flex;flex-direction:column;align-items:center;gap:.35em;text-align:center;white-space:nowrap;font:700 clamp(15px,1.3vw,26px)/1.25 Georgia,"Times New Roman",serif;color:#fff;text-shadow:0 2px 16px rgb(0 0 0/.6)}
 
-/* Job-board hero fit: headline sized by both width and height, compact chips{width:min(760px,calc(100vw - var(--glass-w) - 200px - max(5vw,28px)))}
+
+
+
+
 
 /* Slideshow: two photos (tunnel road, misty forest road), 8 seconds each */
 .hero-slides.on .hero-slide{animation:hs-show2 16s linear infinite}
@@ -1538,7 +1538,7 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .poem .eyebrow{color:#ffd38a;letter-spacing:.14em;text-transform:uppercase;font:700 13px/1.3 var(--body);margin:0 0 8px}
 .poem h2{font:italic 600 clamp(30px,3vw,46px)/1.1 Georgia,"Times New Roman",serif;color:#fff;margin:0 0 clamp(26px,4vh,40px)}
 
-/* The poem under the quick links: one verse at a time{display:grid;padding:2px 0 2px 16px;border-left:2px solid transparent;border-image:linear-gradient(180deg,transparent,#f3c46b 20%,#ffe3a3 80%,transparent) 1}
+
 .hero-stanza{grid-area:1/1;margin:0;font:italic 400 clamp(14px,1.05vw,18px)/1.45 Georgia,"Times New Roman",serif;color:#f6efe3;text-shadow:0 2px 14px rgb(0 0 0/.6);opacity:0;transform:translateY(6px);transition:opacity .9s ease,transform .9s ease}
 .hero-stanza.on{opacity:1;transform:none}
 .hero-stanza:last-child{color:#ffe0a6}
@@ -1858,7 +1858,46 @@ main.sfull.s-list .show-on-map{display:none}
 .board li{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#f7f7f9}
 .board li.you{background:var(--acc-soft,#E8F3EA);font-weight:700}
 .b-place{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;font-weight:800;font-size:13px}
-/* Home: live figures, latest jobs, categories{padding:56px 0 24px}
+
+
+/* Home: job category slider (restored) */
+.jc-slider{position:relative;margin-top:22px}
+.jc-grid{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 48px) / 4);gap:16px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:2px;padding:6px 2px 10px;scrollbar-width:none}
+.jc-grid::-webkit-scrollbar{display:none}
+.jc-grid:focus-visible{outline:3px solid var(--green);outline-offset:4px;border-radius:20px}
+.jc-grid .jc{scroll-snap-align:start}
+.jc-nav{position:absolute;top:calc(50% - 30px);z-index:2;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--night);display:grid;place-items:center;cursor:pointer;box-shadow:0 6px 18px rgba(15,27,61,.16);transition:opacity .2s,background .2s}
+.jc-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.jc-nav:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.jc-nav:disabled{opacity:0;pointer-events:none}
+.jc-nav.prev{left:-22px}
+.jc-nav.next{right:-22px}
+.jc-slider.fits .jc-nav{display:none}
+.jc-media{display:block;aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:var(--primary-soft)}
+.jc-media img{width:100%;height:100%;object-fit:cover;display:block}
+.jc-trio{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.jc-icon{display:grid;place-items:center}
+.jc-icon svg{width:30%;height:auto;fill:none;stroke:var(--green-dark);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:1000px){.jc-grid{grid-auto-columns:calc((100% - 32px) / 3)}
+}
+@media(max-width:720px){.jc-grid{grid-auto-columns:44%;gap:10px}
+.jc-nav{width:38px;height:38px}
+.jc-nav.prev{left:-6px}
+.jc-nav.next{right:-6px}
+}
+.jc-media{position:relative}
+.jc-blurb{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding:14px;background:linear-gradient(180deg,rgba(11,22,68,.25),rgba(11,22,68,.92));color:#fff;font-size:13.5px;line-height:1.4;opacity:0;transition:opacity .2s}
+.jc-blurb em{font-style:normal;font-weight:700;font-size:12.5px;color:#ffb38a}
+.jc:hover .jc-blurb,.jc:focus-visible .jc-blurb{opacity:1}
+@media(hover:none){.jc-blurb{display:none}
+}
+.jc-media img{border-radius:12px}
+.jc-media{overflow:hidden}
+.jc-media img{transition:scale .6s cubic-bezier(.2,.7,.2,1)}
+.jc:hover .jc-media img{scale:1.05}
+.jc-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease;pointer-events:none;border-radius:inherit}
+.jc.jc-playing .jc-video{opacity:1}
+.jc.jc-playing .jc-blurb{background:linear-gradient(180deg,rgba(11,22,68,0) 40%,rgba(11,22,68,.88))}
 
 /* =====================================================================================================
    SkiledJob design system (see docs/STYLE-GUIDE.md). This block comes last on purpose: it sets the

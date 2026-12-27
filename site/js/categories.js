@@ -1,10 +1,9 @@
-// Home page: "Find work by category" (the admin-configured job categories: an icon, the name and the number of open
-// jobs) and "Job types" (shown once a visitor asks for a category's job types). The Motivation page: the job clock.
+// Home page: "Find work by category" (the admin-configured job categories, with photos) and "Driving job types".
 // Both come from /api/job-categories, so a renamed or disabled category updates here too.
 (() => {
   const { $, api, html, raw } = CJB;
   const grid = $('#job-cats'), drive = $('#drive-types');
-  if (!grid && !$('#hero-gear')) return;
+  if (!grid && !$('#hero-gear')) return;   // the home page, or the job clock on the Motivation page
 
   /** Photo for each category; categories without one get an icon tile. */
   const PHOTO = {
@@ -16,6 +15,16 @@
     'automotive-car-services': 'cat-automotive.webp', 'waste-recycling': 'cat-waste.webp',
   };
   const DRIVE = ['drive-taxi.webp', 'drive-van.webp', 'drive-shuttle.webp'];
+  /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
+   *  pointer is on the card and is only downloaded then. */
+  const VIDEO = {
+    'restaurant-food-service': 'cat-restaurant.mp4', 'cleaning-janitorial': 'cat-cleaning.mp4', 'warehouse-distribution': 'cat-warehouse.mp4',
+    'retail-grocery': 'cat-retail.mp4', 'hotel-hospitality': 'cat-hotel.mp4', 'general-labor-construction': 'cat-construction.mp4',
+    'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4',
+    'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
+    'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
+    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4',
+  };
   const ICON = {
     'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
     'security-building-services': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
@@ -24,7 +33,54 @@
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
     other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
   };
+  const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
   const jobsUrl = (cat, q) => `/search?type=jobs&special=1&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+
+  const clip = c => VIDEO[c.slug] ? `<video class="jc-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="media/cat/${VIDEO[c.slug]}"></video>` : '';
+  const media = c => {
+    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" decoding="async" loading="lazy">`).join('')}${clip(c)}</span>`;
+    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" decoding="async" loading="lazy">${clip(c)}</span>`;
+    return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
+  };
+
+  /** One sliding row: it slides on its own, one card every few seconds, round and round. It pauses while the pointer
+   *  or keyboard focus is on it, and for a few seconds after someone scrolls or presses an arrow, then carries on. */
+  function slider() {
+    const box = grid.closest('.jc-slider'); if (!box) return;
+    const prev = $('.jc-nav.prev', box), next = $('.jc-nav.next', box);
+    const step = () => grid.clientWidth * 0.9;
+    const atEnd = () => grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+    const update = () => { prev.disabled = grid.scrollLeft <= 4; next.disabled = false; box.classList.toggle('fits', grid.scrollWidth <= grid.clientWidth + 4); };
+    let resumeAt = 0;
+    const touched = () => { resumeAt = Date.now() + 6000; };
+    prev.addEventListener('click', () => { touched(); grid.scrollBy({ left: -step(), behavior: 'smooth' }); });
+    next.addEventListener('click', () => { touched(); atEnd() ? grid.scrollTo({ left: 0, behavior: 'smooth' }) : grid.scrollBy({ left: step(), behavior: 'smooth' }); });
+    ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => grid.addEventListener(e, touched, { passive: true }));
+    grid.addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    update();
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    setInterval(() => {
+      if (reduce.matches || document.hidden || Date.now() < resumeAt || box.matches(':hover') || box.contains(document.activeElement)) return;
+      const card = grid.firstElementChild; if (!card || box.classList.contains('fits')) return;
+      grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
+    }, 3000);
+  }
+
+  /** Pointing at a card plays its clip over the photo (from the start, silent, looping); leaving stops it and the photo
+   *  shows again. Touch screens and reduced-motion settings keep the photo. */
+  function hoverVideos() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches) return;
+    grid.querySelectorAll('.jc').forEach(card => {
+      const v = card.querySelector('.jc-video'); if (!v) return;
+      card.addEventListener('pointerenter', () => {
+        if (!v.src) v.src = v.dataset.src;
+        try { v.currentTime = 0; } catch {}
+        v.play().then(() => card.classList.add('jc-playing')).catch(() => {});
+      });
+      card.addEventListener('pointerleave', () => { card.classList.remove('jc-playing'); v.pause(); });
+    });
+  }
 
   /** Clicking a category card first explains the job type, with a button to the live search. Ctrl/middle click still
    *  opens the search directly (the card stays a normal link). */
@@ -32,11 +88,7 @@
     const ABOUT = window.CJB_CATEGORY_ABOUT || {};
     let dlg = $('#jc-about');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'jc-about'; dlg.className = 'dlg jc-about'; dlg.setAttribute('aria-labelledby', 'jc-about-h'); document.body.append(dlg); }
-    dlg.addEventListener('click', e => {
-      const t = e.target.closest('[data-types]');
-      if (t) { dlg.close(); document.dispatchEvent(new CustomEvent('cjb:job-types', { detail: t.dataset.types })); return; }
-      if (e.target === dlg || e.target.closest('[data-close]')) dlg.close();
-    });
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
     const open = slug => {
       const c = results.find(x => x.slug === slug), a = ABOUT[slug];
       if (!c || !a) return false;
@@ -49,13 +101,13 @@
           <h3>Common jobs</h3><ul class="jc-about-tags">${a.jobs.map(j => raw(html`<li>${j}</li>`))}</ul>
           <h3>What employers often look for</h3><ul class="jc-about-list">${a.skills.map(s => raw(html`<li>${s}</li>`))}</ul>
           <p class="hint">Pay, schedule and requirements are different for every job. Check each job listing for the details.</p>
-          <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button>${c.jobTypes?.length && drive ? raw(html`<button type="button" class="btn line" data-types="${c.slug}">Show job types</button>`) : ''}<a class="btn main" href="${jobsUrl(c.slug)}">See open ${c.name} jobs</a></div>
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button><a class="btn main" href="${jobsUrl(c.slug)}">See open ${c.name} jobs</a></div>
         </div></div>`;
       dlg.showModal();
       return true;
     };
     grid?.addEventListener('click', e => {
-      const card = e.target.closest('a[data-cat]');
+      const card = e.target.closest('a.jc[data-cat]');
       if (!card || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
       if (open(card.dataset.cat)) e.preventDefault();
     });
@@ -207,15 +259,16 @@
     box.hidden = false;
   }
 
-  const counts = grid ? api.shared('/api/public/home').then(d => new Map(d.categories.map(c => [c.slug, c.openJobs]))).catch(() => null) : Promise.resolve(null);
-  Promise.all([api.shared('/api/job-categories'), counts]).then(([{ results }, openCounts]) => {
-    // One tile per category: icon, name and how many jobs are open now (left out if the number could not be loaded).
-    if (grid) grid.innerHTML = results.map(c => {
-      const n = openCounts ? openCounts.get(c.slug) || 0 : null;
-      return html`<li><a class="ctile" href="${jobsUrl(c.slug)}" data-cat="${c.slug}"><span class="ctile-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${raw(MARK[c.slug] || ICON.other)}</svg></span><b>${c.name}</b>${n == null ? '' : raw(html`<small>${n ? `${n.toLocaleString('en-US')} open ${n === 1 ? 'job' : 'jobs'}` : 'No open jobs yet'}</small>`)}</a></li>`;
-    }).join('');
-    const open = aboutDialog(results);
-    heroGear(results, open);
+  api.shared('/api/job-categories').then(({ results }) => {
+    const ABOUT = window.CJB_CATEGORY_ABOUT || {};
+    // Hovering (or keyboard focus) shows the first sentence of the description over the photo.
+    const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
+    if (grid) {
+      grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}" data-cat="${c.slug}">${raw(media(c).replace(/<\/span>$/, blurb(c) + '</span>'))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
+      slider();
+      hoverVideos();
+    }
+    heroGear(results, aboutDialog(results));
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
     if (!drive || !grid || !typed.length) return;
@@ -238,11 +291,7 @@
       const bs = [...$('#jt-tabs').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
       const n = bs[(i + (fwd ? 1 : -1) + bs.length) % bs.length]; n.focus(); pick(n.dataset.cat); e.preventDefault();
     });
-    // The job types list stays hidden until someone asks for a category's job types (the button in its dialog).
-    document.addEventListener('cjb:job-types', e => {
-      pick(e.detail); drive.hidden = false;
-      drive.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-      $('#jt-tabs button[aria-selected="true"]')?.focus({ preventScroll: true });
-    });
+    pick('transportation-delivery');
+    drive.hidden = false;
   }).catch(() => { if (grid) grid.closest('section').hidden = true; });
 })();
