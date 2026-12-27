@@ -1958,3 +1958,10 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .hero-path .gear .gear-mark:nth-of-type(1) span{--ci:1}.hero-path .gear .gear-mark:nth-of-type(2) span{--ci:2}.hero-path .gear .gear-mark:nth-of-type(3) span{--ci:3}.hero-path .gear .gear-mark:nth-of-type(4) span{--ci:4}.hero-path .gear .gear-mark:nth-of-type(5) span{--ci:5}.hero-path .gear .gear-mark:nth-of-type(6) span{--ci:6}.hero-path .gear .gear-mark:nth-of-type(7) span{--ci:7}.hero-path .gear .gear-mark:nth-of-type(8) span{--ci:8}.hero-path .gear .gear-mark:nth-of-type(9) span{--ci:9}.hero-path .gear .gear-mark:nth-of-type(10) span{--ci:10}.hero-path .gear .gear-mark:nth-of-type(11) span{--ci:11}.hero-path .gear .gear-mark:nth-of-type(12) span{--ci:12}.hero-path .gear .gear-mark:nth-of-type(13) span{--ci:13}.hero-path .gear .gear-mark:nth-of-type(14) span{--ci:14}.hero-path .gear .gear-mark:nth-of-type(15) span{--ci:15}.hero-path .gear .gear-mark:nth-of-type(16) span{--ci:16}
 .hero-path .gear .gear-hub{animation:clk-hub-in .7s ease-out 1.5s backwards}
 @media(prefers-reduced-motion:reduce){.hero-path .gear,.hero-path .gear .gear-mark span,.hero-path .gear .gear-hub{animation:none}}
+/* Home "Job types": a button for each kind of work */
+.jt-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.jt-tabs button{font:600 14px/1.2 var(--body);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.jt-tabs button:hover{border-color:var(--green)}
+.jt-tabs button[aria-selected="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.jt-tabs button:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+@media(max-width:720px){.jt-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.jt-tabs button{flex:none}}

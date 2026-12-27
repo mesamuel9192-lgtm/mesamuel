@@ -267,10 +267,28 @@
     slider();
     hoverVideos();
     heroGear(results, aboutDialog(results));
-    const t = results.find(c => c.slug === 'transportation-delivery');
-    if (!drive || !t || !t.jobTypes.length) return;
-    $('#drive-list').innerHTML = t.jobTypes.map(j => html`<li><a href="${jobsUrl(t.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');
-    $('#drive-all').href = jobsUrl(t.slug);
+    // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
+    const typed = results.filter(c => c.jobTypes.length);
+    if (!drive || !typed.length) return;
+    const ALT = { 'drive-taxi.jpg': 'Taxi driver at the wheel', 'drive-van.jpg': 'Delivery driver loading a van', 'drive-shuttle.jpg': 'Shuttle driver beside a shuttle bus' };
+    const pick = slug => {
+      const c = typed.find(x => x.slug === slug) || typed[0];
+      $('#jt-tabs').querySelectorAll('button').forEach(b => { const on = b.dataset.cat === c.slug; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+      const pics = c.slug === 'transportation-delivery' ? DRIVE : PHOTO[c.slug] ? [PHOTO[c.slug]] : [];
+      $('#drive-photos').innerHTML = pics.map(p => html`<img src="images/${p}" alt="${ALT[p] || c.name}" width="154" height="120" loading="lazy" decoding="async">`).join('');
+      $('#drive-photos').hidden = !pics.length;
+      $('#drive-list').innerHTML = c.jobTypes.map(j => html`<li><a href="${jobsUrl(c.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');
+      $('#drive-all').href = jobsUrl(c.slug);
+      $('#drive-all').textContent = `See all ${c.name} jobs`;
+    };
+    $('#jt-tabs').innerHTML = typed.map(c => html`<button type="button" role="tab" data-cat="${c.slug}">${c.name}</button>`).join('');
+    $('#jt-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.cat); });
+    $('#jt-tabs').addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const bs = [...$('#jt-tabs').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      const n = bs[(i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length]; n.focus(); pick(n.dataset.cat); e.preventDefault();
+    });
+    pick('transportation-delivery');
     drive.hidden = false;
   }).catch(() => { grid.closest('section').hidden = true; });
 })();
