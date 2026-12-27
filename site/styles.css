@@ -1793,3 +1793,38 @@ body:has(.hero-path) .top:not(.solid){background:rgb(10 14 12/.32);-webkit-backd
 .gear.clock.named .gear-hub{width:calc(var(--g) * .54);height:calc(var(--g) * .54);transition:none}
 .gear.clock.named .gear-hub .gear-name{font-size:max(16px,calc(var(--g) * .075));line-height:1.12}
 .gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .13)!important}
+/* The slogan: the verse on the left (each line arrives in turn, like time moving forward), a gold path line beside
+   it; the two bold lines under the clock */
+.hero-path::before{content:"";position:absolute;inset:0 auto 0 0;width:min(52vw,760px);z-index:0;pointer-events:none;background:linear-gradient(90deg,rgb(8 14 10/.62),rgb(8 14 10/.3) 60%,transparent)}
+.hero.cover.hero-video.hero-path .hero-in > .hero-verse{position:absolute;z-index:1;left:max(5vw,28px);top:50%;transform:translateY(-50%);margin:0;padding:6px 0 6px clamp(18px,1.6vw,28px);display:flex;flex-direction:column;gap:.5em;max-width:min(560px,44vw);font:italic 400 clamp(19px,1.75vw,32px)/1.3 Georgia,"Times New Roman",serif;color:#f6efe3;text-shadow:0 2px 14px rgb(0 0 0/.6);border-left:2px solid transparent;border-image:linear-gradient(180deg,transparent,#f3c46b 20%,#ffe3a3 80%,transparent) 1}
+.hero-verse span{display:block;opacity:0;transform:translateY(10px);animation:verse-in .9s ease forwards}
+.hero-verse span:nth-child(1){animation-delay:.3s}.hero-verse span:nth-child(2){animation-delay:1.1s}
+.hero-verse span:nth-child(3){animation-delay:1.9s;color:#ffe0a6}.hero-verse span:nth-child(4){animation-delay:2.7s}
+@keyframes verse-in{to{opacity:1;transform:none}}
+.hero.cover.hero-video.hero-path .hero-in > .hero-slogan{font:700 clamp(18px,1.55vw,30px)/1.25 Georgia,"Times New Roman",serif;gap:.35em;letter-spacing:0;color:#fff;text-shadow:0 2px 16px rgb(0 0 0/.6)}
+.hero-slogan strong{display:block;font-weight:700}
+.hero-slogan strong:last-child{color:#ffd9a8}
+@media (prefers-reduced-motion:reduce){.hero-verse span{animation:none;opacity:1;transform:none}}
+@media(max-width:860px){
+  .hero-path::before{width:100%;inset:auto 0 0 0;height:60%;background:linear-gradient(0deg,rgb(8 14 10/.75),transparent)}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-verse{left:24px;right:24px;top:auto;bottom:190px;transform:none;max-width:none;gap:.25em;font-size:16px;align-items:center;text-align:center;border:0;padding:0}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-slogan{bottom:104px;font-size:18px;left:16px;right:16px}
+}
+/* Slogan fixes: soft shade behind the verse (no edge), slogan on single lines, phone spacing */
+.hero-path::before{content:none}
+.hero.cover.hero-video.hero-path .hero-in > .hero-verse::before{content:"";position:absolute;inset:-70px -90px -70px -60px;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgb(6 12 8/.55),rgb(6 12 8/.3) 60%,transparent)}
+@media(min-width:861px){.hero.cover.hero-video.hero-path .hero-in > .hero-slogan{white-space:nowrap;font-size:clamp(15px,1.3vw,26px);padding-inline:8px}}
+@media(max-width:860px){
+  .hero-photo .gear{--g:min(74vw,40vh)}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-verse{bottom:150px;font-size:15px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-verse::before{inset:-30px -20px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-slogan{bottom:78px;font-size:17px}
+  .hero-path .hero-more{bottom:12px}
+}
+/* After scrolling, the top bar stays frosted glass (blurs the page behind it) instead of solid black */
+body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-bottom:1px solid rgb(255 255 255/.14);box-shadow:0 6px 20px rgb(0 0 0/.18)}
+@media(max-width:860px){.hero-path .hero-more{top:auto;bottom:12px}}
+/* Pointing at an icon: the centre grows, so the hour and minute hands grow too and stay visible */
+.clk-h line,.clk-m line{transform-box:view-box;transform-origin:0 0;transition:transform .25s ease}
+.gear.clock.named .clk-h line{transform:scaleY(1.42)}
+.gear.clock.named .clk-m line{transform:scaleY(1.28)}
