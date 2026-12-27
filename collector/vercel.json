@@ -4,5 +4,8 @@
   "installCommand": "echo 'Nothing to install: the collector runs on GitHub Actions'",
   "buildCommand": "echo 'Static status page only'",
   "outputDirectory": "vercel-status",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- ."
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
+  "git": {
+    "deploymentEnabled": false
+  }
 }
