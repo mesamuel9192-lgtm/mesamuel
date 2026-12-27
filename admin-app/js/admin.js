@@ -49,6 +49,14 @@
 
   /** Maps: Ctrl (or Cmd) + mouse wheel zooms the map where the pointer is; the wheel alone still scrolls the page.
    *  The + and - buttons, double-click and the keyboard (+ / - and arrows, once the map has focus) work as well. */
+  // Every Admin map opens on America and Europe (not Asia); zoom in to see any place in detail.
+  const AMERICA_EUROPE = [[22, -128], [56, 33]];
+  function openOnAmericaEurope(map, points = [], maxZoom = 11, wholeRegion = false) {
+    map.invalidateSize();
+    const region = L.latLngBounds(AMERICA_EUROPE);
+    const inside = wholeRegion ? [] : points.filter(p => region.contains(p));
+    map.fitBounds(inside.length ? L.latLngBounds(inside) : region, { padding: [20, 20], maxZoom });
+  }
   function wheelZoom(map) {
     const box = map.getContainer();
     const hint = document.createElement('div');
@@ -637,7 +645,7 @@
           <td>${p.ip && can('fraud.review') && !providerOff ? raw(html`<button type="button" class="btn line sm" data-check="${p.ip}">${p.checked ? 'Check again' : 'Check'}</button>`) : ''}</td></tr>`)) + '</section>';
 
       // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
-      const map = L.map('loc-map', { scrollWheelZoom: false }).setView([39.5, -98.35], 4);
+      const map = L.map('loc-map', { scrollWheelZoom: false, zoomSnap: 0.1 }).setView([42, -45], 3);
       wheelZoom(map);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
       const bounds = [];
@@ -653,7 +661,8 @@
           .addTo(map);
       }
       // Measure again once the page has laid out, or Leaflet draws only part of the tiles.
-      const fit = () => { map.invalidateSize(); if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 }); };
+      // Always America and Europe, wherever people are: a sign-in from elsewhere is still in the table and on the map.
+      const fit = () => openOnAmericaEurope(map, bounds, 9, true);
       fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
 
       // Unchecked addresses are checked as the map opens (25 at a time, each address once per session), so the
@@ -1098,7 +1107,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <td class="nowrap">${onMap.has(j.id) ? raw(html`<button type="button" class="btn line sm" data-pin="${j.id}">Map</button> `) : ''}${j.status === 'published' ? raw(html`<a class="btn line sm" href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">View</a> `) : ''}${j.source_type === 'aggregated' && j.original_job_url ? raw(html`<a class="btn line sm" href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original</a> `) : ''}${j.source_type === 'employer' && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${j.employer_id}">Employer</button>`) : ''}</td></tr>`))) +
         (pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';
       if (asMap) {
-        const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true }).setView([39.5, -98.35], 4);
+        const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.1 }).setView([42, -45], 3);
         wheelZoom(map);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
@@ -1111,7 +1120,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
             .addTo(map);
           pins.set(String(j.id), m);
         }
-        const fit = () => { map.invalidateSize(); if (bounds.length) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 }); };
+        // Fit the jobs that are in America or Europe (never zoomed out to Asia).
+        const fit = () => openOnAmericaEurope(map, bounds, 11);
         fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
         main.querySelectorAll('[data-pin]').forEach(b => b.addEventListener('click', () => {
           const m = pins.get(b.dataset.pin); if (!m) return;
