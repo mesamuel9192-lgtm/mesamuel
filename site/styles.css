@@ -1595,3 +1595,8 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .gear-mark span{inset:30%;background:radial-gradient(circle,#ffe27a 0%,#f6b73c 70%,#d9901a 100%);box-shadow:0 0 0 1.5px #ffffff80,0 2px 6px #0004}
 .gear-mark span svg{stroke:#5a2a05}
 .gear-mark:hover span,.gear-mark:focus-visible span{background:#fff}
+/* Home hero: frosted (blurred) panel on the right behind the gear; the "Follow the path" line sits in it, under the gear */
+.hero-path{--glass-w:calc(min(46vh,30vw) + 2 * max(3vw,20px))}
+.hero-glass{position:absolute;z-index:0;top:0;right:0;bottom:0;width:var(--glass-w);background:rgb(10 14 20/.18);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border-left:1px solid #ffffff24;box-shadow:-20px 0 40px -20px #0006}
+.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{left:auto;right:0;width:var(--glass-w);max-width:none;padding-inline:24px;box-sizing:border-box;text-align:center;bottom:clamp(24px,7vh,70px);font-size:clamp(17px,1.5vw,25px)}
+@media(max-width:860px){.hero-glass{display:none}.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{left:20px;right:20px;width:auto;padding-inline:0;bottom:24px;font-size:20px}}
