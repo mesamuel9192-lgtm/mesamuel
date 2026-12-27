@@ -683,7 +683,7 @@
   const COVER = {
     'child-care': 'images/care-child.jpg', 'senior-care': 'images/care-senior.jpg', 'adult-care': 'images/care-adult.jpg',
     'pet-care': 'images/care-pet.jpg', housekeeping: 'images/care-housekeeping.jpg', tutoring: 'images/care-tutoring.jpg',
-    dishwashing: 'images/about-m14.jpg',
+    dishwashing: 'images/about-m14.jpg?v=2',
   };
   /** Short schedule for cards: days with the same hours grouped, e.g. "Mon–Fri morning/afternoon". */
   function shortSchedule(v) {
