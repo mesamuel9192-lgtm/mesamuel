@@ -1605,3 +1605,8 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .gear-mark.wheel-2 .gear-planet path,.gear-mark.wheel-2:hover .gear-planet path{fill:url(#wheel-daisy);stroke:#B9BDCB}
 .gear-mark.wheel-3 .gear-planet path,.gear-mark.wheel-3:hover .gear-planet path{fill:url(#wheel-gear);stroke:#6E45BF}
 .gear-mark.wheel-1 .gear-planet path,.gear-mark.wheel-2 .gear-planet path,.gear-mark.wheel-3 .gear-planet path{stroke-opacity:.9;stroke-width:.6}
+/* Main wheel: black toothed wheel around the logo */
+.gear-sun .sun-body{fill:url(#gear-blue);stroke:#4a4a52;stroke-width:1.2}
+.gear-sun .sun-ring{stroke:#ffffff2e}
+.gear-sun .sun-hole{fill:#ffffff;opacity:.08}
+.gear-sun circle:not(.sun-ring):not(.sun-hole){stroke:#ffffff33}

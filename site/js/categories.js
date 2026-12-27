@@ -142,13 +142,13 @@
     if (!list.length) return;
     const n = list.length, esc = CJB.esc || (x => x);
     // Same tooth size (module m) on both gears, so the teeth fit together.
-    const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 90;
+    const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 40;
     const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = [flowerPath(RP + m, 8, 0.5, 'cosmos'), flowerPath(RP + m, 5, 0.3, 'sakura'), flowerPath(RP + m, 12, 0.55, ''), gearPath(NP, RP - 1.25 * m, RP + m)];
     const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
     box.style.setProperty('--sun-t', `${T}s`);
     box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
     box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#3F8A55"/><stop offset="1" stop-color="#22522F"/></radialGradient>
+        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#1c1c20"/><stop offset="1" stop-color="#050506"/></radialGradient>
         <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient></defs>
         <g class="gear-turn"><path class="sun-body" d="${sun}"/><circle class="sun-ring" r="58"/>
         ${Array.from({ length: 6 }, (_, k) => `<circle class="sun-hole" r="7" cx="${(Math.cos(k * Math.PI / 3) * 46).toFixed(2)}" cy="${(Math.sin(k * Math.PI / 3) * 46).toFixed(2)}"/>`).join('')}</g></svg>
