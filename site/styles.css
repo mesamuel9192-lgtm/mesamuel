@@ -1880,3 +1880,6 @@ body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:b
 .hero-points svg{flex:none;width:20px;height:20px;padding:3px;border-radius:50%;background:#E85A8A;stroke:#fff;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 2px 8px rgb(0 0 0/.3)}
 @media(max-width:1180px){.hero.cover.hero-video.hero-path .hero-in > .hero-points{grid-template-columns:1fr}}
 @media(max-width:860px){.hero-points li{font-size:14px}}
+/* One smooth shade across the whole hero (left side for the text, bottom for "Show more"): no hard edge */
+.hero.cover.hero-video.hero-photo.hero-path::before{inset:0;width:auto;background:linear-gradient(90deg,rgb(6 12 8/.7) 0,rgb(6 12 8/.48) 28%,rgb(6 12 8/.18) 48%,rgb(6 12 8/0) 62%),linear-gradient(0deg,rgb(0 0 0/.42) 0%,rgb(0 0 0/.12) 34%,rgb(0 0 0/0) 55%)}
+@media(max-width:860px){.hero.cover.hero-video.hero-photo.hero-path::before{background:linear-gradient(180deg,rgb(6 12 8/.2),rgb(6 12 8/.7) 45%,rgb(6 12 8/.85))}}
