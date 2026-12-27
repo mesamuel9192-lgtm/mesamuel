@@ -15,6 +15,16 @@
     'automotive-car-services': 'cat-automotive.jpg', 'waste-recycling': 'cat-waste.jpg',
   };
   const DRIVE = ['drive-taxi.jpg', 'drive-van.jpg', 'drive-shuttle.jpg'];
+  /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
+   *  pointer is on the card and is only downloaded then. */
+  const VIDEO = {
+    'restaurant-food-service': 'cat-restaurant.mp4', 'cleaning-janitorial': 'cat-cleaning.mp4', 'warehouse-distribution': 'cat-warehouse.mp4',
+    'retail-grocery': 'cat-retail.mp4', 'hotel-hospitality': 'cat-hotel.mp4', 'general-labor-construction': 'cat-construction.mp4',
+    'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4',
+    'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
+    'security-building-services': 'cat-security.mp4', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
+    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4',
+  };
   const ICON = {
     'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
     'security-building-services': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/>',
@@ -26,9 +36,10 @@
   const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
   const jobsUrl = (cat, q) => `/search?type=jobs&special=1&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 
+  const clip = c => VIDEO[c.slug] ? `<video class="jc-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="media/cat/${VIDEO[c.slug]}"></video>` : '';
   const media = c => {
-    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" decoding="async" loading="lazy">`).join('')}</span>`;
-    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" decoding="async" loading="lazy"></span>`;
+    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" decoding="async" loading="lazy">`).join('')}${clip(c)}</span>`;
+    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" decoding="async" loading="lazy">${clip(c)}</span>`;
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
 
@@ -54,6 +65,21 @@
       const card = grid.firstElementChild; if (!card || box.classList.contains('fits')) return;
       grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
     }, 3000);
+  }
+
+  /** Pointing at a card plays its clip over the photo (from the start, silent, looping); leaving stops it and the photo
+   *  shows again. Touch screens and reduced-motion settings keep the photo. */
+  function hoverVideos() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches) return;
+    grid.querySelectorAll('.jc').forEach(card => {
+      const v = card.querySelector('.jc-video'); if (!v) return;
+      card.addEventListener('pointerenter', () => {
+        if (!v.src) v.src = v.dataset.src;
+        try { v.currentTime = 0; } catch {}
+        v.play().then(() => card.classList.add('jc-playing')).catch(() => {});
+      });
+      card.addEventListener('pointerleave', () => { card.classList.remove('jc-playing'); v.pause(); });
+    });
   }
 
   /** Clicking a category card first explains the job type, with a button to the live search. Ctrl/middle click still
@@ -239,6 +265,7 @@
     const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
     grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}" data-cat="${c.slug}">${raw(media(c).replace(/<\/span>$/, blurb(c) + '</span>'))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
     slider();
+    hoverVideos();
     heroGear(results, aboutDialog(results));
     const t = results.find(c => c.slug === 'transportation-delivery');
     if (!drive || !t || !t.jobTypes.length) return;

@@ -152,3 +152,26 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 | `cat-waste.jpg` | [a mix of public recycling bins at the side of a steep road](https://www.shopify.com/stock-photos/photos/a-mix-of-public-recycling-bins-at-the-side-of-a-steep-road) | see photo page | Burst (free commercial use) |
 | `cat-manufacturing.jpg` | [Tools People](https://stocksnap.io/photo/ERNYCFWP8I) | m0851 | CC0 (StockSnap) |
 | `cat-automotive.jpg` | [Car Garage](https://stocksnap.io/photo/D3AFE4D6F8) | Leeroy | CC0 (StockSnap) |
+
+## Category card videos (`site/media/cat/`)
+
+Short silent clips that play over the category photos on the home page while the pointer is on a card. All are from Pexels, under the Pexels License: free for commercial use, changes allowed, credit not required (given here anyway). Selling the unaltered clips is not allowed. https://www.pexels.com/license/
+
+| File | Pexels video |
+| --- | --- |
+| `cat-restaurant.mp4` | https://www.pexels.com/video/chef-cooking-in-the-kitchen-8626672/ |
+| `cat-cleaning.mp4` | https://www.pexels.com/video/person-sweeping-a-corridor-floor-6390310/ |
+| `cat-warehouse.mp4` | https://www.pexels.com/video/man-lifting-box-inside-the-warehouse-4292578/ |
+| `cat-retail.mp4` | https://www.pexels.com/video/couple-paying-for-their-groceries-8421358/ |
+| `cat-hotel.mp4` | https://www.pexels.com/video/woman-checking-in-at-the-hotel-7820478/ |
+| `cat-construction.mp4` | https://www.pexels.com/video/a-group-of-men-in-orange-vests-and-hard-hats-working-on-a-construction-site-19832500/ |
+| `cat-healthcare.mp4` | https://www.pexels.com/video/a-woman-assisting-an-elderly-man-7522215/ |
+| `cat-education.mp4` | https://www.pexels.com/video/a-woman-teaching-her-students-inside-the-classroom-5200348/ |
+| `cat-outdoor.mp4` | https://www.pexels.com/video/video-of-a-farmer-harvesting-6226989/ |
+| `cat-personal.mp4` | https://www.pexels.com/video/a-hairstylist-working-with-a-customer-10318433/ |
+| `cat-manufacturing.mp4` | https://www.pexels.com/video/men-operating-heavy-equipments-3977979/ |
+| `cat-security.mp4` | https://www.pexels.com/video/young-man-cleaning-window-glass-6196267/ |
+| `cat-office.mp4` | https://www.pexels.com/video/man-working-at-a-computer-in-the-office-7504607/ |
+| `cat-automotive.mp4` | https://www.pexels.com/video/an-auto-mechanic-using-an-impact-wrench-8987071/ |
+| `cat-waste.mp4` | https://www.pexels.com/video/workers-sorting-out-trash-in-a-conveyor-in-a-recycling-plant-3195440/ |
+| `cat-delivery.mp4` | https://www.pexels.com/video/delivery-man-looking-at-a-checklist-of-boxes-inside-a-van-5044419/ |
