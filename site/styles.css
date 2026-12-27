@@ -1618,3 +1618,33 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .hero-glass{width:max(calc(var(--glass-w) + 26vw),58vw);background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.22) 22vw,rgb(19 40 28/.4) 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.45) 9vw,rgb(0 0 0/.85) 17vw,#000 24vw);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.45) 9vw,rgb(0 0 0/.85) 17vw,#000 24vw);-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15)}
 /* Full-strength blur from about a quarter of the way across; only the left edge of the photo stays sharp */
 .hero-glass{width:76vw;background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.3) 7vw,rgb(19 40 28/.4) 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.6) 3vw,#000 7vw);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.6) 3vw,#000 7vw);-webkit-backdrop-filter:blur(20px) saturate(1.15);backdrop-filter:blur(20px) saturate(1.15)}
+/* Main wheel: black ship's steering wheel with brass trim (turns; the logo stays upright in the middle) */
+#hero-gear .gear-sun .helm-rim{fill:none;stroke:#111114;stroke-width:11;stroke-dasharray:none}
+#hero-gear .gear-sun .helm-trim{fill:none;stroke:#C9A24B;stroke-width:1.3;stroke-dasharray:none}
+#hero-gear .gear-sun .helm-inner{fill:#0b0b0d;stroke:#C9A24B;stroke-width:2;stroke-dasharray:none}
+#hero-gear .gear-sun .helm-spoke{fill:#16161a;stroke:#C9A24B;stroke-width:.9}
+#hero-gear .gear-sun .helm-bead{fill:#1d1d22;stroke:#C9A24B;stroke-width:1;stroke-dasharray:none}
+#hero-gear .gear-sun .helm-knob{fill:#1d1d22;stroke:#E2BE63;stroke-width:1.4;stroke-dasharray:none}
+/* Small wheels */
+.gear-planet .wh{fill:url(#gear-orange);stroke:#fff;stroke-width:.5;stroke-opacity:.55}
+.wheel-sakura .gear-planet .wh{fill:url(#wheel-sakura);stroke:#E0709A;stroke-opacity:.9}
+.wheel-daisy .gear-planet .wh{fill:url(#wheel-daisy);stroke:#B9BDCB;stroke-opacity:.9}
+.wheel-gear .gear-planet .wh{fill:url(#wheel-gear);stroke:#6E45BF;stroke-opacity:.9}
+.gear-planet .wh-disc{fill:#CFE8FF;stroke:none}
+.gear-planet .wh-line{fill:none;stroke:#EAF6FF;stroke-width:2.2;stroke-linecap:round;filter:drop-shadow(0 0 1.5px #7fb8ff)}
+.gear-planet .wh-rim{fill:#B9773A;stroke:#7A4A1E;stroke-width:.8}
+.gear-planet .wh-skin{fill:#F7E9CF;stroke:#d8c49c;stroke-width:.6}
+.gear-planet .wh-jingle{fill:#E3E6EE;stroke:#8E95A6;stroke-width:.7}
+.gear-planet .wh-arm{fill:none;stroke:#F2794E;stroke-width:4.6;stroke-linecap:round}
+.gear-planet .wh-body{fill:#F59A6E;stroke:#C9532E;stroke-width:.8}
+.gear-planet .wh-arm,.gear-planet .wh-body{filter:drop-shadow(0 1px 1.5px #0006)}
+.gear-planet .wh-ray{fill:#F7A93B;stroke:#D9781A;stroke-width:.7;stroke-linejoin:round}
+.gear-planet .wh-face{fill:#FFD45C;stroke:#E39A24;stroke-width:.8}
+.gear-mark:hover .gear-planet .wh{fill:url(#gear-orange)}
+.wheel-sakura.gear-mark:hover .gear-planet .wh{fill:url(#wheel-sakura)}.wheel-daisy.gear-mark:hover .gear-planet .wh{fill:url(#wheel-daisy)}.wheel-gear.gear-mark:hover .gear-planet .wh{fill:url(#wheel-gear)}
+#hero-gear .gear-sun .helm-knob{fill:#C9A24B;stroke:#8a6a24;stroke-width:1.2}
+.gear-planet .wh-arm{stroke:#FF8A5C;stroke-opacity:1}
+.gear-planet .wh-body{fill:#FFA27A;stroke-opacity:1}
+.gear-planet .wh-line,.gear-planet .wh-ray,.gear-planet .wh-face,.gear-planet .wh-rim,.gear-planet .wh-skin,.gear-planet .wh-jingle{stroke-opacity:1}
+/* Blur only around the wheel on the right; the middle of the window stays sharp */
+.hero-glass{width:calc(var(--glass-w) + 200px);background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.28) 200px,rgb(19 40 28/.4) 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.4) 80px,#000 200px);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.4) 80px,#000 200px);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15)}
