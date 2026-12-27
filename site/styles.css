@@ -1883,3 +1883,7 @@ body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:b
 /* One smooth shade across the whole hero (left side for the text, bottom for "Show more"): no hard edge */
 .hero.cover.hero-video.hero-photo.hero-path::before{inset:0;width:auto;background:linear-gradient(90deg,rgb(6 12 8/.7) 0,rgb(6 12 8/.48) 28%,rgb(6 12 8/.18) 48%,rgb(6 12 8/0) 62%),linear-gradient(0deg,rgb(0 0 0/.42) 0%,rgb(0 0 0/.12) 34%,rgb(0 0 0/0) 55%)}
 @media(max-width:860px){.hero.cover.hero-video.hero-photo.hero-path::before{background:linear-gradient(180deg,rgb(6 12 8/.2),rgb(6 12 8/.7) 45%,rgb(6 12 8/.85))}}
+/* Slideshow: two photos (tunnel road, misty forest road), 8 seconds each */
+.hero-slides.on .hero-slide{animation:hs-show2 16s linear infinite}
+.hero-slides.on .hero-slide:nth-child(2){animation-delay:8s}
+@keyframes hs-show2{0%{opacity:0;transform:scale(1)}10%{opacity:1}50%{opacity:1}62.5%{opacity:0;transform:scale(1.1)}100%{opacity:0;transform:scale(1.1)}}
