@@ -1648,3 +1648,20 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .gear-planet .wh-line,.gear-planet .wh-ray,.gear-planet .wh-face,.gear-planet .wh-rim,.gear-planet .wh-skin,.gear-planet .wh-jingle{stroke-opacity:1}
 /* Blur only around the wheel on the right; the middle of the window stays sharp */
 .hero-glass{width:calc(var(--glass-w) + 200px);background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.28) 200px,rgb(19 40 28/.4) 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.4) 80px,#000 200px);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.4) 80px,#000 200px);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15)}
+/* Home page: see-through top bar over the photos (soft shade at the very top keeps the menu readable);
+   it turns solid black again once the page scrolls */
+body:has(.hero-path) .top:not(.solid){background:linear-gradient(180deg,rgb(0 0 0/.5) 0%,rgb(0 0 0/.18) 70%,rgb(0 0 0/0) 100%);border-bottom-color:transparent}
+.hero.cover.hero-plain.hero-path{padding-top:0}
+/* Logo with a see-through background: no box and no fading needed */
+.mark-road{-webkit-mask-image:none;mask-image:none}
+/* Bigger wheel and bigger job icons, easier to see */
+.hero-photo .gear{--g:min(58vh,36vw)}
+.hero-path{--glass-w:calc(min(58vh,36vw) + 2 * max(3vw,20px))}
+.gear-mark span{inset:20%}
+.gear-mark span svg{width:74%;height:74%;stroke-width:2.2}
+.gear-hub img.mark-road{width:calc(var(--g) * .38)!important}
+@media(max-width:860px){.hero-photo .gear{--g:min(86vw,52vh)}}
+body:has(.hero-path) .top:not(.solid){border-bottom:0}
+.gear-mark span{inset:25%}
+.gear-mark span svg{width:70%;height:70%}
+.top .mark-road{height:60px}

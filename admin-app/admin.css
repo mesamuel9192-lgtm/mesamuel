@@ -359,4 +359,4 @@ td.lastip code{white-space:nowrap}
 .btn.main.danger:hover{background:#a82d24}
 
 /* Road logo (picture with a dark background): rounded tile */
-.adm-logo .mark-road{aspect-ratio:3/2;object-fit:cover;-webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 62%,transparent 100%)}
+.adm-logo .mark-road{aspect-ratio:3/2;object-fit:cover;mask-image:none}
