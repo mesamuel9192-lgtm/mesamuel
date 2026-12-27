@@ -364,3 +364,4 @@ td.lastip code{white-space:nowrap}
 /* Referrals: sign-ups per day */
 .ref-bars{display:flex;align-items:flex-end;gap:3px;height:90px;padding:8px;border-radius:12px;background:rgba(255,255,255,.04);margin:0 0 18px}
 .ref-bars span{flex:1;min-height:2px;background:#D98B3A;border-radius:3px 3px 0 0}
+.hire-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.hire-kpis div{display:grid;gap:2px;padding:14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}.hire-kpis b{font-size:26px}.hire-kpis span{font-weight:600}.hire-kpis small{opacity:.7}

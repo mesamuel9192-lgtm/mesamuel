@@ -566,6 +566,7 @@
       const panel = (title, sub, body, right = '') => `<section class="panel">${panelHead('dashboard', title, sub, right)}${body}</section>`;
       const period = `<label class="sr" for="ov-days">Period</label><select class="select-chip" id="ov-days">${[[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
+      const typesChart = d.hiring?.topTypes.length ? pillBars(d.hiring.topTypes.map(t => ({ label: t.label, full: t.label, n: t.n })), { label: 'Applications by job type', valueLabel: 'Applications' }) : null;
       main.innerHTML = pageHead('Dashboard', `Welcome back, ${first}. Figures for the last ${days} days, compared with the ${days} days before.`, period) +
         (cards.length ? `<div class="kpis">${cards.join('')}</div>` : '') +
         ((pipeline || visitors) ? `<div class="grid-2">${pipeline ? panel('Applications by stage', 'All applications to direct employer jobs', pipeline.html, '<a class="btn line sm" href="#jobs">Jobs</a>') : ''}${visitors ? panel('Visitors per day', 'Distinct visitors on the public site', visitors.html, '<a class="btn line sm" href="#traffic">Details</a>') : ''}</div>` : '') +
@@ -573,8 +574,13 @@
           (kinds ? panel('Jobs on the board', 'Direct employer jobs, external listings, and listings held for review', kinds.html, can('collector.manage') ? '<a class="btn line sm" href="#collector">Manage</a>' : '') : '') +
           panel('Recent activity', 'Latest entries in the audit log', logs ? (logs.results.length ? `<div class="feed">${logs.results.map(l => html`<div class="feed-item"><span class="f-av" style="background:${color(l.actor || l.actor_type)}" aria-hidden="true">${initials(l.actor || l.actor_type)}</span><div class="f-text"><b>${l.action.replaceAll(/[._]/g, ' ')}${l.target_type ? ` · ${l.target_type.replaceAll('_', ' ')}` : ''}</b><small>${l.actor || l.actor_type} · ${ago(l.created_at)}</small></div><span class="f-date">${new Date(l.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>`).join('')}</div><a class="more-link" href="#audit">View the audit log</a>` : empty('No activity yet.')) : empty('You need the audit.view permission to see activity.')) +
           (pairs ? panel('Page views and clicks', 'Per day on the public site', pairs.html) : '') +
-        `</div>`;
-      for (const c of [pipeline, visitors, kinds, pairs]) c?.wire(main);
+        `</div>` +
+        (d.hiring ? `<div class="grid-2">${panel('Hiring on SkiledJob', `Direct employer jobs, last ${days} days`, `<div class="hire-kpis">
+            <div><b>${num(d.hiring.hires.total)}</b><span>Hires</span><small>${d.hiring.hires.change == null ? 'No earlier figure' : `${d.hiring.hires.change > 0 ? '+' : ''}${d.hiring.hires.change}% vs the ${days} days before`}</small></div>
+            <div><b>${num(d.hiring.interviews.total)}</b><span>Interviews set up</span><small>${d.hiring.interviews.change == null ? 'No earlier figure' : `${d.hiring.interviews.change > 0 ? '+' : ''}${d.hiring.interviews.change}% vs before`}</small></div>
+            <div><b>${d.hiring.medianDaysToHire == null ? '–' : d.hiring.medianDaysToHire}</b><span>Median days to hire</span><small>From application to hire</small></div></div>`)}
+          ${panel('Busiest job types', `Applications by job type, last ${days} days`, typesChart ? typesChart.html : empty('No applications in this period.'))}</div>` : '');
+      for (const c of [pipeline, visitors, kinds, pairs, typesChart]) c?.wire(main);
       $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
       refreshTasks();
     },

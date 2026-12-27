@@ -2219,3 +2219,36 @@ a.ov-tile:hover{box-shadow:0 8px 22px rgba(0,0,0,.08);transform:translateY(-1px)
 .cal-side .iv-line .badge{display:none}
 .cal-side .iv-text small{white-space:normal}
 .ev-dlg dd a{color:var(--acc);font-weight:600;text-decoration:underline}
+.cluster{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;background:#2E6B3F;color:#fff;font:800 13px/1 var(--body);box-shadow:0 0 0 5px rgba(46,107,63,.25),0 2px 8px rgba(0,0,0,.25);cursor:pointer}
+.cluster.sm{width:34px;height:34px}.cluster.md{width:42px;height:42px;font-size:14px}.cluster.lg{width:52px;height:52px;font-size:15px}
+.cluster:hover{background:#22522F}
+.seg-radio{display:inline-flex;border:1px solid #d4d4d8;border-radius:10px;overflow:hidden;margin-top:4px}
+.seg-radio label{display:flex;align-items:center;gap:6px;padding:8px 14px;font-weight:600;font-size:14px;cursor:pointer;border-left:1px solid #d4d4d8}
+.seg-radio label:first-child{border-left:0}
+.seg-radio label:has(input:checked){background:var(--acc-soft,#E8F3EA);color:var(--acc,#2E6B3F)}
+.wa-badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:#eef2ff;color:#3446a3}
+.wa-badge.remote{background:#e0f6f1;color:#0b6b57}.wa-badge.hybrid{background:#fdeee6;color:#9a3e10}
+/* Find jobs: list or map, filters panel, save */
+.s-tools{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.seg.small{display:inline-flex;border:1px solid #d4d4d8;border-radius:10px;overflow:hidden;background:#fff}
+.seg.small button{border:0;background:none;padding:7px 14px;font-weight:600;font-size:14px;border-left:1px solid #d4d4d8}
+.seg.small button:first-child{border-left:0}
+.seg.small button[aria-pressed=true]{background:var(--green);color:#fff}
+.sf-map{position:relative}
+.map-here{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:500;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.bookmark{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid #d4d4d8;background:#fff;cursor:pointer}
+.bookmark svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.bookmark[aria-pressed=true]{border-color:var(--green);background:#E8F3EA}.bookmark[aria-pressed=true] svg{fill:var(--green);stroke:var(--green)}
+main.sfull.s-list{display:block;max-width:1400px;margin:0 auto;padding-inline:max(16px,2vw)}
+main.sfull.s-list .sf-map{display:none}
+main.sfull.s-list .sf-left{display:grid;grid-template-columns:300px minmax(0,1fr);column-gap:28px;align-items:start;max-width:none;width:auto;height:auto;overflow:visible}
+main.sfull.s-list .sf-left>*{grid-column:2}
+main.sfull.s-list .sf-head,main.sfull.s-list .sf-left>.seg,main.sfull.s-list .s-tools{grid-column:1/-1}
+main.sfull.s-list #search-form{grid-column:1;grid-row:4/span 20;position:sticky;top:90px;max-height:calc(100vh - 110px);overflow:auto}
+main.sfull.s-list #search-form .row1{display:grid;grid-template-columns:1fr;gap:10px}
+main.sfull.s-list #search-form .filters-grid{grid-template-columns:1fr}
+main.sfull.s-list #search-form details.more>summary{font-weight:700}
+main.sfull.s-list .results{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-content:start}
+main.sfull.s-list .results>:not(.rcard){grid-column:1/-1}
+main.sfull.s-list .show-on-map{display:none}
+@media (max-width:900px){main.sfull.s-list .sf-left{grid-template-columns:1fr}main.sfull.s-list .sf-left>*,main.sfull.s-list #search-form{grid-column:1;grid-row:auto;position:static;max-height:none}}

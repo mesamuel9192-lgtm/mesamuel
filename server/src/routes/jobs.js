@@ -238,6 +238,7 @@ export const jobSchema = z.object({
   allowReapply: z.boolean().default(false),
   // Easy Apply on by default; off = job seekers message the employer instead. Questions: undefined keeps the current ones.
   easyApply: z.boolean().default(true),
+  workArrangement: z.enum(['onsite', 'hybrid', 'remote']).default('onsite'),
   questions: zQuestions.optional(),
   zip: zZip,
 }).refine(b => b.careCategory !== 'other' || !!b.jobCategory, { message: 'Choose a job category.', path: ['jobCategory'] })
@@ -269,7 +270,7 @@ async function writeJob(c, b, locationId) {
   return [b.title, b.description, b.careCategory, b.skills, b.experienceYears, b.certifications,
     b.responsibilities ?? null, b.benefits ?? null, b.employmentType, b.payMin ?? null, b.payMax ?? null, b.payUnit,
     JSON.stringify(b.schedule), b.scheduleNote ?? null, b.startDate ?? null, b.showStartDate, b.positions,
-    b.deadline ?? null, b.allowReapply, locationId, b.careCategory === 'other' ? b.jobCategory : null, b.easyApply];
+    b.deadline ?? null, b.allowReapply, locationId, b.careCategory === 'other' ? b.jobCategory : null, b.easyApply, b.workArrangement];
 }
 
 /** A Special job's category must be one that exists and is switched on. */
@@ -288,9 +289,9 @@ export async function createEmployerJob(employerId, b, { adminId = null } = {}) 
     const j = (await c.query(
       `INSERT INTO jobs (title, description, care_category, skills, experience_years, certifications, responsibilities, benefits,
          employment_type, pay_min, pay_max, pay_unit, schedule, schedule_note, start_date, show_start_date, positions, deadline,
-         allow_reapply, location_id, category, easy_apply, employer_id, posted_by_admin, status, published_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25::job_status,
-               CASE WHEN $25 = 'published' THEN now() END) RETURNING id`,
+         allow_reapply, location_id, category, easy_apply, work_arrangement, employer_id, posted_by_admin, status, published_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::job_status,
+               CASE WHEN $26 = 'published' THEN now() END) RETURNING id`,
       [...(await writeJob(c, b, loc)), employerId, adminId, adminId ? 'published' : 'draft'],
     )).rows[0];
     await c.query('INSERT INTO job_status_history (job_id, to_status, changed_by, note) VALUES ($1,$2::job_status,$3,$4)',
@@ -325,7 +326,7 @@ r.put('/employer/jobs/:id', employerOnly, async (req, res) => {
       `UPDATE jobs SET title=$1, description=$2, care_category=$3, skills=$4, experience_years=$5, certifications=$6,
          responsibilities=$7, benefits=$8, employment_type=$9, pay_min=$10, pay_max=$11, pay_unit=$12, schedule=$13,
          schedule_note=$14, start_date=$15, show_start_date=$16, positions=$17, deadline=$18, allow_reapply=$19,
-         location_id=$20, category=$21, easy_apply=$22, updated_at=now() WHERE id=$23`,
+         location_id=$20, category=$21, easy_apply=$22, work_arrangement=$23, updated_at=now() WHERE id=$24`,
       [...(await writeJob(c, b, loc)), existing.id],
     );
     if (b.questions) await saveQuestions(c, existing.id, b.questions);

@@ -56,7 +56,7 @@ export const JOB_CARD_SQL = `
   l.city, l.state, l.zip, l.public_lat, l.public_lng,
   eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
   ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
-  j.source_type, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
+  j.source_type, j.work_arrangement, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
   j.entry_level, j.experience_required, j.education_required, j.skilled_trade, j.is_remote,
   j.application_url, j.original_job_url, j.posted_at, j.expires_at, j.last_verified_at, j.verification_status AS listing_status,
   src.name AS source_name, src.kind AS source_kind, src.config->>'url' AS source_site,
@@ -97,6 +97,7 @@ export function jobCard(r, { full = false } = {}) {
     applicationType: r.application_type || 'internal',
     // Easy Apply: apply here with the saved profile (only jobs posted on SkiledJob, and only when the employer keeps it on).
     easyApply: (r.application_type || 'internal') === 'internal' && r.easy_apply !== false,
+    workArrangement: r.work_arrangement || null,
     external: r.source_type === 'aggregated' ? {
       company: r.company_name,
       source: r.source_name,

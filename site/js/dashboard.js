@@ -1381,7 +1381,8 @@
       <fieldset class="group"><legend>Schedule and start date</legend><div id="jgrid"></div>${raw(field('scheduleNote', 'Schedule notes (optional)', input('scheduleNote', j.scheduleNote, 'maxlength="300" placeholder="e.g. Breaks: 30 minutes for lunch"')))}
         <div class="grid3">${raw(field('startDate', 'Start date', input('startDate', j.startDate, 'type="date"')))}${raw(field('positions', 'Number of positions', input('positions', j.positions ?? 1, 'type="number" min="1" max="100"')))}${raw(field('deadline', 'Application deadline (optional)', input('deadline', j.deadline, 'type="date"')))}</div>
         ${raw(check('showStartDate', 'true', 'Show the start date to candidates', j.showStartDate ?? true))}</fieldset>
-      <fieldset class="group"><legend>Location</legend>${raw(field('zip', special ? 'ZIP code where the work is' : 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Job seekers see the city and an approximate map area, never the address.'))}</fieldset>
+      <fieldset class="group"><legend>Location</legend>${raw(field('zip', special ? 'ZIP code where the work is' : 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Job seekers see the city and an approximate map area, never the address.'))}
+        <div class="fieldwrap"><span class="lab" id="wa-lab">Where the work happens</span><div class="seg-radio" role="radiogroup" aria-labelledby="wa-lab">${raw([['onsite', 'On site'], ['hybrid', 'Hybrid'], ['remote', 'Remote']].map(([v, l]) => html`<label><input type="radio" name="workArrangement" value="${v}" ${(j.workArrangement || 'onsite') === v ? raw('checked') : ''}> ${l}</label>`).join(''))}</div><p class="hint">Hybrid and remote jobs still need a ZIP code: job seekers see the city, and distance search uses it.</p></div></fieldset>
       <fieldset class="group ea-set"><legend>⚡ Easy Apply</legend>
         ${raw(check('easyApply', 'true', 'Take applications on SkiledJob with Easy Apply (job seekers apply in a few steps with their saved profile and resume)', j.easyApply ?? true))}
         <p class="hint">Turned off, job seekers message you instead of applying.</p>
@@ -1448,7 +1449,7 @@
         payMin: num(v('payMin')), payMax: num(v('payMax')), payUnit: v('payUnit'), schedule: grid.read(), scheduleNote: v('scheduleNote') || null,
         startDate: v('startDate') || null, showStartDate: f.elements.showStartDate.checked, positions: num(v('positions')) ?? 1,
         deadline: v('deadline') || null, allowReapply: f.elements.allowReapply.checked, zip: v('zip'),
-        easyApply: f.elements.easyApply.checked, questions: qEditor.read(),
+        easyApply: f.elements.easyApply.checked, questions: qEditor.read(), workArrangement: f.elements.workArrangement.value || 'onsite',
       };
       const saved = existing ? await api.put(`/api/employer/jobs/${existing.id}`, body) : await api.post('/api/employer/jobs', body);
       const job = saved.job;

@@ -127,10 +127,10 @@
   /** The credit a source's licence asks for wherever its listings appear, e.g. "Data by YubHub (yubhub.co)". */
   const extCredit = c => (c?.text ? html`<small class="pay-credit">${c.text}${c.url ? raw(html` (<a href="${c.url}" target="_blank" rel="noopener">${c.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</a>)`) : ''}</small>` : '');
   /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
-  const kindBadge = j => j.sourceType === 'aggregated'
+  const kindBadge = j => (j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
     : j.easyApply === false ? '<span class="kind-badge direct" title="Posted on SkiledJob. This employer takes applications by message.">Direct Employer Job</span>'
-    : '<span class="kind-badge easy" title="Posted on SkiledJob. Apply in a few steps with your saved profile.">⚡ Easy Apply</span>';
+    : '<span class="kind-badge easy" title="Posted on SkiledJob. Apply in a few steps with your saved profile.">⚡ Easy Apply</span>') + (j.workArrangement && j.workArrangement !== 'onsite' ? ' ' + waBadge(j) : '');
   const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary', contract: 'Contract' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
@@ -154,7 +154,13 @@
   const date = d => (d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
   const dateTime = d => (d ? new Date(d).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
   const ago = d => { const s = (Date.now() - new Date(d)) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : date(d); };
-  const miles = m => (m == null ? '' : `${m < 0.1 ? '< 0.1' : m} mi`);
+  /** Distances: miles, or kilometres if the member chose them (kept in this browser only). */
+  const units = () => { try { return localStorage.getItem('sj_units') === 'km' ? 'km' : 'mi'; } catch { return 'mi'; } };
+  const setUnits = u => { try { localStorage.setItem('sj_units', u === 'km' ? 'km' : 'mi'); } catch { /* private mode */ } };
+  const miles = m => { if (m == null) return ''; if (units() === 'km') { const k = Math.round(m * 1.609344 * 10) / 10; return `${k < 0.1 ? '< 0.1' : k} km`; } return `${m < 0.1 ? '< 0.1' : m} mi`; };
+  /** On site, Hybrid or Remote, when the employer said so (collected listings usually don't). */
+  const WORK_ARRANGEMENT = { onsite: 'On site', hybrid: 'Hybrid', remote: 'Remote' };
+  const waBadge = (j, all = false) => (j.workArrangement && (all || j.workArrangement !== 'onsite') ? `<span class="wa-badge ${j.workArrangement}">${WORK_ARRANGEMENT[j.workArrangement]}</span>` : '');
   const statusBadge = s => html`<span class="badge s-${s}">${STATUS[s] || s}</span>`;
   function scheduleText(g) {
     const days = DAYS.filter(([k]) => g?.[k]?.length);
@@ -397,6 +403,7 @@
     });
   }
 
+  const CLUSTER_MIN = 25, CLUSTER_UNTIL = 13;
   function leafletMap(el) {
     if (!window.L) { el.innerHTML = '<p class="empty">The map could not load.</p>'; return null; }
     const map = L.map(el, { scrollWheelZoom: false }).setView([39.8, -98.6], 4);
@@ -404,14 +411,51 @@
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map);
     const layer = L.layerGroup().addTo(map);
     map.on('popupopen', e => hydrateContact(e.popup.getElement()));
-    let circle = null, byId = {};
+    let circle = null, byId = {}, state = null;
+    const pins = L.layerGroup().addTo(map);
+    // Many pins close together are grouped into one round count (zoomed out); press it to zoom in. Pins are never
+    // grouped from street level, and small result sets are never grouped.
+    const draw = () => {
+      if (!state) return;
+      pins.clearLayers(); byId = {};
+      const z = map.getZoom(), group = state.placed.length > CLUSTER_MIN && z < CLUSTER_UNTIL;
+      const cells = new Map();
+      for (const x of state.placed) {
+        if (!group) { cells.set(x.p.id, [x]); continue; }
+        const pt = map.project([x.lat, x.lng], z), key = `${Math.floor(pt.x / 64)}:${Math.floor(pt.y / 64)}`;
+        (cells.get(key) || cells.set(key, []).get(key)).push(x);
+      }
+      for (const list of cells.values()) {
+        if (list.length > 1) {
+          const lat = list.reduce((a, x) => a + x.lat, 0) / list.length, lng = list.reduce((a, x) => a + x.lng, 0) / list.length;
+          const size = list.length < 10 ? 'sm' : list.length < 50 ? 'md' : 'lg';
+          const c = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: `<span class="cluster ${size}" role="button" aria-label="${list.length} places here, zoom in">${list.length}</span>`, iconSize: [0, 0] }), keyboard: true, zIndexOffset: 3000 }).addTo(pins);
+          c.on('click', () => map.fitBounds(L.latLngBounds(list.map(x => [x.lat, x.lng])), { padding: [60, 60], maxZoom: CLUSTER_UNTIL }));
+          continue;
+        }
+        const { p, lat, lng } = list[0];
+        const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinFor(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(pins);
+        m.bindPopup(state.popup(p), { offset: [0, -10], maxWidth: 320, autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 20] }); byId[p.id] = m;
+        if (state.onClick) m.on('click', () => state.onClick(p));
+      }
+    };
+    map.on('zoomend', draw);
+    let moved = null, showing = false;
+    const area = () => { const c = map.getCenter(), ne = map.getBounds().getNorthEast(); return { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), radius: Math.max(1, Math.round(c.distanceTo(ne) / 1609.344 * 0.75)) }; };
+    map.on('dragend', () => moved?.(area()));
+    map.on('zoomend', () => { if (state && !showing) moved?.(area()); });
     return {
-      focus(id) { const m = byId[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); } },
+      onMove(cb) { moved = cb; },
+      focus(id) {
+        if (!byId[id] && state) { const x = state.placed.find(o => o.p.id === id); if (x) { map.setView([x.lat, x.lng], CLUSTER_UNTIL); draw(); } }
+        const m = byId[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); }
+      },
       highlight(id) {
         for (const [k, m] of Object.entries(byId)) { m.getElement()?.querySelector('.pin')?.classList.toggle('active', k === id); m.setZIndexOffset?.(k === id ? 5000 : (m.options.zIndexOffset0 ??= m.options.zIndexOffset)); }
       },
       show(origin, radiusMiles, points, popup, onClick) {
-        layer.clearLayers(); byId = {};
+        showing = true; setTimeout(() => { showing = false; }, 900);
+        layer.clearLayers(); pins.clearLayers(); byId = {}; state = null;
         if (circle) circle.remove();
         if (origin) {
           circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#2E6B3F', weight: 1.5, fillColor: '#2E6B3F', fillOpacity: 0.04 }).addTo(map);
@@ -422,11 +466,8 @@
         // A search with a centre shows the whole area searched (the circle, fitted above); the pins are inside it.
         if (!origin && placed.length > 1) map.fitBounds(L.latLngBounds(placed.map(x => [x.lat, x.lng])), { padding: [48, 48], maxZoom: 13 });
         else if (!origin && placed.length === 1) map.setView([placed[0].lat, placed[0].lng], 12);
-        for (const { p, lat, lng } of placed) {
-          const m = L.marker([lat, lng], { icon: L.divIcon({ className: 'pin-wrap', html: pinFor(p), iconSize: [0, 0] }), title: p.title || p.name || '', riseOnHover: true, zIndexOffset: (p.score || 0) * 10 }).addTo(layer);
-          m.bindPopup(popup(p), { offset: [0, -10], maxWidth: 320, autoPanPaddingTopLeft: [20, 90], autoPanPaddingBottomRight: [20, 20] }); byId[p.id] = m;
-          if (onClick) m.on('click', () => onClick(p));
-        }
+        state = { placed, popup, onClick };
+        draw();
         setTimeout(() => map.invalidateSize(), 50);
       },
     };
@@ -497,6 +538,7 @@
       show: (...args) => { last = args; ready.then(() => impl?.show(...args)); },
       focus: id => ready.then(() => impl?.focus(id)),
       highlight: id => ready.then(() => impl?.highlight(id)),
+      onMove: cb => ready.then(() => impl?.onMove?.(cb)),
     };
   }
 
@@ -845,7 +887,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, empLabel, payCredit, extCredit, kindBadge, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
+    catLabel, empLabel, payCredit, extCredit, kindBadge, waBadge, WORK_ARRANGEMENT, units, setUnits, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();

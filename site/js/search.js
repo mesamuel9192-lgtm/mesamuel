@@ -13,6 +13,20 @@
   // unless changed), Care Jobs (caregiving jobs posted here, and from the CareJobs.Now feed) and caregivers (for families).
   const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));
+  const me0 = await CJB.me();
+  const VIEW_KEY = 'sj_search_view';
+  let view = (() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'; } catch { return 'map'; } })();
+  $('.seg').insertAdjacentHTML('afterend', `<div class="s-tools"><div class="seg small" role="group" aria-label="Show results as"><button type="button" data-view="list">List</button><button type="button" data-view="map">Map</button></div>
+    <div class="seg small" role="group" aria-label="Distance in"><button type="button" data-units="mi">Miles</button><button type="button" data-units="km">Km</button></div></div>`);
+  const syncTools = () => {
+    $('main').classList.toggle('s-list', view === 'list');
+    $$('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    $$('[data-units]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.units === CJB.units())));
+    if (view === 'list') { const more = $('details.more'); if (more) more.open = true; }
+    dispatchEvent(new Event('resize'));
+  };
+  $$('[data-view]').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ } syncTools(); }));
+  $$('[data-units]').forEach(b => b.addEventListener('click', () => { CJB.setUnits(b.dataset.units); syncTools(); run({ push: false }); }));
   const TITLES = { special: ['Special Jobs near you', 'Find jobs'], care: ['Care jobs near you', 'Find care jobs'], caregivers: ['Find candidates near you', 'Find candidates'] };
   $('#s-title').textContent = TITLES[mode][0];
   document.title = TITLES[mode][1] + ' | SkiledJob';
@@ -40,6 +54,13 @@
         if (params.get('careJobType')) form.elements.careJobType.value = params.get('careJobType');
       }).catch(() => {});
     }
+  }
+  if (type === 'jobs') {
+    form.elements.postedWithin?.closest('.fieldwrap').insertAdjacentHTML('beforebegin', '<div class="fieldwrap only-jobs"><label class="lab" for="s-arr">Where the work happens</label><select class="field" id="s-arr" name="arrangement"><option value="">On site, hybrid or remote</option><option value="onsite">On site</option><option value="hybrid">Hybrid</option><option value="remote">Remote</option></select></div>');
+  } else {
+    // Candidates: the industry they want to work in (their chosen job categories).
+    const jc = form.elements.jobCategory?.closest('.fieldwrap');
+    if (jc) { jc.classList.remove('only-jobs'); jc.querySelector('label').textContent = 'Industry they want'; }
   }
   $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
   const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
@@ -89,7 +110,7 @@
   }
   // A link that picks a job category or type (e.g. from the home page) shows the filters it set.
   if (type === 'jobs' && (params.get('jobCategory') || params.get('q'))) { const more = $('details.more', form); if (more) more.open = true; }
-  if (params.get('radius') && !['5', '10', '25', '50'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
+  if (params.get('radius') && !['5', '10', '25', '50', '100'].includes(params.get('radius'))) { form.elements.radius.value = 'custom'; form.elements.custom.value = params.get('radius'); }
   const customWrap = $('.custom-wrap', form);
   let maxRadius = 3000;
   api.get('/api/meta').then(m => {
@@ -103,6 +124,17 @@
   form.elements.radius.addEventListener('change', syncCustom); syncCustom();
 
   const map = makeMap($('#map'));
+  $('#map').insertAdjacentHTML('afterend', '<button type="button" class="btn main sm map-here" id="map-here" hidden>Search this area</button>');
+  let here = null;
+  map.onMove(a => { here = a; $('#map-here').hidden = false; });
+  $('#map-here').addEventListener('click', () => {
+    if (!here) return;
+    device = { lat: here.lat, lng: here.lng };
+    form.elements.zip.value = '';
+    if (form.elements.state) { form.elements.state.value = ''; form.elements.state.dispatchEvent(new Event('change')); }
+    form.elements.radius.value = 'custom'; form.elements.custom.value = Math.min(maxRadius, here.radius); syncCustom();
+    $('#map-here').hidden = true; page = 1; run();
+  });
 
   function query() {
     const q = new URLSearchParams();
@@ -124,7 +156,7 @@
     <p class="meta"><b>${j.pay?.text ? j.pay.text : pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}${raw(CJB.payCredit(j.pay) ? ' · ' + CJB.payCredit(j.pay) : '')}${raw(CJB.extCredit(j.external?.credit) ? ' · ' + CJB.extCredit(j.external?.credit) : '')}</p>
     <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
     ${raw(matchWhy(j.match))}
-    <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a><button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
+    <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a>${me0?.role === 'caregiver' ? raw(html`<button type="button" class="bookmark" data-save="${j.id}" aria-pressed="false" aria-label="Save ${j.title}" title="Save job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>`) : ''}<button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
 
   const cgCardHtml = c => html`<article class="rcard person" id="r-${c.id}" data-id="${c.id}">
     ${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}
@@ -160,6 +192,11 @@
           ? CJB.jobPopup(p, list.origin.label)
           : `<b>${esc(p.name)}</b><br>${esc(p.headline || '')}<br>${esc(rate(p.rate))} · about ${esc(miles(p.distanceMiles))}<br><a href="/caregiver?id=${esc(p.id)}">View profile</a>`,
         p => { const card = $(`#r-${CSS.escape(p.id)}`); if (card) { $$('.rcard.hl').forEach(c => c.classList.remove('hl')); card.classList.add('hl'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+      $$('[data-save]', results).forEach(b => b.addEventListener('click', async () => {
+        const on = b.getAttribute('aria-pressed') === 'true';
+        try { await (on ? api.del : api.put)(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.setAttribute('aria-pressed', String(!on)); CJB.toast(on ? 'Removed from saved jobs.' : 'Saved. Find it in your dashboard under Saved jobs.'); }
+        catch (err) { CJB.toast(err.message); }
+      }));
       $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => {
         const p = pts.points.find(x => x.id === b.closest('.rcard').dataset.id);
         if (p) { map.focus(p.id); $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -182,5 +219,6 @@
   });
 
   // Signed-in caregivers searching jobs start from their profile location.
+  syncTools();
   statesReady.finally(() => run({ push: false }));
 })();

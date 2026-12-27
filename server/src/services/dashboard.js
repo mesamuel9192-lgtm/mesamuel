@@ -59,6 +59,24 @@ export async function dashboard(days, can) {
                   WHERE NOT j.is_sample GROUP BY 1`),
     ]).then(([rows, stages]) => { out.applications = { submitted: stat(rows, d), stages }; }));
   }
+  if (can('jobs.moderate') || can('analytics.view')) {
+    // Hiring across the platform: hires and interviews per day, median days from application to hire, busiest job types.
+    jobs.push(Promise.all([
+      em().many(`SELECT ${DAY('h.created_at')} AS day, count(DISTINCT h.application_id)::int AS n FROM application_status_history h
+                  JOIN applications a ON a.id=h.application_id JOIN jobs j ON j.id=a.job_id
+                  WHERE h.to_status='accepted' AND h.created_at > ${since} AND NOT j.is_sample GROUP BY 1`),
+      em().many(`SELECT ${DAY('i.created_at')} AS day, count(*)::int AS n FROM interviews i JOIN applications a ON a.id=i.application_id
+                  JOIN jobs j ON j.id=a.job_id WHERE i.created_at > ${since} AND NOT j.is_sample GROUP BY 1`),
+      em().one(`SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (h.created_at - a.created_at))/86400) AS median
+                  FROM application_status_history h JOIN applications a ON a.id=h.application_id JOIN jobs j ON j.id=a.job_id
+                 WHERE h.to_status='accepted' AND h.created_at > now() - make_interval(days => ${d}) AND NOT j.is_sample`),
+      em().many(`SELECT coalesce(jc.name, j.care_category) AS label, count(*)::int AS n FROM applications a JOIN jobs j ON j.id=a.job_id
+                  LEFT JOIN job_categories jc ON jc.slug=j.category
+                 WHERE a.created_at > now() - make_interval(days => ${d}) AND NOT j.is_sample GROUP BY 1 ORDER BY 2 DESC LIMIT 6`).catch(() => []),
+    ]).then(([hires, interviews, med, types]) => {
+      out.hiring = { hires: stat(hires, d), interviews: stat(interviews, d), medianDaysToHire: med?.median == null ? null : Math.round(Number(med.median) * 10) / 10, topTypes: types };
+    }));
+  }
   if (can('analytics.view')) {
     jobs.push(web().many(`SELECT ${DAY('at')} AS day, count(*) FILTER (WHERE kind='view')::int AS views,
                                  count(*) FILTER (WHERE kind='click')::int AS clicks, count(DISTINCT visitor)::int AS visitors

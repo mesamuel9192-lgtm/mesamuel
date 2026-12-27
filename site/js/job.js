@@ -112,6 +112,8 @@
           <div><dt>Type</dt><dd>${CJB.empLabel(job.employmentType)}</dd></div>
           <div><dt>Listing</dt><dd>${raw(CJB.kindBadge(job))}</dd></div>
           <div><dt>Work</dt><dd>${CJB.catLabel(job)}</dd></div>
+          ${job.workArrangement ? raw(html`<div><dt>Where</dt><dd>${CJB.WORK_ARRANGEMENT[job.workArrangement]}</dd></div>`) : ''}
+          ${job.location?.city ? raw(html`<div><dt>Directions</dt><dd><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${job.location.city}, ${job.location.state}`)}" target="_blank" rel="noopener">Directions to ${job.location.city}</a></dd></div>`) : ''}
           ${ext ? '' : raw(html`<div><dt>Start date</dt><dd>${job.startDate ? date(job.startDate) : 'Ask the employer'}</dd></div>
           <div><dt>Positions</dt><dd>${job.positions}</dd></div>`)}
           ${job.deadline ? raw(html`<div><dt>Apply by</dt><dd>${date(job.deadline)}</dd></div>`) : ''}

@@ -76,6 +76,7 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   const jobCats = [].concat(q.jobCategory || []).flatMap(c => String(c).split(',')).filter(c => /^[a-z0-9-]{2,40}$/.test(c));
   if (jobCats.length) add('j.category = ANY(?)', jobCats);
   if (q.source === 'employer' || q.source === 'aggregated') add('j.source_type = ?', q.source);
+  if (['onsite', 'hybrid', 'remote'].includes(q.arrangement)) add('j.work_arrangement = ?', q.arrangement);
   if (Number(q.postedWithin) > 0) add("coalesce(j.posted_at, j.published_at) >= now() - make_interval(days => ?::int)", Math.min(365, Math.floor(Number(q.postedWithin))));
   if (['entry', 'mid', 'senior'].includes(q.experienceLevel)) {
     add("(j.experience_level = ? OR (j.experience_level IS NULL AND CASE WHEN j.experience_years < 2 THEN 'entry' WHEN j.experience_years < 5 THEN 'mid' ELSE 'senior' END = ?))", q.experienceLevel);
