@@ -37,7 +37,7 @@ async function signInAdmin(email, { role = 'admin', permissions = [] } = {}) {
   const a = adminClient();
   const step1 = a.remember(await a.post('/api/admin/auth/login', { email, password }));
   assert.equal(step1.status, 200, JSON.stringify(step1.body));
-  assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: step1.body.secret }) })).status, 200);
+  assert.equal(step1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
   return a;
 }
 
@@ -369,7 +369,7 @@ describe('admin account settings', { skip }, () => {
     const other = adminClient();   // a second signed-in device for the same admin
     const s1 = other.remember(await other.post('/api/admin/auth/login', { email: 'own@example.com', password: 'AdminPassword1' }));
     const { mfa_secret } = await db.admin.one("SELECT mfa_secret FROM admin_users WHERE email='own@example.com'");
-    assert.ok(mfa_secret && s1.status === 200);
+    assert.ok(s1.status === 200 && s1.body.mfa === 'off' && !mfa_secret, 'no authenticator until the admin turns it on');
 
     const acct = await a.get('/api/admin/account');
     assert.equal(acct.status, 200);

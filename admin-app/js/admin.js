@@ -10,11 +10,8 @@
     const login = $('#a-login'), mfa = $('#a-mfa');
     CJB.onSubmit(login, async f => {
       const r = await api.post('/api/admin/auth/login', { email: f.elements.email.value.trim(), password: f.elements.password.value });
+      if (r.mfa !== 'required') { location.href = '/'; return; }   // two-step verification is off for this admin
       login.hidden = true; mfa.hidden = false;
-      if (r.mfa === 'setup') {
-        $('#a-setup').hidden = false; $('#a-qr').src = r.qrDataUrl; $('#a-secret').textContent = r.secret;
-        $('#a-mfa-intro').textContent = 'Then enter the 6-digit code it shows.';
-      }
       $('#a-code').focus();
     });
     CJB.onSubmit(mfa, async f => {
@@ -478,9 +475,12 @@
           <div class="fieldwrap"><label class="lab" for="ac-new">New password</label><input class="field" id="ac-new" name="newPassword" type="password" autocomplete="new-password"><p class="hint">At least 10 characters, with letters and a number. Your other devices are signed out.</p></div>
           <button class="btn main">Change password</button></form></div>
         <div class="grid-2">
-        <section class="panel">${raw(panelHead('security', 'Authenticator app', a.mfa_enabled_at ? `Set up ${dateTime(a.mfa_enabled_at)}` : 'Not set up'))}
-          <p class="muted">Every sign-in needs a 6-digit code from your authenticator app. If you get a new phone, move the code to it here. The old app stops working once the new one is confirmed.</p>
-          <button type="button" class="btn line" id="ac-mfa">Move to a new authenticator app</button></section>
+        <section class="panel">${raw(panelHead('security', 'Two-step verification', a.mfa_enabled_at ? `On since ${dateTime(a.mfa_enabled_at)}` : 'Off'))}
+          ${a.mfa_enabled_at
+            ? raw(html`<p class="muted">Every sign-in needs a 6-digit code from your authenticator app. If you get a new phone, move the code to it here. The old app stops working once the new one is confirmed.</p>
+              <div class="row-gap"><button type="button" class="btn line" id="ac-mfa">Move to a new authenticator app</button> <button type="button" class="btn line" id="ac-mfa-off">Turn off</button></div>`)
+            : raw(html`<p class="muted">Off: you sign in with your email and password only. Turn it on to also need a 6-digit code from an authenticator app (such as Google Authenticator or Microsoft Authenticator) at every sign-in. This protects the account if the password leaks.</p>
+              <button type="button" class="btn main" id="ac-mfa">Turn on two-step verification</button>`)}</section>
         <section class="panel">${raw(panelHead('globe', 'Signed-in devices', `${sessions.length} active`, others ? '<button type="button" class="btn line sm" id="ac-signout">Sign out other devices</button>' : ''))}
           ${raw(table(['Device', 'IP address', 'Last active'], sessions.map(x => html`<tr><td>${(x.user_agent || 'Unknown browser').slice(0, 70)}${x.current ? raw(' <span class="pill green">This device</span>') : ''}</td><td><span class="code-ip">${x.ip || ''}</span></td><td>${dateTime(x.last_seen_at)}</td></tr>`)))}</section></div>
         <section class="panel">${raw(panelHead('clock', 'Recent sign-ins', 'Your last 10 sign-ins'))}
@@ -501,18 +501,26 @@
         f.reset(); toast('Password changed. Your other devices were signed out.'); route();
       });
       $('#ac-signout')?.addEventListener('click', e => act(e.currentTarget, async () => { const r = await api.post('/api/admin/account/sessions/revoke-others'); toast(`Signed out ${r.signedOut} other device${r.signedOut === 1 ? '' : 's'}.`); route(); }));
-      $('#ac-mfa').addEventListener('click', () => openDlg(html`<form novalidate><h2>Move to a new authenticator app</h2><p class="sub">First confirm it's you.</p>
+      const turningOn = !a.mfa_enabled_at;
+      $('#ac-mfa-off')?.addEventListener('click', () => openDlg(html`<form novalidate><h2>Turn off two-step verification</h2><p class="sub">After this you sign in with your email and password only.</p>
+        <div class="fieldwrap"><label class="lab" for="mo-pw">Current password</label><input class="field" id="mo-pw" name="currentPassword" type="password" autocomplete="current-password"></div>
+        <div class="fieldwrap"><label class="lab" for="mo-code">Code from your authenticator app</label><input class="field" id="mo-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Turn off</button></div></form>`, async f => {
+        await api.post('/api/admin/account/mfa/disable', { currentPassword: f.elements.currentPassword.value, code: f.elements.code.value.trim() });
+        toast('Two-step verification is off.'); route();
+      }));
+      $('#ac-mfa').addEventListener('click', () => openDlg(html`<form novalidate><h2>${turningOn ? 'Turn on two-step verification' : 'Move to a new authenticator app'}</h2><p class="sub">First confirm it's you.</p>
         <div class="fieldwrap"><label class="lab" for="mf-pw">Current password</label><input class="field" id="mf-pw" name="currentPassword" type="password" autocomplete="current-password"></div>
         <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Continue</button></div></form>`, async f => {
         const r = await api.post('/api/admin/account/mfa/start', { currentPassword: f.elements.currentPassword.value });
-        setTimeout(() => openDlg(html`<form novalidate><h2>Scan with your new app</h2>
-          <p class="sub">Scan this QR code with the authenticator app on your new phone, then enter the 6-digit code it shows. Until you confirm, your old app keeps working.</p>
+        setTimeout(() => openDlg(html`<form novalidate><h2>${turningOn ? 'Scan with your authenticator app' : 'Scan with your new app'}</h2>
+          <p class="sub">${turningOn ? 'Scan this QR code with an authenticator app, then enter the 6-digit code it shows. Two-step verification turns on when you confirm.' : 'Scan this QR code with the authenticator app on your new phone, then enter the 6-digit code it shows. Until you confirm, your old app keeps working.'}</p>
           <img src="${r.qrDataUrl}" alt="QR code for your new authenticator app" width="200" height="200" style="display:block;margin:8px auto">
           <p class="hint">Can't scan? Enter this key: <code>${r.secret}</code></p>
           <div class="fieldwrap"><label class="lab" for="mf-code">Code from the new app</label><input class="field" id="mf-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
           <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Confirm new app</button></div></form>`, async g => {
           await api.post('/api/admin/account/mfa/confirm', { code: g.elements.code.value.trim() });
-          toast('Your new authenticator app is set up. Other devices were signed out.'); route();
+          toast(turningOn ? 'Two-step verification is on. Other devices were signed out.' : 'Your new authenticator app is set up. Other devices were signed out.'); route();
         }), 0);
       }));
     },
@@ -1191,7 +1199,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const { results, availablePermissions: perms } = await api.get('/api/admin/admins');
       main.innerHTML = h2('Administrators', '<button type="button" class="btn main sm" id="new-admin">Add administrator</button>') +
         table(['Name', 'Email', 'Role', 'Permissions', 'Two-step', 'Last sign-in', 'Status', ''], results.map(a => html`<tr><td>${name(a)}</td><td>${a.email}</td><td>${a.role === 'super_admin' ? 'Super Admin' : 'Admin'}</td>
-          <td>${a.role === 'super_admin' ? 'All' : a.permissions.join(', ') || 'None'}</td><td>${a.mfa_enabled_at ? 'Set up' : 'Not yet'}</td><td>${a.last_login_at ? dateTime(a.last_login_at) : 'Never'}</td><td>${a.status}</td>
+          <td>${a.role === 'super_admin' ? 'All' : a.permissions.join(', ') || 'None'}</td><td>${a.mfa_enabled_at ? 'On' : 'Off'}</td><td>${a.last_login_at ? dateTime(a.last_login_at) : 'Never'}</td><td>${a.status}</td>
           <td class="ractions">${a.id === admin.id ? raw('<span class="muted">You</span>') : raw(html`${a.role === 'admin' ? raw(html`<button type="button" class="btn line sm" data-perm="${a.id}" data-has="${a.permissions.join(',')}">Permissions</button>`) : ''}
             <button type="button" class="btn line sm" data-astatus="${a.id}:${a.status === 'active' ? 'suspended' : 'active'}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
             <button type="button" class="btn line sm" data-mfa="${a.id}">Reset two-step</button>
@@ -1212,7 +1220,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         '[data-adel]': b => deleteDlg(`Delete administrator ${b.dataset.name}?`,
           'They are signed out at once and can never sign in again. Their permissions and email are removed. Their name stays in the audit log so it still shows who did what. You cannot delete yourself or the last Super Admin.',
           async reason => { await api.post(`/api/admin/admins/${b.dataset.adel}/delete`, { reason, confirm: 'DELETE' }); toast('Administrator deleted.'); route(); }),
-        '[data-mfa]': b => { if (confirm('Reset two-step verification? They will be signed out and must set it up again.')) act(b, async () => { await api.post(`/api/admin/admins/${b.dataset.mfa}/reset-mfa`); toast('Two-step verification reset.'); route(); }); },
+        '[data-mfa]': b => { if (confirm('Turn off two-step verification for this admin? They are signed out and can sign in with their password, then turn it on again in Account.')) act(b, async () => { await api.post(`/api/admin/admins/${b.dataset.mfa}/reset-mfa`); toast('Two-step verification reset.'); route(); }); },
       });
     },
 

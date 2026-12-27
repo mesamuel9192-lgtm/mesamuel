@@ -69,39 +69,22 @@ r.post('/auth/login', authLimiter, async (req, res) => {
   }
   if (u.status !== 'active') { await securityEvent(req, 'admin_login_inactive', { adminId: u.id }); throw forbidden('This admin account is not active.'); }
   await A.query('UPDATE admin_users SET failed_logins=0, locked_until=NULL WHERE id=$1', [u.id]);
-  const csrf = await createAdminSession(req, res, u, { mfaPassed: false });
+  // With two-step verification off, the password alone completes the sign-in.
+  const csrf = await createAdminSession(req, res, u, { mfaPassed: !u.mfa_enabled_at });
   await securityEvent(req, 'admin_password_ok', { adminId: u.id });
 
-  // MFA is mandatory. First sign-in: set up an authenticator app.
+  // Two-step verification is optional: an admin turns it on in Account. With it on, the code is asked next.
   if (!u.mfa_enabled_at) {
-    // Keep the secret from an earlier, unfinished setup: a second password attempt must not replace the QR code the
-    // admin may already have scanned (that made every code from the app "not right").
-    let secret = null;
-    try { secret = u.mfa_secret ? decrypt(u.mfa_secret) : null; } catch { secret = null; }
-    if (!secret) {
-      secret = generateSecret();
-      await A.query('UPDATE admin_users SET mfa_secret=$2 WHERE id=$1', [u.id, encrypt(secret)]);
-    }
-    const uri = generateURI({ secret, label: u.email, issuer: 'SkiledJob Admin' });
-    return res.json({ csrfToken: csrf, mfa: 'setup', otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri), secret });
+    req.admin = req.admin || { id: u.id, role: u.role, email: u.email };
+    await finishLogin(req, u);
+    return res.json({ csrfToken: csrf, mfa: 'off' });
   }
   res.json({ csrfToken: csrf, mfa: 'required' });
 });
 
-r.post('/auth/mfa', authLimiter, async (req, res) => {
-  await vpnGate(req);
-  if (!req.admin || !req.adminSession) throw unauthorized('Please sign in again.');
-  const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app.') }), req.body);
-  const u = await A.one('SELECT * FROM admin_users WHERE id=$1', [req.admin.id]);
-  const ok = u.mfa_secret && (await verifyTotp({ secret: decrypt(u.mfa_secret), token: code, epochTolerance: 30 }).catch(() => ({ valid: false }))).valid;
-  if (!ok) {
-    await securityEvent(req, 'admin_mfa_failed', { adminId: u.id });
-    const { n } = await A.one("SELECT count(*)::int AS n FROM security_events WHERE admin_id=$1 AND kind='admin_mfa_failed' AND created_at > now() - interval '15 minutes'", [u.id]);
-    if (n >= 5) { await destroyAdminSession(req, res); throw forbidden('Too many wrong codes. Sign in again.'); }
-    throw badRequest("That code isn't right.", { code: "That code isn't right. Check your authenticator app's time." });
-  }
-  await A.query('UPDATE admin_sessions SET mfa_passed=true WHERE id_hash=$1', [req.adminSession.id_hash]);
-  await A.query('UPDATE admin_users SET last_login_at=now(), mfa_enabled_at=coalesce(mfa_enabled_at, now()) WHERE id=$1', [u.id]);
+/** Everything a completed sign-in records: last sign-in, new address check, IP history, security event, audit. */
+async function finishLogin(req, u) {
+  await A.query('UPDATE admin_users SET last_login_at=now() WHERE id=$1', [u.id]);
   // A sign-in from an address this admin hasn't used before is recorded as a security event.
   const seen = await A.one("SELECT 1 FROM ip_history WHERE admin_id=$1 AND event='admin_login' AND ip=$2::inet LIMIT 1", [u.id, clientIp(req)]).catch(() => null);
   if (!seen) await securityEvent(req, 'admin_new_ip', { adminId: u.id, meta: { networkMode: await adminNetworkMode() } });
@@ -110,6 +93,22 @@ r.post('/auth/mfa', authLimiter, async (req, res) => {
     [u.id, clientIp(req), String(req.get('user-agent') || '').slice(0, 300), g.country ?? null, g.region ?? null, g.city ?? null, g.lat ?? null, g.lng ?? null]);
   await securityEvent(req, 'admin_login', { adminId: u.id });
   await audit(req, 'admin.login', 'admin', u.id);
+}
+
+r.post('/auth/mfa', authLimiter, async (req, res) => {
+  await vpnGate(req);
+  if (!req.admin || !req.adminSession) throw unauthorized('Please sign in again.');
+  const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app.') }), req.body);
+  const u = await A.one('SELECT * FROM admin_users WHERE id=$1', [req.admin.id]);
+  const ok = u.mfa_enabled_at && u.mfa_secret && (await verifyTotp({ secret: decrypt(u.mfa_secret), token: code, epochTolerance: 30 }).catch(() => ({ valid: false }))).valid;
+  if (!ok) {
+    await securityEvent(req, 'admin_mfa_failed', { adminId: u.id });
+    const { n } = await A.one("SELECT count(*)::int AS n FROM security_events WHERE admin_id=$1 AND kind='admin_mfa_failed' AND created_at > now() - interval '15 minutes'", [u.id]);
+    if (n >= 5) { await destroyAdminSession(req, res); throw forbidden('Too many wrong codes. Sign in again.'); }
+    throw badRequest("That code isn't right.", { code: "That code isn't right. Check your authenticator app's time." });
+  }
+  await A.query('UPDATE admin_sessions SET mfa_passed=true WHERE id_hash=$1', [req.adminSession.id_hash]);
+  await finishLogin(req, u);
   res.json({ ok: true, csrfToken: req.adminSession.csrf_token });
 });
 
@@ -195,6 +194,22 @@ r.post('/account/mfa/confirm', authLimiter, async (req, res) => {
   await otherSessions(req);
   await audit(req, 'admin.mfa_change', 'admin', u.id);
   await securityEvent(req, 'admin_mfa_changed', { adminId: u.id });
+  res.json({ ok: true });
+});
+
+/** Turn two-step verification off: current password and a code from the app. */
+r.post('/account/mfa/disable', authLimiter, async (req, res) => {
+  const b = parse(z.object({ currentPassword: z.string().max(200), code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app.') }), req.body);
+  const u = await confirmPassword(req, b.currentPassword);
+  if (!u.mfa_enabled_at) throw badRequest('Two-step verification is already off.');
+  const ok = u.mfa_secret && (await verifyTotp({ secret: decrypt(u.mfa_secret), token: b.code, epochTolerance: 30 }).catch(() => ({ valid: false }))).valid;
+  if (!ok) {
+    await securityEvent(req, 'admin_mfa_failed', { adminId: u.id, meta: { during: 'turn off' } });
+    throw badRequest("That code isn't right.", { code: "That code isn't right. Check your authenticator app's time." });
+  }
+  await A.query('UPDATE admin_users SET mfa_secret=NULL, mfa_enabled_at=NULL, mfa_pending_secret=NULL, mfa_pending_at=NULL WHERE id=$1', [u.id]);
+  await audit(req, 'admin.mfa_disable', 'admin', u.id);
+  await securityEvent(req, 'admin_mfa_disabled', { adminId: u.id });
   res.json({ ok: true });
 });
 

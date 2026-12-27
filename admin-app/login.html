@@ -15,7 +15,7 @@
 <p class="sub">Password and authenticator code required. Every sign-in is logged.</p>
 <form id="a-login" novalidate><label for="a-email">Email address</label><input id="a-email" name="email" type="email" autocomplete="username">
 <label for="a-password">Password</label><input id="a-password" name="password" type="password" autocomplete="current-password"><button class="btn main">Continue</button></form>
-<form id="a-mfa" novalidate hidden><div id="a-setup" hidden><p class="sub">Two-step verification is required. Scan this QR code with an authenticator app (such as Google Authenticator, Microsoft Authenticator or 1Password), then enter the 6-digit code.</p><img id="a-qr" alt="QR code for your authenticator app" width="200" height="200"><p class="hint">Can't scan? Enter this key: <code id="a-secret"></code></p></div>
+<form id="a-mfa" novalidate hidden>
 <p class="sub" id="a-mfa-intro">Enter the 6-digit code from your authenticator app.</p>
 <label for="a-code">Authenticator code</label><input id="a-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"><button class="btn main">Sign in</button></form></main>
 <div class="toast" role="status" hidden></div>

@@ -126,7 +126,7 @@ describe('registration and verification', { skip }, () => {
     await db.admin.query("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('super_admin','Bo','Lock','blocks@example.com',$1)", [await hashPassword('AdminPassword1')]);
     const admin = adminClient();
     const s1 = admin.remember(await admin.post('/api/admin/auth/login', { email: 'blocks@example.com', password: 'AdminPassword1' }));
-    assert.equal((await admin.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+    assert.equal(s1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
     const list = await admin.get('/api/admin/fraud/blocked-emails');
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.results.map(b => b.emailHint), ['sp***@example.com']);
@@ -723,17 +723,35 @@ describe('admin access, VPN allowlist and MFA', { skip }, () => {
   });
 
   let admin;
-  test('MFA is mandatory: nothing works until the authenticator code is entered', async () => {
+  test('two-step verification is optional: off signs in with the password; on asks for the code; it can be turned off', async () => {
     await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
     admin = adminClient();
     const step1 = admin.remember(await admin.post('/api/admin/auth/login', { email, password }));
     assert.equal(step1.status, 200);
-    assert.equal(step1.body.mfa, 'setup');
-    assert.equal((await admin.get('/api/admin/accounts')).status, 401, 'blocked before MFA');
-    assert.equal((await admin.post('/api/admin/auth/mfa', { code: '000000' })).status, 400);
-    const code = await generate({ secret: step1.body.secret });
-    assert.equal((await admin.post('/api/admin/auth/mfa', { code })).status, 200);
-    assert.equal((await admin.get('/api/admin/accounts')).status, 200);
+    assert.equal(step1.body.mfa, 'off');
+    assert.equal(step1.body.secret, undefined, 'no QR code or key at sign-in');
+    assert.equal((await admin.get('/api/admin/accounts')).status, 200, 'signed in with the password');
+    assert.equal((await admin.post('/api/admin/auth/mfa', { code: '000000' })).status, 400, 'no code is accepted while it is off');
+    // Turn it on in Account: password, QR code, confirm with a code.
+    const start = await admin.post('/api/admin/account/mfa/start', { currentPassword: password });
+    assert.equal(start.status, 200);
+    assert.equal((await admin.post('/api/admin/account/mfa/confirm', { code: await generate({ secret: start.body.secret }) })).status, 200);
+    // Next sign-in needs the code.
+    const other = adminClient();
+    const s2 = other.remember(await other.post('/api/admin/auth/login', { email, password }));
+    assert.equal(s2.body.mfa, 'required');
+    assert.equal((await other.get('/api/admin/accounts')).status, 401, 'blocked until the code');
+    assert.equal((await other.post('/api/admin/auth/mfa', { code: '000000' })).status, 400);
+    assert.equal((await other.post('/api/admin/auth/mfa', { code: await generate({ secret: start.body.secret }) })).status, 200);
+    assert.equal((await other.get('/api/admin/accounts')).status, 200);
+    // Turning it off needs the password and a current code.
+    assert.equal((await other.post('/api/admin/account/mfa/disable', { currentPassword: password, code: '000000' })).status, 400);
+    assert.equal((await other.post('/api/admin/account/mfa/disable', { currentPassword: password, code: await generate({ secret: start.body.secret }) })).status, 200);
+    const third = adminClient();
+    assert.equal((await third.post('/api/admin/auth/login', { email, password })).body.mfa, 'off');
+    const acts = (await db.admin.many("SELECT action FROM audit_logs WHERE action IN ('admin.mfa_change','admin.mfa_disable')")).map(x => x.action);
+    assert.ok(acts.includes('admin.mfa_change') && acts.includes('admin.mfa_disable'), 'both recorded in the audit log');
+    admin = other;
   });
 
   test('admin access stops as soon as the network is removed from the allowlist', async () => {
@@ -747,7 +765,7 @@ describe('admin access, VPN allowlist and MFA', { skip }, () => {
     assert.equal(res.status, 201);
     const mod = adminClient();
     const s1 = mod.remember(await mod.post('/api/admin/auth/login', { email: 'mod@example.com', password: 'ModPassword1' }));
-    mod.remember(await mod.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) }));
+    assert.equal(s1.body.mfa, 'off');
     assert.equal((await mod.get('/api/admin/jobs')).status, 200);
     assert.equal((await mod.get('/api/admin/accounts')).status, 403, 'no users.manage permission');
     assert.equal((await mod.get('/api/admin/settings')).status, 403, 'not a super admin');

@@ -212,7 +212,7 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     await db.admin.query("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('super_admin','R','P','rp-super@example.com',$1)", [await hashPassword('AdminPassword1')]);
     const a = adminClient();
     const s1 = a.remember(await a.post('/api/admin/auth/login', { email: 'rp-super@example.com', password: 'AdminPassword1' }));
-    assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+    assert.equal(s1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
     assert.equal((await a.get('/api/admin/analytics')).body.totals.open_reports, 1);
     const open = await a.get('/api/admin/reports?status=open');
     assert.equal(open.body.results.length, 1);
@@ -230,7 +230,7 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
       for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
       const a = adminClient();
       const s1 = a.remember(await a.post('/api/admin/auth/login', { email, password: 'AdminPassword1' }));
-      assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+      assert.equal(s1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
       return a;
     };
     assert.equal((await adminClient().post('/api/admin/collector/start-run', {})).status, 401, 'not signed in');
@@ -253,7 +253,7 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
       for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
       const a = adminClient();
       const s1 = a.remember(await a.post('/api/admin/auth/login', { email, password: 'AdminPassword1' }));
-      assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+      assert.equal(s1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
       return a;
     };
     assert.equal((await adminClient().post('/api/admin/collector/carejobs/fetch', {})).status, 401, 'not signed in');

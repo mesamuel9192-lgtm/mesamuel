@@ -19,7 +19,7 @@ async function signInAdmin(email, { role = 'admin', permissions = [] } = {}) {
   const a = adminClient();
   const step1 = a.remember(await a.post('/api/admin/auth/login', { email, password }));
   assert.equal(step1.status, 200, JSON.stringify(step1.body));
-  assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: step1.body.secret }) })).status, 200);
+  assert.equal(step1.body.mfa, 'off', 'two-step verification is off until the admin turns it on');
   return a;
 }
 /** Check every alert now (on the live site an alert is checked at most every 5 minutes). */
