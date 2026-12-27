@@ -1600,3 +1600,8 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .hero-glass{position:absolute;z-index:0;top:0;right:0;bottom:0;width:var(--glass-w);background:rgb(10 14 20/.18);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border-left:1px solid #ffffff24;box-shadow:-20px 0 40px -20px #0006}
 .hero.cover.hero-video.hero-path .hero-in > .hero-path-note{left:auto;right:0;width:var(--glass-w);max-width:none;padding-inline:24px;box-sizing:border-box;text-align:center;bottom:clamp(24px,7vh,70px);font-size:clamp(17px,1.5vw,25px)}
 @media(max-width:860px){.hero-glass{display:none}.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{left:20px;right:20px;width:auto;padding-inline:0;bottom:24px;font-size:20px}}
+/* Four kinds of small wheel, repeating: cosmos, cherry blossom, daisy, toothed gear */
+.gear-mark.wheel-1 .gear-planet path,.gear-mark.wheel-1:hover .gear-planet path{fill:url(#wheel-sakura);stroke:#E0709A}
+.gear-mark.wheel-2 .gear-planet path,.gear-mark.wheel-2:hover .gear-planet path{fill:url(#wheel-daisy);stroke:#B9BDCB}
+.gear-mark.wheel-3 .gear-planet path,.gear-mark.wheel-3:hover .gear-planet path{fill:url(#wheel-gear);stroke:#6E45BF}
+.gear-mark.wheel-1 .gear-planet path,.gear-mark.wheel-2 .gear-planet path,.gear-mark.wheel-3 .gear-planet path{stroke-opacity:.9;stroke-width:.6}

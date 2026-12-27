@@ -109,13 +109,15 @@
   };
 
   /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
-  /** A cosmos flower outline: 8 wide petals, each with a notched (three-toothed) tip, like the real flower. */
-  function cosmosPath(R) {
-    const pts = [], petals = 8, per = 48;
+  /** Flower outlines for the small wheels. petals: how many; base: how deep the gaps between petals are;
+   *  tip: 'cosmos' (three-toothed tip), 'sakura' (one notch, like a cherry blossom) or '' (round tip). */
+  function flowerPath(R, petals, base, tip) {
+    const pts = [], per = 48;
     for (let i = 0; i < petals * per; i++) {
       const t = (i / (petals * per)) * Math.PI * 2, u = ((i % per) / per) * 2 - 1;   // u: -1..1 across one petal
-      let rad = R * (0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - u * u)));
-      rad -= R * 0.09 * Math.exp(-(((Math.abs(u) - 0.3) / 0.09) ** 2));               // two notches -> three teeth
+      let rad = R * (base + (1 - base) * Math.sqrt(Math.max(0, 1 - u * u)));
+      if (tip === 'cosmos') rad -= R * 0.09 * Math.exp(-(((Math.abs(u) - 0.3) / 0.09) ** 2));
+      if (tip === 'sakura') rad -= R * 0.2 * Math.exp(-((u / 0.13) ** 2));
       pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`);
     }
     return `M${pts.join('L')}Z`;
@@ -141,13 +143,13 @@
     const n = list.length, esc = CJB.esc || (x => x);
     // Same tooth size (module m) on both gears, so the teeth fit together.
     const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 90;
-    const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = cosmosPath(RP + m);
+    const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = [flowerPath(RP + m, 8, 0.5, 'cosmos'), flowerPath(RP + m, 5, 0.3, 'sakura'), flowerPath(RP + m, 12, 0.55, ''), gearPath(NP, RP - 1.25 * m, RP + m)];
     const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
     box.style.setProperty('--sun-t', `${T}s`);
     box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
     box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
         <radialGradient id="gear-blue"><stop offset=".55" stop-color="#3F8A55"/><stop offset="1" stop-color="#22522F"/></radialGradient>
-        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient></defs>
+        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient></defs>
         <g class="gear-turn"><path class="sun-body" d="${sun}"/><circle class="sun-ring" r="58"/>
         ${Array.from({ length: 6 }, (_, k) => `<circle class="sun-hole" r="7" cx="${(Math.cos(k * Math.PI / 3) * 46).toFixed(2)}" cy="${(Math.sin(k * Math.PI / 3) * 46).toFixed(2)}"/>`).join('')}</g></svg>
       ${list.map((c, i) => {
@@ -155,9 +157,9 @@
         // Turn each small gear so a gap sits exactly where the big gear has a tooth at the meeting point.
         const phi = th + Math.PI - (0.5 - th * NS / (Math.PI * 2)) * (Math.PI * 2 / NP);
         const x = 50 + (Math.cos(th) * D) / 2, y = 50 + (Math.sin(th) * D) / 2;
-        return `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
+        return `<a class="gear-mark wheel-${i % 4}" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
           style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%;width:${size / 2}%;height:${size / 2}%">
-          <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back"><path d="${planet}"/></g></g></svg>
+          <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back"><path d="${planet[i % 4]}"/></g></g></svg>
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
       <div class="gear-hub"><img class="mark-road" src="images/logo-road.png?v=2" alt="SkiledJob" width="60" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
