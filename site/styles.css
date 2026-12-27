@@ -1908,3 +1908,14 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 @media(max-width:860px){.hero.cover.hero-video.hero-path .hero-verse-box > .hero-verse{font-size:15px;padding-left:14px;border-left:2px solid #f3c46b;border-image:none}.hero-verse-title{margin-left:14px}}
 .hero-verse span:nth-child(1){animation-delay:.2s}.hero-verse span:nth-child(2){animation-delay:.7s}.hero-verse span:nth-child(3){animation-delay:1.2s}.hero-verse span:nth-child(4){animation-delay:1.7s}
 .hero-verse span{animation-duration:.7s}
+/* Clock colours to match the landing page: forest-green face, gold rim and marks, cream icons */
+.clk-rim{stroke:#D9B26A;stroke-width:3.4}
+.clk-inner{stroke:#D9B26A;stroke-opacity:.45}
+.gear.clock .clk-tick{stroke:#D9B26A;stroke-opacity:.55}
+.gear.clock .clk-tick.big{stroke:#F3C46B;stroke-opacity:1}
+.clk-open{stroke:#D9B26A}
+.gear.clock .gear-mark span svg{stroke:#F6EFE3}
+.gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#F3C46B;box-shadow:0 0 0 3px rgb(243 196 107/.35)}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#13281C}
+.gear.clock .clk-face{filter:drop-shadow(0 18px 40px rgb(0 0 0/.55))}
+.gear.clock .gear-hub{box-shadow:0 0 0 2px #D9B26A,0 4px 12px #0008}
