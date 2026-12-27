@@ -1939,3 +1939,11 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .poem-st{margin:0;font:italic 400 clamp(16px,1.2vw,20px)/1.7 Georgia,"Times New Roman",serif;color:#efe6d6}
 .poem-st.poem-last{grid-column:1/-1;max-width:620px;margin:8px auto 0;padding:22px 28px;border:1px solid rgb(243 196 107/.45);border-radius:18px;background:rgb(243 196 107/.07);color:#ffe0a6}
 @media(max-width:760px){.poem-grid{grid-template-columns:1fr}.poem-st.poem-last{padding:18px}}
+/* The poem under the quick links: one verse at a time, fading to the next */
+.hero-stanzas{display:grid;padding:2px 0 2px 16px;border-left:2px solid transparent;border-image:linear-gradient(180deg,transparent,#f3c46b 20%,#ffe3a3 80%,transparent) 1}
+.hero-stanza{grid-area:1/1;margin:0;font:italic 400 clamp(14px,1.05vw,18px)/1.45 Georgia,"Times New Roman",serif;color:#f6efe3;text-shadow:0 2px 14px rgb(0 0 0/.6);opacity:0;transform:translateY(6px);transition:opacity .9s ease,transform .9s ease}
+.hero-stanza.on{opacity:1;transform:none}
+.hero-stanza:last-child{color:#ffe0a6}
+@media (prefers-reduced-motion:reduce){.hero-stanza{transition:none}}
+@media(max-width:860px){.hero-stanzas{padding-left:14px;border-left:2px solid #f3c46b;border-image:none}.hero-stanza{font-size:15px}}
+@media(max-width:860px){.hero.cover.hero-video.hero-path{padding-bottom:96px}}

@@ -267,3 +267,17 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
   };
   if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
 })();
+
+// Home: the poem under the search shows one verse at a time and moves to the next every 7 seconds.
+(() => {
+  const box = document.getElementById('hero-poem'); if (!box) return;
+  const st = [...box.querySelectorAll('.hero-stanza')]; if (st.length < 2) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let i = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    st[i].classList.remove('on'); st[i].setAttribute('aria-hidden', 'true');
+    i = (i + 1) % st.length;
+    st[i].classList.add('on'); st[i].removeAttribute('aria-hidden');
+  }, 7000);
+})();
