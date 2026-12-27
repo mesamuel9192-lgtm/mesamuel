@@ -109,6 +109,17 @@
   };
 
   /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
+  /** A cosmos flower outline: 8 wide petals, each with a notched (three-toothed) tip, like the real flower. */
+  function cosmosPath(R) {
+    const pts = [], petals = 8, per = 48;
+    for (let i = 0; i < petals * per; i++) {
+      const t = (i / (petals * per)) * Math.PI * 2, u = ((i % per) / per) * 2 - 1;   // u: -1..1 across one petal
+      let rad = R * (0.5 + 0.5 * Math.sqrt(Math.max(0, 1 - u * u)));
+      rad -= R * 0.09 * Math.exp(-(((Math.abs(u) - 0.3) / 0.09) ** 2));               // two notches -> three teeth
+      pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`);
+    }
+    return `M${pts.join('L')}Z`;
+  }
   function gearPath(n, r, R) {
     const pts = [], step = (Math.PI * 2) / n;
     for (let i = 0; i < n; i++) {
@@ -130,7 +141,7 @@
     const n = list.length, esc = CJB.esc || (x => x);
     // Same tooth size (module m) on both gears, so the teeth fit together.
     const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 90;
-    const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = gearPath(NP, RP - 1.25 * m, RP + m);
+    const sun = gearPath(NS, RS - 1.25 * m, RS + m), planet = cosmosPath(RP + m);
     const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
     box.style.setProperty('--sun-t', `${T}s`);
     box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
