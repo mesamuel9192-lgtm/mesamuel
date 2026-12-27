@@ -39,6 +39,11 @@ export const TEMPLATES = {
   },
 
   // ---------- Alarms for job seekers ----------
+  'application.submitted': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Easy Apply: application sent (confirmation)',
+    vars: { jobTitle: 'Line cook', company: 'Rosa\'s Kitchen', reference: 'SJ-7KQ2M9XD' },
+    title: 'Application sent: {{jobTitle}}', body: '{{company}} has your application. Your application number is {{reference}}.', email: true, alarm: false,
+  },
   'invitation.new': {
     kind: 'alarm', group: 'Job seeker alarms', label: 'Invited to apply for a job',
     vars: { jobTitle: 'Line cook', message: 'We would love to have you on our team.' },
@@ -51,8 +56,8 @@ export const TEMPLATES = {
   },
   'interview.request': {
     kind: 'alarm', group: 'Job seeker alarms', label: 'Interview request',
-    vars: { jobTitle: 'Line cook', when: 'Tue, 05 Jan 2027 15:00:00 GMT' },
-    title: 'Interview request for {{jobTitle}}', body: 'Proposed for {{when}}. Accept or decline from your dashboard.', email: true, alarm: true,
+    vars: { jobTitle: 'Line cook', when: 'Tue, 05 Jan 2027 15:00:00 GMT', how: ' By video: https://meet.example.com/abc.' },
+    title: 'Interview request for {{jobTitle}}', body: 'Proposed for {{when}}.{{how}} Accept or decline from your dashboard.', email: true, alarm: true,
   },
   'interview.update': {
     kind: 'alarm', group: 'Job seeker alarms', label: 'Interview changed by the employer',

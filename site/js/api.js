@@ -129,13 +129,15 @@
   /** Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site). */
   const kindBadge = j => j.sourceType === 'aggregated'
     ? `<span class="kind-badge ext" title="Listed on ${esc(j.external?.source || 'another site')}. You apply on the employer's own site.">External Job Listing</span>`
-    : '<span class="kind-badge direct" title="Posted on SkiledJob. Apply here.">Direct Employer Job</span>';
+    : j.easyApply === false ? '<span class="kind-badge direct" title="Posted on SkiledJob. This employer takes applications by message.">Direct Employer Job</span>'
+    : '<span class="kind-badge easy" title="Posted on SkiledJob. Apply in a few steps with your saved profile.">⚡ Easy Apply</span>';
   const EMPLOYMENT = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary', contract: 'Contract' };
   const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const SLOTS = [['morning', 'Morning', '6am-12pm'], ['afternoon', 'Afternoon', '12-5pm'], ['evening', 'Evening', '5-10pm'], ['overnight', 'Overnight', '10pm-6am']];
   const STATUS = {
-    submitted: 'Submitted', under_review: 'Under review', shortlisted: 'Shortlisted', interview_requested: 'Interview requested',
-    interview_scheduled: 'Interview scheduled', accepted: 'Accepted', rejected: 'Not selected', withdrawn: 'Withdrawn',
+    // Application workflow: New, Reviewing, Shortlisted, Interview, Hired, Rejected, Withdrawn.
+    submitted: 'New', under_review: 'Reviewing', shortlisted: 'Shortlisted', interview_requested: 'Interview requested',
+    interview_scheduled: 'Interview scheduled', accepted: 'Hired', rejected: 'Rejected', withdrawn: 'Withdrawn',
     draft: 'Draft', pending_approval: 'Waiting for approval', published: 'Published', paused: 'Paused', filled: 'Filled', expired: 'Closed',
     sent: 'Sent', viewed: 'Viewed', declined: 'Declined', requested: 'Requested', scheduled: 'Scheduled', reschedule_requested: 'New time suggested',
     cancelled: 'Cancelled', completed: 'Completed',

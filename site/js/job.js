@@ -2,7 +2,8 @@
 (async () => {
   const { $, api, html, raw, esc, pay, miles, date, CATEGORY, EMPLOYMENT, matchPill, weekView, availabilityView, statusBadge, toast, me, showErrors, busy } = CJB;
   if (!(await CJB.memberGate('jobs'))) return;   // members only
-  const id = new URLSearchParams(location.search).get('id');
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id');
   const box = $('#job');
 
   // What the listing itself says about requirements (collected jobs); nothing is shown when it doesn't say.
@@ -78,11 +79,13 @@
     else if (ext && job.acceptingApplications) action = html`<a class="btn main" href="${ext.applyUrl}" target="_blank" rel="noopener nofollow">Apply on the company site ↗</a>
       <p class="fine">You'll apply on <b>${ext.applyDomain || 'the employer\'s site'}</b>. SkiledJob does not receive or track this application.</p>`;
     else if (!job.acceptingApplications) action = html`<p class="note">This job isn't accepting applications right now.</p>`;
-    else if (!user) action = html`<a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id)}">Log in to apply</a><p class="fine">New here? <a href="/signup?role=caregiver">Create a caregiver account</a></p>`;
+    else if (!job.easyApply && !ext) action = html`<p class="note">This employer takes applications by message.</p>${isCaregiver && verified ? raw('<button type="button" class="btn main" id="msg-apply">Message the employer</button>') : !user ? raw(html`<a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id)}">Log in to message</a>`) : ''}`;
+    // Easy Apply: after logging in (or signing up), the visitor comes back here and the application opens.
+    else if (!user) action = html`<span class="kind-badge easy">⚡ Easy Apply</span><a class="btn main" href="/login?next=${encodeURIComponent('/job?id=' + id + '&apply=1')}">Log in to apply</a><p class="fine">New here? <a href="/signup?role=caregiver&next=${encodeURIComponent('/job?id=' + id + '&apply=1')}">Create a job seeker account</a></p>`;
     else if (!isCaregiver) action = user.id === job.employer.id ? html`<a class="btn main" href="/dashboard#jobs">Manage this job</a>` : '';
     else if (app) action = html`<p>You applied on ${date(app.createdAt)}. Status: ${raw(statusBadge(app.status))}</p><a class="btn line" href="/dashboard#applications">Track your application</a>`;
     else if (!verified) action = html`<p class="note">Verify your email to apply.</p><a class="btn main" href="/verify">Verify now</a>`;
-    else action = html`<button type="button" class="btn main" id="apply-btn">Apply now</button>`;
+    else action = html`<button type="button" class="btn main ea-btn" id="apply-btn">⚡ Easy Apply</button><p class="fine">Uses your saved profile. You'll review everything before it's sent.</p>`;
 
     box.innerHTML = html`<div class="detail">
       <div class="detail-main">
@@ -128,7 +131,10 @@
         (!user ? html`<p class="fine"><a href="/login?next=${encodeURIComponent('/job?id=' + id + '#employer')}">Log in</a> to see the contact details this employer shares.</p>` : '');
       if (location.hash === '#employer') sec.scrollIntoView({ block: 'start' });
     }).catch(() => $('#employer')?.remove());
-    $('#apply-btn')?.addEventListener('click', () => openDialog($('#apply-dialog')));
+    const startApply = () => CJB.easyApply(id, { onDone: () => load().then(j => (job = j)) });
+    $('#apply-btn')?.addEventListener('click', startApply);
+    $('#msg-apply')?.addEventListener('click', () => openDialog($('#msg-dialog')));
+    if ($('#apply-btn') && params.get('apply') === '1') { history.replaceState(null, '', `/job?id=${encodeURIComponent(id)}`); startApply(); }
     $('#msg-btn')?.addEventListener('click', () => openDialog($('#msg-dialog')));
     $('#report-btn')?.addEventListener('click', () => openDialog($('#report-dialog')));
     $('#save-btn')?.addEventListener('click', async e => {
@@ -142,11 +148,6 @@
   }
 
   let job;
-  dialogForm($('#apply-dialog'), async f => {
-    await api.post(`/api/jobs/${id}/apply`, { coverNote: f.elements.coverNote.value.trim() || undefined });
-    toast('Application sent. The employer has been notified.');
-    job = await load();
-  });
   dialogForm($('#msg-dialog'), async f => {
     const r = await api.post('/api/conversations', { recipientId: job.employer.id, jobId: id, body: f.elements.body.value.trim() });
     f.reset(); toast('Message sent.');

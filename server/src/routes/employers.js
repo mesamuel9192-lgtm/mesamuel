@@ -223,7 +223,7 @@ r.post('/caregiver/invitations/:id/respond', caregiverOnly, async (req, res) => 
     if (b.action === 'accept') {
       const job = await getJobRow(inv.job_id);
       if (!job || job.status !== 'published') throw badRequest('This job is no longer accepting applications.');
-      applicationId = (await createApplication(c, { job, caregiverId: req.user.id, coverNote: b.coverNote, actorId: req.user.id })).id;
+      applicationId = (await createApplication(c, { job, caregiverId: req.user.id, coverNote: b.coverNote, actorId: req.user.id, source: 'invitation' })).id;
     }
     await c.query('UPDATE invitations SET status=$2, responded_at=now() WHERE id=$1', [inv.id, b.action === 'accept' ? 'accepted' : 'declined']);
   });

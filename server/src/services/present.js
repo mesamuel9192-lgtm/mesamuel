@@ -52,7 +52,7 @@ export const JOB_CARD_SQL = `
   j.id, j.title, j.description, j.care_category, j.skills, j.certifications, j.experience_years,
   j.responsibilities, j.benefits, j.employment_type, j.pay_min, j.pay_max, j.pay_unit,
   j.schedule, j.schedule_note, j.start_date, j.show_start_date, j.positions, j.deadline, j.status,
-  j.published_at, j.created_at, j.updated_at, j.allow_reapply, j.employer_id,
+  j.published_at, j.created_at, j.updated_at, j.allow_reapply, j.employer_id, j.easy_apply,
   l.city, l.state, l.zip, l.public_lat, l.public_lng,
   eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
   ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
@@ -95,6 +95,8 @@ export function jobCard(r, { full = false } = {}) {
     // Direct Employer Job (apply here) or External Job Listing (apply on the employer's own site).
     sourceType: r.source_type || 'employer',
     applicationType: r.application_type || 'internal',
+    // Easy Apply: apply here with the saved profile (only jobs posted on SkiledJob, and only when the employer keeps it on).
+    easyApply: (r.application_type || 'internal') === 'internal' && r.easy_apply !== false,
     external: r.source_type === 'aggregated' ? {
       company: r.company_name,
       source: r.source_name,

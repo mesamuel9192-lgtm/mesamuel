@@ -13,6 +13,8 @@
     const role = params.get('role') || onboarding.role;
     // The role is chosen in the join steps (/register); without it, go back there.
     if (!['caregiver', 'employer'].includes(role)) { location.replace('/register'); return; }
+    // Came from a job's Easy Apply button: go back to that job once the account exists.
+    if (safeNext(params.get('next'))) sessionStorage.setItem('cjb_after_signup', safeNext(params.get('next')));
     signup.elements.role.value = role;
     // The side photo matches the account being made.
     const side = $('.auth-photo img');
@@ -68,7 +70,7 @@
   const verify = $('#verify');
   if (verify && params.get('signup')) (async () => {
     // Sign-up waiting for its codes. The account is created when both codes are right.
-    const go = params.get('go') === 'dish' ? '/dashboard#dish' : '/dashboard#profile';
+    const go = params.get('go') === 'dish' ? '/dashboard#dish' : (safeNext(sessionStorage.getItem('cjb_after_signup')) || '/dashboard#profile');
     $('h1').textContent = 'Enter your code to create your account';
     $('#verify .sub').textContent = 'Your account is created only after you enter the code from your email. Codes work for 30 minutes. After 5 wrong codes the sign-up is cancelled, and an email with too many requests is blocked for 24 hours.';
     document.querySelectorAll('a[href="/dashboard"]').forEach(a => { if (a.closest('.fine')) a.closest('.fine').hidden = true; else { a.href = '/login'; a.textContent = 'Log in'; } });
@@ -96,7 +98,7 @@
         try {
           const res = await api.post('/api/auth/register/verify', { kind, code: f.elements.code.value.trim() });
           if (res.user) {
-            setMe(res.user); sessionStorage.removeItem('cjb_onboarding');
+            setMe(res.user); sessionStorage.removeItem('cjb_onboarding'); sessionStorage.removeItem('cjb_after_signup');
             toast('Your account is ready.');
             location.href = go;
             return;

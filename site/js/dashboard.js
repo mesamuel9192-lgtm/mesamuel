@@ -326,7 +326,7 @@
       const isEmp = user.role === 'employer';
       main.innerHTML = h2('Interviews') + (results.length ? html`<div class="cards-list">${results.map(i => raw(html`<article class="item">
         <div class="rhead"><h3>${i.jobTitle}</h3>${raw(statusBadge(i.status))}</div>
-        <p class="meta">With ${i.otherName} · <b>${dateTime(i.scheduledAt)}</b> · ${i.durationMinutes} min · ${{ in_person: 'In person', phone: 'Phone', video: 'Video' }[i.mode]}</p>
+        <p class="meta">With ${i.otherName} · <b>${dateTime(i.scheduledAt)}</b> · ${i.durationMinutes} min · ${{ in_person: 'In person', phone: 'Phone', video: 'Video' }[i.mode]}${i.mode === 'video' && i.meetingLink ? raw(html` · <a href="${i.meetingLink}" target="_blank" rel="noopener nofollow">Join the video call</a>`) : i.mode === 'in_person' && i.locationText ? ` · ${i.locationText}` : ''}</p>
         ${i.details ? raw(html`<p>${i.details}</p>`) : ''}
         ${i.proposedAt ? raw(html`<p class="note">${isEmp ? 'The caregiver suggested' : 'You suggested'} ${dateTime(i.proposedAt)} instead.</p>`) : ''}
         <div class="ractions">${raw(isEmp ? empInterviewActions(i) : cgInterviewActions(i))}</div></article>`))}</div>` : empty(isEmp ? 'No interviews yet. Request one from an application.' : 'No interviews yet.'));
@@ -683,20 +683,23 @@
       wire(main, { '[data-unsave]': b => act(b, async () => { await api.del(`/api/caregiver/saved-jobs/${b.dataset.unsave}`); CG.saved(); }) });
     },
 
-    async applications() {
+    async applications(q) {
       const { results } = await api.get('/api/caregiver/applications');
-      main.innerHTML = h2('My applications') + (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item">
+      main.innerHTML = h2('My applications') + (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item app-item" id="app-${a.id}">
         <div class="rhead"><h3><a href="/job?id=${a.job.id}">${a.job.title}</a></h3>${raw(statusBadge(a.status))}</div>
-        <p class="meta">${a.job.employer.name} · Applied ${date(a.appliedAt)} · ${pay(a.job.pay)}</p>
-        <ol class="timeline">${a.history.map(h => raw(html`<li><span>${STATUS[h.status]}</span><small>${dateTime(h.at)}</small></li>`))}</ol>
-        <div class="ractions"><a class="btn line sm" href="/job?id=${a.job.id}">View job</a>${a.status === 'withdrawn' ? '' : raw(html`<button type="button" class="btn main sm" data-msg="${a.job.employer.id}" data-name="${a.job.employer.name}" data-job="${a.job.id}">Message employer</button>`)}${['accepted', 'rejected', 'withdrawn'].includes(a.status) ? '' : raw(html`<button type="button" class="btn line sm" data-withdraw="${a.id}">Withdraw</button>`)}
+        <p class="meta">${a.job.employer.name} · Applied ${date(a.appliedAt)} · ${pay(a.job.pay)}${a.reference ? ` · No. ${a.reference}` : ''}</p>
+        <p class="meta">Resume sent: ${a.resume ? (a.resume.name || 'Resume link') : 'None'}${a.answerCount ? ` · ${a.answerCount} answers` : ''}${a.source === 'invitation' ? ' · Applied from an invitation' : ''}</p>
+        ${raw(appSteps(a.status))}
+        <div class="ractions"><button type="button" class="btn line sm" data-detail="${a.id}">View application</button><a class="btn line sm" href="/job?id=${a.job.id}">View job</a>${a.status === 'withdrawn' ? '' : raw(html`<button type="button" class="btn main sm" data-msg="${a.job.employer.id}" data-name="${a.job.employer.name}" data-job="${a.job.id}">Message employer</button>`)}${['accepted', 'rejected', 'withdrawn'].includes(a.status) ? '' : raw(html`<button type="button" class="btn line sm" data-withdraw="${a.id}">Withdraw</button>`)}
         ${a.status === 'accepted' ? raw(html`<button type="button" class="btn line sm" data-review="${a.id}">Review employer</button>`) : ''}</div></article>`))}</div>`
-        : empty("You haven't applied to any jobs yet.", '<a class="btn main" href="#recommended">See recommended jobs</a>'));
+        : empty("You haven't applied to any jobs yet.", '<a class="btn main" href="#search">Find jobs with Easy Apply</a>'));
       wire(main, {
-        '[data-withdraw]': b => { if (confirm('Withdraw this application? The employer may not let you apply again.')) act(b, async () => { await api.post(`/api/caregiver/applications/${b.dataset.withdraw}/withdraw`); toast('Application withdrawn.'); CG.applications(); }); },
+        '[data-withdraw]': b => { if (confirm('Withdraw this application? The employer may not let you apply again.')) act(b, async () => { await api.post(`/api/caregiver/applications/${b.dataset.withdraw}/withdraw`); toast('Application withdrawn.'); CG.applications(new URLSearchParams()); }); },
         '[data-review]': b => reviewDlg(b.dataset.review),
         '[data-msg]': b => messageDlg(b.dataset.msg, b.dataset.name, b.dataset.job),
+        '[data-detail]': b => myApplicationDlg(b.dataset.detail),
       });
+      if (q?.get('id') && results.some(a => a.id === q.get('id'))) myApplicationDlg(q.get('id'));
     },
 
     async invitations() {
@@ -716,6 +719,102 @@
     },
   };
 
+  /** Where an application is: New → Reviewing → Shortlisted → Interview → Hired (or Rejected / Withdrawn). */
+  function appSteps(status) {
+    const order = ['submitted', 'under_review', 'shortlisted', 'interview', 'accepted'];
+    const at = order.indexOf(['interview_requested', 'interview_scheduled'].includes(status) ? 'interview' : status);
+    const names = ['New', 'Reviewing', 'Shortlisted', 'Interview', 'Hired'];
+    if (status === 'rejected' || status === 'withdrawn') return html`<p class="app-end ${status}">${STATUS[status]}</p>`;
+    return html`<ol class="app-steps" aria-label="Progress: ${STATUS[status] || status}">${names.map((n, i) => raw(html`<li class="${i < at ? 'done' : i === at ? 'on' : ''}">${n}</li>`))}</ol>`;
+  }
+  const MODE = { phone: 'Phone', video: 'Video', in_person: 'In person' };
+  const interviewWhere = i => (i.mode === 'video' && i.meetingLink ? raw(html` · <a href="${i.meetingLink}" target="_blank" rel="noopener nofollow">Join the video call</a>`) : i.mode === 'in_person' && i.locationText ? ` · ${i.locationText}` : '');
+  /** The job seeker's own application: exactly what was sent, and what happened since. */
+  async function myApplicationDlg(id) {
+    const { application: a } = await api.get(`/api/caregiver/applications/${id}`);
+    const d = a.details || {};
+    openDlg(html`<div class="app-detail"><h2>${a.job.title}</h2><p class="sub">${a.job.company} · Applied ${dateTime(a.appliedAt)}${a.reference ? ` · Application No. ${a.reference}` : ''}</p>
+      ${raw(appSteps(a.status))}
+      <h3>What you sent</h3><dl class="ea-facts"><div><dt>Name</dt><dd>${d.firstName || ''} ${d.lastName || ''}</dd></div><div><dt>Email</dt><dd>${d.email || ''}</dd></div>
+        <div><dt>Phone</dt><dd>${d.phone || '—'}</dd></div><div><dt>Location</dt><dd>${d.city ? `${d.city}, ${d.state}` : '—'}</dd></div>
+        <div><dt>Resume</dt><dd>${a.resume ? (a.resume.url ? raw(html`<a href="${a.resume.url}" target="_blank" rel="noopener">${a.resume.name}</a>`) : raw(html`<a href="${a.resume.link}" target="_blank" rel="noopener nofollow">Resume link</a>`)) : 'None'}</dd></div>
+        <div class="wide"><dt>Skills</dt><dd>${(d.skills || []).join(', ') || '—'}</dd></div></dl>
+      ${a.coverNote ? raw(html`<p><b>Your note:</b> ${a.coverNote}</p>`) : ''}
+      ${a.answers?.length ? raw(html`<h3>Your answers</h3><dl class="ea-facts">${a.answers.map(x => raw(html`<div class="wide"><dt>${x.question}</dt><dd>${CJB.answerText(x.answer)}</dd></div>`))}</dl>`) : ''}
+      ${a.interviews.length ? raw(html`<h3>Interviews</h3><ul class="plain-list">${a.interviews.map(i => raw(html`<li><b>${dateTime(i.scheduledAt)}</b> · ${MODE[i.mode]}${interviewWhere(i)} · ${STATUS[i.status] || i.status}${i.details ? raw(html`<br><small>${i.details}</small>`) : ''}</li>`))}</ul><p class="hint"><a href="#interviews">Answer interview invitations</a></p>`) : ''}
+      <h3>History</h3><ol class="timeline">${a.history.map(h => raw(html`<li><span>${STATUS[h.to]}</span><small>${dateTime(h.at)}</small></li>`))}</ol>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></div>`);
+  }
+  /** Employer: send an interview invitation (phone, video with a meeting link, or in person with an address). */
+  function interviewDlg(applicationId, name, after = route) {
+    openDlg(html`<form novalidate><h2>Invite ${name} to an interview</h2>${raw(needVerified())}
+      ${raw(field('scheduledAt', 'Date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}
+      <div class="grid2">${raw(field('mode', 'Interview type', select('mode', [['video', 'Video call'], ['phone', 'Phone call'], ['in_person', 'In person']], 'video')))}${raw(field('durationMinutes', 'Length (minutes)', input('durationMinutes', 30, 'type="number" min="10" max="480"')))}</div>
+      <div data-for-mode="video">${raw(field('meetingLink', 'Meeting link (optional)', input('meetingLink', '', 'type="url" maxlength="500" placeholder="https://meet.google.com/..."')))}</div>
+      <div data-for-mode="in_person" hidden>${raw(field('locationText', 'Interview address (optional)', input('locationText', '', 'maxlength="300" placeholder="Business name, street, city"')))}</div>
+      ${raw(field('details', 'Instructions (optional)', textarea('details', '', 3, 1000)))}<p class="hint">The candidate gets an email and an alert, and can accept, decline or suggest another time. For in-person interviews, meet somewhere public first. See our <a href="/safety">Safety center</a>.</p>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send invitation</button></div></form>`,
+      async f => {
+        if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.', { scheduledAt: 'Choose a date and time.' });
+        await api.post(`/api/employer/applications/${applicationId}/interviews`, {
+          scheduledAt: new Date(f.elements.scheduledAt.value).toISOString(), mode: f.elements.mode.value, durationMinutes: Number(f.elements.durationMinutes.value) || 30,
+          details: f.elements.details.value.trim() || undefined, meetingLink: f.elements.meetingLink.value.trim() || undefined, locationText: f.elements.locationText.value.trim() || undefined,
+        });
+        toast('Interview invitation sent.'); after();
+      });
+    const modeSel = $('#f-mode', dlg);
+    const sync = () => $$('[data-for-mode]', dlg).forEach(x => (x.hidden = x.dataset.forMode !== modeSel.value));
+    modeSel.addEventListener('change', sync); sync();
+  }
+
+  /** Employer: one application in full: details sent, answers, resume, private notes and every action. */
+  async function employerApplicationDlg(id) {
+    const { application: a } = await api.get(`/api/employer/applications/${id}`);
+    const d = a.details || {};
+    const name = `${d.firstName || ''} ${d.lastName || ''}`.trim() || 'Candidate';
+    const open = !['withdrawn', 'accepted', 'rejected'].includes(a.status);
+    openDlg(html`<div class="app-detail"><div class="rhead"><h2>${name}</h2>${raw(statusBadge(a.status))}</div>
+      <p class="sub">${a.job.title} · Applied ${dateTime(a.appliedAt)}${a.reference ? ` · No. ${a.reference}` : ''}${a.matchScore != null ? ` · ${a.matchScore}% match` : ''}${a.source === 'invitation' ? ' · From your invitation' : ''}</p>
+      ${raw(appSteps(a.status))}
+      <div class="ractions">${open ? raw(html`${a.status !== 'shortlisted' ? raw(html`<button type="button" class="btn line sm" data-st="shortlisted">Shortlist</button>`) : ''}<button type="button" class="btn line sm" data-iv>Invite to interview</button><button type="button" class="btn main sm" data-st="accepted">Hire</button><button type="button" class="btn line sm" data-st="rejected">Reject</button>`) : ''}
+        <button type="button" class="btn line sm" data-chat>Contact candidate</button><a class="btn line sm" href="/caregiver?id=${a.caregiverId}">Full profile</a></div>
+      <h3>Candidate</h3><dl class="ea-facts">
+        <div><dt>Email</dt><dd>${d.email || '—'}</dd></div><div><dt>Phone</dt><dd>${d.phone || '—'}</dd></div>
+        <div><dt>Approximate location</dt><dd>${d.city ? `${d.city}, ${d.state}` : '—'}${d.distanceMiles != null ? ` · about ${miles(d.distanceMiles)} from the job` : ''}</dd></div>
+        <div><dt>Experience</dt><dd>${d.experienceYears ? `${d.experienceYears} years` : 'Not given'}</dd></div>
+        <div><dt>Education</dt><dd>${d.education || '—'}</dd></div>
+        <div><dt>Resume</dt><dd>${a.resume ? (a.resume.url ? raw(html`<a href="${a.resume.url}">Download ${a.resume.name}</a>`) : raw(html`<a href="${a.resume.link}" target="_blank" rel="noopener nofollow">Open resume link</a>`)) : 'None attached'}</dd></div>
+        <div class="wide"><dt>Skills</dt><dd>${(d.skills || []).join(', ') || '—'}</dd></div>
+        ${d.certifications?.length ? raw(html`<div class="wide"><dt>Certifications</dt><dd>${d.certifications.join(', ')}</dd></div>`) : ''}
+        ${d.headline ? raw(html`<div class="wide"><dt>Headline</dt><dd>${d.headline}</dd></div>`) : ''}
+        ${d.experienceText ? raw(html`<div class="wide"><dt>About their experience</dt><dd>${d.experienceText}</dd></div>`) : ''}</dl>
+      ${d.employment?.length ? raw(html`<h3>Work history</h3><ul class="plain-list">${d.employment.map(e => raw(html`<li><b>${e.role || 'Role'}</b> · ${e.employerName}${e.startDate ? ` · ${date(e.startDate)} – ${e.endDate ? date(e.endDate) : 'now'}` : ''}</li>`))}</ul>`) : ''}
+      ${a.coverNote ? raw(html`<h3>Note from the candidate</h3><blockquote>${a.coverNote}</blockquote>`) : ''}
+      ${a.answers?.length ? raw(html`<h3>Answers to your questions</h3><dl class="ea-facts">${a.answers.map(x => raw(html`<div class="wide"><dt>${x.question}</dt><dd>${CJB.answerText(x.answer)}</dd></div>`))}</dl>`) : ''}
+      ${a.interviews.length ? raw(html`<h3>Interviews</h3><ul class="plain-list">${a.interviews.map(i => raw(html`<li><b>${dateTime(i.scheduledAt)}</b> · ${MODE[i.mode]}${interviewWhere(i)} · ${STATUS[i.status] || i.status}</li>`))}</ul>`) : ''}
+      <h3>Private notes <small class="muted">only you see these</small></h3>
+      <ul class="plain-list notes-list">${a.notes.map(n => raw(html`<li>${n.body} <small class="muted">${dateTime(n.at)}</small> <button type="button" class="linkish" data-del-note="${n.id}">Delete</button></li>`))}</ul>
+      <form id="note-f" class="note-form" novalidate><textarea class="field" name="body" rows="2" maxlength="2000" placeholder="Add a note for your team" aria-label="New note"></textarea><button class="btn line sm">Add note</button></form>
+      <h3>History</h3><ol class="timeline">${a.history.map(h => raw(html`<li><span>${STATUS[h.to]}</span><small>${dateTime(h.at)}</small>${h.note ? raw(html` <small>${h.note}</small>`) : ''}</li>`))}</ol>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></div>`);
+    const again = () => employerApplicationDlg(id);
+    $$('[data-st]', dlg).forEach(b => b.addEventListener('click', () => {
+      const st = b.dataset.st;
+      if (st === 'rejected' && !confirm("Reject this application? We'll let the candidate know.")) return;
+      if (st === 'accepted' && !confirm("Hire this candidate? We'll let them know.")) return;
+      act(b, async () => { await api.post(`/api/employer/applications/${id}/status`, { status: st }); toast(`Marked as ${STATUS[st].toLowerCase()}.`); await again(); });
+    }));
+    $('[data-iv]', dlg)?.addEventListener('click', () => interviewDlg(id, name, () => employerApplicationDlg(id)));
+    $('[data-chat]', dlg).addEventListener('click', () => messageDlg(a.caregiverId, name, a.job.id));
+    $$('[data-del-note]', dlg).forEach(b => b.addEventListener('click', () => act(b, async () => { await api.del(`/api/employer/applications/${id}/notes/${b.dataset.delNote}`); await again(); })));
+    $('#note-f', dlg).addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.currentTarget, body = f.elements.body.value.trim();
+      if (!body) return;
+      act($('.btn', f), async () => { await api.post(`/api/employer/applications/${id}/notes`, { body }); toast('Note saved.'); await again(); });
+    });
+    dlg.addEventListener('close', () => { if (location.hash.startsWith('#applications')) route(); }, { once: true });
+  }
   function radiusPicker(current, section, all) {
     const opts = [5, 10, 25, 50];
     const custom = !opts.includes(Number(current));
@@ -928,22 +1027,20 @@
     const save = html`<button type="button" class="btn line sm" data-save="${j.id}">Save</button>`;
     return j.sourceType === 'aggregated' || (j.applicationType && j.applicationType !== 'internal')
       ? html`<a class="btn main sm" href="/job?id=${j.id}">View and apply</a>` + save
-      : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">${label}</button><a class="btn line sm" href="/job?id=${j.id}">Details</a>` + save;
+      : j.easyApply === false ? html`<a class="btn main sm" href="/job?id=${j.id}">Details</a>` + save
+      : html`<button type="button" class="btn main sm" data-apply="${j.id}" data-title="${j.title}">⚡ Easy Apply</button><a class="btn line sm" href="/job?id=${j.id}">Details</a>` + save;
   }
 
-  // Job seeker applies to a job without leaving the dashboard.
+  // Job seeker applies without leaving the dashboard: the Easy Apply steps (js/easyapply.js).
   function applyDlg(btn) {
-    const { apply: jobId, title } = btn.dataset;
-    openDlg(html`<form novalidate><h2>Apply: ${title}</h2>${raw(needVerified())}
-      <p class="hint">The employer sees your profile, your times and your resume link. After you apply you can chat with them in Messages.</p>
-      ${raw(field('coverNote', 'A short note to the employer (optional)', textarea('coverNote', '', 4, 3000)))}
-      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send application</button></div></form>`,
-      async f => {
-        await api.post(`/api/jobs/${jobId}/apply`, { coverNote: f.elements.coverNote.value.trim() || undefined });
+    const { apply: jobId } = btn.dataset;
+    if (!user.verified) { toast('Verify your email first, then apply.'); return; }
+    CJB.easyApply(jobId, {
+      onDone: () => {
         const same = $$(`.rec-list [data-apply="${CSS.escape(jobId)}"]`);
         (same.length ? same : [btn]).forEach(b => b.replaceWith(Object.assign(document.createElement('span'), { className: 'badge s-submitted', textContent: 'Applied' })));
-        toast('Application sent. You can chat with the employer in My applications.');
-      });
+      },
+    });
   }
   async function inviteDlg(caregiverId, name, jobId) {
     const [jobs, quota] = await Promise.all([jobOptions(), api.get('/api/employer/invitations/quota')]);
@@ -985,11 +1082,49 @@
         <div class="grid3">${raw(field('startDate', 'Start date', input('startDate', j.startDate, 'type="date"')))}${raw(field('positions', 'Number of positions', input('positions', j.positions ?? 1, 'type="number" min="1" max="100"')))}${raw(field('deadline', 'Application deadline (optional)', input('deadline', j.deadline, 'type="date"')))}</div>
         ${raw(check('showStartDate', 'true', 'Show the start date to candidates', j.showStartDate ?? true))}</fieldset>
       <fieldset class="group"><legend>Location</legend>${raw(field('zip', special ? 'ZIP code where the work is' : 'ZIP code where care happens', input('zip', j.location?.zip, 'inputmode="numeric" maxlength="5"'), 'Job seekers see the city and an approximate map area, never the address.'))}</fieldset>
+      <fieldset class="group ea-set"><legend>⚡ Easy Apply</legend>
+        ${raw(check('easyApply', 'true', 'Take applications on SkiledJob with Easy Apply (job seekers apply in a few steps with their saved profile and resume)', j.easyApply ?? true))}
+        <p class="hint">Turned off, job seekers message you instead of applying.</p>
+        <div id="jq-wrap"><h4>Screening questions <small class="muted">optional, up to 10</small></h4><div id="jq"></div>
+          <div class="jq-add"><button type="button" class="btn line sm" data-addq="text">+ Add a question</button><button type="button" class="btn line sm" data-addq="work_authorization">+ Work authorization</button><button type="button" class="btn line sm" data-addq="salary">+ Pay expectation</button><button type="button" class="btn line sm" data-addq="availability">+ Availability</button></div></div></fieldset>
       ${raw(check('allowReapply', 'true', 'Let applicants who withdrew apply again', j.allowReapply))}
       <div class="sticky-save"><button class="btn line" name="draft" value="1">Save as draft</button><button class="btn main" name="publish" value="1">${j.id ? 'Save changes' : 'Save and publish'}</button></div></form>`;
   }
+  /** Screening questions editor for the job form. read() gives the list the API expects. */
+  const Q_KINDS = [['text', 'Text answer'], ['yes_no', 'Yes / no'], ['choice', 'Multiple choice'], ['salary', 'Pay expectation'], ['availability', 'Availability'], ['work_authorization', 'Work authorization (yes / no)']];
+  const Q_PRESET = { work_authorization: 'Are you legally allowed to work in the United States?', salary: 'What pay do you expect?', availability: 'When can you start, and which days and hours can you work?', text: '' };
+  function questionsEditor(box, initial = []) {
+    const row = (q = {}) => html`<div class="jq-row"><div class="grid3">
+        <div class="fieldwrap wide2"><label class="lab">Question</label><input class="field" name="q-text" maxlength="300" value="${q.question || ''}" placeholder="e.g. Do you have a forklift certificate?"></div>
+        <div class="fieldwrap"><label class="lab">Answer type</label><select class="field" name="q-kind">${Q_KINDS.map(([v, l]) => raw(html`<option value="${v}" ${q.kind === v ? raw('selected') : ''}>${l}</option>`))}</select></div></div>
+      <div class="fieldwrap q-opts" ${q.kind === 'choice' ? '' : raw('hidden')}><label class="lab">Choices (separate with commas)</label><input class="field" name="q-options" maxlength="800" value="${(q.options || []).join(', ')}" placeholder="Morning, Evening, Overnight"></div>
+      <div class="jq-foot"><label class="check"><input type="checkbox" name="q-required" ${q.required ? raw('checked') : ''}> Required</label><button type="button" class="linkish" data-rmq>Remove</button></div></div>`;
+    const sync = () => {
+      $$('.jq-row', box).forEach(r => { $('.q-opts', r).hidden = $('[name=q-kind]', r).value !== 'choice'; });
+      $$('[data-addq]').forEach(b => (b.disabled = $$('.jq-row', box).length >= 10));
+    };
+    const add = q => { box.insertAdjacentHTML('beforeend', row(q)); sync(); };
+    initial.forEach(add);
+    box.addEventListener('change', sync);
+    box.addEventListener('click', e => { if (e.target.closest('[data-rmq]')) { e.target.closest('.jq-row').remove(); sync(); } });
+    $$('[data-addq]').forEach(b => b.addEventListener('click', () => {
+      const kind = b.dataset.addq;
+      add({ kind, question: Q_PRESET[kind], required: kind === 'work_authorization' });
+      $$('.jq-row', box).at(-1).querySelector('[name=q-text]').focus();
+    }));
+    sync();
+    return {
+      read: () => $$('.jq-row', box).map(r => ({
+        question: $('[name=q-text]', r).value.trim(), kind: $('[name=q-kind]', r).value, required: $('[name=q-required]', r).checked,
+        options: $('[name=q-kind]', r).value === 'choice' ? $('[name=q-options]', r).value.split(',').map(x => x.trim()).filter(Boolean) : [],
+      })).filter(q => q.question),
+    };
+  }
   function bindJobForm(existing) {
     const form = $('#jf');
+    const qEditor = questionsEditor($('#jq'), existing?.questions || []);
+    const syncEasy = () => { $('#jq-wrap').hidden = !form.elements.easyApply.checked; };
+    form.elements.easyApply.addEventListener('change', syncEasy); syncEasy();
     const legendFor = k => (k === 'special' ? 'When is the work needed?' : 'When is care needed?');
     const kindNow = () => form.elements.jobKind.value;
     const grid = availabilityEditor($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: legendFor(kindNow()) });
@@ -1013,6 +1148,7 @@
         payMin: num(v('payMin')), payMax: num(v('payMax')), payUnit: v('payUnit'), schedule: grid.read(), scheduleNote: v('scheduleNote') || null,
         startDate: v('startDate') || null, showStartDate: f.elements.showStartDate.checked, positions: num(v('positions')) ?? 1,
         deadline: v('deadline') || null, allowReapply: f.elements.allowReapply.checked, zip: v('zip'),
+        easyApply: f.elements.easyApply.checked, questions: qEditor.read(),
       };
       const saved = existing ? await api.put(`/api/employer/jobs/${existing.id}`, body) : await api.post('/api/employer/jobs', body);
       const job = saved.job;
@@ -1239,8 +1375,9 @@
         <label>Status ${raw(select('status', [['', 'All active'], ...statuses.map(s => [s, STATUS[s]])], status))}</label>
         <label>Sort ${raw(select('sort', [['newest', 'Newest'], ['oldest', 'Oldest'], ['match', 'Best match'], ['experience', 'Most experience']], sort))}</label></form>` +
         (results.length ? html`<div class="cards-list">${results.map(a => raw(cgItem({ ...a.caregiver, match: a.matchScore != null ? { score: a.matchScore, reasons: [], gaps: [] } : null }, html`
-          <span class="app-meta">${raw(statusBadge(a.status))} <small>${a.job.title} · applied ${date(a.appliedAt)}</small></span>
+          <span class="app-meta">${raw(statusBadge(a.status))} <small>${a.job.title} · applied ${date(a.appliedAt)}${a.reference ? ` · No. ${a.reference}` : ''}${a.answerCount ? ` · ${a.answerCount} answers` : ''}${a.hasResume ? ' · resume attached' : ''}</small></span>
           ${a.coverNote ? raw(html`<blockquote>${a.coverNote}</blockquote>`) : ''}
+          <button type="button" class="btn main sm" data-view="${a.id}">View application</button>
           <a class="btn line sm" href="/caregiver?id=${a.caregiver.id}" data-open="${a.id}">View profile</a>
           <button type="button" class="btn main sm" data-msg="${a.caregiver.id}" data-name="${a.caregiver.name}" data-job="${a.job.id}">Chat</button>
           ${['withdrawn', 'accepted', 'rejected'].includes(a.status) ? '' : raw(html`
@@ -1259,16 +1396,8 @@
           if (s === 'accepted' && !confirm('Hire this candidate? We\'ll let them know they were accepted.')) return;
           act(b, async () => { await api.post(`/api/employer/applications/${id}/status`, { status: s }); toast(`Marked as ${STATUS[s].toLowerCase()}.`); route(); });
         },
-        '[data-interview]': b => openDlg(html`<form novalidate><h2>Request an interview with ${b.dataset.name}</h2>${raw(needVerified())}
-          ${raw(field('scheduledAt', 'Date and time', '<input class="field" id="f-scheduledAt" name="scheduledAt" type="datetime-local">'))}
-          <div class="grid2">${raw(field('mode', 'How', select('mode', [['video', 'Video call'], ['phone', 'Phone call'], ['in_person', 'In person']], 'video')))}${raw(field('durationMinutes', 'Length (minutes)', input('durationMinutes', 30, 'type="number" min="10" max="480"')))}</div>
-          ${raw(field('details', 'Details (optional)', textarea('details', '', 3, 1000)))}<p class="hint">For in-person interviews, meet somewhere public first. See our <a href="/safety">Safety center</a>.</p>
-          <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send request</button></div></form>`,
-          async f => {
-            if (!f.elements.scheduledAt.value) throw new CJB.ApiError(400, 'Choose a date and time.', { scheduledAt: 'Choose a date and time.' });
-            await api.post(`/api/employer/applications/${b.dataset.interview}/interviews`, { scheduledAt: new Date(f.elements.scheduledAt.value).toISOString(), mode: f.elements.mode.value, durationMinutes: Number(f.elements.durationMinutes.value) || 30, details: f.elements.details.value.trim() || undefined });
-            toast('Interview request sent.'); route();
-          }),
+        '[data-interview]': b => interviewDlg(b.dataset.interview, b.dataset.name),
+        '[data-view]': b => employerApplicationDlg(b.dataset.view),
         '[data-msg]': b => messageDlg(b.dataset.msg, b.dataset.name, b.dataset.job),
         '[data-review]': b => reviewDlg(b.dataset.review),
       });

@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
-import { parse, notFound, badRequest, conflict, zText } from '../lib/http.js';
+import { parse, notFound, badRequest, conflict, zText, HttpError } from '../lib/http.js';
 import { requireRole, requireVerified } from '../middleware/auth.js';
 import { notifySafe } from '../services/notify.js';
 import { audit } from '../services/audit.js';
@@ -10,6 +10,9 @@ import { applied as referralApplied } from '../services/referrals.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
 import { caregiverForMatching, getJobRow, caregiverRowsByIds, memberNames } from '../services/jobs.js';
 import { jobCard, caregiverCard, displayName } from '../services/present.js';
+import { jobQuestions, zAnswers, checkAnswers, profileSnapshot, copyResume, dropResumeCopy, newReference } from '../services/easyApply.js';
+import { sendFile } from './files.js';
+import { lookupZip } from '../services/geo.js';
 
 const r = Router();
 const em = db.employer;
@@ -27,7 +30,7 @@ export async function setApplicationStatus(c, app, to, userId, note = null) {
  * Create an application (also used when a caregiver accepts an invitation). c: Employer-project transaction client.
  * The match score is computed here from the caregiver's own data (Job Seeker project).
  */
-export async function createApplication(c, { job, caregiverId, coverNote, actorId }) {
+export async function createApplication(c, { job, caregiverId, coverNote, actorId, answers = [], snapshot = null, resume = null, resumeLink = null, source = 'easy_apply' }) {
   const prev = (await c.query('SELECT status FROM applications WHERE job_id=$1 AND caregiver_id=$2 ORDER BY created_at DESC', [job.id, caregiverId])).rows;
   if (prev.some(p => p.status !== 'withdrawn')) throw conflict("You've already applied to this job.");
   if (prev.length && !job.allow_reapply) throw conflict("You withdrew from this job, and this employer doesn't accept reapplications.");
@@ -37,35 +40,76 @@ export async function createApplication(c, { job, caregiverId, coverNote, actorI
     const d = (await c.query('SELECT ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography)/1609.344 AS d FROM locations l WHERE l.id=(SELECT location_id FROM jobs WHERE id=$3)', [cg.lng, cg.lat, job.id])).rows[0];
     score = scoreMatch(job, cg, { distanceMiles: d?.d, radius: Math.max(25, cg.max_travel_miles), weights: await getWeights('caregivers') }).score;
   }
-  const app = (await c.query(
-    'INSERT INTO applications (job_id, caregiver_id, cover_note, match_score) VALUES ($1,$2,$3,$4) RETURNING *',
-    [job.id, caregiverId, coverNote || null, score],
-  ).catch(e => { if (e.code === '23505') throw conflict("You've already applied to this job."); throw e; })).rows[0];
+  // What was sent is kept with the application: the profile details, answers and resume copy, and an application number.
+  const snap = snapshot || await profileSnapshot(caregiverId);
+  let app;
+  for (let i = 0; !app; i++) {
+    app = (await c.query(
+      `INSERT INTO applications (job_id, caregiver_id, cover_note, match_score, reference, source, answers, profile_snapshot, resume_file_id, resume_name, resume_link)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+      [job.id, caregiverId, coverNote || null, score, newReference(), source, JSON.stringify(answers), JSON.stringify(snap),
+        resume?.id || null, resume?.name || null, resumeLink || null],
+    ).catch(e => {
+      if (e.code === '23505' && e.constraint === 'applications_reference_idx' && i < 3) return { rows: [null] };
+      if (e.code === '23505') throw conflict("You've already applied to this job.");
+      throw e;
+    })).rows[0];
+  }
   await c.query("INSERT INTO application_status_history (application_id, to_status, changed_by) VALUES ($1,'submitted',$2)", [app.id, actorId]);
   return app;
 }
 
 // ---------------------------------------------------------------- Caregiver
+const DAILY_APPLICATIONS = 40; // per job seeker per 24 hours: stops automated mass applying
+const applySchema = z.object({
+  coverNote: zText(3000).optional(),
+  answers: zAnswers,
+  // One of the job seeker's own resume PDFs (a copy is saved with the application), or their resume link.
+  resumeFileId: z.uuid().nullable().optional(),
+  useResumeLink: z.boolean().optional(),
+});
+
 r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
-  const { coverNote } = parse(z.object({ coverNote: zText(3000).optional() }), req.body);
+  const b = parse(applySchema, req.body);
   const job = await getJobRow(req.params.id).catch(() => null);
   const today = new Date().toISOString().slice(0, 10);
   if (!job || job.status !== 'published' || (job.deadline && job.deadline < today)) throw notFound('This job is no longer accepting applications.');
   if (job.application_type !== 'internal') throw badRequest("This is an external listing. Apply on the employer's own site with the Apply button.");
-  const app = await em.tx(c => createApplication(c, { job, caregiverId: req.user.id, coverNote, actorId: req.user.id }));
-  await audit(req, 'application.create', 'application', app.id, { jobId: job.id });
+  if (job.easy_apply === false) throw badRequest('This employer takes applications by message. Use "Message employer" on the job page.');
+  const recent = await em.one("SELECT count(*)::int AS n FROM applications WHERE caregiver_id=$1 AND created_at > now() - interval '24 hours'", [req.user.id]);
+  if (recent.n >= DAILY_APPLICATIONS) throw new HttpError(429, `You can send up to ${DAILY_APPLICATIONS} applications a day. Please try again tomorrow.`);
+  if (await em.one("SELECT 1 FROM applications WHERE job_id=$1 AND caregiver_id=$2 AND status <> 'withdrawn'", [job.id, req.user.id])) throw conflict("You've already applied to this job.");
+
+  const answers = checkAnswers(await jobQuestions(job.id), b.answers);
+  const snapshot = await profileSnapshot(req.user.id);
+  if (b.useResumeLink && !snapshot.resumeUrl) throw badRequest('Add a resume link to your profile first.', { resumeFileId: 'You have no resume link in your profile.' });
+  const resume = b.resumeFileId ? await copyResume(req.user.id, b.resumeFileId) : null;
+  let app;
+  try {
+    app = await em.tx(c => createApplication(c, { job, caregiverId: req.user.id, coverNote: b.coverNote, actorId: req.user.id, answers, snapshot, resume,
+      resumeLink: !resume && b.useResumeLink ? snapshot.resumeUrl : null }));
+  } catch (e) {
+    await dropResumeCopy(resume?.id);
+    throw e;
+  }
+  await audit(req, 'application.create', 'application', app.id, { jobId: job.id, reference: app.reference });
   await referralApplied(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   await notifySafe('employer', job.employer_id, {
     tpl: 'application.new',
     vars: { jobTitle: job.title, applicantName: displayName(req.user.first_name, req.user.last_name), match: app.match_score != null ? ` (${app.match_score}% match)` : '' },
     link: `/dashboard#applications?job=${job.id}`,
   });
-  res.status(201).json({ application: { id: app.id, status: app.status, createdAt: app.created_at } });
+  const company = (await em.one('SELECT coalesce(ep.org_name, u.first_name) AS name FROM users u LEFT JOIN employer_profiles ep ON ep.user_id=u.id WHERE u.id=$1', [job.employer_id]))?.name || 'the employer';
+  await notifySafe('caregiver', req.user.id, {
+    tpl: 'application.submitted', vars: { jobTitle: job.title, company, reference: app.reference }, link: `/dashboard#applications?id=${app.id}`,
+  });
+  res.status(201).json({ application: { id: app.id, reference: app.reference, status: app.status, createdAt: app.created_at } });
 });
 
 r.get('/caregiver/applications', caregiverOnly, async (req, res) => {
   const rows = await em.many(
     `SELECT a.id AS app_id, a.status AS app_status, a.created_at AS applied_at, a.updated_at AS app_updated, a.cover_note,
+            a.reference, a.source, a.resume_name, a.resume_link, jsonb_array_length(a.answers) AS answer_count,
             j.id, j.title, j.care_category, j.employment_type, j.pay_min, j.pay_max, j.pay_unit, j.schedule, j.schedule_note,
             j.start_date, j.show_start_date, j.status, j.deadline, j.positions, j.skills, j.certifications, j.experience_years,
             j.published_at, j.employer_id, l.city, l.state, l.zip, l.public_lat, l.public_lng,
@@ -79,9 +123,35 @@ r.get('/caregiver/applications', caregiverOnly, async (req, res) => {
   res.json({
     results: rows.map(x => ({
       id: x.app_id, status: x.app_status, appliedAt: x.applied_at, updatedAt: x.app_updated, coverNote: x.cover_note,
+      reference: x.reference, source: x.source, resume: x.resume_name ? { name: x.resume_name } : x.resume_link ? { link: x.resume_link } : null,
+      answerCount: x.answer_count,
       job: jobCard(x),
       history: history.filter(h => h.application_id === x.app_id).map(h => ({ status: h.to_status, at: h.created_at })),
     })),
+  });
+});
+
+const isUuid = v => /^[0-9a-f-]{36}$/i.test(String(v));
+
+/** The job seeker's own application: what they sent (answers, details, resume), its history and interviews. */
+r.get('/caregiver/applications/:id', caregiverOnly, async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound('Application not found.');
+  const a = await em.one(
+    `SELECT a.*, j.title, coalesce(ep.org_name, eu.first_name) AS company FROM applications a JOIN jobs j ON j.id=a.job_id
+       JOIN users eu ON eu.id=j.employer_id LEFT JOIN employer_profiles ep ON ep.user_id=j.employer_id WHERE a.id=$1 AND a.caregiver_id=$2`, [req.params.id, req.user.id]);
+  if (!a) throw notFound('Application not found.');
+  const [history, interviews] = await Promise.all([
+    em.many('SELECT from_status, to_status, created_at FROM application_status_history WHERE application_id=$1 ORDER BY created_at', [a.id]),
+    em.many('SELECT i.*, $2::text AS job_title FROM interviews i WHERE application_id=$1 ORDER BY scheduled_at DESC', [a.id, a.title]),
+  ]);
+  res.json({
+    application: {
+      id: a.id, reference: a.reference, status: a.status, appliedAt: a.created_at, coverNote: a.cover_note, source: a.source,
+      job: { id: a.job_id, title: a.title, company: a.company }, answers: a.answers, details: a.profile_snapshot,
+      resume: a.resume_file_id ? { name: a.resume_name, url: `/api/files/jobseeker/${a.resume_file_id}` } : a.resume_link ? { link: a.resume_link } : null,
+      history: history.map(h => ({ from: h.from_status, to: h.to_status, at: h.created_at })),
+      interviews: interviews.map(i => interviewOut(i)),
+    },
   });
 });
 
@@ -106,12 +176,13 @@ r.get('/employer/applications', employerOnly, async (req, res) => {
   if (req.query.status) { params.push(String(req.query.status).split(',')); where.push(`a.status::text = ANY($${params.length})`); }
   else where.push("a.status <> 'withdrawn'");
   const rows = await em.many(
-    `SELECT a.id, a.status, a.created_at, a.match_score, a.cover_note, a.caregiver_id, j.id AS job_id, j.title AS job_title
+    `SELECT a.id, a.status, a.created_at, a.match_score, a.cover_note, a.caregiver_id, a.reference, jsonb_array_length(a.answers) AS answer_count, a.resume_file_id IS NOT NULL OR a.resume_link IS NOT NULL AS has_resume, j.id AS job_id, j.title AS job_title
        FROM applications a JOIN jobs j ON j.id=a.job_id WHERE ${where.join(' AND ')} ORDER BY a.created_at DESC`, params,
   ).catch(e => { if (e.code === '22P02') return []; throw e; });
   const cgs = await caregiverRowsByIds([...new Set(rows.map(x => x.caregiver_id))]);
   let results = rows.filter(x => cgs.has(x.caregiver_id)).map(x => ({
     id: x.id, status: x.status, appliedAt: x.created_at, matchScore: x.match_score, coverNote: x.cover_note,
+    reference: x.reference, answerCount: x.answer_count, hasResume: x.has_resume,
     job: { id: x.job_id, title: x.job_title }, caregiver: caregiverCard(cgs.get(x.caregiver_id)),
   }));
   const sort = {
@@ -138,9 +209,20 @@ r.get('/employer/applications/:id', employerOnly, async (req, res) => {
   }
   const history = await em.many('SELECT from_status, to_status, note, created_at FROM application_status_history WHERE application_id=$1 ORDER BY created_at', [app.id]);
   const interviews = await em.many('SELECT * FROM interviews WHERE application_id=$1 ORDER BY scheduled_at DESC', [app.id]);
+  const notes = await em.many('SELECT id, body, created_at FROM application_notes WHERE application_id=$1 AND employer_id=$2 ORDER BY created_at DESC', [app.id, req.user.id]);
+  // Approximate place only: the city and state the candidate had, and the distance between ZIP centres.
+  const snap = app.profile_snapshot || {};
+  const zc = snap.zip ? await lookupZip(snap.zip).catch(() => null) : null;
+  const dist = zc ? await em.one(
+    `SELECT round((ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($2,$3),4326)::geography) / 1609.344)::numeric, 1) AS miles
+       FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.id=$1`, [app.job_id, zc.lng, zc.lat]) : null;
   res.json({
     application: {
       id: app.id, status: app.status, appliedAt: app.created_at, matchScore: app.match_score, coverNote: app.cover_note,
+      reference: app.reference, source: app.source, answers: app.answers,
+      details: app.profile_snapshot ? { ...snap, zip: undefined, distanceMiles: dist?.miles != null ? Number(dist.miles) : null } : null,
+      resume: app.resume_file_id ? { name: app.resume_name, url: `/api/employer/applications/${app.id}/resume` } : app.resume_link ? { link: app.resume_link } : null,
+      notes: notes.map(n => ({ id: Number(n.id), body: n.body, at: n.created_at })),
       job: { id: app.job_id, title: app.title }, caregiverId: app.caregiver_id,
       history: history.map(h => ({ from: h.from_status, to: h.to_status, note: h.note, at: h.created_at })),
       interviews: interviews.map(i => interviewOut(i)),
@@ -148,7 +230,35 @@ r.get('/employer/applications/:id', employerOnly, async (req, res) => {
   });
 });
 
-const STATUS_LABEL = { under_review: 'is being reviewed', shortlisted: 'was shortlisted', accepted: 'was accepted', rejected: "wasn't selected" };
+/** The resume copy sent with this application: only the employer who owns the job (and the candidate) can open it. */
+r.get('/employer/applications/:id/resume', employerOnly, async (req, res) => {
+  if (!isUuid(req.params.id)) throw notFound();
+  const app = await employerApp(req.params.id, req.user.id);
+  if (!app?.resume_file_id) throw notFound('No resume file was sent with this application.');
+  const f = await db.jobseeker.one("SELECT * FROM files WHERE id=$1 AND kind='application'", [app.resume_file_id]);
+  if (!f) throw notFound('No resume file was sent with this application.');
+  await audit(req, 'application.resume_download', 'application', app.id);
+  await sendFile(res, f, 'jobseeker');
+});
+
+// Private notes on an application (only the employer who owns the job sees them).
+r.post('/employer/applications/:id/notes', employerOnly, async (req, res) => {
+  const { body } = parse(z.object({ body: zText(2000).refine(s => !!s, 'Write a note.') }), req.body);
+  if (!isUuid(req.params.id)) throw notFound();
+  const app = await employerApp(req.params.id, req.user.id);
+  if (!app) throw notFound('Application not found.');
+  const n = await em.one('INSERT INTO application_notes (application_id, employer_id, body) VALUES ($1,$2,$3) RETURNING id, body, created_at', [app.id, req.user.id, body]);
+  res.status(201).json({ note: { id: Number(n.id), body: n.body, at: n.created_at } });
+});
+r.delete('/employer/applications/:id/notes/:noteId', employerOnly, async (req, res) => {
+  const n = await em.one(
+    `DELETE FROM application_notes n USING applications a, jobs j WHERE n.id=$1 AND n.employer_id=$2 AND a.id=n.application_id AND j.id=a.job_id AND j.employer_id=$2 RETURNING n.id`,
+    [Number(req.params.noteId) || 0, req.user.id]);
+  if (!n) throw notFound('Note not found.');
+  res.json({ ok: true });
+});
+
+const STATUS_LABEL = { under_review: 'is being reviewed', shortlisted: 'was shortlisted', accepted: "was accepted: you're hired", rejected: "wasn't selected" };
 
 r.post('/employer/applications/:id/status', employerOnly, async (req, res) => {
   const b = parse(z.object({ status: z.enum(['under_review', 'shortlisted', 'accepted', 'rejected']), note: zText(500).optional() }), req.body);
@@ -172,7 +282,7 @@ export function interviewOut(i, names = new Map(), viewerRole = null) {
   const n = otherId ? names.get(otherId) : null;
   return {
     id: i.id, applicationId: i.application_id, scheduledAt: i.scheduled_at, durationMinutes: i.duration_minutes,
-    mode: i.mode, details: i.details, status: i.status, proposedAt: i.proposed_at,
+    mode: i.mode, details: i.details, meetingLink: i.meeting_link || null, locationText: i.location_text || null, status: i.status, proposedAt: i.proposed_at,
     jobTitle: i.job_title, otherId, otherName: n ? (n.orgName || displayName(n.first, n.last)) : undefined,
   };
 }
@@ -182,6 +292,8 @@ const interviewSchema = z.object({
   durationMinutes: z.number().int().min(10).max(480).default(30),
   mode: z.enum(['in_person', 'phone', 'video']),
   details: zText(1000).optional(),
+  meetingLink: z.string().trim().max(500).regex(/^https:\/\/\S+$/, 'Use a full https:// link.').optional().or(z.literal('').transform(() => undefined)),
+  locationText: zText(300).optional(),
 }).refine(b => new Date(b.scheduledAt) > new Date(), { message: 'Choose a time in the future.', path: ['scheduledAt'] });
 
 r.post('/employer/applications/:id/interviews', employerOnly, requireVerified, async (req, res) => {
@@ -191,14 +303,15 @@ r.post('/employer/applications/:id/interviews', employerOnly, requireVerified, a
   if (['withdrawn', 'rejected', 'accepted'].includes(app.status)) throw badRequest(`You can't interview an application that is ${app.status}.`);
   const iv = await em.tx(async c => {
     const i = (await c.query(
-      'INSERT INTO interviews (application_id, employer_id, caregiver_id, scheduled_at, duration_minutes, mode, details) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *',
-      [app.id, req.user.id, app.caregiver_id, b.scheduledAt, b.durationMinutes, b.mode, b.details || null],
+      'INSERT INTO interviews (application_id, employer_id, caregiver_id, scheduled_at, duration_minutes, mode, details, meeting_link, location_text) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
+      [app.id, req.user.id, app.caregiver_id, b.scheduledAt, b.durationMinutes, b.mode, b.details || null, b.mode === 'video' ? (b.meetingLink || null) : null, b.mode === 'in_person' ? (b.locationText || null) : null],
     )).rows[0];
     await setApplicationStatus(c, app, 'interview_requested', req.user.id);
     return i;
   });
   await audit(req, 'interview.request', 'interview', iv.id);
-  await notifySafe('caregiver', app.caregiver_id, { tpl: 'interview.request', vars: { jobTitle: app.title, when: new Date(b.scheduledAt).toUTCString() }, link: '/dashboard#interviews' });
+  const how = { phone: ' By phone.', video: ` By video${iv.meeting_link ? `: ${iv.meeting_link}` : ''}.`, in_person: ` In person${iv.location_text ? ` at ${iv.location_text}` : ''}.` }[b.mode];
+  await notifySafe('caregiver', app.caregiver_id, { tpl: 'interview.request', vars: { jobTitle: app.title, when: new Date(b.scheduledAt).toUTCString(), how }, link: '/dashboard#interviews' });
   res.status(201).json({ interview: interviewOut(iv) });
 });
 
