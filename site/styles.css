@@ -1828,3 +1828,49 @@ body:not(.acct) .top.solid{background:rgb(8 12 10/.58);-webkit-backdrop-filter:b
 .clk-h line,.clk-m line{transform-box:view-box;transform-origin:0 0;transition:transform .25s ease}
 .gear.clock.named .clk-h line{transform:scaleY(1.42)}
 .gear.clock.named .clk-m line{transform:scaleY(1.28)}
+/* ===== Home first screen: clearly a job board (left), the slogan with the clock (right) ===== */
+.hero.cover.hero-video.hero-path .hero-in{position:absolute;z-index:1;left:max(5vw,28px);top:80px;bottom:56px;width:min(640px,calc(100vw - var(--glass-w) - 200px - max(5vw,28px)));max-width:none;margin:0;padding:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,1.6vh,16px);color:#fff}
+.hero.cover.hero-video.hero-path .hero-in > *{margin:0}
+.hero.cover.hero-video.hero-path .hero-in > .hero-kicker{display:block;font:700 clamp(11px,.8vw,13px)/1.3 var(--body);letter-spacing:.14em;text-transform:uppercase;color:#ffd38a;text-shadow:0 1px 8px rgb(0 0 0/.6)}
+.hero.cover.hero-video.hero-path .hero-in > h1{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;white-space:normal;font:800 clamp(30px,3.3vw,58px)/1.06 var(--head);letter-spacing:-.02em;color:#fff;text-shadow:0 2px 20px rgb(0 0 0/.55)}
+.hero.cover.hero-video.hero-path .hero-in > h1 .hl{display:block;color:#ffd9a8;background:none;-webkit-text-fill-color:currentColor}
+.hero.cover.hero-video.hero-path .hero-in > .hero-sub{display:block;max-width:560px;font:400 clamp(14px,1.05vw,18px)/1.5 var(--body);color:#eef2ec;text-shadow:0 1px 10px rgb(0 0 0/.65)}
+.hero.cover.hero-video.hero-path .hero-in > .hero-search{display:grid;margin-top:clamp(4px,1vh,10px);max-width:620px;padding:7px;border-radius:16px;background:rgb(255 255 255/.96);box-shadow:0 18px 44px rgb(0 0 0/.35)}
+.hero.cover.hero-video.hero-path .hero-search .btn{min-height:clamp(46px,6vh,56px)}
+.hero.cover.hero-video.hero-path .hero-in > .hero-chips{display:flex;margin:0}
+.hero.cover.hero-video.hero-path .hero-chips a{background:rgb(10 16 12/.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgb(255 255 255/.22);color:#fff}
+.hero.cover.hero-video.hero-path .hero-in > .hero-verse{position:static;transform:none;display:flex;margin-top:clamp(4px,1.4vh,14px);max-width:none;gap:.15em;font-size:clamp(14px,1.05vw,18px);line-height:1.4;padding:2px 0 2px 16px}
+.hero.cover.hero-video.hero-path .hero-in > .hero-verse::before{content:none}
+/* soft shade so the left text reads on every photo, fading out toward the road */
+.hero-path::before{content:"";position:absolute;inset:0 auto 0 0;width:min(62vw,980px);z-index:0;pointer-events:none;background:linear-gradient(90deg,rgb(6 12 8/.72) 0,rgb(6 12 8/.5) 45%,rgb(6 12 8/0) 100%)}
+/* the bold slogan, under the clock */
+.hero-path > .hero-slogan{position:absolute;z-index:1;margin:0;right:0;width:var(--glass-w);box-sizing:border-box;padding-inline:8px;top:calc(clamp(90px,12vh,120px) + min(50vh,31vw) + 18px);display:flex;flex-direction:column;align-items:center;gap:.35em;text-align:center;white-space:nowrap;font:700 clamp(15px,1.3vw,26px)/1.25 Georgia,"Times New Roman",serif;color:#fff;text-shadow:0 2px 16px rgb(0 0 0/.6)}
+.hero-path > .hero-slogan strong{display:block}
+.hero-path > .hero-slogan strong:last-child{color:#ffd9a8}
+@media(max-width:860px){
+  .hero.cover.hero-video.hero-path{height:auto;min-height:100svh;padding-bottom:64px}
+  .hero-path::before{inset:0;width:auto;background:linear-gradient(180deg,rgb(6 12 8/.2),rgb(6 12 8/.7) 45%,rgb(6 12 8/.85))}
+  .hero.cover.hero-video.hero-path .hero-in{position:relative;left:auto;top:auto;bottom:auto;width:auto;padding:calc(96px + min(74vw,40vh) + 22px) 20px 0;justify-content:flex-start;gap:12px}
+  .hero.cover.hero-video.hero-path .hero-in > h1{font-size:30px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-sub{font-size:15px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-verse{position:static;align-items:flex-start;text-align:left;font-size:15px;padding-left:14px;border-left:2px solid #f3c46b;border-image:none}
+  .hero-path > .hero-slogan{position:relative;top:auto;bottom:auto;left:auto;right:auto;width:auto;margin:18px 20px 0;white-space:normal;font-size:18px}
+  .hero-path .hero-more{top:auto;bottom:12px}
+}
+/* Job-board hero fit: headline sized by both width and height, compact chips, short screens */
+.hero.cover.hero-video.hero-path .hero-in{width:min(760px,calc(100vw - var(--glass-w) - 200px - max(5vw,28px)))}
+.hero.cover.hero-video.hero-path .hero-in > h1{font-size:clamp(28px,min(3vw,5.2vh),50px)}
+.hero.cover.hero-video.hero-path .hero-chips{gap:8px}
+.hero.cover.hero-video.hero-path .hero-chips a{padding:7px 13px;font-size:13px}
+@media(min-width:861px) and (max-height:760px){
+  .hero.cover.hero-video.hero-path .hero-in{gap:8px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-sub{font-size:14px;max-width:620px}
+  .hero.cover.hero-video.hero-path .hero-in > .hero-verse{font-size:14px;line-height:1.3}
+}
+@media(min-width:861px) and (max-height:600px){.hero.cover.hero-video.hero-path .hero-in > .hero-sub{display:none}}
+@media(max-width:860px){
+  .hero.cover.hero-video.hero-path{display:block}
+  .hero.cover.hero-video.hero-path .hero-chips{flex-direction:row;flex-wrap:wrap}
+  .hero-path > .hero-slogan{font-size:19px}
+}
+@media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in{width:auto}.hero.cover.hero-video.hero-path .hero-in > h1{font-size:31px}}
