@@ -57,6 +57,17 @@
     const inside = wholeRegion ? [] : points.filter(p => region.contains(p));
     map.fitBounds(inside.length ? L.latLngBounds(inside) : region, { padding: [20, 20], maxZoom });
   }
+  /** Keep a map on the United States and Europe: it cannot be dragged to Asia or zoomed out to the whole world.
+   *  The area runs from Hawaii and Alaska in the west to Turkey and western Russia in the east. */
+  const US_EUROPE_LIMIT = [[12, -172], [72, 48]];
+  function lockToUsEurope(map) {
+    const limit = L.latLngBounds(US_EUROPE_LIMIT);
+    map.setMaxBounds(limit);
+    map.options.maxBoundsViscosity = 1;
+    const floor = () => map.setMinZoom(Math.max(2, Math.floor(map.getBoundsZoom(limit, true) * 10) / 10));
+    floor(); map.on('resize', floor);
+  }
+  const inUsEurope = p => L.latLngBounds(US_EUROPE_LIMIT).contains([p.lat, p.lng]);
   function wheelZoom(map) {
     const box = map.getContainer();
     const hint = document.createElement('div');
@@ -641,7 +652,7 @@
       main.innerHTML = pageHead('Location map', `Where people last viewed the site and where members last signed in, in the last ${days === 1 ? '24 hours' : days + ' days'}. Locations are approximate (about city level) and come from the internet connection, so a VPN or mobile network can show another city.`, range) +
         (providerOff ? '<div class="note warn"><b>VPN and proxy checks are off.</b> No IP intelligence provider is chosen, so no address has been checked yet. A Super Admin can turn checks on by setting IPINTEL_DRIVER on the server (for example ipapi_is). VPN or proxy use is a signal to look at, never proof of fraud.</div>' : '') +
         `<div class="kpis">${kpi('Visitors', num(d.points.filter(p => p.kind === 'visitor').length), 'Not signed in', 'eye')}${kpi('Members viewing', num(d.points.filter(p => p.kind === 'member-visit').length), 'Signed in while browsing', 'admins')}${kpi('Sign-ins', num(d.points.filter(p => p.kind === 'sign-in' || p.kind === 'admin-sign-in').length), 'Latest per person', 'security')}${kpi('VPN / proxy', num(flagged), unchecked.length ? `${num(unchecked.length)} addresses not checked` : 'All addresses checked', 'globe')}</div>` +
-        `<section class="panel">${panelHead('locations', 'Map', `${num(pts.filter(p => p.lat != null).length)} of ${num(pts.length)} shown on the map${d.unmapped ? ' (the rest have no location yet)' : ''}`, filters)}
+        `<section class="panel">${panelHead('locations', 'Map', `${num(pts.filter(p => p.lat != null && inUsEurope(p)).length)} of ${num(pts.length)} shown on the map (United States and Europe)${pts.some(p => p.lat != null && !inUsEurope(p)) ? `; ${num(pts.filter(p => p.lat != null && !inUsEurope(p)).length)} elsewhere are listed in the table below` : ''}${d.unmapped ? '; some have no location yet' : ''}`, filters)}
           <div class="loc-legend" aria-label="Legend">${Object.values(KIND).map(k => `<span><i style="background:${k.color}"></i>${k.label}</span>`).join('')}<span><i class="ring"></i>VPN / proxy flagged</span></div>
           <div id="loc-map" class="loc-map" role="region" aria-label="Map of latest locations. The table below lists the same people."></div></section>` +
         `<section class="panel">${panelHead('globe', 'Latest location per person', 'Newest first', can('fraud.review') && unchecked.length && !providerOff ? `<button type="button" class="btn main sm" id="loc-check">Check ${Math.min(25, unchecked.length)} addresses for VPN / proxy</button>` : '')}` +
@@ -654,7 +665,7 @@
       // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
       const map = L.map('loc-map', { scrollWheelZoom: false, zoomSnap: 0.1 }).setView([42, -45], 3);
       wheelZoom(map);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, noWrap: true, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
       const bounds = [];
       // People in the same city share a point: fan them out a little so each can be clicked.
       const seen = new Map();
@@ -669,7 +680,7 @@
       }
       // Measure again once the page has laid out, or Leaflet draws only part of the tiles.
       // Always America and Europe, wherever people are: a sign-in from elsewhere is still in the table and on the map.
-      const fit = () => openOnAmericaEurope(map, bounds, 9, true);
+      const fit = () => { openOnAmericaEurope(map, bounds, 9, true); lockToUsEurope(map); };
       fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
 
       // Unchecked addresses are checked as the map opens (25 at a time, each address once per session), so the
@@ -1147,7 +1158,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       if (asMap) {
         const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.1 }).setView([42, -45], 3);
         wheelZoom(map);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, noWrap: true, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
         for (const j of mp.points) {
@@ -1159,7 +1170,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           pins.set(String(j.id), m);
         }
         // Fit the jobs that are in America or Europe (never zoomed out to Asia).
-        const fit = () => openOnAmericaEurope(map, bounds, 11);
+        const fit = () => { openOnAmericaEurope(map, bounds, 11); lockToUsEurope(map); };
         fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
         main.querySelectorAll('[data-pin]').forEach(b => b.addEventListener('click', () => {
           const m = pins.get(b.dataset.pin); if (!m) return;
