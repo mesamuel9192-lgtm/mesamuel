@@ -1781,3 +1781,7 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 @media(min-width:861px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:calc(clamp(90px,12vh,120px) + min(40vh,24vw) + 22px);transform:none;font-size:clamp(22px,2.05vw,38px)}}
 /* Home: the top bar is frosted glass (blurs the picture behind it) */
 body:has(.hero-path) .top:not(.solid){background:rgb(10 14 12/.32);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid rgb(255 255 255/.12);box-shadow:0 4px 18px rgb(0 0 0/.18)}
+/* Clock back to its original large size (top-right), poem below it */
+.hero-photo .gear{--g:min(50vh,31vw)}
+@media(max-width:860px){.hero-photo .gear{--g:min(80vw,46vh)}}
+@media(min-width:861px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:calc(clamp(90px,12vh,120px) + min(50vh,31vw) + 18px);font-size:clamp(20px,1.9vw,36px)}}
