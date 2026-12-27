@@ -1692,3 +1692,12 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear.clock .gear-hub{width:calc(var(--g) * .32);height:calc(var(--g) * .32)}
 .gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .25)!important}
 .gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .12)!important}
+/* Clock: small wheels (flowers, snowflake, gear, ...) back around the dial, each with a golden centre and its job
+   icon; the clock itself a little smaller */
+.hero-photo .gear{--g:min(50vh,31vw)}
+.hero-path{--glass-w:calc(min(50vh,31vw) + 2 * max(3vw,20px))}
+.gear.clock .gear-mark span{inset:24%;background:radial-gradient(circle,#ffe27a 0%,#f6b73c 70%,#d9901a 100%);box-shadow:0 0 0 1.5px #ffffff90,0 2px 6px #0004}
+.gear.clock .gear-mark span svg{width:74%;height:74%;stroke:#4a2405;stroke-width:2.3}
+.gear.clock .gear-planet{filter:drop-shadow(0 2px 3px #0005)}
+.gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#fff}
+@media(max-width:860px){.hero-photo .gear{--g:min(80vw,48vh)}}
