@@ -2253,3 +2253,10 @@ main.sfull.s-list .results>:not(.rcard){grid-column:1/-1}
 main.sfull.s-list .show-on-map{display:none}
 @media (max-width:900px){main.sfull.s-list .sf-left{grid-template-columns:1fr}main.sfull.s-list .sf-left>*,main.sfull.s-list #search-form{grid-column:1;grid-row:auto;position:static;max-height:none}}
 .al-freq{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);margin:6px 0}.al-freq .field.sm{min-height:36px;padding:4px 10px;width:auto;font-size:14px}
+.intro-offer{position:relative;background:linear-gradient(135deg,#E8F3EA,#FBEFE1);border:1px solid #d6e6d9;border-radius:16px;padding:18px 22px;margin:0 0 4px}
+.intro-offer .io-tag{display:inline-block;font:700 12px/1 var(--body);text-transform:uppercase;letter-spacing:.12em;color:#2E6B3F;background:#fff;border-radius:99px;padding:6px 10px;margin-bottom:8px}
+.intro-offer h3{margin:0 0 4px;font-size:20px}
+.dash-main .intro-offer h3{margin:0 0 4px}
+.intro-offer p{margin:0 0 6px;color:var(--soft)}
+.intro-offer ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+.intro-slot:empty{display:none}.intro-slot{margin-top:24px}

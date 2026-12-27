@@ -573,7 +573,8 @@
     ];
     const done = steps.filter(s => s[0]).length, pctDone = Math.round(done / steps.length * 100);
     const feed = recs && !recs.needsLocation ? recs.results.slice(0, 5) : [];
-    main.innerHTML = html`<div class="ov">
+    const intro = await CJB.introBanner('caregiver');
+    main.innerHTML = html`<div class="ov">${raw(intro)}
       <div class="ov-tiles">
         ${raw(OVERVIEW_TILE('Applications', active.length, moving.length ? `${moving.length} in progress` : 'Apply with Easy Apply', '#applications', 'applications'))}
         ${raw(OVERVIEW_TILE('Upcoming interviews', up.length, up[0] ? `Next: ${up[0].start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${timeOf(up[0].start)}` : 'None scheduled', '#calendar', 'interviews'))}
@@ -614,7 +615,8 @@
     const evs = ivEvents(ivs.results), up = upcomingIv(evs);
     const fresh = apps.results.filter(a => a.status === 'submitted');
     const max = Math.max(1, ...an.funnel.map(f => f.n));
-    main.innerHTML = html`<div class="ov">
+    const intro = await CJB.introBanner('employer');
+    main.innerHTML = html`<div class="ov">${raw(intro)}
       <div class="ov-tiles">
         ${raw(OVERVIEW_TILE('Active jobs', an.jobs.active, `${an.jobs.posted} posted in 30 days`, '#jobs', 'jobs'))}
         ${raw(OVERVIEW_TILE('New applications', fresh.length, `${an.applications.total} in the last 30 days`, '#applications?status=submitted', 'applications'))}
@@ -1727,8 +1729,8 @@
     },
 
     async subscription() {
-      const s = await api.get('/api/employer/subscription');
-      main.innerHTML = h2('Subscription') + html`<div class="cards three plans">
+      const [s, intro] = await Promise.all([api.get('/api/employer/subscription'), CJB.introBanner('employer')]);
+      main.innerHTML = h2('Subscription') + intro + html`<div class="cards three plans">
         <div class="card ${s.plan === 'free' ? 'current' : ''}"><h3>Free</h3><p class="price">$0</p><ul><li>Post jobs and receive applications</li><li>Recommended candidates and map search</li><li>${s.invitations.plan === 'free' ? s.invitations.limit : 2} invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'free' ? raw('<p class="badge s-accepted">Your plan</p>') : ''}</div>
         <div class="card ${s.plan === 'paid' ? 'current' : ''}"><h3>Paid</h3><p class="price">${s.pricing?.paid_monthly_usd != null ? `$${s.pricing.paid_monthly_usd}/mo` : 'Pricing coming soon'}</p><ul><li>Everything in Free</li><li>50 invitations every ${s.invitations.windowDays} days</li></ul>${s.plan === 'paid' ? raw(html`<p class="badge s-accepted">Your plan${s.endsAt ? ` until ${date(s.endsAt)}` : ''}</p>`) : raw('<a class="btn line" href="/help#contact">Contact us to upgrade</a>')}</div></div>
         <p class="quota">This period: <b>${s.invitations.used}</b> of ${s.invitations.limit} invitations used.</p>

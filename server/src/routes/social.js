@@ -259,17 +259,22 @@ r.get('/geo/zip/:zip', async (req, res) => {
 });
 
 r.get('/meta', async (_req, res) => {
-  const [map, limits, cats, types, ann] = await Promise.all([
+  const [map, limits, cats, types, ann, intro] = await Promise.all([
     getSetting('map'), getSetting('invitation_limits'),
     db.website.many('SELECT slug, name FROM care_categories WHERE active ORDER BY sort_order, name').catch(() => []),
     db.website.many('SELECT slug, name FROM job_categories WHERE active ORDER BY sort_order, name').catch(() => []),
     db.website.many("SELECT id, title, body, link, audience FROM announcements WHERE published AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now()) ORDER BY starts_at DESC LIMIT 5").catch(() => []),
+    getSetting('intro_offer').catch(() => null),
   ]);
   res.json({
     careCategories: CARE_CATEGORIES, employmentTypes: EMPLOYMENT_TYPES, days: DAYS, slots: SLOTS,
     categories: cats, jobCategories: types, announcements: ann,
     map: { provider: config.googleMapsKey ? 'google' : 'openstreetmap', googleMapsKey: config.googleMapsKey || null, defaultRadius: map.default_radius, maxRadius: map.max_radius, radiusOptions: map.radius_options },
     invitationLimits: { free: limits.free, paid: limits.paid, windowDays: limits.window_days },
+    // The free introductory period, shown on the pricing page and in accounts. Paid features are never switched on here.
+    introOffer: intro?.enabled && intro.free_until >= new Date().toISOString().slice(0, 10)
+      ? { freeUntil: intro.free_until, noticeDays: intro.notice_days, futureEmployerMonthlyUsd: intro.future_employer_monthly_usd, futurePlanNote: intro.future_plan_note || '' }
+      : null,
   });
 });
 

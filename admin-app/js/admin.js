@@ -1552,8 +1552,17 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     },
 
     async subscriptions() {
-      const { results } = await api.get('/api/admin/subscriptions');
+      const [{ results }, settings] = await Promise.all([api.get('/api/admin/subscriptions'), api.get('/api/admin/settings')]);
+      const io = settings.results.find(x => x.key === 'intro_offer')?.value || { enabled: true, free_until: '', notice_days: 30, future_employer_monthly_usd: null, future_plan_note: '' };
       main.innerHTML = h2('Subscriptions', '<button type="button" class="btn main sm" id="new-sub">Set an employer\'s plan</button>') +
+        html`<form class="card form-card" id="intro-f" novalidate><h3>Free introductory period</h3>
+          <p class="hint">Shown on the pricing page and in every account. It is a message only: no paid feature is switched on, nobody is charged automatically, and job seeker features stay free. Employers must agree before any paid plan starts.</p>
+          <label class="check"><input type="checkbox" name="enabled" ${io.enabled ? raw('checked') : ''}> Show the free period</label>
+          <div class="grid3"><div class="fieldwrap"><label class="lab" for="io-until">Free until</label><input class="field" id="io-until" name="free_until" type="date" value="${io.free_until}" required></div>
+            <div class="fieldwrap"><label class="lab" for="io-notice">Days of notice before any change</label><input class="field" id="io-notice" name="notice_days" type="number" min="14" max="180" value="${io.notice_days}"></div>
+            <div class="fieldwrap"><label class="lab" for="io-price">Planned employer price per month (USD, empty = not decided)</label><input class="field" id="io-price" name="future_employer_monthly_usd" type="number" min="0" step="0.01" value="${io.future_employer_monthly_usd ?? ''}"></div></div>
+          <div class="fieldwrap"><label class="lab" for="io-note">What happens after the free period (shown to members)</label><textarea class="field" id="io-note" name="future_plan_note" rows="2" maxlength="400">${io.future_plan_note}</textarea></div>
+          <button class="btn main">Save</button></form>` +
         html`<p class="muted">Online payments are not connected yet. Use this to activate or end paid plans by hand.</p>` +
         table(['Employer', 'Email', 'Plan', 'Starts', 'Ends', 'Note'], results.map(s => html`<tr><td>${s.employer_name}</td><td>${s.email}</td><td>${s.plan}</td><td>${date(s.starts_at)}</td><td>${s.ends_at ? date(s.ends_at) : 'No end date'}</td><td>${s.note || ''}</td></tr>`));
       $('#new-sub').addEventListener('click', () => openDlg(html`<form novalidate><h2>Set an employer's plan</h2>
@@ -1569,6 +1578,12 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           await api.post('/api/admin/subscriptions', { employerId: found.id, plan: f.elements.plan.value, months: f.elements.months.value ? Number(f.elements.months.value) : null, note: f.elements.note.value.trim() || undefined });
           toast('Plan saved. The employer has been told.'); route();
         }));
+      CJB.onSubmit($('#intro-f'), async f => {
+        const price = f.elements.future_employer_monthly_usd.value;
+        await api.put('/api/admin/settings/intro_offer', { enabled: f.elements.enabled.checked, free_until: f.elements.free_until.value, notice_days: Number(f.elements.notice_days.value) || 30,
+          future_employer_monthly_usd: price === '' ? null : Number(price), future_plan_note: f.elements.future_plan_note.value.trim() });
+        toast('Saved. Members see it within a few seconds.');
+      });
     },
 
     async security(q) {

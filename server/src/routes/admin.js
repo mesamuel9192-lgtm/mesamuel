@@ -921,6 +921,14 @@ const SETTING_SCHEMAS = {
   invitation_limits: z.object({ free: z.number().int().min(0).max(1000), paid: z.number().int().min(0).max(10000), window_days: z.number().int().min(1).max(365), expires_after_days: z.number().int().min(1).max(90) }),
   jobs: z.object({ require_approval: z.boolean(), default_days_open: z.number().int().min(1).max(365), new_match_notify_threshold: z.number().int().min(0).max(100) }),
   pricing: z.object({ paid_monthly_usd: z.number().min(0).max(10000).nullable(), currency: z.literal('USD') }),
+  // Free introductory period: a message only (see migrations/website/011_intro_offer.sql). Nothing here can charge anyone.
+  intro_offer: z.object({
+    enabled: z.boolean(),
+    free_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-12-31.'),
+    notice_days: z.number().int().min(14).max(180),
+    future_employer_monthly_usd: z.number().min(0).max(10000).nullable(),
+    future_plan_note: z.string().trim().max(400),
+  }),
 };
 
 r.get('/settings', async (_req, res) => {

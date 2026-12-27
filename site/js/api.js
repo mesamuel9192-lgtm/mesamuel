@@ -158,6 +158,18 @@
   const units = () => { try { return localStorage.getItem('sj_units') === 'km' ? 'km' : 'mi'; } catch { return 'mi'; } };
   const setUnits = u => { try { localStorage.setItem('sj_units', u === 'km' ? 'km' : 'mi'); } catch { /* private mode */ } };
   const miles = m => { if (m == null) return ''; if (units() === 'km') { const k = Math.round(m * 1.609344 * 10) / 10; return `${k < 0.1 ? '< 0.1' : k} km`; } return `${m < 0.1 ? '< 0.1' : m} mi`; };
+  /** The free introductory period (Admin → Subscriptions), as a banner. role: 'caregiver', 'employer' or null (everyone). */
+  async function introBanner(role = null) {
+    const o = (await siteMeta().catch(() => null))?.introOffer;
+    if (!o) return '';
+    const until = new Date(`${o.freeUntil}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+    const seeker = 'Job seekers: searching, applying, Easy Apply, alerts and messages stay free after that too.';
+    const employer = `Employers: posting jobs and receiving applications stay free. ${o.futurePlanNote ? o.futurePlanNote + ' ' : ''}${o.futureEmployerMonthlyUsd != null ? `Planned price for optional paid tools: $${o.futureEmployerMonthlyUsd} a month. ` : ''}Nothing is ever charged without your agreement, and we tell you at least ${o.noticeDays} days before anything changes.`;
+    return html`<section class="intro-offer" aria-label="Free introductory period"><span class="io-tag">Free introductory period</span>
+      <h3>Everything on SkiledJob is free until ${until}</h3>
+      <p>No card needed and no automatic charges.</p>
+      <ul>${role !== 'employer' ? raw(html`<li>${seeker}</li>`) : ''}${role !== 'caregiver' ? raw(html`<li>${employer}</li>`) : ''}</ul></section>`;
+  }
   /** On site, Hybrid or Remote, when the employer said so (collected listings usually don't). */
   const WORK_ARRANGEMENT = { onsite: 'On site', hybrid: 'Hybrid', remote: 'Remote' };
   const waBadge = (j, all = false) => (j.workArrangement && (all || j.workArrangement !== 'onsite') ? `<span class="wa-badge ${j.workArrangement}">${WORK_ARRANGEMENT[j.workArrangement]}</span>` : '');
@@ -887,7 +899,7 @@
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,
-    catLabel, empLabel, payCredit, extCredit, kindBadge, waBadge, WORK_ARRANGEMENT, units, setUnits, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
+    catLabel, empLabel, payCredit, extCredit, kindBadge, waBadge, WORK_ARRANGEMENT, units, setUnits, introBanner, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
 })();
