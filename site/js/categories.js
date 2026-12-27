@@ -284,9 +284,10 @@
     $('#jt-tabs').innerHTML = typed.map(c => html`<button type="button" role="tab" data-cat="${c.slug}">${c.name}</button>`).join('');
     $('#jt-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.cat); });
     $('#jt-tabs').addEventListener('keydown', e => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown', back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+      if (!fwd && !back) return;
       const bs = [...$('#jt-tabs').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
-      const n = bs[(i + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length]; n.focus(); pick(n.dataset.cat); e.preventDefault();
+      const n = bs[(i + (fwd ? 1 : -1) + bs.length) % bs.length]; n.focus(); pick(n.dataset.cat); e.preventDefault();
     });
     pick('transportation-delivery');
     drive.hidden = false;

@@ -1971,3 +1971,15 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 @keyframes jt-photo{from{opacity:0;scale:1.03}to{opacity:1;scale:1}}
 @media(max-width:720px){.drive .drive-photos img{height:auto;aspect-ratio:4/3}.drive .drive-photos:has(img:only-child) img{aspect-ratio:16/9}}
 @media(prefers-reduced-motion:reduce){.drive .drive-photos img{animation:none}}
+.drive .drive-photos img{object-position:center 22%}
+/* Job types: categories in a list on the left; photo and job types on the right */
+.jt-body{display:grid;grid-template-columns:minmax(220px,270px) 1fr;gap:28px;margin-top:24px;align-items:start}
+.jt-body .jt-tabs{flex-direction:column;flex-wrap:nowrap;gap:4px;margin:0;position:sticky;top:96px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:8px}
+.jt-body .jt-tabs button{text-align:left;border:0;border-radius:12px;padding:10px 14px;background:transparent}
+.jt-body .jt-tabs button:hover{background:var(--cream)}
+.jt-body .jt-tabs button[aria-selected="true"]{background:var(--green);color:#fff}
+.jt-main{min-width:0}
+.jt-main .drive-photos{margin-top:0}
+.jt-main .drive-list{grid-template-columns:repeat(2,1fr)}
+.jt-main .drive-photos img{height:clamp(220px,25vw,340px)}
+@media(max-width:860px){.jt-body{grid-template-columns:1fr;gap:16px}.jt-body .jt-tabs{position:static;flex-direction:row;overflow-x:auto;background:transparent;border:0;padding:0 0 6px}.jt-body .jt-tabs button{flex:none;border:1px solid var(--line);border-radius:999px;background:#fff}}
