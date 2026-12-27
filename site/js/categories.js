@@ -163,6 +163,12 @@
         ${wheel(0, 0, 64, 44, 4, 'brass', 'gear-spin 240s linear infinite')}
         ${wheel(-35, -28, 42, 24, 5, 'gold', 'gear-spin 60s linear infinite reverse')}
         ${wheel(37, -30, 30, 18, 4, 'brass', 'gear-spin 22s linear infinite')}
+        ${wheel(2, -50, 22, 11, 3, 'steel', 'gear-spin 9s linear infinite reverse')}
+        ${wheel(-17, -52, 14, 7, 3, 'brass', 'gear-spin 5s linear infinite')}
+        ${wheel(-54, 4, 20, 10, 3, 'gold', 'gear-spin 7s linear infinite')}
+        ${wheel(4, 49, 36, 16, 5, 'gold', 'gear-spin 30s linear infinite reverse')}
+        ${wheel(22, 53, 16, 8, 3, 'steel', 'gear-spin 6s linear infinite')}
+        ${wheel(55, 0, 18, 8.5, 3, 'brass', 'gear-spin 8s linear infinite reverse')}
         <g transform="translate(36 32)"><g class="clk-gear steel" style="animation:gear-spin 15s steps(15) infinite"><path fill-rule="evenodd" d="${escPath(15, 10.5, 15)}${windows(3, 3, 8.5, 1)}"/></g>${jewel(0, 0, 1.6)}</g>
         <path class="clk-bridge" d="M60 4 C 48 8, 40 20, 38 30 L 33 36 C 30 40, 36 44, 40 40 L 46 30 C 50 22, 56 16, 61 14 Z"/>
         ${screw(55, 10, 20)}${jewel(36, 32, 1.8)}
@@ -170,7 +176,7 @@
           ${[0, 1, 2, 3].map(i => `<circle class="clk-bal-screw" cx="${f(Math.cos(i * Math.PI / 2 + .4) * 17)}" cy="${f(Math.sin(i * Math.PI / 2 + .4) * 17)}" r="1.5"/>`).join('')}
           <polyline class="clk-spring" points="${Array.from({ length: 90 }, (_, i) => { const t = i * .28, r = 1.6 + t * .55; return P(t, r); }).join(' ')}"/></g>
           <path class="clk-bridge" d="M-24 24 L -4 -2 C 0 -6, 6 -2, 3 3 L -14 26 Z"/>${screw(-19, 24, 70)}${jewel(0, 0, 2.6)}</g>
-        ${screw(-52, -4, 35)}${screw(8, -54, 120)}${screw(54, -18, 80)}
+        ${screw(-57, -20, 35)}${screw(22, -56, 120)}${screw(54, -18, 80)}
       </g></g>`;
     const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
     const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
