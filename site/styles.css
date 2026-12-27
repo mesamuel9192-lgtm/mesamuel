@@ -2300,3 +2300,176 @@ main.sfull.s-list .show-on-map{display:none}
 .lh-cand .btn.line{background:transparent;color:#fff;border-color:#ffffff80}
 @media (max-width:900px){.lh-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.lh-jobs{grid-template-columns:1fr}.lh-cand{flex-direction:column;align-items:flex-start}}
 .live-home .lh-cand .btn.line{background:transparent;color:#fff;border-color:#ffffffb3}.live-home .lh-cand .btn.line:hover{background:#ffffff1a}
+
+/* =====================================================================================================
+   SkiledJob design system (see docs/STYLE-GUIDE.md). This block comes last on purpose: it sets the
+   header, the one action colour, the heading scale, corner rounding and spacing for the whole website.
+   ===================================================================================================== */
+:root{--brand:#2E6B3F;--brand-dark:#22522F;--brand-soft:#E8F3EA;--link:#2E6B3F;
+  --r-btn:999px;--r-card:16px;--r-field:12px;--sp-1:8px;--sp-2:16px;--sp-3:24px;--sp-4:32px;--sp-6:48px;--sp-8:64px;--top-h:72px}
+@media(max-width:760px){:root{--top-h:60px}}
+
+/* Buttons: one shape (pill, 48px tall, bold). Primary = green fill. Secondary = green outline. On dark or green
+   backgrounds the primary turns white with green text. */
+body:not(.acct) .btn{border-radius:var(--r-btn);min-height:48px;font-weight:700}
+body:not(.acct) :is(.btn.main,.btn.sun){background:var(--brand);color:#fff;border-color:transparent}
+body:not(.acct) :is(.btn.main,.btn.sun):hover{background:var(--brand-dark);color:#fff}
+body:not(.acct) .btn.line{background:#fff;border-color:var(--brand);color:var(--brand)}
+body:not(.acct) .btn.line:hover{background:var(--brand-soft);color:var(--brand-dark)}
+body:not(.acct) :is(.trust,.pagehead,.motiv,.cover:not(.hero2)) :is(.btn.main,.btn.sun){background:#fff;color:var(--brand-dark)}
+body:not(.acct) :is(.trust,.pagehead,.motiv,.cover:not(.hero2)) :is(.btn.main,.btn.sun):hover{background:var(--brand-soft)}
+.btn.sm{min-height:40px!important;padding:6px 20px}
+:focus-visible{outline:3px solid #1f6feb;outline-offset:3px}
+
+/* Header: white, the logo and its name on the left, the menu visible on desktop, one "Post a job" button. */
+body:not(.acct) .top,body:not(.acct) .top.solid,body.acct .top{position:fixed;inset:0 0 auto;z-index:40;background:#fff;color:var(--ink);border-bottom:1px solid var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:10px max(16px,2.5vw);min-height:var(--top-h);animation:none}
+body.acct .top{position:sticky;top:0}
+.top .logo,body:not(.acct) .top .logo,body.acct .top .logo{color:var(--ink);gap:10px}
+.top .logo .mark{height:48px;width:auto;-webkit-mask-image:none;mask-image:none}
+.wm{position:static!important;width:auto!important;height:auto!important;margin:0!important;overflow:visible!important;clip:auto!important;font:800 26px/1 var(--head);letter-spacing:-.02em;color:var(--ink)}
+.wm span{color:var(--brand)}
+@media(min-width:861px){
+  .top .burger,body:not(.acct) .top .burger,body.acct .top .burger{display:none}
+  .top .nav{display:flex!important;position:static;background:none;box-shadow:none;padding:0;flex-direction:row;align-items:center;gap:2px;max-height:none;overflow:visible;border:0}
+  .top .nav .tab,body:not(.acct) .top .nav .tab,body.acct .top .nav .tab{color:var(--ink);font-weight:600;min-height:44px;padding:0 clamp(10px,1.2vw,18px);border-radius:var(--r-btn);width:auto}
+  .top .nav .tab:hover,body:not(.acct) .top .nav .tab:hover,body.acct .top .nav .tab:hover{background:var(--brand-soft);color:var(--brand-dark)}
+  .top .nav .btn{margin-left:10px;min-width:0;padding:8px 24px}
+}
+@media(max-width:860px){
+  .top .logo .mark{height:34px}.wm{font-size:22px}
+  .top .burger,body:not(.acct) .top .burger,body.acct .top .burger{display:block;background:var(--brand-soft);color:var(--brand-dark)}
+  .top .nav{display:none;position:absolute;top:calc(var(--top-h) - 4px);left:12px;right:12px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:var(--r-card);padding:10px;flex-direction:column;align-items:stretch;box-shadow:0 18px 50px #0003;max-height:calc(100vh - 90px);overflow:auto}
+  .top.menu .nav{display:flex}
+  .top .nav .tab,body:not(.acct) .top .nav .tab,body.acct .top .nav .tab{color:var(--ink);width:100%;justify-content:flex-start;min-height:50px;padding:0 14px;border-radius:12px;font-size:17px}
+  .top .nav .btn{margin:8px 0 0;width:100%}
+}
+.top .logout{min-height:44px;padding:6px 20px}
+
+/* Headings: the page headline is always the biggest text; section headings one size; sub-lines one size. */
+main h1{font-size:clamp(36px,4.6vw,60px)}
+body:not(.acct) main section h2{font-size:clamp(26px,1.6vw + 14px,34px);line-height:1.15;letter-spacing:-.015em;margin:0}
+.sec-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 24px;flex-wrap:wrap;margin-bottom:var(--sp-3)}
+.sec-sub{margin:8px 0 0;color:var(--soft);font-size:17px;line-height:1.55;max-width:62ch}
+.sec-link{font-weight:700;color:var(--brand);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#2E6B3F66;white-space:nowrap}
+.sec-link:hover{text-decoration-color:currentColor}
+
+/* ---------- Home: first screen ---------- */
+.hero2{background:linear-gradient(180deg,#F3F7F1 0%,#F7F6F1 100%);padding:calc(var(--top-h) + clamp(36px,7vh,80px)) 0 clamp(36px,6vh,64px);border-bottom:1px solid var(--line)}
+.hero2 h1{font-size:clamp(40px,5.4vw,68px);line-height:1.04;letter-spacing:-.03em;color:var(--ink);max-width:14ch;margin:0}
+.hero2-count{margin:14px 0 0;font-size:clamp(17px,1.4vw,20px);color:var(--soft);max-width:60ch}
+.hero2-count b{color:var(--brand-dark);font-weight:800}
+.qp{margin-top:var(--sp-4);display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:12px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 18px 40px -24px #13281C40;max-width:1080px}
+.qp-f{display:grid;gap:6px}
+.qp-f label{font-size:14px;font-weight:700;color:var(--ink)}
+.qp-box{display:flex;align-items:center;gap:8px;min-height:56px;border:1.5px solid #cfd6cc;border-radius:var(--r-field);padding:0 12px;background:#fff}
+.qp-box:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px #2E6B3F33}
+.qp-box>svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--soft);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.qp-box input,.qp-box select{flex:1;min-width:0;height:52px;border:0;background:none;font-size:17px;color:var(--ink)}
+.qp-box input:focus,.qp-box select:focus{outline:0}
+.qp-box input::placeholder{color:#6b7368}
+.qp-suffix{color:var(--soft);font-weight:600}
+.qp-geo{display:inline-flex;align-items:center;gap:6px;flex:none;border:0;background:var(--brand-soft);color:var(--brand-dark);border-radius:var(--r-btn);padding:8px 12px;font-size:14px;font-weight:700;min-height:40px}
+.qp-geo svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.qp-geo:hover{background:#d6eadb}.qp-geo:disabled{opacity:.6}
+.qp-go{min-height:58px!important;padding-inline:32px;font-size:18px}
+.qp-msg{margin:10px 0 0;font-size:15px;color:var(--soft);min-height:1.2em}
+.qp-msg:empty{min-height:0;margin:0}
+.hero2 .hero-chips{margin-top:var(--sp-2)}
+.hero2 .hero-chips a{background:#fff;border:1px solid var(--line);color:var(--ink);font-weight:600}
+.hero2 .hero-chips a:hover{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-dark)}
+.hero2 .hero-chips svg{stroke:var(--brand)}
+@media(max-width:980px){.qp{grid-template-columns:1fr 1fr}.qp-what{grid-column:1/-1}.qp-go{grid-column:1/-1}}
+@media(max-width:560px){.qp{grid-template-columns:1fr;padding:12px}.qp-what,.qp-go{grid-column:auto}.qp-geo span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.qp-geo{padding:10px}.hero2 h1{font-size:40px}}
+/* The small search bar that stays at the top on phones. */
+.qbar{position:fixed;z-index:35;left:0;right:0;top:var(--top-h);display:flex;gap:8px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 8px 20px -12px #0004}
+.qbar input:not([type=hidden]){flex:1;min-width:0;height:44px;border:1.5px solid #cfd6cc;border-radius:var(--r-field);padding:0 12px;font-size:16px}
+.qbar .btn{min-height:44px;padding:6px 18px}
+
+/* ---------- Home: jobs near you ---------- */
+.near{padding-block:var(--sp-8) var(--sp-6);background:#fff}
+.jcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.jcard{display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid var(--line);border-radius:var(--r-card);padding:20px;transition:border-color .2s,box-shadow .2s}
+.jcard:hover{border-color:var(--brand);box-shadow:0 14px 30px -20px #13281C55}
+.jcard.sk{min-height:210px;background:linear-gradient(90deg,#f3f3ef 25%,#fafaf7 50%,#f3f3ef 75%) 0 0/200% 100%;animation:sk 1.4s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.jcard.sk{animation:none}}
+.jcard-tags{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
+.tag-ok{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:var(--r-btn);background:var(--brand-soft);color:var(--brand-dark);font-weight:700}
+.tag-ok svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.jcard h3{font:700 19px/1.25 var(--head);margin:0}
+.jcard h3 a{color:var(--ink)}.jcard h3 a:hover{color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+.jcard-emp{margin:0;color:var(--soft);font-size:15px}
+.jcard .tick{font-size:12px;font-weight:700;color:var(--brand-dark);background:var(--brand-soft);padding:1px 8px;border-radius:var(--r-btn)}
+.jcard-facts{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:4px;font-size:15px;color:var(--ink)}
+.jcard-facts .jf-pay{font-weight:800;font-size:17px;color:var(--brand-dark)}
+.jcard-foot{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line)}
+.jcard-src{font-size:13px;color:var(--soft)}
+.jcards-empty{grid-column:1/-1;text-align:center;padding:32px 16px;border:1px dashed var(--line);border-radius:var(--r-card)}
+.jcards-empty p{margin:0 0 12px}.jcards-empty .muted{margin:12px 0 0;color:var(--soft);font-size:14px}
+.scam-tip{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:var(--sp-3) 0 0;padding:14px 18px;border-radius:var(--r-card);background:#FFF7EA;border:1px solid #F1DDBB;font-size:15px}
+.scam-tip svg{width:22px;height:22px;flex:none;fill:none;stroke:#9A5B12;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.scam-tip span{flex:1 1 300px}.scam-tip a{font-weight:700;color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:980px){.jcards{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.jcards{grid-template-columns:1fr}.near{padding-block:var(--sp-6) var(--sp-4)}}
+
+/* ---------- Home: four tiles, categories, steps ---------- */
+.hero2 ~ .feat{padding-block:0 var(--sp-6);background:#fff}
+.hero2 ~ .feat .ft{padding:18px;gap:4px;border-radius:var(--r-card)}
+.hero2 ~ .feat .ft-ico{width:40px;height:40px}
+.hero2 ~ .feat .ft i{display:none}
+.jobcats{padding-block:var(--sp-8);background:#F7F6F1}
+.cat-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ctile{display:grid;grid-template-columns:48px 1fr;grid-template-rows:auto auto;column-gap:14px;align-items:center;min-height:84px;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:var(--r-card);color:var(--ink);transition:border-color .2s,transform .2s}
+.ctile:hover{border-color:var(--brand);transform:translateY(-2px)}
+.ctile-ico{grid-row:span 2;width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-dark)}
+.ctile-ico svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ctile b{font-size:16px;line-height:1.25;align-self:end}
+.ctile small{color:var(--soft);font-size:14px;align-self:start}
+@media(max-width:1060px){.cat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.cat-grid{grid-template-columns:1fr 1fr}.ctile{grid-template-columns:40px 1fr;padding:12px;column-gap:10px}.ctile-ico{width:40px;height:40px}.ctile b{font-size:15px}}
+.steps3{padding-block:var(--sp-8);background:#fff;text-align:center}
+.steps3-row{list-style:none;margin:var(--sp-4) auto;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1080px;counter-reset:none}
+.steps3-row li{display:grid;justify-items:center;gap:8px;padding:24px;border:1px solid var(--line);border-radius:var(--r-card);background:#fff}
+.st-n{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;font:800 20px/1 var(--head)}
+.steps3-row b{font:700 19px/1.25 var(--head)}.steps3-row li>span:last-child{color:var(--soft);font-size:15px;max-width:32ch}
+@media(max-width:760px){.steps3-row{grid-template-columns:1fr}}
+.hero2 ~ .care-jobs .cat b svg{display:none}
+.biz-hiring{margin-top:14px}
+.biz-hiring-h{margin:0 0 6px;font-weight:700;font-size:14px;color:var(--soft)}
+.biz-hiring ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.biz-hiring li{display:flex;flex-direction:column;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:14px}
+.biz-hiring li span{color:var(--soft);font-size:13px}
+.road-line{margin:0;padding:22px 16px 30px;text-align:center;background:#F7F6F1;color:var(--soft);font-size:15px}
+.road-line span{font-style:italic}.road-line a{font-weight:700;color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- Motivation page ---------- */
+.motiv{background:#0f1a14;color:#fff;padding:calc(var(--top-h) + 48px) 0 64px;overflow:hidden}
+.motiv-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center}
+.motiv .eyebrow{color:#F3C46B}
+.motiv h1{color:#fff;margin:0}
+.motiv-lede{color:#d8dfd6;font-size:18px;margin:10px 0 24px}
+.motiv-poem{display:grid;gap:18px;margin-bottom:28px}
+.motiv-st{margin:0;font-style:italic;font-size:17px;line-height:1.65;color:#efe9dc;border-left:3px solid #F3C46B;padding-left:16px}
+.motiv-clock{display:grid;justify-items:center;gap:14px}
+.motiv .gear{--g:min(440px,82vw);position:relative;right:auto;top:auto;margin:0}
+.motiv-note{color:#cfd8cd;font-size:14px;text-align:center;max-width:40ch;margin:0}
+@media(max-width:900px){.motiv-in{grid-template-columns:1fr}.motiv-clock{order:-1}}
+.hero2-road{margin:var(--sp-3) 0 0;font-size:16px;color:var(--soft)}
+.hero2-road span{font-style:italic;font-weight:600;color:var(--ink)}
+.hero2-road a{margin-left:6px;font-weight:700;color:var(--brand);text-decoration:underline;text-underline-offset:3px}
+.top .btn.post,body:not(.acct) .top .btn.post{background:var(--brand);color:#fff;border-color:transparent}
+.top .btn.post:hover{background:var(--brand-dark);color:#fff}
+.hero2{padding-top:calc(var(--top-h) + clamp(28px,5vh,56px))}
+.site-foot .wm{color:#fff}.site-foot .wm span{color:#8fd19e}
+.site-foot .logo .mark{height:44px;width:auto;-webkit-mask-image:none;mask-image:none}
+.hero2 ~ .job{background:#F7F6F1;padding-block:var(--sp-8)}
+.hero2 ~ .job .art{display:none}
+.hero2 ~ .job .box{max-width:760px;margin:0 auto;padding:var(--sp-6) var(--sp-3);display:grid;justify-items:center;gap:var(--sp-3);text-align:center;background:#fff;border:1px solid var(--line);border-radius:var(--r-card)}
+.hero2 ~ .job .box{width:100%}
+/* Logo: the road mark, the name (navy "Skiled", blue "Job") and the line under it, as in the brand artwork. */
+.logo-txt{display:flex;flex-direction:column;gap:3px;line-height:1}
+.wm{color:#14256B}.wm span{color:#2563EB}
+.logo-tag{font:italic 400 12.5px/1.1 Georgia,"Times New Roman",serif;color:#4a4f57;white-space:nowrap}
+.site-foot .wm{color:#fff}.site-foot .wm span{color:#7FB0FF}
+@media(max-width:480px){.logo-tag{display:none}}
+@media(min-width:481px){.hero2-road{display:none}}

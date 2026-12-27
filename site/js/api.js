@@ -734,16 +734,20 @@
     if (!u) return;
     if (['caregiver', 'employer'].includes(u.role)) startAlarms(u);
     const login = nav && $('a.tab[href="/login"]', nav);
-    const join = nav && $('a.btn[href="/register"]', nav);
+    const join = nav && $('a.btn[href="/register"], a.btn[data-post]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }
+    // "Post a job": employers keep it (it opens the job form in their dashboard); other members get Log out in its place.
+    const post = join?.matches('[data-post]') && u.role === 'employer' ? join : null;
+    if (post) { post.href = '/dashboard#post'; post.removeAttribute('data-post'); }
     if (join) {
       // Account settings: name, email, phone, password, contact privacy and devices (dashboard → Account settings).
       const gear = document.createElement('a'); gear.className = 'tab acct-gear'; gear.href = '/dashboard#settings';
       gear.title = 'Account settings'; gear.innerHTML = GEAR_ICON + '<span class="gear-label">Account settings</span>';
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sun'; b.textContent = 'Log out';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn line logout'; b.textContent = 'Log out';
       b.addEventListener('click', logout);
       // The bell: job seekers have it right after "My dashboard", employers after "Account settings".
       if (u.role === 'caregiver' && login) { login.after(bell()); join.replaceWith(gear, b); }
+      else if (post) post.after(gear, bell(), b);
       else join.replaceWith(gear, bell(), b);
     }
     if (bar && !location.pathname.endsWith('/dashboard')) { bar.textContent = 'My dashboard'; bar.href = '/dashboard'; }

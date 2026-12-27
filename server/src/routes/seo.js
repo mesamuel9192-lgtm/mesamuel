@@ -8,7 +8,7 @@ import { config } from '../config.js';
 const PAGES = [
   ['/', 'daily', '1.0'], ['/jobs', 'daily', '0.9'], ['/dishwashing', 'daily', '0.8'], ['/caregivers', 'weekly', '0.7'], ['/business', 'monthly', '0.7'],
   ['/pricing', 'monthly', '0.6'], ['/guides', 'weekly', '0.6'], ['/calculator', 'monthly', '0.5'], ['/tax', 'monthly', '0.4'], ['/safety', 'monthly', '0.5'],
-  ['/help', 'monthly', '0.5'], ['/about', 'monthly', '0.4'], ['/privacy', 'yearly', '0.2'], ['/terms', 'yearly', '0.2'],
+  ['/help', 'monthly', '0.5'], ['/about', 'monthly', '0.4'], ['/motivation', 'yearly', '0.3'], ['/privacy', 'yearly', '0.2'], ['/terms', 'yearly', '0.2'],
 ];
 const base = () => config.appUrl.replace(/\/$/, '');
 

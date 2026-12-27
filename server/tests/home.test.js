@@ -27,3 +27,36 @@ describe('Home page figures', { skip }, () => {
     assert.equal(JSON.stringify(r.body).includes('Fam'), false);
   });
 });
+
+describe('Home page: jobs near you', { skip }, () => {
+  before(() => resetDb());
+  test('count within 25 miles, nearest business jobs, checked only after admin approval, no families', async () => {
+    const family = await signUp('employer', { first: 'Fam', last: 'Ily' });
+    const biz = await signUp('employer', { first: 'Bo', last: 'Owner' });
+    await db.employer.query("UPDATE employer_profiles SET org_type='business', org_name='Corner Cafe' WHERE user_id=$1", [biz.user.id]);
+    await publishedJob(family, { title: 'Nanny for twins' });
+    const near = await publishedJob(biz, { title: 'Barista', careCategory: 'other', jobCategory: 'restaurant-food-service' });
+    const approved = await publishedJob(biz, { title: 'Line cook', careCategory: 'other', jobCategory: 'restaurant-food-service', zip: '60201' });
+    await publishedJob(biz, { title: 'Far away host', careCategory: 'other', jobCategory: 'hotel-hospitality', zip: '90210' });
+    await db.employer.query("INSERT INTO job_status_history (job_id, from_status, to_status) VALUES ($1,'pending_approval','published')", [approved.id]);
+
+    const r = await client().get('/api/public/home/near?zip=60614');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.found, true);
+    assert.deepEqual(r.body.area, { city: 'Chicago', state: 'IL', zip: '60614' });
+    assert.equal(r.body.openJobs, 3, 'family and business jobs within 25 miles count; Beverly Hills does not');
+    assert.deepEqual(r.body.jobs.map(j => j.title), ['Barista', 'Line cook'], 'business jobs only, nearest first');
+    assert.equal(r.body.jobs[0].id, near.id);
+    assert.equal(r.body.jobs[0].checked, false);
+    assert.equal(r.body.jobs[1].checked, true, 'approved in Job moderation');
+    assert.ok(r.body.jobs[0].miles >= 0 && r.body.jobs[0].miles < r.body.jobs[1].miles);
+    assert.equal(JSON.stringify(r.body).includes('Nanny'), false);
+
+    const byPoint = await client().get('/api/public/home/near?lat=41.9227&lng=-87.6533');
+    assert.equal(byPoint.body.found, true);
+    assert.equal(byPoint.body.jobs.length, 2);
+    for (const bad of ['zip=00000', 'zip=abc', 'lat=51.5&lng=-0.12', '']) {
+      assert.equal((await client().get('/api/public/home/near?' + bad)).body.found, false, bad);
+    }
+  });
+});

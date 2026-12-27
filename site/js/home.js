@@ -1,32 +1,166 @@
-// Home page: live figures and the newest jobs posted here by businesses (GET /api/public/home). Hidden if it fails.
-(async () => {
-  const { html, raw } = CJB;
-  const box = document.getElementById('live-home');
-  if (!box) return;
-  let d;
-  try { d = await (await fetch('/api/public/home', { credentials: 'same-origin' })).json(); } catch { return; }
-  if (!d?.totals) return;
+// Home page: the live job count, the quick picker ("I want a ... job near ... posted ..."), "Use my location",
+// "Jobs near you now" (real jobs posted here by businesses: GET /api/public/home and /api/public/home/near),
+// the search bar that stays at the top on phones, and the businesses hiring here.
+// Where "near you" is: a ZIP code the visitor typed or chose before (kept in this browser only), their device
+// location when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored
+// on the server.
+(() => {
+  const { $, $$, html, raw, api } = CJB;
+  const form = $('#qp'); if (!form) return;
+  const zipIn = $('#qp-zip'), whatIn = $('#qp-what'), geoBtn = $('#qp-geo'), msg = $('#qp-geo-msg');
+  const count = $('#hero-count'), cards = $('#near-jobs'), head = $('#near-h'), sub = $('#near-sub'), all = $('#near-all');
+  const ZIP_KEY = 'sj_zip';
   const n = x => Number(x || 0).toLocaleString('en-US');
-  const money = v => `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-  const pay = p => (!p ? 'Pay: ask the employer' : `${p.min != null ? money(p.min) : ''}${p.min != null && p.max != null && p.max !== p.min ? '–' : ''}${p.max != null && p.max !== p.min ? money(p.max) : ''}/${p.unit === 'year' ? 'yr' : 'hr'}`);
-  const ago = t => { const h = Math.round((Date.now() - new Date(t)) / 3600000); return h < 1 ? 'Just posted' : h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`; };
-  box.innerHTML = html`<div class="wrap">
-    <div class="lh-stats">
-      <div><b>${n(d.totals.openJobs)}</b><span>Open jobs right now</span></div>
-      <div><b>${n(d.totals.cities)}</b><span>Cities with open jobs</span></div>
-      <div><b>${n(d.totals.businesses)}</b><span>${d.totals.businesses === 1 ? 'Business hiring' : 'Businesses hiring'} on SkiledJob</span></div>
-      <div><b>Free</b><span>To search, apply and post jobs</span></div>
-    </div>
-    ${d.latest.length ? raw(html`<div class="lh-head"><div><p class="eyebrow">Posted on SkiledJob</p><h2>Latest jobs</h2></div><a class="btn line" href="/search?type=jobs&amp;special=1&amp;source=employer">See all jobs</a></div>
-      <div class="lh-jobs">${d.latest.map(j => raw(html`<a class="lh-job" href="/job?id=${j.id}"><span class="lh-logo" aria-hidden="true">${(j.employer || '?').trim()[0].toUpperCase()}</span>
-        <span class="lh-body"><b>${j.title}</b><small>${j.employer} · ${j.city ? `${j.city}, ${j.state}` : ''}</small><span class="lh-meta"><span class="kind-badge easy">⚡ Easy Apply</span>${j.category ? raw(html`<span class="lh-cat">${j.category}</span>`) : ''}</span></span>
-        <span class="lh-right"><b>${pay(j.pay)}</b><small>${ago(j.postedAt)}</small></span></a>`))}</div>`) : ''}
-    ${d.categories.length ? raw(html`<div class="lh-head"><div><p class="eyebrow">Open now</p><h2>Jobs by category</h2></div></div>
-      <div class="lh-cats">${d.categories.map(c => raw(html`<a href="/search?type=jobs&amp;special=1&amp;jobCategory=${c.slug}"><span>${c.name}</span><b>${n(c.openJobs)}</b></a>`))}</div>`) : ''}
-    ${d.employers.length >= 3 ? raw(html`<div class="lh-head"><div><p class="eyebrow">Hiring here</p><h2>Businesses hiring on SkiledJob</h2></div><a class="btn line" href="/register">Post a job free</a></div>
-      <div class="lh-emps">${d.employers.map(e => raw(html`<div class="lh-emp"><span class="lh-logo" aria-hidden="true">${e.name.trim()[0].toUpperCase()}</span><span><b>${e.name}${e.verified ? raw(' <span class="tick">Verified</span>') : ''}</b><small>${e.openJobs} open ${e.openJobs === 1 ? 'job' : 'jobs'}${e.city ? ` · ${e.city}, ${e.state}` : ''}</small></span></div>`))}</div>`) : ''}
-    <div class="lh-cand"><div><h2>Hiring? Find candidates near you</h2><p>Post a job for free, see matching job seekers on a map, invite them to apply and set up interviews from your dashboard.</p></div>
-      <div class="lh-cand-actions"><a class="btn sun" href="/signup?role=employer">Post a job free</a><a class="btn line" href="/search?type=caregivers">Find candidates</a></div></div>
-  </div>`;
-  box.hidden = false;
+  const money = v => `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: v % 1 ? 2 : 0 })}`;
+  const pay = p => {
+    if (!p) return 'Pay not listed';
+    const lo = p.min, hi = p.max, unit = p.unit === 'year' ? '/yr' : '/hr';
+    if (lo != null && hi != null && hi !== lo) return `${money(lo)}–${money(hi)}${unit}`;
+    return `${money(lo ?? hi)}${unit}`;
+  };
+  const posted = t => {
+    if (!t) return '';
+    const h = (Date.now() - new Date(t)) / 3600000;
+    return h < 1 ? 'Posted just now' : h < 24 ? `Posted ${Math.floor(h)} h ago` : h < 48 ? 'Posted yesterday' : `Posted ${Math.floor(h / 24)} days ago`;
+  };
+  const place = a => (a?.city ? `${a.city}, ${a.state}` : a?.zip ? `ZIP ${a.zip}` : 'you');
+  const store = { get: () => { try { return localStorage.getItem(ZIP_KEY); } catch { return null; } }, set: z => { try { localStorage.setItem(ZIP_KEY, z); } catch { /* private mode */ } } };
+
+  let home = null;          // GET /api/public/home
+  let point = null;         // { lat, lng } from "Use my location", sent with the search
+  let seq = 0;              // the latest "near" request wins
+
+  const card = j => html`<article class="jcard">
+    <div class="jcard-tags">${j.checked ? raw('<span class="tag-ok" title="An admin approved this job before it went live."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Checked listing</span>') : ''}<span class="jcard-when">${posted(j.postedAt)}</span></div>
+    <h3><a href="/job?id=${j.id}">${j.title}</a></h3>
+    <p class="jcard-emp">${j.employer}${j.verified ? raw(' <span class="tick" title="Verified business">Verified</span>') : ''}</p>
+    <ul class="jcard-facts">
+      <li class="jf-pay">${pay(j.pay)}</li>
+      <li>${j.miles != null ? `${CJB.miles(j.miles)} · ` : ''}${j.city}, ${j.state}</li>
+      <li>${CJB.empLabel(j.employmentType)}${j.shift ? ` · ${j.shift}` : ''}</li>
+    </ul>
+    <div class="jcard-foot"><span class="jcard-src">Posted on SkiledJob</span><a class="btn main sm" href="/job?id=${j.id}" aria-label="${`Apply: ${j.title}`}">Apply</a></div>
+  </article>`;
+
+  function showCards(list, { title, note }) {
+    head.textContent = title; sub.textContent = note;
+    cards.removeAttribute('aria-busy');
+    cards.innerHTML = list.length ? list.map(card).join('')
+      : html`<div class="jcards-empty"><p>No businesses have posted jobs on SkiledJob near here yet.</p><a class="btn line" href="${all.href}">Search all jobs near you</a><p class="muted">The search also shows jobs we found on other job sites.</p></div>`;
+  }
+
+  /** Point every "near you" link at the chosen area. */
+  function nearLinks(area) {
+    const q = point ? `&lat=${point.lat}&lng=${point.lng}${area?.zip ? `&zip=${area.zip}` : ''}` : area?.zip ? `&zip=${area.zip}` : '';
+    $$('[data-near]').forEach(a => { a.href = a.href.replace(/&(lat|lng|zip)=[^&]*/g, '') + q; });
+    all.href = '/search?type=jobs&special=1' + q;
+  }
+
+  function showNational() {
+    if (!home) return;
+    count.innerHTML = html`<b>${n(home.totals.openJobs)}</b> open jobs across the United States. Add your ZIP code to see the ones near you.`;
+    showCards(home.latest, { title: 'Newest jobs on SkiledJob', note: 'The latest jobs posted here by local businesses.' });
+  }
+
+  async function loadNear(q) {
+    const my = ++seq;
+    let d;
+    try { d = await api.get('/api/public/home/near?' + new URLSearchParams(q)); } catch { d = null; }
+    if (my !== seq) return null;
+    if (!d?.found) { showNational(); return null; }
+    const where = place(d.area);
+    count.innerHTML = d.openJobs
+      ? html`<b>${n(d.openJobs)}</b> open ${d.openJobs === 1 ? 'job' : 'jobs'} within ${d.radiusMiles} miles of ${where}`
+      : html`No open jobs within ${d.radiusMiles} miles of ${where} yet. Try a nearby ZIP code.`;
+    if (d.jobs.length) showCards(d.jobs, { title: 'Jobs near you now', note: `Posted on SkiledJob by businesses near ${where}, nearest first.` });
+    else if (home?.latest.length) showCards(home.latest, { title: 'Newest jobs on SkiledJob', note: `No business has posted a job here within 50 miles of ${where} yet. These are the newest anywhere.` });
+    else showCards([], { title: 'Jobs near you now', note: '' });
+    nearLinks(d.area);
+    return d;
+  }
+
+  // ZIP code typed by the visitor: remembered in this browser, and the count and jobs follow it.
+  let typing;
+  zipIn.addEventListener('input', () => {
+    clearTimeout(typing);
+    point = null; setPoint();
+    const z = zipIn.value.trim();
+    if (!/^\d{5}$/.test(z)) return;
+    typing = setTimeout(() => { store.set(z); msg.textContent = ''; loadNear({ zip: z }); }, 350);
+  });
+
+  // "Use my location": the device's position, only when asked; it is rounded and not stored.
+  const setPoint = () => {
+    form.elements.lat.disabled = form.elements.lng.disabled = !point;
+    if (point) { form.elements.lat.value = point.lat; form.elements.lng.value = point.lng; }
+  };
+  geoBtn.addEventListener('click', () => {
+    if (!navigator.geolocation) { msg.textContent = 'This browser cannot share your location. Type your ZIP code instead.'; return; }
+    geoBtn.disabled = true; msg.textContent = 'Finding your location...';
+    navigator.geolocation.getCurrentPosition(async pos => {
+      point = { lat: Math.round(pos.coords.latitude * 1000) / 1000, lng: Math.round(pos.coords.longitude * 1000) / 1000 };
+      setPoint();
+      const d = await loadNear(point);
+      geoBtn.disabled = false;
+      if (!d) { point = null; setPoint(); msg.textContent = 'Your location looks to be outside the United States. Type a US ZIP code instead.'; return; }
+      if (d.area.zip) { zipIn.value = d.area.zip; store.set(d.area.zip); }
+      msg.textContent = `Showing jobs near ${place(d.area)}.`;
+    }, err => {
+      geoBtn.disabled = false;
+      msg.textContent = err.code === 1 ? 'Location is turned off for this site. Type your ZIP code instead.' : 'Could not find your location. Type your ZIP code instead.';
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  });
+
+  // Quick picker: a category name (or its first word: "warehouse") searches that category; anything else is a keyword.
+  let cats = [];
+  api.get('/api/job-categories').then(({ results }) => {
+    cats = results;
+    $('#qp-cats').innerHTML = results.map(c => html`<option value="${c.name}"></option>`).join('');
+  }).catch(() => {});
+  /** Leave empty or replaced fields out of the search address for this submit only. */
+  const skip = (...els) => { els.forEach(el => { el.disabled = true; }); setTimeout(() => els.forEach(el => { el.disabled = false; }), 0); };
+  form.addEventListener('submit', () => {
+    const v = whatIn.value.trim().toLowerCase();
+    const c = v && cats.find(x => x.name.toLowerCase() === v || x.name.toLowerCase().split(/[\s&,]+/)[0] === v);
+    form.elements.jobCategory.disabled = !c;
+    if (c) form.elements.jobCategory.value = c.slug;
+    const off = [];
+    if (c || !v) off.push(whatIn);
+    if (!zipIn.value.trim()) off.push(zipIn);
+    if (!form.elements.postedWithin.value) off.push(form.elements.postedWithin);
+    skip(...off);
+  });
+
+  // Phones: once the big search box scrolls away, a small one stays at the top of the screen.
+  const bar = $('#qbar');
+  if (bar && 'IntersectionObserver' in window) {
+    const small = matchMedia('(max-width: 760px)');
+    let gone = false;
+    const sync = () => { bar.hidden = !(gone && small.matches); if (!bar.hidden) bar.elements.zip.value = /^\d{5}$/.test(zipIn.value) ? zipIn.value : ''; };
+    new IntersectionObserver(([e]) => { gone = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }).observe(form);
+    small.addEventListener('change', sync);
+    bar.addEventListener('submit', () => { if (!bar.elements.zip.value) skip(bar.elements.zip); });
+  }
+
+  // Businesses hiring on SkiledJob (shown once there are 3 or more).
+  function hiring() {
+    const box = $('#biz-hiring'); if (!box || !home || home.employers.length < 3) return;
+    box.innerHTML = html`<p class="biz-hiring-h">Hiring on SkiledJob now</p><ul>${home.employers.slice(0, 6).map(e => raw(html`<li><b>${e.name}</b>${e.verified ? raw(' <span class="tick" title="Verified business">Verified</span>') : ''}<span>${e.openJobs} open ${e.openJobs === 1 ? 'job' : 'jobs'}${e.city ? ` · ${e.city}, ${e.state}` : ''}</span></li>`))}</ul>`;
+    box.hidden = false;
+  }
+
+  (async () => {
+    try { home = await api.get('/api/public/home'); } catch { home = null; }
+    hiring();
+    const saved = store.get();
+    if (saved && /^\d{5}$/.test(saved)) { zipIn.value = saved; if (await loadNear({ zip: saved })) return; }
+    // Otherwise the area the host estimates from the IP address (on the live site only).
+    const g = await api.get('/api/geo/ip').catch(() => null);
+    if (g?.found) {
+      if (!zipIn.value) zipIn.value = g.zip;
+      if (await loadNear({ zip: g.zip })) return;
+    }
+    if (home) showNational();
+    else { cards.removeAttribute('aria-busy'); cards.closest('section').hidden = true; }
+  })();
 })();

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { JOB_FROM, OPEN_JOB } from '../services/jobs.js';
+import { lookupZip } from '../services/geo.js';
+import { nearestZip } from './geo.js';
 
 /**
  * GET /api/public/home: real figures and listings for the public home page (no sign-in).
@@ -24,13 +26,15 @@ r.get('/public/home', async (_req, res) => {
                      count(DISTINCT j.employer_id) FILTER (WHERE j.source_type='employer' AND ${BUSINESS})::int AS businesses
                 ${JOB_FROM} WHERE ${OPEN_JOB} AND NOT j.is_sample`),
       em.many(`SELECT j.id, j.title, coalesce(ep.org_name, 'A local business') AS employer, l.city, l.state, j.pay_min, j.pay_max, j.pay_unit,
-                      coalesce(j.posted_at, j.published_at) AS posted_at, jc.name AS category
+                      coalesce(j.posted_at, j.published_at) AS posted_at, jc.name AS category,
+                      ep.verification_status='verified' AS verified, j.employment_type, j.schedule, j.easy_apply,
+                      EXISTS (SELECT 1 FROM job_status_history h WHERE h.job_id=j.id AND h.from_status='pending_approval' AND h.to_status='published') AS checked
                  ${JOB_FROM}
                 WHERE ${OPEN_JOB} AND NOT j.is_sample AND j.source_type='employer' AND ${BUSINESS}
                 ORDER BY coalesce(j.posted_at, j.published_at) DESC NULLS LAST LIMIT 6`),
       em.many(`SELECT jc.slug, jc.name, count(j.id)::int AS n FROM job_categories jc
                  JOIN jobs j ON j.category=jc.slug LEFT JOIN users eu ON eu.id=j.employer_id
-                WHERE ${OPEN_JOB} AND NOT j.is_sample GROUP BY jc.slug, jc.name HAVING count(j.id) > 0 ORDER BY 3 DESC LIMIT 12`),
+                WHERE ${OPEN_JOB} AND NOT j.is_sample GROUP BY jc.slug, jc.name HAVING count(j.id) > 0 ORDER BY 3 DESC`),
       em.many(`SELECT ep.org_name AS name, count(*)::int AS open_jobs, min(l.city) AS city, min(l.state) AS state, ep.verification_status='verified' AS verified
                  ${JOB_FROM}
                 WHERE ${OPEN_JOB} AND NOT j.is_sample AND j.source_type='employer' AND ${BUSINESS} AND ep.org_name IS NOT NULL
@@ -41,6 +45,7 @@ r.get('/public/home', async (_req, res) => {
       body: {
         totals: { openJobs: totals.open_jobs, cities: totals.cities, businesses: totals.businesses },
         latest: latest.map(j => ({ id: j.id, title: j.title, employer: j.employer, city: j.city, state: j.state, category: j.category, postedAt: j.posted_at,
+          verified: j.verified, employmentType: j.employment_type, shift: shiftText(j.schedule), easyApply: j.easy_apply !== false, checked: j.checked,
           pay: j.pay_min == null && j.pay_max == null ? null : { min: j.pay_min == null ? null : Number(j.pay_min), max: j.pay_max == null ? null : Number(j.pay_max), unit: j.pay_unit } })),
         categories: categories.map(c => ({ slug: c.slug, name: c.name, openJobs: c.n })),
         employers: employers.map(e => ({ name: e.name, openJobs: e.open_jobs, city: e.city, state: e.state, verified: e.verified })),
@@ -48,6 +53,72 @@ r.get('/public/home', async (_req, res) => {
     };
   }
   res.set('Cache-Control', 'public, max-age=60').json(cache.body);
+});
+
+const MILE = 1609.344;
+const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_NAMES = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+const PART = { morning: 'Mornings', afternoon: 'Afternoons', evening: 'Evenings', overnight: 'Overnight' };
+/** A few words about when the work happens, from the job's schedule; null when the employer gave none. */
+export function shiftText(g) {
+  if (!g || typeof g !== 'object') return null;
+  const days = g.days && typeof g.days === 'object' ? g.days : g;
+  const on = DAY_KEYS.filter(d => Array.isArray(days[d]) && days[d].length);
+  if (!on.length) return null;
+  const run = on.length > 1 && DAY_KEYS.indexOf(on.at(-1)) - DAY_KEYS.indexOf(on[0]) === on.length - 1;
+  const dayText = on.length === 7 ? 'Every day' : run ? `${DAY_NAMES[on[0]]}–${DAY_NAMES[on.at(-1)]}` : on.length <= 3 ? on.map(d => DAY_NAMES[d]).join(', ') : `${on.length} days a week`;
+  if (g.days) return dayText;                                     // exact hours: the job page shows them
+  const parts = [...new Set(on.flatMap(d => days[d]))].filter(p => PART[p]);
+  return parts.length && parts.length <= 2 ? `${dayText} · ${parts.map(p => PART[p]).join(', ')}` : dayText;
+}
+
+/** Where "near you" is: a ZIP code, or a point the visitor's browser shared (rounded, used only for this answer). */
+async function origin(q) {
+  if (/^\d{5}$/.test(String(q.zip || ''))) {
+    const z = await lookupZip(String(q.zip));
+    return z ? { lat: Number(z.lat), lng: Number(z.lng), city: z.city, state: z.state, zip: z.zip } : null;
+  }
+  const lat = Math.round(Number(q.lat) * 100) / 100, lng = Math.round(Number(q.lng) * 100) / 100;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 17 || lat > 72 || lng < -180 || lng > -64) return null;
+  const z = await nearestZip(lat, lng);
+  return { lat, lng, city: z?.city || null, state: z?.state || null, zip: z?.zip || null };
+}
+
+/**
+ * GET /api/public/home/near?zip=77008 (or lat & lng): the home page's "near you" figures.
+ *  - openJobs: open jobs within 25 miles (posted here and collected)
+ *  - jobs: the nearest open jobs posted here by businesses, within 50 miles (the same rule as "latest": never
+ *    families, never collected listings), with distance, pay, employment type, a few words on the shift, and
+ *    checked: true only when an admin approved the listing in Job moderation before it went live
+ * Nothing about the request is stored.
+ */
+r.get('/public/home/near', async (req, res) => {
+  const o = await origin(req.query);
+  if (!o) return res.json({ found: false });
+  const pt = 'ST_SetSRID(ST_MakePoint($1,$2),4326)::geography';
+  const [count, jobs] = await Promise.all([
+    em.one(`SELECT count(*)::int AS n ${JOB_FROM} WHERE ${OPEN_JOB} AND NOT j.is_sample AND ST_DWithin(l.public_geog, ${pt}, $3)`, [o.lng, o.lat, 25 * MILE]),
+    em.many(`SELECT j.id, j.title, coalesce(ep.org_name, 'A local business') AS employer, ep.verification_status='verified' AS verified,
+                    l.city, l.state, j.pay_min, j.pay_max, j.pay_unit, j.employment_type, j.schedule, j.easy_apply,
+                    coalesce(j.posted_at, j.published_at) AS posted_at, jc.name AS category,
+                    ST_Distance(l.public_geog, ${pt}) / ${MILE} AS miles,
+                    EXISTS (SELECT 1 FROM job_status_history h WHERE h.job_id=j.id AND h.from_status='pending_approval' AND h.to_status='published') AS checked
+               ${JOB_FROM}
+              WHERE ${OPEN_JOB} AND NOT j.is_sample AND j.source_type='employer' AND ${BUSINESS} AND ST_DWithin(l.public_geog, ${pt}, $3)
+              ORDER BY miles, posted_at DESC NULLS LAST LIMIT 6`, [o.lng, o.lat, 50 * MILE]),
+  ]);
+  res.set('Cache-Control', 'private, max-age=60').json({
+    found: true,
+    area: { city: o.city, state: o.state, zip: o.zip },
+    openJobs: count.n,
+    radiusMiles: 25,
+    jobs: jobs.map(j => ({
+      id: j.id, title: j.title, employer: j.employer, verified: j.verified, city: j.city, state: j.state, category: j.category,
+      postedAt: j.posted_at, miles: Math.round(Number(j.miles) * 10) / 10, employmentType: j.employment_type,
+      shift: shiftText(j.schedule), easyApply: j.easy_apply !== false, checked: j.checked,
+      pay: j.pay_min == null && j.pay_max == null ? null : { min: j.pay_min == null ? null : Number(j.pay_min), max: j.pay_max == null ? null : Number(j.pay_max), unit: j.pay_unit },
+    })),
+  });
 });
 
 export const clearHomeCache = () => { cache = null; };

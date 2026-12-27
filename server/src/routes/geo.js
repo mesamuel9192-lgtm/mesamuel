@@ -93,7 +93,7 @@ r.get('/care-job-types', (_req, res) => {
   res.json({ results: Object.entries(CARE_JOB_TYPES).map(([slug, name]) => ({ slug, name })) });
 });
 
-function nearestZip(lat, lng) {
+export function nearestZip(lat, lng) {
   return db.website.one(
     'SELECT zip, city, state, lat, lng FROM zip_codes ORDER BY (lat-$1)*(lat-$1) + ((lng-$2)*cos(radians($1)))*((lng-$2)*cos(radians($1))) LIMIT 1',
     [lat, lng]);

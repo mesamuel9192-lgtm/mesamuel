@@ -18,7 +18,7 @@
     '.wk-photos img', '.drive-photos img', '.ab-photo', '.section-img', '.pagehead-photo', '.ab-hero-photo',
     '.faq details', '.photo-strip > *', '.doc > section', '.doc h2', '.toc', 'footer .foot > div', 'footer .foot-cols > div',
   ].join(',');
-  const SKIP = '.top, dialog, [hidden], .hero-bg, .gear, .drop';
+  const SKIP = '.top, dialog, [hidden], .hero-bg, .gear, .drop, .hero2';
 
   const io = new IntersectionObserver(entries => entries.forEach(e => {
     if (!e.isIntersecting) return;
