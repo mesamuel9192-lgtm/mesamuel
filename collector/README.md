@@ -16,6 +16,7 @@ Only sources that allow it:
 | `arbeitnow` | The public Arbeitnow Job Board API (`arbeitnow.com/api/job-board-api?page=N`, no key). Arbeitnow asks commercial users to agree a fee first, so the source is seeded **off**. Mostly German listings: a place counts as American only when the listing says so ("Darmstadt, DE" is Germany, not Delaware). Reads up to config `maxPages` pages (default 5). | `arbeitnow` |
 | `rss` | An RSS or Atom feed the employer publishes. robots.txt is respected. | Feed URL (https) |
 | `authorized_api` | A licensed job-search API: Jooble (needs `JOOBLE_API_KEY`, limited to 90 requests a day) or USAJOBS, the federal government's official job board (needs `USAJOBS_API_KEY`; collects only announcements open to the public, each with its closing date). | `jooble`, `usajobs` |
+| `browser_extension` | Not read by this collector. Bandana jobs sent by the SkiledJob browser extension to `POST /api/ingest/jobs` (`server/src/services/ingest.js`), signed with an upload key made in Admin. Separate from the Bandana API source, and seeded **off** without a permission note: write down what Bandana agreed to for this way of collecting before switching it on. New jobs are held for review. Config `summaryOnly` (default true) keeps a short summary of each description. | `bandana` |
 
 The collector does not scrape web pages, sign in, get around paywalls or CAPTCHAs, or ignore robots.txt. Every source needs a note saying why collecting from it is permitted. Admins can't enable a source without one.
 

@@ -709,7 +709,7 @@
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
-        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
+        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'browser_extension' ? raw(html`<button type="button" class="btn line sm" data-upload-key="${x.id}">New upload key</button>`) : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
 
       // Care jobs from the CareJobs.Now feed: fetched by this server once a day, or now with the button.
       const careFeedPanel = cf => {
@@ -865,6 +865,16 @@
       }
       wire({
         '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
+        '[data-upload-key]': b => {
+          if (!confirm('Make a new upload key? The extension stops uploading until you enter the new key there.')) return;
+          act(b, async () => {
+            const { key } = await api.post(`/api/admin/collector/sources/${b.dataset.uploadKey}/upload-key`);
+            openDlg(html`<form novalidate><h2>Upload key</h2><p class="sub">Copy it now and enter it in the browser extension under SkillJob. It is not shown again.</p>
+              <div class="fieldwrap"><label class="lab" for="uk-key">Key</label><input class="field" id="uk-key" readonly value="${key}"></div>
+              <div class="dlg-actions"><button type="button" class="btn main" data-close>Done</button></div></form>`, async () => {});
+            $('#uk-key').select();
+          });
+        },
         '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast(b.dataset.feed ? 'Fetching care jobs now. The result shows on the Overview tab.' : 'This source runs first at the next collector run.'); }),
       });
       // "Fetch Care Jobs Now": starts the fetch, then refreshes the panel every 5 seconds until it ends.
@@ -964,8 +974,8 @@
   }
 
   const HEARD_LABEL = { search: 'Search engine', social: 'Social media', friend: 'Friend, family or coworker', job_site: 'Another job site', ad: 'Advertisement', employer: 'An employer or agency', other: 'Other' };
-const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
-  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
+const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)', browser_extension: 'Browser extension (Bandana)' };
+  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', browser_extension: 'Browser extension (Bandana)' };
 
   /** Add or edit a collection source. */
   function sourceDlg(d, x) {

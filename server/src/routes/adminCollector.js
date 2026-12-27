@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { db } from '../db.js';
 import { parse, notFound, badRequest, conflict, paging, zText, zReqText } from '../lib/http.js';
 import { requirePermission, requireSuperAdmin } from '../middleware/auth.js';
+import { randomToken, sha256 } from '../lib/crypto.js';
 import { audit } from '../services/audit.js';
 import { sourceUrl } from '../services/externalJobs.js';
 import { checkBoard, BOARD_TERMS } from '../services/boardCheck.js';
@@ -20,7 +21,7 @@ const r = Router();
 const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow'];
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'browser_extension'];
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
@@ -98,6 +99,7 @@ const sourceSchema = z.object({
     if (ids.length > 50) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Add at most 50 companies at a time.' });
   }
   if (b.kind === 'remoteok' && id !== 'remoteok') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "remoteok".' });
+  if (b.kind === 'browser_extension' && id !== 'bandana') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "bandana".' });
   if (b.kind === 'arbeitnow' && id !== 'arbeitnow') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "arbeitnow".' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
@@ -150,6 +152,8 @@ r.put('/sources/:id', async (req, res) => {
     if (ids.length !== 1) throw badRequest('A saved source is one SmartRecruiters company. Add other companies as new sources.', { identifier: 'Enter one company identifier.' });
     b.identifier = ids[0];
   }
+  // Keep what this form does not know (the credit line, summaryOnly).
+  if (before.kind === 'browser_extension') b.config = { ...before.config, ...b.config };
   const row = await em.one(
     `UPDATE job_sources SET name=$2, kind=$3, identifier=$4, config=$5, terms_note=$6, enabled=$7, requires_review=$8, interval_hours=$9,
         consecutive_failures = CASE WHEN $7 AND NOT enabled THEN 0 ELSE consecutive_failures END,
@@ -159,6 +163,19 @@ r.put('/sources/:id', async (req, res) => {
   ).catch(e => { if (e.code === '23505') throw conflict('That source is already on the list.'); throw e; });
   await audit(req, 'collector.source_update', 'job_source', row.id, { before: { name: before.name, enabled: before.enabled, identifier: before.identifier }, after: b });
   res.json({ source: row });
+});
+
+/** A new upload key for the browser extension. It is shown once; the old key stops working. */
+r.post('/sources/:id/upload-key', async (req, res) => {
+  const source = await em.one("SELECT id, name FROM job_sources WHERE id=$1 AND kind='browser_extension'", [Number(req.params.id) || 0]);
+  if (!source) throw notFound('Browser extension source not found.');
+  const key = `sjk_${randomToken()}`;
+  await em.query(
+    `INSERT INTO ingest_keys (source_id, key_hash, created_by) VALUES ($1,$2,$3)
+     ON CONFLICT (source_id) DO UPDATE SET key_hash=EXCLUDED.key_hash, created_by=EXCLUDED.created_by, created_at=now(), last_used_at=NULL`,
+    [source.id, sha256(key), req.admin.id]);
+  await audit(req, 'collector.upload_key', 'job_source', source.id, { name: source.name });
+  res.status(201).json({ key });
 });
 
 // ---------- Care jobs feed (CareJobs.Now) ----------

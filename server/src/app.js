@@ -22,6 +22,7 @@ import geoRoutes from './routes/geo.js';
 import dishwashingRoutes from './routes/dishwashing.js';
 import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
+import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 
 export function createApp() {
@@ -36,6 +37,7 @@ export function createApp() {
   // ---------- API ----------
   const api = express.Router();
   api.use(apiLimiter);
+  api.use('/ingest', ingestRoutes);   // the browser extension: its own key and size limit, no cookies
   api.use(express.json({ limit: '200kb' }));
   api.use(cookieParser());
   api.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });

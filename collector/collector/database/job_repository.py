@@ -67,7 +67,7 @@ class JobRepository:
         self.db.execute("UPDATE jobs SET category=%s, care_category=%s, updated_at=now() WHERE id=%s", (category, care_category, job_id))
 
     def sources(self, *, due_only: bool, source_id: int | None = None) -> list[dict]:
-        where = ["enabled", "kind <> 'xml_feed'"]  # the CareJobs.Now feed is imported by the Node backend (careFeed.js)
+        where = ["enabled", "kind NOT IN ('xml_feed', 'browser_extension')"]  # saved by the Node backend (careFeed.js, ingest.js)
         params: list = []
         if source_id:
             where.append("id = %s")

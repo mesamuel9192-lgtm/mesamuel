@@ -172,7 +172,7 @@ function cityNames(city) {
 }
 
 /** The most central ZIP of each city (keys "city|ST"); unknown cities map to null. Cached in `cache`. */
-async function places(keys, cache) {
+export async function places(keys, cache) {
   const todo = [...new Set(keys)].filter(k => !cache.has(k));
   if (!todo.length) return;
   const input = todo.flatMap(k => { const [city, state] = k.split('|'); return cityNames(city).map((name, pri) => ({ k, name, state, pri })); });
@@ -189,7 +189,7 @@ async function places(keys, cache) {
 }
 
 /** Location rows (Employer project) for ZIP centres, shared by this source's jobs: zip -> location id. */
-async function locationIds(sourceId, list, cache) {
+export async function locationIds(sourceId, list, cache) {
   const need = [...new Map(list.filter(p => !cache.has(p.zip)).map(p => [p.zip, p])).values()];
   if (!need.length) return;
   const found = await em().many(

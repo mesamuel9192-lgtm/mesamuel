@@ -46,6 +46,7 @@ components:
     session: { type: apiKey, in: cookie, name: cjb_sid }
     adminSession: { type: apiKey, in: cookie, name: cjb_admin }
     csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+    uploadKey: { type: http, scheme: bearer, description: 'Upload key for the browser extension, made in Admin -> Job collection -> Sources' }
   parameters:
     zip: { name: zip, in: query, schema: { type: string, pattern: '^\d{5}$' }, description: Search centre. Use either zip or lat+lng. }
     lat: { name: lat, in: query, schema: { type: number }, description: Device latitude (used for this search only, never stored). }
@@ -497,6 +498,9 @@ paths:
   # ---------------- Admin ----------------
   /api/admin/auth/login: { post: { tags: [Admin], summary: 'Admin sign-in step 1: password (approved VPN networks only). Returns mfa: setup (with QR) or required.', security: [], responses: { '200': { description: OK }, '403': { description: Not on an approved network } } } }
   /api/admin/auth/mfa: { post: { tags: [Admin], summary: 'Admin sign-in step 2: authenticator code', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
+  /api/ingest/status: { get: { tags: [Browser extension], summary: 'Check an upload key. 401 for a wrong key, 403 while the source is switched off', security: [{ uploadKey: [] }], responses: { '200': { description: OK } } } }
+  /api/ingest/jobs: { post: { tags: [Browser extension], summary: 'Save up to 100 collected jobs, { jobs: [{ id, title, company, location, url, ... }] }. One result per job: uploaded, existing or failed with the reason', security: [{ uploadKey: [] }], responses: { '200': { description: 'Results in the order sent' } } } }
+  /api/admin/collector/sources/{id}/upload-key: { post: { tags: [Admin], summary: 'New upload key for a browser extension source (collector.manage). Shown once; replaces the old key', security: [{ adminSession: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '201': { description: Created } } } }
   /api/admin/auth/logout: { post: { tags: [Admin], summary: Sign out, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
   /api/admin/auth/me: { get: { tags: [Admin], summary: Current admin and permissions, security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }
   /api/admin/accounts: { get: { tags: [Admin], summary: 'Caregiver and employer accounts from the registry, with contact details from their projects (users.manage). Query: q, role, status, minRisk, sort=risk, page, pageSize', security: [{ adminSession: [] }], responses: { '200': { description: OK } } } }

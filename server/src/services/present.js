@@ -64,7 +64,7 @@ export const JOB_CARD_SQL = `
   j.care_job_type, j.salary_text, j.salary_period, j.salary_min, j.salary_max, j.salary_currency`;
 
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
-const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'Job feed' };
+const SOURCE_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS feed', authorized_api: 'Job search API', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'Job feed', browser_extension: 'Job site' };
 const CARE_JOB_TYPE_NAMES = { caregiver: 'Caregiver', 'home-health-aide': 'Home Health Aide', cna: 'CNA', 'personal-care-assistant': 'Personal Care Assistant',
   'direct-support-professional': 'Direct Support Professional', 'nursing-assistant': 'Nursing Assistant', housekeeper: 'Housekeeper', 'companion-caregiver': 'Companion Caregiver' };
 /** Pay exactly as a feed listing states it, with the source to credit (CareJobs.Now asks for a named, linked source). */
