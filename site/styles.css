@@ -2003,3 +2003,18 @@ footer.site-foot{background:var(--night);color:#fff;padding-block:64px 0;font-fa
 .site-foot .foot-bottom a{font-size:14px;color:#ffffff99;text-decoration:none;padding:6px 0}
 @media(max-width:980px){.site-foot .foot{grid-template-columns:1fr}.site-foot .foot-tag{max-width:46ch}}
 @media(max-width:720px){.site-foot .foot-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}footer.site-foot{padding-top:48px}}
+
+/* ---------- Main website: one heading scale, one primary colour, even text widths ---------- */
+/* Every landing section heading the same size and weight (they were 24px to 42px). */
+:is(.jobcats, .drive, .workers, .how, .cats, .trust, .reads) h2{font-size:clamp(30px,2.4vw + 10px,42px);line-height:1.1;letter-spacing:-.02em;margin-bottom:12px}
+:is(.biz, .job) h2{font-size:clamp(26px,1.6vw + 10px,34px);line-height:1.15;letter-spacing:-.015em}
+/* The line under a heading: one size, one colour, a readable width. */
+:is(.jobcats, .drive, .workers, .how, .cats, .reads) h2 + p{font-size:17px;line-height:1.6;color:var(--soft);max-width:62ch}
+.eyebrow{display:block;margin-bottom:10px;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-ink)}
+.trust .eyebrow{color:#F3C46B}
+/* One primary action colour on the website: amber, like "Join now" and "Find Jobs" at the top. Green stays for
+   outlined secondary buttons and links. Signed-in account pages keep their own theme colours. */
+body:not(.acct) .btn.main{background:var(--accent);color:var(--on-accent)}
+body:not(.acct) .btn.main:hover{background:var(--accent-dark);color:var(--on-accent)}
+body:not(.acct) .btn.line{border-color:var(--green);color:var(--green)}
+body:not(.acct) .btn.line:hover{background:var(--green);color:#fff}
