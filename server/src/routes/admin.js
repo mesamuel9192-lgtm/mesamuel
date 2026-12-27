@@ -74,8 +74,14 @@ r.post('/auth/login', authLimiter, async (req, res) => {
 
   // MFA is mandatory. First sign-in: set up an authenticator app.
   if (!u.mfa_enabled_at) {
-    const secret = generateSecret();
-    await A.query('UPDATE admin_users SET mfa_secret=$2 WHERE id=$1', [u.id, encrypt(secret)]);
+    // Keep the secret from an earlier, unfinished setup: a second password attempt must not replace the QR code the
+    // admin may already have scanned (that made every code from the app "not right").
+    let secret = null;
+    try { secret = u.mfa_secret ? decrypt(u.mfa_secret) : null; } catch { secret = null; }
+    if (!secret) {
+      secret = generateSecret();
+      await A.query('UPDATE admin_users SET mfa_secret=$2 WHERE id=$1', [u.id, encrypt(secret)]);
+    }
     const uri = generateURI({ secret, label: u.email, issuer: 'SkiledJob Admin' });
     return res.json({ csrfToken: csrf, mfa: 'setup', otpauthUrl: uri, qrDataUrl: await QRCode.toDataURL(uri), secret });
   }
