@@ -1030,10 +1030,21 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td>${u.email || ''}</td>
           <td>${[u.emailVerified && 'Email', u.phoneVerified && 'Phone'].filter(Boolean).join(', ') || 'No'}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
           <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td class="lastip">${u.lastIp ? raw(html`<code>${u.lastIp}</code><div class="ipchks">${ipCheckChips(u.lastIpCheck)}</div>`) : raw('<span class="muted">None</span>')}</td><td>${date(u.created_at)}</td>
-          <td><button type="button" class="btn line sm" data-acct="${u.id}">Open</button></td></tr>`)) +
+          <td class="nowrap"><button type="button" class="btn line sm" data-acct="${u.id}">Open</button>${can('users.manage') && u.state !== 'deleting' ? raw(u.status === 'banned'
+            ? html` <button type="button" class="btn line sm" data-quick="restore" data-id="${u.id}" data-name="${u.name || 'this account'}">Unblock</button>`
+            : html` <button type="button" class="btn line sm danger-line" data-quick="ban" data-id="${u.id}" data-name="${u.name || 'this account'}">Block</button>`) : ''}</td></tr>`)) +
         pager(r.total, r.page, r.pageSize, 'accounts', q);
       $('#uf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams(); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('accounts', n); });
       wire(openAccount);
+      // Block / Unblock straight from the list: the same action as in the account window, with a required reason.
+      $$('[data-quick]', main).forEach(b => (b.onclick = () => {
+        const k = b.dataset.quick, label = k === 'ban' ? 'Block' : 'Unblock';
+        reasonDlg(`${label}: ${b.dataset.name}`, 'Reason (kept in the audit log)', async reason => {
+          await api.post(`/api/admin/accounts/${b.dataset.id}/actions`, { action: k, reason });
+          toast(k === 'ban' ? 'Account blocked. They are signed out and cannot sign in.' : 'Account unblocked. They can sign in again.');
+          route();
+        }, true, ACTIONS[k][1]);
+      }));
     },
 
     async fraud(q) {
