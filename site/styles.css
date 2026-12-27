@@ -1919,3 +1919,10 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#13281C}
 .gear.clock .clk-face{filter:drop-shadow(0 18px 40px rgb(0 0 0/.55))}
 .gear.clock .gear-hub{box-shadow:0 0 0 2px #D9B26A,0 4px 12px #0008}
+/* Clock: see-through face (only the rim, marks, icons, gears and hands are drawn) */
+.gear.clock .clk-dial{fill:transparent}
+.gear.clock .clk-open{fill:transparent}
+.gear.clock .clk-gear-cut{fill:transparent}
+.gear.clock .clk-plate-ring{display:none}
+.gear.clock .clk-face{filter:drop-shadow(0 2px 6px rgb(0 0 0/.55))}
+.gear.clock .gear-mark span svg{filter:drop-shadow(0 1px 2px rgb(0 0 0/.9)) drop-shadow(0 0 6px rgb(0 0 0/.6))}
