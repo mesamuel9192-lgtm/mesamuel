@@ -25,6 +25,7 @@ import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
 import analyticsRoutes from './routes/analytics.js';
 import homeRoutes from './routes/home.js';
+import { robots, sitemap } from './routes/seo.js';
 import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 
@@ -79,6 +80,8 @@ export function createApp() {
   }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'SkiledJob API' }));
 
   // ---------- Frontend ----------
+  app.get('/robots.txt', robots);
+  app.get('/sitemap.xml', sitemap);
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
   // On Vercel, let its CDN keep public pages and photos for a day (each new deployment clears that cache).
   // Pages, styles and scripts: browsers always check for a newer version (a quick "not modified" when unchanged),
