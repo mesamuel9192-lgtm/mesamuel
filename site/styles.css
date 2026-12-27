@@ -1948,3 +1948,13 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 @media(max-width:860px){.hero-stanzas{padding-left:14px;border-left:2px solid #f3c46b;border-image:none}.hero-stanza{font-size:15px}}
 @media(max-width:860px){.hero.cover.hero-video.hero-path{padding-bottom:96px}}
 .hero-path > .hero-slogan strong:only-child{color:#fff}
+
+/* Home clock: appears with a turn and a zoom; its icons then pop in one after another, and the centre fades in */
+@keyframes clk-appear{0%{opacity:0;scale:.55;rotate:-120deg;filter:blur(10px)}60%{opacity:1;filter:blur(0)}80%{scale:1.04;rotate:6deg}100%{opacity:1;scale:1;rotate:0deg;filter:none}}
+@keyframes clk-icon-in{0%{opacity:0;scale:.2}70%{opacity:1;scale:1.18}100%{opacity:1;scale:1}}
+@keyframes clk-hub-in{0%{opacity:0;scale:.7}100%{opacity:1;scale:1}}
+.hero-path .gear{animation:clk-appear 1.4s cubic-bezier(.2,.8,.25,1) .2s backwards}
+.hero-path .gear .gear-mark span{animation:clk-icon-in .5s cubic-bezier(.3,1.4,.5,1) backwards;animation-delay:calc(1.2s + var(--ci,0) * .09s)}
+.hero-path .gear .gear-mark:nth-of-type(1) span{--ci:1}.hero-path .gear .gear-mark:nth-of-type(2) span{--ci:2}.hero-path .gear .gear-mark:nth-of-type(3) span{--ci:3}.hero-path .gear .gear-mark:nth-of-type(4) span{--ci:4}.hero-path .gear .gear-mark:nth-of-type(5) span{--ci:5}.hero-path .gear .gear-mark:nth-of-type(6) span{--ci:6}.hero-path .gear .gear-mark:nth-of-type(7) span{--ci:7}.hero-path .gear .gear-mark:nth-of-type(8) span{--ci:8}.hero-path .gear .gear-mark:nth-of-type(9) span{--ci:9}.hero-path .gear .gear-mark:nth-of-type(10) span{--ci:10}.hero-path .gear .gear-mark:nth-of-type(11) span{--ci:11}.hero-path .gear .gear-mark:nth-of-type(12) span{--ci:12}.hero-path .gear .gear-mark:nth-of-type(13) span{--ci:13}.hero-path .gear .gear-mark:nth-of-type(14) span{--ci:14}.hero-path .gear .gear-mark:nth-of-type(15) span{--ci:15}.hero-path .gear .gear-mark:nth-of-type(16) span{--ci:16}
+.hero-path .gear .gear-hub{animation:clk-hub-in .7s ease-out 1.5s backwards}
+@media(prefers-reduced-motion:reduce){.hero-path .gear,.hero-path .gear .gear-mark span,.hero-path .gear .gear-hub{animation:none}}
