@@ -472,6 +472,8 @@ describe('admin: all jobs', { skip }, () => {
     await db.employer.query("UPDATE jobs SET pay_unit='year', pay_min=NULL, pay_max=20000 WHERE id=$1", [job.id]);
     assert.equal(await low(12), 1, '$20,000 a year is about $9.62 an hour'); assert.equal(await low(9), 0);
     assert.equal((await mod.get('/api/admin/jobs/all?payBelow=abc')).status, 400);
+    const cats = (await mod.get('/api/admin/job-categories')).body.results;
+    assert.ok(cats.length > 0 && cats[0].slug && cats[0].name, 'Admin has its own category list (the public one is not served there)');
     assert.equal((await mod.get('/api/admin/jobs/map?payBelow=12')).body.points.length, 1, 'the map uses the same filter');
 
     const m = (await mod.get('/api/admin/jobs/map')).body;

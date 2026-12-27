@@ -463,6 +463,13 @@ async function canSeeAllJobs(req) {
   }
 }
 
+/** GET /api/admin/job-categories: the enabled job categories (as the public /api/job-categories, which the Admin
+ *  server does not serve), for the All jobs filter and "Post a job". */
+r.get('/job-categories', async (_req, res) => {
+  const rows = await em.many('SELECT slug, name, job_types FROM job_categories WHERE enabled ORDER BY sort, name');
+  res.json({ results: rows.map(c => ({ slug: c.slug, name: c.name, jobTypes: c.job_types })) });
+});
+
 /** GET /api/admin/jobs/all: every job on the site in one list: posted by employers here and collected from job sites.
  *  Filters: source (employer | aggregated), status (default published; 'all' for every status), category, state, q. */
 r.get('/jobs/all', async (req, res) => {

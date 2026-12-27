@@ -18,7 +18,7 @@
 <meta name="description" content="Explore local job opportunities across the United States: restaurants, warehouses, retail, cleaning, transportation, hospitality and more.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="images/logo-road.webp?v=1" as="image"><link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=1799780000">
+<link rel="stylesheet" href="styles.css?v=1799790001">
 </head>
 <body>
 <header class="top"><a class="logo" href="/" aria-label="SkiledJob home"><img class="mark" src="images/logo-road.webp?v=1" alt="" width="70" height="44"><span class="logo-txt" aria-hidden="true"><span class="wm">Skiled<span>Job</span></span><span class="logo-tag">Don’t fear the road you cannot see</span></span></a>
@@ -41,10 +41,8 @@
 <li><a data-near href="/search?type=jobs&amp;special=1&amp;postedWithin=7&amp;sort=newest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Hiring this week</a></li>
 <li><a data-near href="/search?type=jobs&amp;special=1&amp;employmentType=part_time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Part-time</a></li>
 </ul>
-<p class="hero2-road"><span>“Don’t fear the road you cannot see.”</span> <a href="/motivation">Read the poem</a></p>
 </div></section>
 <form class="qbar" id="qbar" action="/search" method="get" role="search" aria-label="Find jobs" hidden><input type="hidden" name="type" value="jobs"><input type="hidden" name="special" value="1"><input type="hidden" name="zip"><label class="sr" for="qbar-q">Job title or keyword</label><input id="qbar-q" name="q" maxlength="80" placeholder="Job title or keyword" autocomplete="off"><button class="btn main">Find Jobs</button></form>
-<section class="feat" aria-label="Get started"><div class="wrap feat-row"><a class="ft" href="/search?type=jobs&amp;special=1"><span class="ft-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg></span><b>Special Jobs</b><span>Jobs in 16 industries near you.</span></a><a class="ft" href="/search?type=jobs&amp;care=1"><span class="ft-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/></svg></span><b>Care Jobs</b><span>Child care, senior care, pet care and more.</span></a><a class="ft" href="/signup?role=employer"><span class="ft-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><b>Post a job</b><span>Free for employers and families.</span></a><a class="ft" href="/safety"><span class="ft-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span><b>Safety center</b><span>How to spot job scams.</span></a></div><div class="wrap"><p class="scam-tip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/></svg><span><b>Safety tip:</b> a real employer never asks you to pay to apply, or for bank details before you are hired.</span><a class="sec-link" href="/safety">More safety tips</a></p></div></section>
 <section class="jobcats" id="categories" aria-labelledby="jc-h"><div class="wrap"><div class="reads-head"><span class="eyebrow">Job categories</span><h2 id="jc-h">Explore job categories</h2><a href="/search?type=jobs&amp;special=1">See all Special Jobs</a></div><p class="sec-lede">Work in 16 industries. Click a category to learn about the work and see open jobs near you.</p><div class="jc-slider"><button type="button" class="jc-nav prev" aria-label="Previous categories" aria-controls="job-cats" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="jc-grid" id="job-cats" tabindex="0" role="region" aria-label="Job categories. Scroll sideways or use the arrow buttons."></div><button type="button" class="jc-nav next" aria-label="Next categories" aria-controls="job-cats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div><button type="button" class="btn line jc-more" id="jc-more" aria-controls="job-cats" aria-expanded="false" hidden>See all categories</button></div></section>
 <section class="drive" id="drive-types" aria-labelledby="dr-h" hidden><div class="wrap"><div class="drive-head"><div><span class="eyebrow">Kinds of work</span><h2 id="dr-h">Job types</h2><p id="drive-sub">Pick a kind of work to see the jobs inside it.</p></div><a class="btn line" id="drive-all" href="/search?type=jobs">See all jobs</a></div><div class="jt-body"><div class="jt-tabs" id="jt-tabs" role="tablist" aria-label="Kind of work" aria-orientation="vertical"></div><div class="jt-main"><div class="drive-photos" id="drive-photos"></div><div role="tabpanel" aria-labelledby="dr-h"><ul class="drive-list" id="drive-list"></ul></div></div></div></div></section>
 <section class="steps3" aria-labelledby="st-h"><div class="wrap">
@@ -85,9 +83,9 @@
 <div class="foot-bottom"><nav aria-label="Legal and safety"><a href="/terms">Terms of use</a><a href="/privacy">Privacy policy</a><a href="/safety">Safety &amp; avoiding job scams</a></nav></div>
 </div></footer>
 <div class="toast" role="status" hidden></div>
-<script src="js/api.js?v=1799780000"></script>
-<script src="script.js?v=1799780000"></script><script src="js/category-about.js?v=2"></script><script src="js/categories.js?v=41"></script>
-<script src="js/home.js?v=1799780000"></script>
+<script src="js/api.js?v=1799790001"></script>
+<script src="script.js?v=1799790001"></script><script src="js/category-about.js?v=2"></script><script src="js/categories.js?v=41"></script>
+<script src="js/home.js?v=1799790001"></script>
 <script src="js/motion.js?v=5"></script>
 </body>
 </html>

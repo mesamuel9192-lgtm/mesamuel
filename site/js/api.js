@@ -46,6 +46,8 @@
   function me(force = false) {
     if (!force && state.me !== undefined) return Promise.resolve(state.me);
     if (!force && state.mePromise) return state.mePromise;
+    // Admin pages share this file but have no site member sign-in to ask for.
+    if (document.body?.classList.contains('adm')) return Promise.resolve(state.me = null);
     state.mePromise = request('GET', '/api/auth/me').then(d => (state.me = d.user)).catch(() => (state.me = null));
     return state.mePromise;
   }

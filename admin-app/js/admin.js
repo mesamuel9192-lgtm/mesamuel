@@ -1155,10 +1155,11 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         if (low) { n.delete('payBelow'); if (n.get('sort') === 'payLow') n.delete('sort'); } else { n.set('payBelow', String(LOW_PAY)); n.set('sort', 'payLow'); }
         return '#alljobs?' + n; })();
       const hourly = j => { const v = Number(j.pay_max) || Number(j.pay_min); return !v ? null : j.pay_unit === 'year' ? v / 2080 : v; };
-      const [r, cats, mp] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/job-categories').catch(() => ({ results: [] })),
+      const [r, cats, mp] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/admin/job-categories').catch(() => ({ results: [] })),
         asMap ? Promise.all([api.get(`/api/admin/jobs/map?${p}`), loadLeaflet()]).then(([m]) => m).catch(() => ({ points: [], failed: true })) : null]);
       const onMap = new Set(asMap ? mp.points.map(x => x.id) : []);
-      const opt = (k, v, l, dflt = '') => raw(html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`);
+      const optHtml = (k, v, l, dflt = '') => html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`;
+      const opt = (...a) => raw(optHtml(...a));   // optHtml for lists joined into one string
       const link = (k, v) => { const n = new URLSearchParams(q); v ? n.set(k, v) : n.delete(k); n.delete('page'); return '#alljobs?' + n; };
       const payText = j => {
         if (!Number(j.pay_min) && !Number(j.pay_max)) return 'Not listed';   // none, or 0 from a job site
@@ -1174,8 +1175,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Title, company, city or ZIP"></label>
           <label>Source <select class="field" name="source">${opt('source', '', 'All sources')}${opt('source', 'employer', 'Posted here')}${opt('source', 'aggregated', 'From job sites')}</select></label>
           <label>Status <select class="field" name="status">${opt('status', 'published', 'Published', 'published')}${opt('status', 'pending_approval', 'Waiting for approval', 'published')}${opt('status', 'paused', 'Paused', 'published')}${opt('status', 'filled', 'Filled', 'published')}${opt('status', 'expired', 'Expired / closed', 'published')}${opt('status', 'rejected', 'Rejected', 'published')}${opt('status', 'draft', 'Draft', 'published')}${opt('status', 'all', 'Any status', 'published')}</select></label>
-          <label>Category <select class="field" name="category">${opt('category', '', 'All categories')}${raw(cats.results.map(c => opt('category', c.slug, c.name)).join(''))}${opt('category', 'none', 'No category')}</select></label>
-          <label>State <select class="field" name="state">${opt('state', '', 'All states')}${raw(r.states.map(s => opt('state', s, s)).join(''))}</select></label>
+          <label>Category <select class="field" name="category">${opt('category', '', 'All categories')}${raw(cats.results.map(c => optHtml('category', c.slug, c.name)).join(''))}${opt('category', 'none', 'No category')}</select></label>
+          <label>State <select class="field" name="state">${opt('state', '', 'All states')}${raw(r.states.map(s => optHtml('state', s, s)).join(''))}</select></label>
           <label>Sort <select class="field" name="sort">${opt('sort', '', 'Newest')}${opt('sort', 'oldest', 'Oldest')}${opt('sort', 'pay', 'Highest pay')}${opt('sort', 'payLow', 'Lowest pay')}${opt('sort', 'title', 'Title A–Z')}</select></label>
           ${low ? raw(html`<label>Pay under ($/hr) <input class="field" name="payBelow" type="number" min="1" max="200" step="0.25" value="${low}" style="width:8em"></label>`) : ''}
           <button class="btn main sm">Show</button>
