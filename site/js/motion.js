@@ -16,7 +16,7 @@
     '.job .box', '.trust-text', '.wk-text', '.drive-head', '.reads-head > a',
     '.steps li', '.ab-steps li', '.ab-list li', '.trust-list li', '.ticks li', '.drive-list li',
     '.wk-photos img', '.drive-photos img', '.ab-photo', '.section-img', '.pagehead-photo', '.ab-hero-photo',
-    '.faq details', '.photo-strip > *', '.doc > section', '.doc h2', '.toc', 'footer .foot > div',
+    '.faq details', '.photo-strip > *', '.doc > section', '.doc h2', '.toc', 'footer .foot > div', 'footer .foot-cols > div',
   ].join(',');
   const SKIP = '.top, dialog, [hidden], .hero-bg, .gear, .drop';
 
