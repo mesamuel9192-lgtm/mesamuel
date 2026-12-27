@@ -207,8 +207,8 @@
     box.hidden = false;
   }
 
-  const counts = grid ? api.get('/api/public/home').then(d => new Map(d.categories.map(c => [c.slug, c.openJobs]))).catch(() => null) : Promise.resolve(null);
-  Promise.all([api.get('/api/job-categories'), counts]).then(([{ results }, openCounts]) => {
+  const counts = grid ? api.shared('/api/public/home').then(d => new Map(d.categories.map(c => [c.slug, c.openJobs]))).catch(() => null) : Promise.resolve(null);
+  Promise.all([api.shared('/api/job-categories'), counts]).then(([{ results }, openCounts]) => {
     // One tile per category: icon, name and how many jobs are open now (left out if the number could not be loaded).
     if (grid) grid.innerHTML = results.map(c => {
       const n = openCounts ? openCounts.get(c.slug) || 0 : null;

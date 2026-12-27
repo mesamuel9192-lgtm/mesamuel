@@ -58,7 +58,7 @@
 
   function showNational() {
     if (!home) return;
-    count.innerHTML = html`<b>${n(home.totals.openJobs)}</b> open jobs across the United States. Add your ZIP code to see the ones near you.`;
+    count.textContent = 'Add your ZIP code, or use your location, to see open jobs near you.';
     showCards(home.latest, { title: 'Newest jobs on SkiledJob', note: 'The latest jobs posted here by local businesses.' });
   }
 
@@ -113,7 +113,7 @@
 
   // Quick picker: a category name (or its first word: "warehouse") searches that category; anything else is a keyword.
   let cats = [];
-  api.get('/api/job-categories').then(({ results }) => {
+  api.shared('/api/job-categories').then(({ results }) => {
     cats = results;
     $('#qp-cats').innerHTML = results.map(c => html`<option value="${c.name}"></option>`).join('');
   }).catch(() => {});
@@ -150,12 +150,16 @@
   }
 
   (async () => {
-    try { home = await api.get('/api/public/home'); } catch { home = null; }
+    const kept = store.get(), saved = /^\d{5}$/.test(kept || '') ? kept : null;
+    if (saved) zipIn.value = saved;
+    // The page data and the area estimated from the IP address (live site only) are asked for at the same time.
+    const homeP = api.shared('/api/public/home').catch(() => null);
+    const ipArea = () => api.get('/api/geo/ip').catch(() => null);
+    const geoP = saved ? null : ipArea();
+    home = await homeP;
     hiring();
-    const saved = store.get();
-    if (saved && /^\d{5}$/.test(saved)) { zipIn.value = saved; if (await loadNear({ zip: saved })) return; }
-    // Otherwise the area the host estimates from the IP address (on the live site only).
-    const g = await api.get('/api/geo/ip').catch(() => null);
+    if (saved && await loadNear({ zip: saved })) return;
+    const g = await (geoP || ipArea());
     if (g?.found) {
       if (!zipIn.value) zipIn.value = g.zip;
       if (await loadNear({ zip: g.zip })) return;

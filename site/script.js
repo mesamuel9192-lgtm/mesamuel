@@ -219,7 +219,7 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
   const top=document.querySelector('header.top');
   if(!top||document.body.classList.contains('acct'))return;
   const sync=()=>top.classList.toggle('solid',scrollY>8);
-  addEventListener('scroll',sync,{passive:true});sync();
+  addEventListener('scroll',sync,{passive:true});requestAnimationFrame(sync);
 })();
 
 // Home hero: a slowly moving wall of member photos (used with each member's permission). Columns drift up and down;

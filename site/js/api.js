@@ -37,7 +37,10 @@
     patch: (url, body = {}) => request('PATCH', url, body),
     del: url => request('DELETE', url),
     upload: (url, file) => { const f = new FormData(); f.append('file', file); return request('POST', url, undefined, { form: f }); },
+    /** A public GET shared by every script on the page (one request for the same address); a failure is not kept. */
+    shared: url => (sharedGets[url] ??= request('GET', url).catch(e => { delete sharedGets[url]; throw e; })),
   };
+  const sharedGets = {};
 
   /** The signed-in user, or null. Cached for the page. */
   function me(force = false) {
