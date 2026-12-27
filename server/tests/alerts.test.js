@@ -147,6 +147,34 @@ describe('templates, alerts and reminders', { skip }, () => {
     assert.equal((await seeker.del(`/api/caregiver/job-alerts/${a.body.alert.id}`)).status, 200);
   });
 
+  test('alert frequency: daily alerts wait a day and then send everything new at once; the email link stops emails', async () => {
+    const seeker = await signUp('caregiver');
+    const emp = await signUp('employer');
+    const a = (await seeker.post('/api/caregiver/job-alerts', { section: 'special', jobCategory: 'retail-grocery', zip: '60614', radius: 10, frequency: 'daily' })).body.alert;
+    assert.equal(a.frequency, 'daily');
+    await publishedJob(emp, { title: 'Cashier', careCategory: 'other', jobCategory: 'retail-grocery', zip: '60614' });
+    await checkNow();
+    const mine = async () => (await seeker.get('/api/notifications')).body.results.filter(x => x.type === 'alert.jobs');
+    assert.equal((await mine()).length, 0, 'not yet: checked once a day');
+    await publishedJob(emp, { title: 'Stock clerk', careCategory: 'other', jobCategory: 'retail-grocery', zip: '60614' });
+    await db.jobseeker.query("UPDATE job_alerts SET last_checked_at = now() - interval '25 hours' WHERE id=$1", [a.id]);
+    testOutbox.length = 0;
+    await checkNow();
+    const n = await mine();
+    assert.equal(n.length, 1, 'one message for the day');
+    assert.match(n[0].title, /^2 new jobs/);
+    await wait(150);
+    const mail = testOutbox.find(m => /new jobs for your alert/.test(m.subject));
+    assert.ok(mail, 'emailed');
+    const token = /alerts-stop\?k=job&t=([0-9a-f]{32})/.exec(mail.text)?.[1];
+    assert.ok(token, 'the email has a stop link');
+    assert.equal((await client().post('/api/alerts/stop', { kind: 'job', token: 'f'.repeat(32) })).status, 404);
+    const stop = await client().post('/api/alerts/stop', { kind: 'job', token });
+    assert.equal(stop.status, 200, JSON.stringify(stop.body));
+    assert.equal((await seeker.get('/api/caregiver/job-alerts')).body.results.find(x => x.id === a.id).email, false);
+    assert.equal((await seeker.patch(`/api/caregiver/job-alerts/${a.id}`, { frequency: 'weekly' })).body.alert.frequency, 'weekly');
+  });
+
   test('candidate alerts: an employer is alarmed when a matching candidate joins nearby', async () => {
     const emp = await signUp('employer');
     assert.equal((await (await signUp('caregiver', { zip: '90210' })).post('/api/employer/candidate-alerts', { zip: '60614' })).status, 403);

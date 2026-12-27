@@ -38,12 +38,13 @@ const jobAlertIn = z.object({
   zip: zZip5,
   radius: zRadius.default(25),
   email: z.boolean().default(true),
+  frequency: z.enum(['instant', 'hourly', 'daily', 'weekly']).default('instant'),
 });
 const jobAlertOut = (a, names = new Map()) => {
   const x = { ...a, job_category_name: names.get(a.job_category) };
   return {
     id: a.id, section: a.section, keywords: a.keywords, jobCategory: a.job_category, zip: a.zip, place: a.place, radius: a.radius,
-    email: a.email, active: a.active, label: jobAlertLabel(x), link: jobAlertLink(a), lastSentAt: a.last_sent_at, createdAt: a.created_at,
+    email: a.email, active: a.active, frequency: a.frequency, label: jobAlertLabel(x), link: jobAlertLink(a), lastSentAt: a.last_sent_at, createdAt: a.created_at,
   };
 };
 const categoryNames = async () => new Map((await db.employer.many('SELECT slug, name FROM job_categories')).map(c => [c.slug, c.name]));
@@ -60,17 +61,17 @@ r.post('/caregiver/job-alerts', requireRole('caregiver'), async (req, res) => {
   if (n >= MAX_ALERTS) throw conflict(`You can keep up to ${MAX_ALERTS} job alerts. Delete one to add another.`);
   const p = await place(b.zip);
   const a = await db.jobseeker.one(
-    `INSERT INTO job_alerts (user_id, section, keywords, job_category, zip, place, lat, lng, radius, email)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [req.user.id, b.section, b.keywords?.trim() || null, cat?.slug || null, b.zip, p.place, p.lat, p.lng, b.radius, b.email]);
+    `INSERT INTO job_alerts (user_id, section, keywords, job_category, zip, place, lat, lng, radius, email, frequency)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+    [req.user.id, b.section, b.keywords?.trim() || null, cat?.slug || null, b.zip, p.place, p.lat, p.lng, b.radius, b.email, b.frequency]);
   res.status(201).json({ alert: jobAlertOut(a, await categoryNames()) });
 });
 r.patch('/caregiver/job-alerts/:id', requireRole('caregiver'), async (req, res) => {
-  const b = parse(z.object({ active: z.boolean().optional(), email: z.boolean().optional() }), req.body);
+  const b = parse(z.object({ active: z.boolean().optional(), email: z.boolean().optional(), frequency: z.enum(['instant', 'hourly', 'daily', 'weekly']).optional() }), req.body);
   const a = await db.jobseeker.one(
-    `UPDATE job_alerts SET active=coalesce($3, active), email=coalesce($4, email),
+    `UPDATE job_alerts SET active=coalesce($3, active), email=coalesce($4, email), frequency=coalesce($5, frequency),
             last_checked_at = CASE WHEN $3 IS TRUE AND NOT active THEN now() ELSE last_checked_at END
-      WHERE id=$1 AND user_id=$2 RETURNING *`, [idOf(req), req.user.id, b.active ?? null, b.email ?? null]);
+      WHERE id=$1 AND user_id=$2 RETURNING *`, [idOf(req), req.user.id, b.active ?? null, b.email ?? null, b.frequency ?? null]);
   if (!a) throw notFound('Alert not found.');
   res.json({ alert: jobAlertOut(a, await categoryNames()) });
 });
@@ -87,12 +88,13 @@ const candAlertIn = z.object({
   zip: zZip5,
   radius: zRadius.default(25),
   email: z.boolean().default(true),
+  frequency: z.enum(['instant', 'hourly', 'daily', 'weekly']).default('instant'),
 });
 const candAlertOut = (a, names = new Map()) => {
   const x = { ...a, job_category_name: names.get(a.job_category) };
   return {
     id: a.id, careCategory: a.care_category, jobCategory: a.job_category, zip: a.zip, place: a.place, radius: a.radius,
-    email: a.email, active: a.active, label: candidateAlertLabel(x), link: candidateAlertLink(a), lastSentAt: a.last_sent_at, createdAt: a.created_at,
+    email: a.email, active: a.active, frequency: a.frequency, label: candidateAlertLabel(x), link: candidateAlertLink(a), lastSentAt: a.last_sent_at, createdAt: a.created_at,
   };
 };
 r.get('/employer/candidate-alerts', requireRole('employer'), async (req, res) => {
@@ -107,17 +109,17 @@ r.post('/employer/candidate-alerts', requireRole('employer'), async (req, res) =
   if (n >= MAX_ALERTS) throw conflict(`You can keep up to ${MAX_ALERTS} candidate alerts. Delete one to add another.`);
   const p = await place(b.zip);
   const a = await db.employer.one(
-    `INSERT INTO candidate_alerts (user_id, care_category, job_category, zip, place, lat, lng, radius, email)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-    [req.user.id, b.careCategory || null, cat?.slug || null, b.zip, p.place, p.lat, p.lng, b.radius, b.email]);
+    `INSERT INTO candidate_alerts (user_id, care_category, job_category, zip, place, lat, lng, radius, email, frequency)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [req.user.id, b.careCategory || null, cat?.slug || null, b.zip, p.place, p.lat, p.lng, b.radius, b.email, b.frequency]);
   res.status(201).json({ alert: candAlertOut(a, await categoryNames()) });
 });
 r.patch('/employer/candidate-alerts/:id', requireRole('employer'), async (req, res) => {
-  const b = parse(z.object({ active: z.boolean().optional(), email: z.boolean().optional() }), req.body);
+  const b = parse(z.object({ active: z.boolean().optional(), email: z.boolean().optional(), frequency: z.enum(['instant', 'hourly', 'daily', 'weekly']).optional() }), req.body);
   const a = await db.employer.one(
-    `UPDATE candidate_alerts SET active=coalesce($3, active), email=coalesce($4, email),
+    `UPDATE candidate_alerts SET active=coalesce($3, active), email=coalesce($4, email), frequency=coalesce($5, frequency),
             last_checked_at = CASE WHEN $3 IS TRUE AND NOT active THEN now() ELSE last_checked_at END
-      WHERE id=$1 AND user_id=$2 RETURNING *`, [idOf(req), req.user.id, b.active ?? null, b.email ?? null]);
+      WHERE id=$1 AND user_id=$2 RETURNING *`, [idOf(req), req.user.id, b.active ?? null, b.email ?? null, b.frequency ?? null]);
   if (!a) throw notFound('Alert not found.');
   res.json({ alert: candAlertOut(a, await categoryNames()) });
 });
@@ -125,6 +127,16 @@ r.delete('/employer/candidate-alerts/:id', requireRole('employer'), async (req, 
   const { rowCount } = await db.employer.query('DELETE FROM candidate_alerts WHERE id=$1 AND user_id=$2', [idOf(req), req.user.id]);
   if (!rowCount) throw notFound('Alert not found.');
   res.json({ ok: true });
+});
+
+// ---------- "Stop these emails" link in alert emails (no login: the random key is the permission) ----------
+r.post('/alerts/stop', async (req, res) => {
+  const b = parse(z.object({ kind: z.enum(['job', 'candidate']), token: z.string().regex(/^[0-9a-f]{32}$/, 'This link is not valid.') }), req.body);
+  const [dbx, table] = b.kind === 'job' ? [db.jobseeker, 'job_alerts'] : [db.employer, 'candidate_alerts'];
+  const a = await dbx.one(`UPDATE ${table} SET email=false WHERE stop_token=$1 RETURNING *`, [b.token]);
+  if (!a) throw notFound('This link is not valid any more. The alert may have been deleted.');
+  const names = await categoryNames();
+  res.json({ ok: true, label: b.kind === 'job' ? jobAlertOut(a, names).label : candAlertOut(a, names).label, place: a.place });
 });
 
 // ---------- Reminders (each member's own project) ----------

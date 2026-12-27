@@ -11,7 +11,7 @@ import { searchJobs, searchCaregivers } from './jobs.js';
 import { displayName } from './present.js';
 
 const PER_RUN = 200;                       // alerts checked per project per run (oldest check first)
-const MIN_GAP_MIN = 5;                     // an alert is checked at most every 5 minutes
+const MIN_GAP_MIN = 5;                     // an 'instant' alert is checked at most every 5 minutes (hourly, daily, weekly: their own gap)
 
 /** Deliver reminders whose time has come. With userId: only that member's (used while they have the site open). */
 export async function deliverDueReminders(role, userId = null) {
@@ -33,7 +33,7 @@ async function checkJobAlerts(minGap) {
   const js = db.jobseeker;
   const due = await js.many(
     `SELECT a.*, now() AS checked_now FROM job_alerts a JOIN users u ON u.id=a.user_id
-      WHERE a.active AND u.status='active' AND a.last_checked_at <= now() - make_interval(mins => $1)
+      WHERE a.active AND u.status='active' AND a.last_checked_at <= now() - make_interval(mins => CASE a.frequency WHEN 'hourly' THEN 60 WHEN 'daily' THEN 1440 WHEN 'weekly' THEN 10080 ELSE $1 END)
       ORDER BY a.last_checked_at LIMIT $2`, [minGap, PER_RUN]);
   let sent = 0;
   for (const a of due) {
@@ -47,7 +47,7 @@ async function checkJobAlerts(minGap) {
     await notifySafe('caregiver', a.user_id, {
       tpl: 'alert.jobs',
       vars: { count: rows.length, alertName: alertName({ label: jobAlertLabel(a), place: a.place }), titles: rows.slice(0, 3).map(j => j.title).join(' · ') + (rows.length > 3 ? ' …' : '') },
-      link: jobAlertLink(a), email: a.email,
+      link: jobAlertLink(a), email: a.email, stopUrl: `/alerts-stop?k=job&t=${a.stop_token}`,
     });
     sent++;
   }
@@ -59,7 +59,7 @@ async function checkCandidateAlerts(minGap) {
   const em = db.employer;
   const due = await em.many(
     `SELECT a.*, now() AS checked_now FROM candidate_alerts a JOIN users u ON u.id=a.user_id
-      WHERE a.active AND u.status='active' AND a.last_checked_at <= now() - make_interval(mins => $1)
+      WHERE a.active AND u.status='active' AND a.last_checked_at <= now() - make_interval(mins => CASE a.frequency WHEN 'hourly' THEN 60 WHEN 'daily' THEN 1440 WHEN 'weekly' THEN 10080 ELSE $1 END)
       ORDER BY a.last_checked_at LIMIT $2`, [minGap, PER_RUN]);
   let sent = 0;
   for (const a of due) {
@@ -71,7 +71,7 @@ async function checkCandidateAlerts(minGap) {
     await notifySafe('employer', a.user_id, {
       tpl: 'alert.candidates',
       vars: { count: rows.length, alertName: alertName({ label: candidateAlertLabel(a), place: a.place }), names: rows.slice(0, 3).map(c => displayName(c.first_name, c.last_name)).join(' · ') + (rows.length > 3 ? ' …' : '') },
-      link: candidateAlertLink(a), email: a.email,
+      link: candidateAlertLink(a), email: a.email, stopUrl: `/alerts-stop?k=candidate&t=${a.stop_token}`,
     });
     sent++;
   }

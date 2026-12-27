@@ -49,6 +49,9 @@
     ],
   };
 
+  // How often an alert is sent. Each message covers everything new since the last one.
+  const FREQ = [['instant', 'As soon as found (every 5 minutes)'], ['hourly', 'At most once an hour'], ['daily', 'Once a day'], ['weekly', 'Once a week']];
+
   // ---------- small helpers ----------
   const h2 = (t, extra = '') => html`<div class="sec-head"><h2>${t}</h2>${raw(extra)}</div>`;
   const empty = (t, extra = '') => html`<div class="empty"><p>${t}</p>${raw(extra)}</div>`;
@@ -174,20 +177,25 @@
             ${raw(field('keywords', 'Keywords (optional)', input('keywords', '', 'maxlength="80" placeholder="e.g. cook, forklift, nanny"')))}</div>`)
           : raw(html`<div class="grid2">${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
             ${raw(field('careCategory', 'Or type of care', select('careCategory', [['', 'Any'], ...Object.entries(CATEGORY)], '')))}</div>`)}
-          <div class="grid3">${raw(field('zip', 'ZIP code', input('zip', zip, 'inputmode="numeric" maxlength="5" required')))}${raw(field('radius', 'Distance', radius))}<div class="fieldwrap al-email">${raw(check('email', 'true', 'Also email me', true))}</div></div>
+          <div class="grid3">${raw(field('zip', 'ZIP code', input('zip', zip, 'inputmode="numeric" maxlength="5" required')))}${raw(field('radius', 'Distance', radius))}${raw(field('frequency', 'How often', select('frequency', FREQ, 'instant')))}</div>
+          <div class="al-email">${raw(check('email', 'true', 'Also email me (each email has a link to stop them)', true))}</div>
           <button class="btn main">Create alert</button> <span class="hint">You can keep up to ${max} alerts.</span></form>
         <h3 class="list-head">Your alerts</h3>` +
         (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item al-item ${a.active ? '' : 'paused'}">
           <div class="rhead"><h3>${a.label}</h3><span class="badge ${a.active ? 'ok' : ''}">${a.active ? 'On' : 'Paused'}</span></div>
           <p class="meta">Near ${a.place} · within ${a.radius} miles · ${a.email ? 'Alarm and email' : 'Alarm only'}${a.lastSentAt ? ` · Last alert ${ago(a.lastSentAt)}` : ''}</p>
+          <label class="al-freq">How often ${raw(html`<select class="field sm" data-freq="${a.id}">${FREQ.map(([k, l]) => raw(html`<option value="${k}" ${a.frequency === k ? raw('selected') : ''}>${l}</option>`))}</select>`)}</label>
           <div class="ractions"><a class="btn line sm" href="${a.link}">${seeker ? 'See matching jobs' : 'See matching candidates'}</a>
             <button type="button" class="btn line sm" data-toggle="${a.id}:${a.active ? 0 : 1}">${a.active ? 'Pause' : 'Turn on'}</button>
             <button type="button" class="btn line sm" data-mail="${a.id}:${a.email ? 0 : 1}">${a.email ? 'Stop emails' : 'Email me too'}</button>
             <button type="button" class="linkish" data-del="${a.id}">Delete</button></div></article>`))}</div>`
           : empty(seeker ? 'No job alerts yet. Create one above.' : 'No candidate alerts yet. Create one above.'));
+      $$('[data-freq]', main).forEach(sel => sel.addEventListener('change', async () => {
+        try { await api.patch(`${base}/${sel.dataset.freq}`, { frequency: sel.value }); toast('Saved. ' + FREQ.find(x => x[0] === sel.value)[1] + '.'); } catch (err) { toast(err.message); }
+      }));
       CJB.onSubmit($('#alf'), async f => {
         const v = k => f.elements[k]?.value?.trim();
-        const body = { zip: v('zip'), radius: Number(v('radius')), email: f.elements.email.checked, jobCategory: v('jobCategory') || null };
+        const body = { zip: v('zip'), radius: Number(v('radius')), email: f.elements.email.checked, frequency: v('frequency'), jobCategory: v('jobCategory') || null };
         if (seeker) Object.assign(body, { section: v('section'), keywords: v('keywords') || null });
         else body.careCategory = v('careCategory') || null;
         await api.post(base, body);
