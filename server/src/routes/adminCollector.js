@@ -14,13 +14,15 @@ import { sourceUrl } from '../services/externalJobs.js';
 import { checkBoard, BOARD_TERMS } from '../services/boardCheck.js';
 import { runCareFeed, careFeedStatus } from '../services/careFeed.js';
 import { background } from '../lib/background.js';
+import { randomToken, sha256 } from '../lib/crypto.js';
 import { config } from '../config.js';
 
 const r = Router();
 const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow'];
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'extension'];
+export const EXTENSIONS = ['bandana-extension'];   // browser extensions that upload to /api/ingest (routes/ingest.js)
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
@@ -36,7 +38,8 @@ r.get('/', async (_req, res) => {
               (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status='pending_approval') AS held_jobs,
               (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status IN ('expired','rejected')) AS closed_jobs,
               (SELECT row_to_json(x) FROM (SELECT id, status, started_at, finished_at, fetched, created, updated, duplicates, errors, message
-                 FROM collection_runs WHERE source_id=s.id ORDER BY started_at DESC LIMIT 1) x) AS last_run
+                 FROM collection_runs WHERE source_id=s.id ORDER BY started_at DESC LIMIT 1) x) AS last_run,
+              (SELECT row_to_json(k) FROM (SELECT key_hint, created_at, last_used_at FROM ingest_keys WHERE source_id=s.id) k) AS upload_key
          FROM job_sources s ORDER BY s.enabled DESC, s.name`),
     em.one(
       `SELECT count(*) FILTER (WHERE source_type='aggregated' AND status='published' AND verification_status IN ('active','unverified'))::int AS active,
@@ -83,6 +86,12 @@ const sourceSchema = z.object({
     specialOnly: z.boolean().optional(),
     maxDetails: z.number().int().min(10).max(1000).optional(),
     maxPages: z.number().int().min(1).max(20).optional(),
+    // Bandana through agent-data (collector/sources/bandana.py): map areas searched in turn.
+    areas: z.array(z.object({ name: z.string().trim().max(80).optional(), north: z.number().min(-90).max(90), south: z.number().min(-90).max(90),
+      east: z.number().min(-180).max(180), west: z.number().min(-180).max(180), zoom: z.number().int().min(1).max(18).optional() })).max(50).optional(),
+    areasPerRun: z.number().int().min(1).max(10).optional(),
+    // Shown with every listing from the source (e.g. "Job from Bandana", linked to url).
+    credit: z.string().trim().max(120).optional(),
   }).default({}),
   termsNote: zText(1000).nullable().optional(),
   enabled: z.boolean().default(true),
@@ -97,6 +106,7 @@ const sourceSchema = z.object({
     if (!ids.length || bad.length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Enter SmartRecruiters company identifiers, for example "AcmeFoods" from jobs.smartrecruiters.com/AcmeFoods${bad.length ? ` (not valid: ${bad.join(', ')})` : ''}.` });
     if (ids.length > 50) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Add at most 50 companies at a time.' });
   }
+  if (b.kind === 'extension' && !EXTENSIONS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported extensions: ${EXTENSIONS.join(', ')}.` });
   if (b.kind === 'remoteok' && id !== 'remoteok') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "remoteok".' });
   if (b.kind === 'arbeitnow' && id !== 'arbeitnow') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "arbeitnow".' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
@@ -161,6 +171,26 @@ r.put('/sources/:id', async (req, res) => {
   res.json({ source: row });
 });
 
+// ---------- Upload keys for browser extensions ----------
+/** A new upload key for an extension source. Shown once; only its hash is kept, and it replaces the previous key. */
+r.post('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
+  const s = await em.one("SELECT id, name FROM job_sources WHERE id=$1 AND kind='extension'", [Number(req.params.id) || 0]);
+  if (!s) throw notFound('Extension source not found.');
+  const key = `sjx_${randomToken(32)}`;
+  await em.query(
+    `INSERT INTO ingest_keys (source_id, key_hash, key_hint, created_by) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (source_id) DO UPDATE SET key_hash=EXCLUDED.key_hash, key_hint=EXCLUDED.key_hint, created_by=EXCLUDED.created_by, created_at=now(), last_used_at=NULL`,
+    [s.id, sha256(key), key.slice(-4), req.admin.id]);
+  await audit(req, 'collector.upload_key', 'job_source', String(s.id), { hint: key.slice(-4) });
+  res.status(201).json({ key, endpoint: `${config.appUrl.replace(/\/$/, '')}/api/ingest/jobs` });
+});
+r.delete('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
+  const row = await em.one('DELETE FROM ingest_keys WHERE source_id=$1 RETURNING source_id', [Number(req.params.id) || 0]);
+  if (!row) throw notFound('This source has no upload key.');
+  await audit(req, 'collector.upload_key_revoke', 'job_source', String(row.source_id));
+  res.json({ ok: true });
+});
+
 // ---------- Care jobs feed (CareJobs.Now) ----------
 /** Last successful fetch, the last run's counts and the open care jobs by type. */
 r.get('/carejobs', async (_req, res) => {
@@ -188,6 +218,9 @@ r.post('/sources/:id/run', async (req, res) => {
     await audit(req, 'collector.carejobs_fetch', 'job_source', String(feed.id));
     background(() => runCareFeed({ trigger: 'manual', deadlineMs: config.onVercel ? 270_000 : null }), 'care jobs fetch');
     return res.json({ ok: true, started: true });
+  }
+  if (await em.one("SELECT 1 FROM job_sources WHERE id=$1 AND kind='extension'", [Number(req.params.id) || 0])) {
+    throw badRequest('This source receives jobs from the browser extension: start a run in the extension.');
   }
   const row = await em.one("UPDATE job_sources SET next_run_at=now(), consecutive_failures=0, updated_at=now() WHERE id=$1 AND enabled RETURNING id, name", [Number(req.params.id) || 0]);
   if (!row) throw notFound('Enabled source not found.');

@@ -22,6 +22,7 @@ import geoRoutes from './routes/geo.js';
 import dishwashingRoutes from './routes/dishwashing.js';
 import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
+import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 
 export function createApp() {
@@ -32,6 +33,9 @@ export function createApp() {
   app.use(securityHeaders());
   // Liveness for the hosting provider: the process is up. Database status is at /api/health.
   app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').type('text/plain').send('ok'));
+
+  // ---------- Upload API for an admin's browser extension (key only: no cookies, so before the session/CSRF checks) ----------
+  app.use('/api/ingest', ingestRoutes, errorHandler);
 
   // ---------- API ----------
   const api = express.Router();

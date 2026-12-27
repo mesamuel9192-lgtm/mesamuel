@@ -718,7 +718,10 @@
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
-        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
+        <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'extension'
+          ? raw(admin.role === 'super_admin' ? html`<button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
+            + raw(html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
+          : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
 
       // Care jobs from the CareJobs.Now feed: fetched by this server once a day, or now with the button.
       const careFeedPanel = cf => {
@@ -874,6 +877,23 @@
       }
       wire({
         '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
+        // Upload key for a browser extension: shown once, here only; a new key replaces the old one.
+        '[data-ukey]': b => openDlg(html`<form novalidate><h2>Upload key: ${b.dataset.name}</h2>
+            <p class="sub">The extension sends jobs with this key. A new key stops the old one working. Only an admin with this page can make one, and it is shown only now.</p>
+            <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Make the key</button></div></form>`,
+          async f => {
+            const k = await api.post(`/api/admin/collector/sources/${b.dataset.ukey}/upload-key`);
+            // This dialog closes when the form is done; the key opens in a new one right after.
+            setTimeout(() => {
+              openDlg(html`<div><h2>Copy the upload key now</h2>
+                <p class="sub">Paste it into the extension (dashboard → SkillJob). It is not shown again; if it is lost, make a new one.</p>
+                <label class="lab" for="uk-key">Upload key</label><input class="field code-ip" id="uk-key" readonly value="${k.key}">
+                <label class="lab" for="uk-end">API endpoint</label><input class="field code-ip" id="uk-end" readonly value="${k.endpoint}">
+                <div class="dlg-actions"><button type="button" class="btn line" id="uk-copy">Copy key</button><button type="button" class="btn main" data-close>Done</button></div></div>`);
+              $('#uk-copy', dlg).onclick = () => { navigator.clipboard?.writeText(k.key); toast('Key copied.'); };
+              $$('[data-close]', dlg).forEach(x => (x.onclick = () => { dlg.close(); route(); }));
+            }, 0);
+          }),
         '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast(b.dataset.feed ? 'Fetching care jobs now. The result shows on the Overview tab.' : 'This source runs first at the next collector run.'); }),
       });
       // "Fetch Care Jobs Now": starts the fetch, then refreshes the panel every 5 seconds until it ends.
@@ -974,7 +994,7 @@
 
   const HEARD_LABEL = { search: 'Search engine', social: 'Social media', friend: 'Friend, family or coworker', job_site: 'Another job site', ad: 'Advertisement', employer: 'An employer or agency', other: 'Other' };
 const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
-  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)' };
+  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', extension: 'Browser extension (uploads)' };
 
   /** Add or edit a collection source. */
   function sourceDlg(d, x) {
