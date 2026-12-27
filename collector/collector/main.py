@@ -215,7 +215,7 @@ def main(argv=None) -> int:
     a = p.parse_args(argv)
     ctx = build(a.env_file)
     if a.command == "sources":
-        for s in ctx.repo.sources(due_only=False):
+        for s in ctx.repo.sources(due_only=False, listing=True):
             print(f"{s['id']:>4}  {s['kind']:<15} {s['name']:<30} next {s['next_run_at']:%Y-%m-%d %H:%M}  failures {s['consecutive_failures']}")
         return 0
     if a.command == "recategorize":

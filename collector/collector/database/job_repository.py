@@ -66,7 +66,7 @@ class JobRepository:
     def set_category(self, job_id, category: str | None, care_category: str) -> None:
         self.db.execute("UPDATE jobs SET category=%s, care_category=%s, updated_at=now() WHERE id=%s", (category, care_category, job_id))
 
-    def sources(self, *, due_only: bool, source_id: int | None = None) -> list[dict]:
+    def sources(self, *, due_only: bool, source_id: int | None = None, listing: bool = False) -> list[dict]:
         where = ["enabled", "kind <> 'xml_feed'"]  # the CareJobs.Now feed is imported by the Node backend (careFeed.js)
         params: list = []
         if source_id:
@@ -74,6 +74,9 @@ class JobRepository:
             params.append(source_id)
         elif due_only:
             where.append("next_run_at <= now()")
+        elif not listing:
+            # "Collect all now" still leaves failing sources alone until their backoff ends.
+            where.append("(consecutive_failures = 0 OR next_run_at <= now())")
         return self.db.execute(f"SELECT * FROM job_sources WHERE {' AND '.join(where)} ORDER BY next_run_at, id", params).fetchall()
 
     def source_done(self, source: dict, *, ok: bool, error: str | None, next_in_hours: float) -> None:

@@ -437,9 +437,11 @@ r.post('/start-run', requireSuperAdmin, async (req, res) => {
     const busy = ((await g.json()).workflow_runs || []).find(x => x.status === 'queued' || x.status === 'in_progress' || x.status === 'pending');
     if (busy) throw conflict('A collection run is already in progress. It will finish within about 15 minutes.');
   }
-  const d = await gh(`/actions/workflows/${workflow}/dispatches`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref }) }).catch(() => null);
+  // "Collect all jobs now": every enabled source, due or not (the workflow's force input). Metered APIs (Jooble,
+  // Bandana) still stop at their daily budgets, and each source keeps its backoff after failures.
+  const d = await gh(`/actions/workflows/${workflow}/dispatches`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref, inputs: { force: true } }) }).catch(() => null);
   if (!d || d.status !== 204) throw badRequest(`GitHub refused to start the run${d ? ` (${d.status})` : ''}. Check that the token can run Actions on this repository.`);
-  await audit(req, 'collector.run_start', 'collector', null, { via: 'github_actions', workflow });
+  await audit(req, 'collector.run_start', 'collector', null, { via: 'github_actions', workflow, allSources: true });
   res.status(202).json({ ok: true });
 });
 

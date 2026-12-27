@@ -686,9 +686,9 @@
       // when the server has a GitHub token, so it is never a button that does nothing.
       const runPanel = d => {
         const sup = admin.role === 'super_admin';
-        const action = sup && d.canStartRun ? '<button type="button" class="btn main sm" id="cr-start">Start collection now</button>' : '';
-        const note = !d.canStartRun && sup ? 'Starting a run from here is not set up yet: add GITHUB_DISPATCH_TOKEN (a GitHub token for this repository with "Actions: Read and write") in Vercel, then redeploy.'
-          : !sup ? 'Only a Super Admin can start a run from here.' : 'A run collects every source that is due, the "Run next" ones first, for up to 15 minutes.';
+        const action = sup && d.canStartRun ? '<button type="button" class="btn main sm" id="cr-start">Collect all jobs now</button>' : '';
+        const note = !d.canStartRun && sup ? 'The "Collect all jobs now" button appears here once GITHUB_DISPATCH_TOKEN (a GitHub token for this repository with "Actions: Read and write") is added in Vercel and the site is redeployed. Until then all jobs are collected every 3 hours.'
+          : !sup ? 'Only a Super Admin can start a run from here.' : 'Collects from every job source now (company job boards, USAJOBS, Jooble, Bandana...), for up to 15 minutes. Jooble and Bandana keep their daily free limits; a source that keeps failing waits for its retry time.';
         return html`<section class="panel" id="cr-panel">${raw(panelHead('clock', 'Collection runs', 'The collector runs on GitHub Actions every 3 hours.', action))}<p class="hint" id="cr-status">${d.canStartRun ? 'Checking the latest run...' : ''}</p><p class="hint">${note}</p></section>`;
       };
       const wireRunPanel = d => {
