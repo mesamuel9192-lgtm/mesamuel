@@ -1751,3 +1751,33 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear.clock .gear-hub .gear-name{font-size:calc(var(--g) * .042)}
 .clk-h line{stroke:#f3e6d3;stroke-width:4.4}.clk-m line{stroke:#f3e6d3;stroke-width:3}
 .clk-h line,.clk-m line{filter:drop-shadow(0 0 1px #000)}
+/* Clock, larger, with a watch movement in the open middle (wheels of different sizes, escape wheel, swinging balance) */
+.hero-photo .gear{--g:min(40vh,24vw)}
+@media(max-width:860px){.hero-photo .gear{--g:min(74vw,42vh)}}
+.clk-open{fill:#15110d;stroke:#B8955A;stroke-width:2}
+.clk-plate-ring{fill:none;stroke:#3a2e20;stroke-width:1;stroke-dasharray:1 2.5}
+.clk-gear path{stroke:#4f3812;stroke-width:.45}
+.clk-gear.brass path{fill:#D4AE66}
+.clk-gear.gold path{fill:#E2BE6E}
+.clk-gear.steel path{fill:#C3CAD4;stroke:#59616e}
+.clk-gear path.clk-pinion{fill:#9aa3ae;stroke:#4c535d}
+.clk-jewel{fill:#B3122E;stroke:#e8c98a;stroke-width:.6}
+.clk-jewel-hi{fill:#ff8fa3;opacity:.8}
+.clk-bridge{fill:#a9b0ba;stroke:#5a616b;stroke-width:.6;filter:drop-shadow(0 1px 1.5px #000c)}
+.clk-screw{fill:#2d4f9a;stroke:#9fb6e8;stroke-width:.5}
+.clk-screw-slot{stroke:#0e1b3a;stroke-width:.9}
+.clk-balance{transform-box:fill-box;transform-origin:center;animation:clk-swing .5s ease-in-out infinite alternate}
+.clk-bal-ring{fill:none;stroke:#D4AE66;stroke-width:2.6}
+.clk-bal-spoke{stroke:#D4AE66;stroke-width:1.6}
+.clk-bal-screw{fill:#E2BE6E;stroke:#4f3812;stroke-width:.4}
+.clk-spring{fill:none;stroke:#cfd6e0;stroke-width:.45;opacity:.9}
+@keyframes clk-swing{from{transform:rotate(-140deg)}to{transform:rotate(140deg)}}
+@media (prefers-reduced-motion:reduce){.clk-balance,.clk-gear{animation:none!important}}
+.gear.clock .gear-hub{width:calc(var(--g) * .3);height:calc(var(--g) * .3)}
+.gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .26)!important}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .1)!important}
+.gear.clock .gear-hub .gear-name{font-size:max(12px,calc(var(--g) * .046));font-weight:600;line-height:1.15}
+/* Poem sits under the larger clock */
+@media(min-width:861px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:calc(clamp(90px,12vh,120px) + min(40vh,24vw) + 22px);transform:none;font-size:clamp(22px,2.05vw,38px)}}
+/* Home: the top bar is frosted glass (blurs the picture behind it) */
+body:has(.hero-path) .top:not(.solid){background:rgb(10 14 12/.32);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid rgb(255 255 255/.12);box-shadow:0 4px 18px rgb(0 0 0/.18)}

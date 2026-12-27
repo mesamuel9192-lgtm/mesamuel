@@ -129,22 +129,49 @@
     const n = list.length, esc = CJB.esc || (x => x);
     // A clock with no numbers: a nude dial with minute marks, the job icons around it where the numbers would be,
     // and hands that show the real time. The logo sits in the black centre.
-    const f = v => v.toFixed(2), NP = 13, RP = 13, m = 2;
+    const f = v => v.toFixed(2);
     const R = 15, at = (a, r) => `${f(Math.cos(a) * r)},${f(Math.sin(a) * r)}`;
     const ticks = Array.from({ length: 60 }, (_, k) => {
       const a = k * Math.PI / 30, r1 = k % 5 ? 91 : 87, c = Math.cos(a), s2 = Math.sin(a);
       return `<line class="${k % 5 ? 'clk-tick' : 'clk-tick big'}" x1="${f(c * r1)}" y1="${f(s2 * r1)}" x2="${f(c * 95)}" y2="${f(s2 * 95)}"/>`;
     }).join('');
-    // Clockwork you can see: the middle of the dial is open, showing a large brass gear (with cut-outs) around the
-    // centre and six small brass and steel gears meshing with it. They turn.
-    const holes = Array.from({ length: 6 }, (_, k) => {
-      const t = k * Math.PI / 3, x = Math.cos(t) * 33.5, y = Math.sin(t) * 33.5;
-      return `<circle class="clk-gear-cut" cx="${f(x)}" cy="${f(y)}" r="3.6"/>`;
+    // Clockwork you can see, laid out like a real watch movement: a centre wheel under the logo, wheels of different
+    // sizes with spokes layered over it, an escape wheel that ticks, a balance wheel that swings back and forth with
+    // its hairspring, ruby jewels on the pivots, a steel bridge and blued screws. Everything is clipped to the opening.
+    const P = (a, r) => `${f(Math.cos(a) * r)},${f(Math.sin(a) * r)}`;
+    const windows = (k, rh, ri, sw) => Array.from({ length: k }, (_, i) => {
+      const a0 = i * 2 * Math.PI / k, a1 = (i + 1) * 2 * Math.PI / k, di = sw / rh, dO = sw / ri;
+      return `M${P(a0 + di, rh)}L${P(a0 + dO, ri)}A${ri} ${ri} 0 0 1 ${P(a1 - dO, ri)}L${P(a1 - di, rh)}A${rh} ${rh} 0 0 0 ${P(a0 + di, rh)}Z`;
     }).join('');
-    const works = `<circle class="clk-open" r="61"/><g class="clk-works"><g class="clk-gear big"><path d="${gearPath(40, 37.5, 42)}"/><circle class="clk-gear-ring" r="29"/>${holes}</g>${[-90, -30, 30, 90, 150, 210].map((a, k) => {
-      const t = a * Math.PI / 180, x = Math.cos(t) * 50, y = Math.sin(t) * 50;
-      return `<g transform="translate(${f(x)} ${f(y)})"><g class="clk-gear small${k % 2 ? ' steel' : ''}"><path d="${gearPath(10, 7.5, 12)}"/><circle r="4.2" class="clk-gear-ring"/><circle r="1.8" class="clk-gear-axle"/></g></g>`;
-    }).join('')}</g>`;
+    const escPath = (n, r, R) => {
+      const st = 2 * Math.PI / n, pts = [];
+      for (let i = 0; i < n; i++) { const a = i * st; [[a, r], [a + st * .5, R], [a + st * .64, R * .95], [a + st * .82, r]].forEach(([t, q]) => pts.push(P(t, q))); }
+      return `M${pts.join('L')}Z`;
+    };
+    const jewel = (x, y, r = 2.2) => `<circle class="clk-jewel" cx="${f(x)}" cy="${f(y)}" r="${r}"/><circle class="clk-jewel-hi" cx="${f(x - r * .3)}" cy="${f(y - r * .3)}" r="${f(r * .35)}"/>`;
+    const screw = (x, y, rot) => `<g transform="translate(${f(x)} ${f(y)}) rotate(${rot})"><circle class="clk-screw" r="3"/><line class="clk-screw-slot" x1="-2.2" x2="2.2"/></g>`;
+    // A wheel: n teeth (tips at R, valleys at R-d), a rim, k spokes, a pinion in the middle and a jewel on the pivot.
+    const wheel = (x, y, n, R, k, cls, spin) => {
+      const d = Math.max(1.6, R * .08), ri = R - d - Math.max(2, R * .1), rh = Math.max(3, R * .2);
+      return `<g transform="translate(${f(x)} ${f(y)})"><g class="clk-gear ${cls}" style="animation:${spin}">
+        <path fill-rule="evenodd" d="${gearPath(n, R - d, R)}${windows(k, rh, ri, Math.max(1.1, R * .05))}"/>
+        <path class="clk-pinion" d="${gearPath(Math.max(7, Math.round(n / 7)), rh * .75, rh * 1.05)}"/></g>${jewel(0, 0, Math.max(1.6, R * .09))}</g>`;
+    };
+    const works = `<defs><clipPath id="clk-clip"><circle r="61"/></clipPath></defs><circle class="clk-open" r="61"/>
+      <g clip-path="url(#clk-clip)"><g class="clk-works">
+        <circle class="clk-plate-ring" r="55"/>
+        ${wheel(0, 0, 64, 44, 4, 'brass', 'gear-spin 240s linear infinite')}
+        ${wheel(-35, -28, 42, 24, 5, 'gold', 'gear-spin 60s linear infinite reverse')}
+        ${wheel(37, -30, 30, 18, 4, 'brass', 'gear-spin 22s linear infinite')}
+        <g transform="translate(36 32)"><g class="clk-gear steel" style="animation:gear-spin 15s steps(15) infinite"><path fill-rule="evenodd" d="${escPath(15, 10.5, 15)}${windows(3, 3, 8.5, 1)}"/></g>${jewel(0, 0, 1.6)}</g>
+        <path class="clk-bridge" d="M60 4 C 48 8, 40 20, 38 30 L 33 36 C 30 40, 36 44, 40 40 L 46 30 C 50 22, 56 16, 61 14 Z"/>
+        ${screw(55, 10, 20)}${jewel(36, 32, 1.8)}
+        <g transform="translate(-34 33)"><g class="clk-balance"><circle class="clk-bal-ring" r="17"/><path class="clk-bal-spoke" d="M-17 0H17M0 -17V17"/>
+          ${[0, 1, 2, 3].map(i => `<circle class="clk-bal-screw" cx="${f(Math.cos(i * Math.PI / 2 + .4) * 17)}" cy="${f(Math.sin(i * Math.PI / 2 + .4) * 17)}" r="1.5"/>`).join('')}
+          <polyline class="clk-spring" points="${Array.from({ length: 90 }, (_, i) => { const t = i * .28, r = 1.6 + t * .55; return P(t, r); }).join(' ')}"/></g>
+          <path class="clk-bridge" d="M-24 24 L -4 -2 C 0 -6, 6 -2, 3 3 L -14 26 Z"/>${screw(-19, 24, 70)}${jewel(0, 0, 2.6)}</g>
+        ${screw(-52, -4, 35)}${screw(8, -54, 120)}${screw(54, -18, 80)}
+      </g></g>`;
     const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
     const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
     box.classList.add('clock');
