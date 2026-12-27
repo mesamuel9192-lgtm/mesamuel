@@ -1789,3 +1789,7 @@ body:has(.hero-path) .top:not(.solid){background:rgb(10 14 12/.32);-webkit-backd
 .clk-h line,.clk-m line{stroke:#D0182F}
 .clk-works{transition:opacity .25s ease}
 .gear.clock.named .clk-works{opacity:0}
+/* Pointing at an icon: the black centre grows into the open middle and the name is large */
+.gear.clock.named .gear-hub{width:calc(var(--g) * .54);height:calc(var(--g) * .54);transition:none}
+.gear.clock.named .gear-hub .gear-name{font-size:max(16px,calc(var(--g) * .075));line-height:1.12}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .13)!important}
