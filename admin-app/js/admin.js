@@ -68,6 +68,32 @@
     floor(); map.on('resize', floor);
   }
   const inUsEurope = p => L.latLngBounds(US_EUROPE_LIMIT).contains([p.lat, p.lng]);
+  /** A plain map under the markers instead of street tiles: light sea, white land, country borders and thin US state
+   *  lines (Natural Earth 1:50m outlines, public domain, kept in data/map-us-europe.json). No streets and no place
+   *  names, and nothing is asked from another map service. The outlines are downloaded once per visit. */
+  let mapShapes = null;
+  const loadShapes = () => (mapShapes ||= fetch('data/map-us-europe.json?v=1').then(r => {
+    if (!r.ok) throw new Error('map outlines ' + r.status);
+    return r.json();
+  }).catch(e => { mapShapes = null; throw e; }));
+  function simpleBase(map) {
+    map.getContainer().classList.add('simple-map');
+    map.setMaxZoom(9);                                   // the outlines are country and state level
+    map.attributionControl.addAttribution('Map outlines: Natural Earth');
+    map.createPane('land').style.zIndex = 200;          // under the markers
+    loadShapes().then(geo => {
+      L.geoJSON(geo, {
+        pane: 'land', interactive: false,
+        style: f => f.properties.k === 's'
+          ? { color: '#C5CCD8', weight: 0.8, fill: false }
+          : { color: '#97A3B6', weight: 1, fillColor: '#FCFCFA', fillOpacity: 1 },
+      }).addTo(map);
+    }).catch(() => {
+      const note = document.createElement('div');
+      note.className = 'map-hint'; note.textContent = 'The map outlines could not be loaded. The markers are still correct.';
+      map.getContainer().appendChild(note);
+    });
+  }
   function wheelZoom(map) {
     const box = map.getContainer();
     const hint = document.createElement('div');
@@ -665,7 +691,7 @@
       // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
       const map = L.map('loc-map', { scrollWheelZoom: false, zoomSnap: 0.1 }).setView([42, -45], 3);
       wheelZoom(map);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, noWrap: true, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+      simpleBase(map);
       const bounds = [];
       // People in the same city share a point: fan them out a little so each can be clicked.
       const seen = new Map();
@@ -1158,7 +1184,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       if (asMap) {
         const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.1 }).setView([42, -45], 3);
         wheelZoom(map);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, noWrap: true, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        simpleBase(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
         for (const j of mp.points) {

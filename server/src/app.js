@@ -177,6 +177,8 @@ export function createAdminApp() {
   const keepVersioned = (res, file) => { if (res.req?.query?.v && /\.(css|js|svg|png)$/.test(file)) res.set('Cache-Control', 'private, max-age=31536000, immutable'); };
   app.get('/js/api.js', (req, res) => { keepVersioned(res, 'api.js'); res.sendFile(path.join(SITE_DIR, 'js', 'api.js')); });
   app.get('/styles.css', (req, res) => { keepVersioned(res, 'styles.css'); res.sendFile(path.join(SITE_DIR, 'styles.css')); });
+  // The shared stylesheet's self-hosted fonts (on Vercel its network serves them).
+  app.use('/fonts', express.static(path.join(SITE_DIR, 'fonts'), { maxAge: '365d', immutable: true }));
   // Map library for Admin → Location map (same copy as the public site).
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
   app.use(express.static(ADMIN_APP_DIR, { extensions: ['html'], maxAge: 0, setHeaders: keepVersioned }));
