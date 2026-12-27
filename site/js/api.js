@@ -828,7 +828,18 @@
   const webPoint = x => ({ id: x.id, lat: x.mapPoint.lat, lng: x.mapPoint.lng, kind: 'web', title: x.title, w: x });
   const webPopup = w => `<div class="pop"><b>${esc(w.title)}</b><br>${esc(w.company || '')}<br>${esc(webPay(w.pay))}${w.distanceMiles != null ? ` · about ${esc(miles(w.distanceMiles))}` : ''}<br><a href="${esc(w.detailUrl || w.url)}">View</a> · <a href="${esc(w.url)}" target="_blank" rel="noopener nofollow">Apply on the company site</a> · ${esc(w.source || '')}</div>`;
 
-  window.CJB = { memberGate,
+  // Invite friends: a friend's link (/register?ref=CODE) is remembered on this browser for 30 days, so the code still
+  // reaches sign-up after the visitor looks around first. The server decides whether it counts.
+  const REF_KEY = 'sj_ref', REF_DAYS = 30;
+  try {
+    const ref = new URLSearchParams(location.search).get('ref');
+    if (ref && /^[A-Za-z0-9]{8}$/.test(ref)) localStorage.setItem(REF_KEY, JSON.stringify({ code: ref.toUpperCase(), at: Date.now() }));
+  } catch { /* storage switched off */ }
+  function refCode() {
+    try { const v = JSON.parse(localStorage.getItem(REF_KEY) || 'null'); return v && Date.now() - v.at < REF_DAYS * 864e5 ? v.code : null; } catch { return null; }
+  }
+
+  window.CJB = { memberGate, refCode,
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,

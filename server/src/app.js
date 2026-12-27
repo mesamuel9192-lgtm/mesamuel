@@ -12,6 +12,7 @@ import { loadUser, loadAdmin, csrf, requireApprovedNetwork } from './middleware/
 import { apiLimiter } from './middleware/limits.js';
 import authRoutes from './routes/auth.js';
 import caregiverRoutes from './routes/caregivers.js';
+import referralRoutes from './routes/referrals.js';
 import employerRoutes from './routes/employers.js';
 import jobRoutes from './routes/jobs.js';
 import applicationRoutes from './routes/applications.js';
@@ -51,6 +52,7 @@ export function createApp() {
   api.use('/auth', authRoutes);
   api.use('/files', fileRoutes);
   api.use(caregiverRoutes);
+  api.use(referralRoutes);
   api.use(employerRoutes);
   api.use(jobRoutes);
   api.use(dishwashingRoutes);

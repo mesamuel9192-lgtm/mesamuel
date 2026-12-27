@@ -27,6 +27,7 @@
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     post: '<path d="M12 5v14M5 12h14"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+    refer: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
     subscription: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
   };
   const navIcon = k => `<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.recommended}</svg>`;
@@ -35,7 +36,7 @@
     caregiver: [
       ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
       ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
-      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['settings', 'Account settings'],
+      ['interviews', 'Interviews'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['refer', 'Invite friends'], ['settings', 'Account settings'],
     ],
     employer: [
       ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
@@ -428,6 +429,68 @@
     <div class="ractions">${raw(extra)}</div></article>`;
 
   const CG = {
+    /** Invite friends: the member's own link, share buttons, email invitations and real counts from the database. */
+    async refer() {
+      const d = await api.get('/api/caregiver/referrals');
+      const enc = encodeURIComponent;
+      const msg = `Hey! I found a great job platform where you can discover job opportunities, connect with employers, and find jobs near you. Join using my referral link: ${d.link}`;
+      const share = [
+        ['WhatsApp', `https://wa.me/?text=${enc(msg)}`, 'wa'], ['Text message', `sms:?&body=${enc(msg)}`, 'sms'],
+        ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${enc(d.link)}`, 'fb'], ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${enc(d.link)}`, 'li'],
+        ['Your email app', `mailto:?subject=${enc('Join me on SkiledJob')}&body=${enc(msg)}`, 'mail'],
+      ];
+      const QUAL = { registered: 'creates a job seeker account with your link', profile_completed: 'creates a job seeker account with your link and completes their profile (skills, weekly availability and ZIP code)', applied: 'creates a job seeker account with your link and applies to a job on SkiledJob' };
+      const P = d.program, s = d.stats;
+      const STATUS_TXT = { registered: 'Registered', profile_completed: 'Profile completed', qualified: 'Qualified referral', rejected: 'Not counted' };
+      const ACTIVITY = { registered: 'Created an account', profile_completed: 'Completed their profile', applied: 'Applied to a job' };
+      const steps = r => html`<ol class="ref-steps" aria-label="Progress: ${STATUS_TXT[r.status]}">${[['Registered', true], ['Profile', r.profileCompleted], ['Applied', r.applied], ['Qualified', r.qualified]]
+        .map(([l, on]) => raw(html`<li class="${on ? 'on' : ''}">${l}</li>`))}</ol>`;
+      const REWARD = { pending: 'Waiting for review', approved: 'Approved', rejected: 'Declined', expired: 'Expired' };
+      const programBox = P.enabled ? html`<div class="card ref-program"><h3>Rewards</h3>
+          <p><b>${P.rewardAmount.toLocaleString('en-US')} ${P.rewardType}</b> for each friend who ${QUAL[P.qualifyOn]}.${P.rewardNote ? ` ${P.rewardNote}` : ''}</p>
+          <p class="hint">Our team checks every reward before it is approved. Up to ${P.maxRewardsPerUser} rewards per member${P.endsAt ? ` · for friends who join by ${date(P.endsAt)}` : ''}${P.rewardExpiresDays ? ` · rewards expire after ${P.rewardExpiresDays} days` : ''}. A click on your link alone doesn't count.${P.active ? '' : ' This campaign is not running right now.'}</p></div>`
+        : html`<p class="note">Invite friends to help them find work near them. You'll see here who joined with your link and how far they've got.</p>`;
+      main.innerHTML = h2('Invite friends') + html`<p class="lede-s">Share your personal link. When a friend creates a job seeker account with it, they appear below.</p>
+        ${raw(programBox)}
+        <div class="card ref-link"><h3>Your referral link</h3>
+          <div class="ref-copy"><input class="field" id="ref-url" value="${d.link}" readonly aria-label="Your referral link"><button type="button" class="btn main" data-copy="link">Copy link</button></div>
+          <p class="hint">Your code: <b>${d.code}</b></p>
+          <div class="ref-share">${share.map(([l, u, k]) => raw(html`<a class="btn line sm ref-${k}" href="${u}" ${k === 'sms' || k === 'mail' ? '' : raw('target="_blank" rel="noopener"')}>${l}</a>`))}
+            <button type="button" class="btn line sm" data-copy="msg">Copy invitation message</button>${navigator.share ? raw('<button type="button" class="btn line sm" data-native>More…</button>') : ''}</div>
+        </div>
+        <form class="card form-card" id="ref-inv" novalidate><h3>Invite by email</h3>
+          <div class="ref-copy">${raw(field('email', "Friend's email", input('email', '', 'type="email" autocomplete="off" maxlength="200" placeholder="friend@example.com"')))}<button class="btn main">Send invitation</button></div>
+          <p class="hint">We send one email from SkiledJob with your first name and link. Up to ${d.invitesPerDay} a day. If your friend already has an account, we don't email them.</p>
+        </form>
+        <div class="stats">
+          <div class="stat"><b>${s.invited}</b><span>Friends invited by email</span></div>
+          <div class="stat"><b>${s.registered}</b><span>Signed up with your link</span></div>
+          <div class="stat"><b>${s.profileCompleted}</b><span>Completed their profile</span></div>
+          <div class="stat"><b>${s.applications}</b><span>Job applications by friends</span></div>
+          <div class="stat"><b>${s.qualified}</b><span>Qualified referrals</span></div>
+          ${P.enabled || d.rewards.length ? raw(html`<div class="stat"><b>${s.points.approved.toLocaleString('en-US')}</b><span>Points approved${s.points.pending ? ` · ${s.points.pending.toLocaleString('en-US')} waiting` : ''}</span></div>`) : ''}
+        </div>
+        <h3 class="list-head">Friends who joined</h3>` +
+        (d.referrals.length ? html`<div class="table-wrap"><table class="table ref-table"><thead><tr><th scope="col">Friend</th><th scope="col">Invited</th><th scope="col">Signed up</th><th scope="col">Status</th><th scope="col">Progress</th><th scope="col">Latest activity</th></tr></thead><tbody>
+          ${d.referrals.map(r => raw(html`<tr><td>${r.name}</td><td>${r.invitedAt ? date(r.invitedAt) : '—'}</td><td>${date(r.registeredAt)}</td><td><span class="badge ${r.status === 'qualified' ? 'ok' : ''}">${STATUS_TXT[r.status]}</span></td><td>${raw(steps(r))}</td><td>${ACTIVITY[r.latestActivity] || ''} · ${ago(r.latestAt)}</td></tr>`))}</tbody></table></div>`
+          : empty('No friends have joined with your link yet. Share it above.')) +
+        (d.invites.length ? html`<h3 class="list-head">Email invitations</h3><div class="table-wrap"><table class="table"><thead><tr><th scope="col">Sent to</th><th scope="col">Date</th><th scope="col">Status</th></tr></thead><tbody>
+          ${d.invites.map(i => raw(html`<tr><td>${i.email}</td><td>${date(i.sentAt)}</td><td><span class="badge ${i.status === 'registered' ? 'ok' : ''}">${i.status === 'registered' ? 'Registered' : 'Invitation sent'}</span></td></tr>`))}</tbody></table></div>` : '') +
+        (d.rewards.length ? html`<h3 class="list-head">Rewards</h3><div class="table-wrap"><table class="table"><thead><tr><th scope="col">For</th><th scope="col">Reward</th><th scope="col">Status</th><th scope="col">Date</th></tr></thead><tbody>
+          ${d.rewards.map(w => raw(html`<tr><td>${w.friend}</td><td>${w.amount.toLocaleString('en-US')} ${w.type}</td><td><span class="badge ${w.status === 'approved' ? 'ok' : ''}">${REWARD[w.status]}</span>${w.note ? raw(html`<br><small>${w.note}</small>`) : ''}</td><td>${date(w.decidedAt || w.createdAt)}${w.status === 'approved' && w.expiresAt ? ` · expires ${date(w.expiresAt)}` : ''}</td></tr>`))}</tbody></table></div>` : '');
+      const copy = async (text, done) => {
+        try { await navigator.clipboard.writeText(text); toast(done); } catch { const el = $('#ref-url'); el.select(); toast('Press Ctrl+C (or Cmd+C) to copy.'); }
+      };
+      wire(main, {
+        '[data-copy]': b => copy(b.dataset.copy === 'msg' ? msg : d.link, b.dataset.copy === 'msg' ? 'Invitation message copied.' : 'Link copied.'),
+        '[data-native]': () => navigator.share({ title: 'Join me on SkiledJob', text: msg, url: d.link }).catch(() => {}),
+      });
+      CJB.onSubmit($('#ref-inv'), async f => {
+        await api.post('/api/caregiver/referrals/invite', { email: f.elements.email.value.trim() });
+        toast('Invitation sent.');
+        CG.refer();
+      });
+    },
     /** Find jobs: every open job near the job seeker (posted here or found on other job sites), on a map. */
     async home(q) {
       const look = getLook(); applyLook();

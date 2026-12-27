@@ -11,6 +11,7 @@ import { caregiverCard, CAREGIVER_CARD_SQL, attachRatings } from '../services/pr
 import { searchCaregivers } from '../services/jobs.js';
 import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
+import { profileSaved } from '../services/referrals.js';
 import { zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
@@ -138,6 +139,7 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
     }
   });
   await audit(req, 'caregiver.profile_updated', 'account', req.user.id);
+  await profileSaved(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   res.json({ profile: await ownProfile(req.user.id) });
 });
 

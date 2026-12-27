@@ -27,7 +27,7 @@
 
   const SECTIONS = [
     ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', ['analytics.view', 'fraud.review', 'users.manage']],
-    ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'],
+    ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'], ['referrals', 'Referrals', 'referrals.manage'],
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
@@ -262,6 +262,7 @@
     fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
     verifications: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+    referrals: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
     collector: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
     audit: '<path d="M8 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6"/><path d="M8 4a2 2 0 0 0-2 2v3h4M12 9h5M12 13h5"/>',
@@ -1209,6 +1210,106 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); refreshTasks(); });
           reasonDlg(s === 'resolved' ? 'Resolve report' : 'Dismiss report', 'What was done (optional)', async note => { await api.post(`/api/admin/reports/${id}`, { status: s, resolutionNote: note || undefined }); route(); refreshTasks(); }, false);
         },
+      });
+    },
+
+    // ---------- Referrals (Invite friends): permission referrals.manage; the program settings: Super Admin ----------
+    async referrals(q) {
+      const tab = ['overview', 'list', 'rewards', 'program'].includes(q.get('tab')) ? q.get('tab') : 'overview';
+      const tabs = [['overview', 'Overview'], ['list', 'Referrals'], ['rewards', 'Rewards'], ...(admin.role === 'super_admin' ? [['program', 'Program settings']] : [])];
+      const head = h2('Referrals', html`<a class="btn line sm" href="/api/admin/referrals/export.csv?kind=referrals">Export referrals (CSV)</a> <a class="btn line sm" href="/api/admin/referrals/export.csv?kind=rewards">Export rewards (CSV)</a>`) +
+        html`<div class="seg" role="group" aria-label="Referrals">${tabs.map(([v, l]) => raw(html`<a class="${v === tab ? 'on' : ''}" href="#referrals?tab=${v}">${l}</a>`))}</div>`;
+      const who = (f, l, e) => html`${`${f} ${l}`}<br><small class="muted">${e}</small>`;
+      const FLAG = { same_network: 'Same network as the referrer', many_in_a_day: 'Many sign-ups in one day' };
+      const QUAL = { registered: 'Creates a job seeker account', profile_completed: 'Completes their profile (skills, availability, ZIP)', applied: 'Applies to a job on SkiledJob' };
+      const ov = await api.get('/api/admin/referrals/overview');
+      const P = ov.program;
+
+      if (tab === 'overview') {
+        const t = ov.totals, rw = Object.fromEntries(ov.rewards.map(x => [x.status, x]));
+        const max = Math.max(1, ...ov.last30Days.map(d => d.registered));
+        main.innerHTML = head + html`<p class="muted">Program: <b>${P.enabled ? 'Rewards on' : 'Rewards off (tracking only)'}</b> · qualifies when the friend: ${QUAL[P.qualifyOn]}${P.enabled ? ` · ${P.rewardAmount} ${P.rewardType}, approved by a person` : ''}</p>
+          <div class="stats">${[['Members with a code', t.codes], ['Email invitations', t.invites], ['Sign-ups from referrals', t.registered], ['Profiles completed', t.profile_completed], ['Friends who applied', t.applied],
+            ['Applications by friends', t.applications], ['Qualified referrals', t.qualified], ['Flagged for review', t.flagged], ['Rewards waiting', rw.pending?.n || 0], ['Points approved', rw.approved?.points || 0]]
+            .map(([l, v]) => raw(html`<div class="stat"><b>${Number(v).toLocaleString('en-US')}</b><span>${l}</span></div>`))}</div>
+          <h3>Sign-ups from referrals, last 30 days</h3>
+          <div class="ref-bars" role="img" aria-label="Sign-ups per day">${ov.last30Days.map(d => raw(html`<span title="${d.day}: ${d.registered}" style="height:${Math.round((d.registered / max) * 100)}%"></span>`))}</div>
+          <h3>Top referrers</h3>` + table(['Member', 'Sign-ups', 'Qualified'], ov.topReferrers.map(x => html`<tr><td>${raw(who(x.first_name, x.last_name, x.email))}</td><td>${x.referrals}</td><td>${x.qualified}</td></tr>`));
+        return;
+      }
+
+      if (tab === 'list') {
+        const p = new URLSearchParams({ q: q.get('q') || '', filter: q.get('filter') || '' });
+        const { results } = await api.get(`/api/admin/referrals?${p}`);
+        main.innerHTML = head + html`<form class="filters-row" id="rf"><label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Code, name or email"></label>
+          <label>Show <select class="field" name="filter">${[['', 'All'], ['flagged', 'Flagged'], ['qualified', 'Qualified'], ['rejected', 'Rejected']].map(([v, l]) => raw(html`<option value="${v}" ${q.get('filter') === v ? raw('selected') : ''}>${l}</option>`))}</select></label><button class="btn main sm">Search</button></form>` +
+          table(['Referrer', 'Friend', 'Code', 'Signed up', 'Progress', 'Review', 'Reward', ''], results.map(x => html`<tr data-row="${x.id}"><td>${raw(who(x.referrer_first, x.referrer_last, x.referrer_email))}${x.referrer_status !== 'active' ? raw(html`<br>${raw(badge('withdrawn', x.referrer_status))}`) : ''}</td>
+            <td>${raw(who(x.referred_first, x.referred_last, x.referred_email))}${x.referred_status !== 'active' ? raw(html`<br>${raw(badge('withdrawn', x.referred_status))}`) : ''}</td><td><code>${x.code}</code></td><td>${dateTime(x.registered_at)}${x.invited_at ? raw(html`<br><small class="muted">Invited ${date(x.invited_at)}</small>`) : ''}</td>
+            <td class="small">${x.profile_completed_at ? 'Profile ✓' : 'Profile –'} · ${x.applications} applications${x.qualified_at ? raw(html`<br><b>Qualified ${date(x.qualified_at)}</b>`) : ''}</td>
+            <td>${raw(badge(x.review_status === 'flagged' ? 'under_review' : x.review_status === 'rejected' ? 'rejected' : 'accepted', x.review_status))}${x.flags.length ? raw(html`<br><small>${x.flags.map(f => FLAG[f] || f).join(', ')}</small>`) : ''}${x.review_note ? raw(html`<br><small class="muted">${x.review_note}</small>`) : ''}</td>
+            <td>${x.reward_status ? `${x.reward_amount} · ${x.reward_status}` : '—'}</td>
+            <td class="ractions">${x.review_status === 'flagged' ? raw(html`<button type="button" class="btn line sm" data-rev="${x.id}:clear">Clear</button>`) : ''}${x.review_status !== 'rejected' ? raw(html`<button type="button" class="btn line sm" data-rev="${x.id}:reject">Reject</button>`) : ''}</td></tr>`));
+        $('#rf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'list' }); for (const [k, v] of new FormData(e.target)) if (v.trim()) n.set(k, v.trim()); go('referrals', n); });
+        wire({
+          '[data-rev]': b => {
+            const [id, action] = b.dataset.rev.split(':');
+            reasonDlg(action === 'clear' ? 'Clear the warning' : 'Reject this referral', action === 'clear' ? 'Why it is fine (optional, kept in the audit log)' : 'Reason (kept in the audit log)',
+              async note => { await api.post(`/api/admin/referrals/${id}/review`, { action, note: note || undefined }); toast(action === 'clear' ? 'Warning cleared.' : 'Referral rejected.'); route(); },
+              action === 'reject', action === 'reject' ? 'The referral will not count, and a reward waiting for review is declined with it.' : 'A shared network or many sign-ups alone do not prove fraud. Clear it when you have checked.');
+          },
+        });
+        return;
+      }
+
+      if (tab === 'rewards') {
+        const st = ['pending', 'approved', 'rejected', 'expired'].includes(q.get('status')) ? q.get('status') : 'pending';
+        const { results } = await api.get(`/api/admin/referrals/rewards?status=${st}`);
+        main.innerHTML = head + html`<div class="seg" role="group" aria-label="Reward status">${[['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Declined'], ['expired', 'Expired']].map(([v, l]) => raw(html`<a class="${v === st ? 'on' : ''}" href="#referrals?tab=rewards&status=${v}">${l}</a>`))}</div>` +
+          table(['Member', 'For friend', 'Reward', 'Created', 'Checks', 'History', ''], results.map(w => html`<tr><td>${raw(who(w.referrer_first, w.referrer_last, w.referrer_email))}</td><td>${raw(who(w.referred_first, w.referred_last, w.referred_email))}</td>
+            <td><b>${w.amount} ${w.reward_type}</b>${w.campaign ? raw(html`<br><small>${w.campaign}</small>`) : ''}</td><td>${dateTime(w.created_at)}${w.expires_at ? raw(html`<br><small class="muted">Expires ${date(w.expires_at)}</small>`) : ''}</td>
+            <td class="small">${w.review_status === 'flagged' ? raw(html`<b>Warning:</b> ${w.flags.map(f => FLAG[f] || f).join(', ')}`) : w.review_status === 'cleared' ? 'Warning cleared' : 'No warnings'}${w.referrer_status !== 'active' ? raw(html`<br>Member is ${w.referrer_status}`) : ''}${w.referred_status !== 'active' ? raw(html`<br>Friend is ${w.referred_status}`) : ''}</td>
+            <td class="small">${(w.history || []).map(h => `${h.action} (${h.actorType}) ${date(h.at)}${h.note ? `: ${h.note}` : ''}`).join(' · ')}</td>
+            <td class="ractions">${w.status === 'pending' ? raw(html`<button type="button" class="btn main sm" data-rw="${w.id}:approve">Approve</button><button type="button" class="btn line sm" data-rw="${w.id}:reject">Decline</button>`) : ''}</td></tr>`));
+        wire({
+          '[data-rw]': b => {
+            const [id, action] = b.dataset.rw.split(':');
+            reasonDlg(action === 'approve' ? 'Approve this reward' : 'Decline this reward', action === 'approve' ? 'Note (optional, kept in the audit log)' : 'Reason (the member sees it)',
+              async note => { await api.post(`/api/admin/referrals/rewards/${id}`, { action, note: note || undefined }); toast(action === 'approve' ? 'Reward approved. The member has been told.' : 'Reward declined. The member has been told.'); route(); },
+              action === 'reject');
+          },
+        });
+        return;
+      }
+
+      // Program settings (Super Admin; the server checks this too)
+      const num = (n, l, v, hint = '', attrs = '') => html`<div class="fieldwrap"><label class="lab" for="p-${n}">${l}</label><input class="field" id="p-${n}" name="${n}" type="number" value="${v}" ${raw(attrs)}>${hint ? raw(html`<p class="hint">${hint}</p>`) : ''}</div>`;
+      main.innerHTML = head + html`<form class="card form-card" id="rp" novalidate><h3>Rewards program</h3>
+        <p class="hint">Sign-ups are tracked whether rewards are on or not. A reward is only created when a referral qualifies, and it always waits for a person to approve it.</p>
+        <label class="check"><input type="checkbox" name="enabled" ${P.enabled ? raw('checked') : ''}> Rewards on</label>
+        <div class="grid3">
+          <div class="fieldwrap"><label class="lab" for="p-qualifyOn">A referral qualifies when the friend</label><select class="field" id="p-qualifyOn" name="qualifyOn">${Object.entries(QUAL).map(([v, l]) => raw(html`<option value="${v}" ${P.qualifyOn === v ? raw('selected') : ''}>${l}</option>`))}</select></div>
+          <div class="fieldwrap"><label class="lab" for="p-rewardType">Reward type</label><select class="field" id="p-rewardType" name="rewardType"><option value="points" selected>Points</option></select><p class="hint">Premium days and visibility boosts need those features first.</p></div>
+          ${raw(num('rewardAmount', 'Points per qualified referral', P.rewardAmount, '', 'min="1" max="100000"'))}
+          ${raw(num('maxRewardsPerUser', 'Most rewards per member', P.maxRewardsPerUser, '', 'min="1"'))}
+          ${raw(num('rewardExpiresDays', 'Rewards expire after (days)', P.rewardExpiresDays, '0 = never', 'min="0" max="3650"'))}
+          <div class="fieldwrap"><label class="lab" for="p-campaign">Campaign name</label><input class="field" id="p-campaign" name="campaign" maxlength="80" value="${P.campaign || ''}"></div>
+          <div class="fieldwrap"><label class="lab" for="p-startsAt">Starts (friends who join from)</label><input class="field" id="p-startsAt" name="startsAt" type="date" value="${P.startsAt || ''}"></div>
+          <div class="fieldwrap"><label class="lab" for="p-endsAt">Ends (friends who join until)</label><input class="field" id="p-endsAt" name="endsAt" type="date" value="${P.endsAt || ''}"></div>
+        </div>
+        <div class="fieldwrap"><label class="lab" for="p-rewardNote">What the reward means (members see this)</label><input class="field" id="p-rewardNote" name="rewardNote" maxlength="300" value="${P.rewardNote || ''}" placeholder="e.g. Points are a thank-you for growing SkiledJob."></div>
+        <h3>Fraud prevention</h3>
+        <div class="grid3">${raw(num('invitesPerDay', 'Email invitations per member per day', P.invitesPerDay, '', 'min="1" max="100"'))}${raw(num('maxReferralsPerDay', 'Flag a member with more sign-ups a day than', P.maxReferralsPerDay, '', 'min="1"'))}
+          <div class="fieldwrap"><label class="check"><input type="checkbox" name="flagSameNetwork" ${P.flagSameNetwork ? raw('checked') : ''}> Flag sign-ups from the referrer's own network</label><p class="hint">Flagged referrals wait for a person. They are never rejected automatically.</p></div></div>
+        <button class="btn main">Save program</button></form>`;
+      CJB.onSubmit($('#rp'), async f => {
+        const e = f.elements, n = k => Number(e[k].value);
+        await api.put('/api/admin/referrals/program', {
+          enabled: e.enabled.checked, qualifyOn: e.qualifyOn.value, rewardType: e.rewardType.value, rewardAmount: n('rewardAmount'), maxRewardsPerUser: n('maxRewardsPerUser'),
+          rewardExpiresDays: n('rewardExpiresDays'), campaign: e.campaign.value.trim() || undefined, startsAt: e.startsAt.value || null, endsAt: e.endsAt.value || null,
+          rewardNote: e.rewardNote.value.trim() || undefined, invitesPerDay: n('invitesPerDay'), maxReferralsPerDay: n('maxReferralsPerDay'), flagSameNetwork: e.flagSameNetwork.checked,
+        });
+        toast('Program saved.');
+        route();
       });
     },
 

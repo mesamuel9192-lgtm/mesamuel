@@ -6,6 +6,7 @@ import { parse, notFound, badRequest, conflict, zText } from '../lib/http.js';
 import { requireRole, requireVerified } from '../middleware/auth.js';
 import { notifySafe } from '../services/notify.js';
 import { audit } from '../services/audit.js';
+import { applied as referralApplied } from '../services/referrals.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
 import { caregiverForMatching, getJobRow, caregiverRowsByIds, memberNames } from '../services/jobs.js';
 import { jobCard, caregiverCard, displayName } from '../services/present.js';
@@ -53,6 +54,7 @@ r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
   if (job.application_type !== 'internal') throw badRequest("This is an external listing. Apply on the employer's own site with the Apply button.");
   const app = await em.tx(c => createApplication(c, { job, caregiverId: req.user.id, coverNote, actorId: req.user.id }));
   await audit(req, 'application.create', 'application', app.id, { jobId: job.id });
+  await referralApplied(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   await notifySafe('employer', job.employer_id, {
     tpl: 'application.new',
     vars: { jobTitle: job.title, applicantName: displayName(req.user.first_name, req.user.last_name), match: app.match_score != null ? ` (${app.match_score}% match)` : '' },

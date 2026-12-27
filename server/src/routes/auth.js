@@ -20,6 +20,7 @@ import {
   checkSignupCode, resendSignupCode, signupComplete,
 } from '../services/signup.js';
 import { emit } from '../services/sync.js';
+import { attachReferral } from '../services/referrals.js';
 import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
@@ -72,6 +73,8 @@ const registerSchema = z.object({
   // How the person heard about SkiledJob. Free text is kept only for "other".
   heardFrom: z.enum(HEARD_FROM, { message: 'Tell us how you heard about SkiledJob.' }),
   heardFromOther: zText(100).optional(),
+  // A friend's referral code (Invite friends). Checked on the server when the account is created; a bad one is ignored.
+  ref: z.string().max(20).optional().catch(undefined),
   onboarding: z.object({
     careType: z.enum(CARE_CATEGORIES).optional(),
     // The kinds of jobs a job seeker is looking for, or an employer plans to post (at least one is required).
@@ -160,6 +163,8 @@ r.post('/register/verify', authLimiter, async (req, res) => {
   const user = await fullUser(b.role, id);
   req.user = user;
   await audit(req, 'user.register', 'account', id, { role: b.role });
+  // Invite friends: only a job seeker account counts, only once, and never with your own code.
+  if (b.role === 'caregiver' && b.ref) await attachReferral({ referredId: id, code: b.ref, email: b.email, ip }).catch(e => console.error('referral not recorded', e.message));
   if (p.phone_ok) await emit(userDb(b.role), 'account_verified', { accountId: id });
   res.clearCookie(SIGNUP_COOKIE, { path: signupCookieOpts.path });
   const csrf = await createSession(req, res, user);

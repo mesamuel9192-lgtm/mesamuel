@@ -8,6 +8,7 @@ import { createLocation } from '../services/geo.js';
 import { caregiverCard, jobCard, displayName } from '../services/present.js';
 import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
+import { applied as referralApplied } from '../services/referrals.js';
 import { notifySafe } from '../services/notify.js';
 import { currentPlan, invitationQuota } from '../services/plans.js';
 import { getSetting } from '../services/settings.js';
@@ -227,6 +228,7 @@ r.post('/caregiver/invitations/:id/respond', caregiverOnly, async (req, res) => 
     await c.query('UPDATE invitations SET status=$2, responded_at=now() WHERE id=$1', [inv.id, b.action === 'accept' ? 'accepted' : 'declined']);
   });
   await audit(req, `invitation.${b.action}`, 'invitation', inv.id);
+  if (applicationId) await referralApplied(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   await notifySafe('employer', inv.employer_id, {
     tpl: b.action === 'accept' ? 'invitation.accepted' : 'invitation.declined',
     vars: { candidateName: displayName(req.user.first_name, req.user.last_name), jobTitle: inv.title },

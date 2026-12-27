@@ -33,6 +33,7 @@ import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
 import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
+import referralAdminRoutes from './adminReferrals.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
 import { checkJobCategories } from '../services/jobTypes.js';
 import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders, render } from '../services/templates.js';
@@ -554,6 +555,7 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
 
 // ================= Job collection (aggregated jobs) =================
 r.use('/collector', collectorRoutes);
+r.use('/referrals', referralAdminRoutes);
 
 // ================= Reports (Admin project) =================
 // ================= Site traffic =================

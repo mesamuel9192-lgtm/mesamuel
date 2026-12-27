@@ -2018,3 +2018,17 @@ body:not(.acct) .btn.main{background:var(--accent);color:var(--on-accent)}
 body:not(.acct) .btn.main:hover{background:var(--accent-dark);color:var(--on-accent)}
 body:not(.acct) .btn.line{border-color:var(--green);color:var(--green)}
 body:not(.acct) .btn.line:hover{background:var(--green);color:#fff}
+
+/* ---------- Invite friends (job seeker dashboard) ---------- */
+.ref-link,.ref-program,#ref-inv{margin:0 0 18px}
+.ref-copy{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;width:100%}
+.ref-copy .field,.ref-copy .fieldwrap{flex:1 1 260px;width:auto;min-width:0;margin:0}
+.ref-copy .fieldwrap .field{width:100%}
+.dash-main .note+.ref-link,.dash-main .ref-program{margin-top:14px}
+.ref-copy #ref-url{font-weight:600}
+.ref-share{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ref-program{border-left:4px solid var(--accent)}
+.ref-steps{display:flex;gap:4px;list-style:none;margin:0;padding:0}
+.ref-steps li{font-size:12px;padding:3px 8px;border-radius:999px;background:#eee8dc;color:var(--soft);white-space:nowrap}
+.ref-steps li.on{background:var(--accent-soft);color:var(--green-dark);font-weight:700}
+@media (max-width:700px){.ref-table th:nth-child(2),.ref-table td:nth-child(2),.ref-table th:nth-child(6),.ref-table td:nth-child(6){display:none}.ref-copy .btn{width:100%}}

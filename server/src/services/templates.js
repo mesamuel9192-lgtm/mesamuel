@@ -31,6 +31,12 @@ export const TEMPLATES = {
     subject: '{{title}}', heading: '{{title}}',
     text: "Hi {{firstName}},\n\n{{body}}\n\n{{link}}\n\nYou're receiving this because you have a SkiledJob account.",
   },
+  'email.referral_invite': {
+    kind: 'email', group: 'Account emails', label: 'Invite friends: invitation from a member',
+    vars: { friendName: 'Maria G.', link: 'https://skiledjob.com/register?ref=AB23CD45' }, required: ['link'],
+    subject: '{{friendName}} invited you to SkiledJob', heading: '{{friendName}} invited you',
+    text: "Hi,\n\n{{friendName}} invited you to SkiledJob, where you can find local jobs, connect with employers and apply near you.\n\nJoin with their invitation link:\n{{link}}\n\nYou're receiving this one email because {{friendName}} entered your address. We won't email you again unless you create an account.",
+  },
 
   // ---------- Alarms for job seekers ----------
   'invitation.new': {
@@ -62,6 +68,16 @@ export const TEMPLATES = {
     kind: 'alarm', group: 'Job seeker alarms', label: 'Job alert: new jobs for a saved alert',
     vars: { count: '3', alertName: 'Restaurant jobs near Chicago, IL 60614', titles: 'Line cook · Dishwasher · Host' },
     title: '{{count}} new jobs for your alert: {{alertName}}', body: '{{titles}}', email: true, alarm: true,
+  },
+  'referral.qualified': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Invite friends: a friend qualified',
+    vars: { friendName: 'Maria G.', reward: ' Your reward is waiting for review.' },
+    title: '{{friendName}} is now a qualified referral', body: 'Thank you for inviting them to SkiledJob.{{reward}}', email: true, alarm: false,
+  },
+  'referral.reward': {
+    kind: 'alarm', group: 'Job seeker alarms', label: 'Invite friends: reward approved or declined',
+    vars: { result: 'approved', amount: '100 points', note: '' },
+    title: 'Your referral reward was {{result}}: {{amount}}', body: '{{note}}', email: true, alarm: false,
   },
 
   // ---------- Alarms for employers ----------

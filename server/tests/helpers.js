@@ -50,7 +50,7 @@ export async function resetDb() {
       WHEN 'invitation_limits' THEN '{"free":2,"paid":50,"window_days":15,"expires_after_days":14}'::jsonb
       WHEN 'jobs' THEN '{"require_approval":false,"default_days_open":60,"new_match_notify_threshold":70}'::jsonb
       ELSE value END`);
-  await db.website.query("DELETE FROM settings WHERE key IN ('message_templates', 'job_ad_templates')");
+  await db.website.query("DELETE FROM settings WHERE key IN ('message_templates', 'job_ad_templates', 'referral_program')");
   await db.admin.query("DELETE FROM security_config WHERE key='admin_network'");
   forgetNetworkMode();
   clearSettingsCache();

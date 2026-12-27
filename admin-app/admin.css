@@ -360,3 +360,7 @@ td.lastip code{white-space:nowrap}
 
 /* Road logo (picture with a dark background): rounded tile */
 .adm-logo .mark-road{aspect-ratio:3/2;object-fit:cover;mask-image:none}
+
+/* Referrals: sign-ups per day */
+.ref-bars{display:flex;align-items:flex-end;gap:3px;height:90px;padding:8px;border-radius:12px;background:rgba(255,255,255,.04);margin:0 0 18px}
+.ref-bars span{flex:1;min-height:2px;background:#D98B3A;border-radius:3px 3px 0 0}

@@ -7,6 +7,7 @@ import { flushOutbox } from './services/sync.js';
 import { reconcilePendingAccounts, reconcileActions } from './services/accounts.js';
 import { runAlerts } from './services/alerts.js';
 import { pruneSignups } from './services/signup.js';
+import { expireRewards } from './services/referrals.js';
 
 /**
  * Periodic housekeeping. Safe to run any number of times, and each part runs on its own,
@@ -31,6 +32,7 @@ export async function runMaintenance() {
   await step('reminders', sendReminders);
   await step('alerts', runAlerts);
   await step('signups', pruneSignups);
+  await step('referral_rewards', expireRewards);
   await step('retention', applyRetention);
   await step('traffic_retention', pruneTraffic);
   return out;

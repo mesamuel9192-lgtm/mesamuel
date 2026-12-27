@@ -31,6 +31,10 @@
     if (onboarding.zip || onboarding.careType) {
       $('#onboarding-note').textContent = `We'll use your answers${onboarding.zip ? ` (ZIP ${onboarding.zip})` : ''} to set up your account.`;
     }
+    if (role === 'caregiver' && CJB.refCode()) {
+      const note = $('#onboarding-note');
+      note.textContent = `${note.textContent ? `${note.textContent} ` : ''}You're joining with a friend's invitation.`.trim();
+    }
     // Job types: what a job seeker is looking for, or what an employer will post. At least one is required.
     $('#job-types-legend').textContent = role === 'employer' ? 'What jobs do you need to fill?' : 'Which jobs are you looking for?';
     const heard = $('#heardFrom'), heardOther = $('#heard-other');
@@ -49,6 +53,7 @@
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
         heardFrom: v.heardFrom || undefined, heardFromOther: v.heardFrom === 'other' ? (v.heardFromOther || undefined) : undefined,
+        ref: role === 'caregiver' ? (CJB.refCode() || undefined) : undefined,
         onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
           careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),
           jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },
