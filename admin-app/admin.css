@@ -367,3 +367,4 @@ td.lastip code{white-space:nowrap}
 .hire-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.hire-kpis div{display:grid;gap:2px;padding:14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}.hire-kpis b{font-size:26px}.hire-kpis span{font-weight:600}.hire-kpis small{opacity:.7}
 .adm .leaflet-container.simple-map{background:#D8E3F0}
 .adm .leaflet-container{isolation:isolate;z-index:0}
+.adm .badge.warn{background:#4a3410;color:#ffd27a;margin-top:4px;display:inline-block}

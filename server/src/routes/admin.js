@@ -426,7 +426,7 @@ r.get('/fraud/ip/:ip', requirePermission('fraud.review'), async (req, res) => {
 });
 
 // ================= Job moderation (Employer project) =================
-/** The All jobs filters (source, status, category, state, q), shared by the table and the map. */
+/** The All jobs filters (source, status, category, state, q, payBelow), shared by the table and the map. */
 function allJobsFilter(q) {
   const params = [], where = [];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
@@ -439,6 +439,14 @@ function allJobsFilter(q) {
   if (q.category === 'none') where.push('j.category IS NULL');
   else if (/^[a-z0-9-]{2,40}$/.test(q.category || '')) add('j.category = ?', q.category);
   if (/^[A-Za-z]{2}$/.test(q.state || '')) add('l.state = ?', q.state.toUpperCase());
+  // Low pay: the highest listed pay is under this many dollars an hour (yearly pay counted as 2,080 hours).
+  // Jobs without a listed pay (none, or 0) are left out.
+  if (q.payBelow !== undefined && q.payBelow !== '') {
+    const limit = Number(q.payBelow);
+    if (!Number.isFinite(limit) || limit <= 0 || limit > 200) throw badRequest('The low pay limit must be between 1 and 200 dollars an hour.');
+    // A pay of 0 means the job site gave no pay, so it is not counted as low pay.
+    add("coalesce(nullif(j.pay_max, 0), nullif(j.pay_min, 0)) > 0 AND (CASE WHEN j.pay_unit = 'year' THEN coalesce(nullif(j.pay_max, 0), j.pay_min) / 2080.0 ELSE coalesce(nullif(j.pay_max, 0), j.pay_min) END) < ?", limit);
+  }
   if (q.q) {
     const text = String(q.q).slice(0, 80).replace(/[%_\\]/g, '');
     add("(j.title ILIKE '%'||?||'%' OR j.company_name ILIKE '%'||?||'%' OR ep.org_name ILIKE '%'||?||'%' OR (u.first_name||' '||u.last_name) ILIKE '%'||?||'%' OR l.city ILIKE '%'||?||'%' OR l.zip = ?)", text);
@@ -461,7 +469,8 @@ r.get('/jobs/all', async (req, res) => {
   await canSeeAllJobs(req);
   const { page, pageSize, offset } = paging(req.query, 50);
   const { from, where: w, params } = allJobsFilter(req.query);
-  const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST" };
+  const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST",
+    payLow: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) ASC NULLS LAST" };
   const order = sorts[req.query.sort] || sorts.newest;
   const [rows, totals, states] = await Promise.all([
     em.many(`SELECT j.id, j.title, j.status, j.source_type, j.category, c.name AS category_name, j.care_category, j.employment_type,

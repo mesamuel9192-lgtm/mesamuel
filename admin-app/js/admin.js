@@ -1147,16 +1147,22 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
 
     async alljobs(q) {
       const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
-      for (const k of ['q', 'source', 'status', 'category', 'state', 'sort']) if (q.get(k)) p.set(k, q.get(k));
+      for (const k of ['q', 'source', 'status', 'category', 'state', 'sort', 'payBelow']) if (q.get(k)) p.set(k, q.get(k));
       const asMap = q.get('view') !== 'table';
+      // "Find low pay jobs": one button for every job whose highest listed pay is under LOW_PAY dollars an hour.
+      const LOW_PAY = 12, FEDERAL_MIN = 7.25, low = q.get('payBelow');
+      const lowHref = (() => { const n = new URLSearchParams(q); n.delete('page');
+        if (low) { n.delete('payBelow'); if (n.get('sort') === 'payLow') n.delete('sort'); } else { n.set('payBelow', String(LOW_PAY)); n.set('sort', 'payLow'); }
+        return '#alljobs?' + n; })();
+      const hourly = j => { const v = Number(j.pay_max) || Number(j.pay_min); return !v ? null : j.pay_unit === 'year' ? v / 2080 : v; };
       const [r, cats, mp] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/job-categories').catch(() => ({ results: [] })),
         asMap ? Promise.all([api.get(`/api/admin/jobs/map?${p}`), loadLeaflet()]).then(([m]) => m).catch(() => ({ points: [], failed: true })) : null]);
       const onMap = new Set(asMap ? mp.points.map(x => x.id) : []);
       const opt = (k, v, l, dflt = '') => raw(html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`);
       const link = (k, v) => { const n = new URLSearchParams(q); v ? n.set(k, v) : n.delete(k); n.delete('page'); return '#alljobs?' + n; };
       const payText = j => {
-        if (j.pay_min == null && j.pay_max == null) return 'Not listed';
-        const f = v => (j.pay_unit === 'year' ? '$' + Math.round(v / 1000) + 'k' : '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0));
+        if (!Number(j.pay_min) && !Number(j.pay_max)) return 'Not listed';   // none, or 0 from a job site
+        const f = v => (j.pay_unit === 'year' && v >= 1000 ? '$' + Math.round(v / 1000) + 'k' : '$' + Number(v).toFixed(Number(v) % 1 ? 2 : 0));
         return [j.pay_min, j.pay_max].filter(v => v != null).map(f).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr');
       };
       const sourceText = j => (j.source_type === 'employer' ? 'Posted here' : `Web · ${j.source_name || 'job site'}`);
@@ -1170,14 +1176,16 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <label>Status <select class="field" name="status">${opt('status', 'published', 'Published', 'published')}${opt('status', 'pending_approval', 'Waiting for approval', 'published')}${opt('status', 'paused', 'Paused', 'published')}${opt('status', 'filled', 'Filled', 'published')}${opt('status', 'expired', 'Expired / closed', 'published')}${opt('status', 'rejected', 'Rejected', 'published')}${opt('status', 'draft', 'Draft', 'published')}${opt('status', 'all', 'Any status', 'published')}</select></label>
           <label>Category <select class="field" name="category">${opt('category', '', 'All categories')}${raw(cats.results.map(c => opt('category', c.slug, c.name)).join(''))}${opt('category', 'none', 'No category')}</select></label>
           <label>State <select class="field" name="state">${opt('state', '', 'All states')}${raw(r.states.map(s => opt('state', s, s)).join(''))}</select></label>
-          <label>Sort <select class="field" name="sort">${opt('sort', '', 'Newest')}${opt('sort', 'oldest', 'Oldest')}${opt('sort', 'pay', 'Highest pay')}${opt('sort', 'title', 'Title A–Z')}</select></label>
-          <button class="btn main sm">Show</button></form>
-          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
+          <label>Sort <select class="field" name="sort">${opt('sort', '', 'Newest')}${opt('sort', 'oldest', 'Oldest')}${opt('sort', 'pay', 'Highest pay')}${opt('sort', 'payLow', 'Lowest pay')}${opt('sort', 'title', 'Title A–Z')}</select></label>
+          ${low ? raw(html`<label>Pay under ($/hr) <input class="field" name="payBelow" type="number" min="1" max="200" step="0.25" value="${low}" style="width:8em"></label>`) : ''}
+          <button class="btn main sm">Show</button>
+          <a class="btn ${low ? 'main' : 'line'} sm" id="aj-low" href="${lowHref}" aria-pressed="${low ? 'true' : 'false'}">${low ? 'Show all pay' : `Find low pay jobs (under $${LOW_PAY}/hr)`}</a></form>
+          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
         (asMap ? `<div class="loc-legend"><span><i style="background:#f26b3a"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
         (table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
           <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
           <td>${j.company || ''}</td><td>${sourceText(j)}</td><td>${j.category_name || raw('<span class="muted">None</span>')}</td>
-          <td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : ''}</td><td>${payText(j)}</td><td>${raw(badge(j.status))}</td>
+          <td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : ''}</td><td>${payText(j)}${hourly(j) != null && hourly(j) < FEDERAL_MIN ? raw(html`<br><span class="badge warn" title="Under the federal minimum wage of $7.25 an hour. It may be a tipped job or a mistake in the listing.">Under $7.25 minimum</span>`) : ''}</td><td>${raw(badge(j.status))}</td>
           <td>${date(j.posted_at || j.published_at || j.created_at)}</td>
           <td class="nowrap">${onMap.has(j.id) ? raw(html`<button type="button" class="btn line sm" data-pin="${j.id}">Map</button> `) : ''}${j.status === 'published' ? raw(html`<a class="btn line sm" href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">View</a> `) : ''}${j.source_type === 'aggregated' && j.original_job_url ? raw(html`<a class="btn line sm" href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original</a> `) : ''}${j.source_type === 'employer' && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${j.employer_id}">Employer</button>`) : ''}</td></tr>`))) +
         (pages > 1 ? html`<nav class="pager" aria-label="Pages">${r.page > 1 ? raw(html`<a class="btn line sm" href="${link('page', String(r.page - 1))}">Previous</a>`) : ''}<span>Page ${r.page} of ${pages}</span>${r.page < pages ? raw(html`<a class="btn line sm" href="${link('page', String(r.page + 1))}">Next</a>`) : ''}</nav>` : '') + '</section>';

@@ -463,6 +463,17 @@ describe('admin: all jobs', { skip }, () => {
     assert.equal((await mod.get('/api/admin/jobs/all?state=IL')).body.total, 1);
     assert.equal((await mod.get('/api/admin/jobs/all?status=bad;drop')).status, 400);
 
+    // "Find low pay jobs": the highest listed pay under the limit, yearly pay counted as 2,080 hours, 0 = not listed.
+    const low = async limit => (await mod.get(`/api/admin/jobs/all?payBelow=${limit}&sort=payLow`)).body.total;
+    await db.employer.query("UPDATE jobs SET pay_unit='hour', pay_min=8, pay_max=9 WHERE id=$1", [job.id]);
+    assert.equal(await low(12), 1); assert.equal(await low(8), 0);
+    await db.employer.query("UPDATE jobs SET pay_min=0, pay_max=0 WHERE id=$1", [job.id]);
+    assert.equal(await low(12), 0, 'a pay of 0 means no pay was given, not low pay');
+    await db.employer.query("UPDATE jobs SET pay_unit='year', pay_min=NULL, pay_max=20000 WHERE id=$1", [job.id]);
+    assert.equal(await low(12), 1, '$20,000 a year is about $9.62 an hour'); assert.equal(await low(9), 0);
+    assert.equal((await mod.get('/api/admin/jobs/all?payBelow=abc')).status, 400);
+    assert.equal((await mod.get('/api/admin/jobs/map?payBelow=12')).body.points.length, 1, 'the map uses the same filter');
+
     const m = (await mod.get('/api/admin/jobs/map')).body;
     assert.deepEqual(m.points.map(x => x.id), [job.id]);
     assert.equal(m.points[0].city, 'Chicago'); assert.ok(m.points[0].lat && m.points[0].lng);
