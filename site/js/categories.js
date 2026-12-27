@@ -14,7 +14,7 @@
     'manufacturing-production': 'cat-manufacturing.jpg', 'security-building-services': 'cat-security.jpg', 'office-administrative': 'cat-office.jpg',
     'automotive-car-services': 'cat-automotive.jpg', 'waste-recycling': 'cat-waste.jpg?v=2',
   };
-  const DRIVE = ['drive-taxi.jpg', 'drive-van.jpg', 'drive-shuttle.jpg'];
+  const DRIVE = ['drive-taxi.jpg?v=2', 'drive-van.jpg?v=2', 'drive-shuttle.jpg?v=2'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
    *  pointer is on the card and is only downloaded then. */
   const VIDEO = {
@@ -270,7 +270,7 @@
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
     if (!drive || !typed.length) return;
-    const ALT = { 'drive-taxi.jpg': 'Taxi driver at the wheel', 'drive-van.jpg': 'Delivery driver loading a van', 'drive-shuttle.jpg': 'Shuttle driver beside a shuttle bus' };
+    const ALT = { 'drive-taxi.jpg?v=2': 'Smiling taxi driver beside a yellow cab', 'drive-van.jpg?v=2': 'Delivery driver loading packages into a van', 'drive-shuttle.jpg?v=2': 'Shuttle bus on a tree-lined road' };
     const pick = slug => {
       const c = typed.find(x => x.slug === slug) || typed[0];
       $('#jt-tabs').querySelectorAll('button').forEach(b => { const on = b.dataset.cat === c.slug; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });

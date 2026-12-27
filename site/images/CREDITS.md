@@ -139,7 +139,7 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 
 ## Job category photos (supplied by the site owner)
 
-cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-outdoor.jpg, cat-construction.jpg, cat-hotel.jpg, cat-healthcare.jpg, drive-taxi.jpg, drive-van.jpg, drive-shuttle.jpg: sample photos provided by the site owner (Dec 2026), cropped and saved as JPEG.
+cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-outdoor.jpg, cat-construction.jpg, cat-hotel.jpg, cat-healthcare.jpg: sample photos provided by the site owner (Dec 2026), cropped and saved as JPEG.
 
 ## More job category photos (added Dec 25, 2026)
 
@@ -175,3 +175,11 @@ Short silent clips that play over the category photos on the home page while the
 | `cat-automotive.mp4` | https://www.pexels.com/video/an-auto-mechanic-using-an-impact-wrench-8987071/ |
 | `cat-waste.mp4` | https://www.pexels.com/video/workers-sorting-out-trash-in-a-conveyor-in-a-recycling-plant-3195440/ |
 | `cat-delivery.mp4` | https://www.pexels.com/video/delivery-man-looking-at-a-checklist-of-boxes-inside-a-van-5044419/ |
+
+## Driving photos (Pexels, free to use under the Pexels License)
+
+| File | Source |
+|---|---|
+| `drive-taxi.jpg` | https://www.pexels.com/photo/cheerful-taxi-driver-standing-near-car-5835012/ |
+| `drive-van.jpg` | https://www.pexels.com/photo/man-standing-inside-a-van-with-packages-6407438/ |
+| `drive-shuttle.jpg` | https://www.pexels.com/photo/bus-in-sequoia-national-park-8552652/ |
