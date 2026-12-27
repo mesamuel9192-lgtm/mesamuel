@@ -149,7 +149,7 @@
           <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back"><path d="${planet}"/></g></g></svg>
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
-      <div class="gear-hub"><img class="mark-road" src="images/logo-road.png?v=1" alt="SkiledJob" width="65" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
+      <div class="gear-hub"><img class="mark-road" src="images/logo-road.png?v=2" alt="SkiledJob" width="60" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
     const label = $('.gear-name', box);
     const name = slug => results.find(c => c.slug === slug)?.name || '';
     // The name must stay inside the white circle: long names ("Security & Building Services") get smaller text.
