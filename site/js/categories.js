@@ -170,13 +170,18 @@
       const a = k * Math.PI / 30, r1 = k % 5 ? 91 : 87, c = Math.cos(a), s2 = Math.sin(a);
       return `<line class="${k % 5 ? 'clk-tick' : 'clk-tick big'}" x1="${f(c * r1)}" y1="${f(s2 * r1)}" x2="${f(c * 95)}" y2="${f(s2 * 95)}"/>`;
     }).join('');
+    // Clockwork inside the dial: a brass gear around the centre and small gears meshing with it (they turn).
+    const works = `<g class="clk-works"><g class="clk-gear big"><path d="${gearPath(40, 37.5, 42)}"/><circle r="30" class="clk-gear-hole"/></g>${[-112, -68, -28, 152].map(a => {
+      const t = a * Math.PI / 180, x = Math.cos(t) * 50, y = Math.sin(t) * 50;
+      return `<g transform="translate(${f(x)} ${f(y)})"><g class="clk-gear small"><path d="${gearPath(10, 7.5, 12)}"/><circle r="3" class="clk-gear-axle"/></g></g>`;
+    }).join('')}</g>`;
     const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
     const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
     box.classList.add('clock');
     box.style.setProperty('--planet-t', '14s');
     box.innerHTML = `<svg class="clk-face" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
         <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient><radialGradient id="clk-nude" cx="40%" cy="35%"><stop offset="0" stop-color="#F6EADD"/><stop offset=".7" stop-color="#E9D3BE"/><stop offset="1" stop-color="#D8BC9F"/></radialGradient></defs>
-        <circle class="clk-dial" r="98"/><circle class="clk-rim" r="98"/><circle class="clk-inner" r="62"/>${ticks}
+        <circle class="clk-dial" r="98"/><circle class="clk-rim" r="98"/><circle class="clk-inner" r="62"/>${ticks}${works}
         ${hand('clk-h', 52, 10)}${hand('clk-m', 66, 12)}${hand('clk-s', 72, 16)}<circle class="clk-pin" r="3"/></svg>
       ${list.map((c, i) => {
         const th = (Math.PI * 2 / n) * i - Math.PI / 2;

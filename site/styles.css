@@ -1722,3 +1722,12 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#ffffffd9;box-shadow:0 3px 10px #0004}
 .gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#E85A8A;filter:none}
 @media(max-width:860px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{bottom:128px}}
+/* Clockwork gears inside the clock face */
+.clk-gear path{fill:#D2AA62;stroke:#7d5d22;stroke-width:.7;stroke-linejoin:round}
+.clk-gear.small path{fill:#C99A4E}
+.clk-gear-hole{fill:#E9D3BE;stroke:#7d5d22;stroke-width:.6}
+.clk-gear-axle{fill:#6E5440}
+.clk-gear{transform-box:fill-box;transform-origin:center;animation:gear-spin 60s linear infinite}
+.clk-gear.small{animation-duration:15s;animation-direction:reverse}
+.clk-works{filter:drop-shadow(0 1px 1.5px #0004)}
+@media(prefers-reduced-motion:reduce){.clk-gear{animation:none}}
