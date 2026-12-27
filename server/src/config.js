@@ -76,6 +76,14 @@ export const config = {
   // Vercel rejects request bodies over 4.5 MB, so uploads default to 4 MB there.
   uploadMaxBytes: num(process.env.UPLOAD_MAX_MB, onVercel ? 4 : 8) * 1024 * 1024,
   cronSecret: process.env.CRON_SECRET || '',
+  // Admin -> Job collection -> "Start collection now": asks GitHub to start the collector workflow (GitHub Actions).
+  // A fine-grained token limited to this repository with "Actions: Read and write". Server-side only.
+  collectorDispatch: {
+    token: process.env.GITHUB_DISPATCH_TOKEN || '',
+    repo: process.env.GITHUB_REPO || 'mesamuel9192-lgtm/mesamuel',
+    workflow: process.env.GITHUB_COLLECTOR_WORKFLOW || 'collector.yml',
+    ref: process.env.GITHUB_REF_NAME_FOR_DISPATCH || 'main',
+  },
   testMode: process.env.TEST_MODE === '1',
   // SIGNUP_PHONE_CODE=later: no SMS service yet. Sign-up and "verified" need the email code only; the phone number
   // is kept and checked once SMS is set up (then remove this setting).

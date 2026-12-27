@@ -62,6 +62,7 @@ r.get('/', async (_req, res) => {
   ]);
   res.json({
     settings, stats, categories, apiUsage, providers, companies, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
+    canStartRun: !!config.collectorDispatch.token,
     sources: sources.map(s => ({ ...s, url: sourceUrl(s.kind, s.identifier, s.config) })),
   });
 });
@@ -409,6 +410,38 @@ r.post('/companies/:id/activate', async (req, res) => {
 });
 
 // ---------- Global settings (Super Admin) ----------
+/** Start the collector now (GitHub Actions workflow_dispatch). Super Admin only; refused while a run is queued or
+ *  running, so repeated clicks cannot pile up runs. The token stays on the server. */
+const gh = async (path, init = {}) => {
+  const { token, repo } = config.collectorDispatch;
+  const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    ...init, signal: AbortSignal.timeout(15000),
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'SkiledJob-admin', ...(init.headers || {}) },
+  });
+  return res;
+};
+r.get('/run-status', async (_req, res) => {
+  const { token, workflow } = config.collectorDispatch;
+  if (!token) return res.json({ configured: false });
+  const g = await gh(`/actions/workflows/${workflow}/runs?per_page=1`).catch(() => null);
+  if (!g?.ok) return res.json({ configured: true, error: 'GitHub did not answer.' });
+  const run = (await g.json()).workflow_runs?.[0];
+  res.json({ configured: true, run: run ? { status: run.status, conclusion: run.conclusion, event: run.event, started_at: run.run_started_at || run.created_at, updated_at: run.updated_at } : null });
+});
+r.post('/start-run', requireSuperAdmin, async (req, res) => {
+  const { token, workflow, ref } = config.collectorDispatch;
+  if (!token) throw badRequest('Starting a run from here is not set up yet: GITHUB_DISPATCH_TOKEN is missing on the server.');
+  const g = await gh(`/actions/workflows/${workflow}/runs?per_page=5`).catch(() => null);
+  if (g?.ok) {
+    const busy = ((await g.json()).workflow_runs || []).find(x => x.status === 'queued' || x.status === 'in_progress' || x.status === 'pending');
+    if (busy) throw conflict('A collection run is already in progress. It will finish within about 15 minutes.');
+  }
+  const d = await gh(`/actions/workflows/${workflow}/dispatches`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref }) }).catch(() => null);
+  if (!d || d.status !== 204) throw badRequest(`GitHub refused to start the run${d ? ` (${d.status})` : ''}. Check that the token can run Actions on this repository.`);
+  await audit(req, 'collector.run_start', 'collector', null, { via: 'github_actions', workflow });
+  res.status(202).json({ ok: true });
+});
+
 r.put('/settings', requireSuperAdmin, async (req, res) => {
   const b = parse(z.object({
     enabled: z.boolean(),

@@ -223,6 +223,29 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal((await a.get('/api/admin/reports?status=reviewing')).body.results.length, 1);
   });
 
+  test('"Start collection now": Super Admin only, and not offered while no GitHub token is set', async () => {
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','cr'),('::1/128','cr6') ON CONFLICT DO NOTHING");
+    const signIn = async (email, role, permissions) => {
+      const { id } = await db.admin.one('INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ($1,\'C\',\'R\',$2,$3) RETURNING id', [role, email, await hashPassword('AdminPassword1')]);
+      for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
+      const a = adminClient();
+      const s1 = a.remember(await a.post('/api/admin/auth/login', { email, password: 'AdminPassword1' }));
+      assert.equal((await a.post('/api/admin/auth/mfa', { code: await generate({ secret: s1.body.secret }) })).status, 200);
+      return a;
+    };
+    assert.equal((await adminClient().post('/api/admin/collector/start-run', {})).status, 401, 'not signed in');
+    const admin = await signIn('cr-admin@example.com', 'admin', ['collector.manage']);
+    assert.equal((await admin.post('/api/admin/collector/start-run', {})).status, 403, 'an Admin cannot start runs');
+    const sup = await signIn('cr-super@example.com', 'super_admin', []);
+    const ov = await sup.get('/api/admin/collector');
+    assert.equal(ov.status, 200);
+    assert.equal(ov.body.canStartRun, false, 'no token in tests: the button is not shown');
+    assert.equal((await sup.get('/api/admin/collector/run-status')).body.configured, false);
+    assert.equal((await sup.post('/api/admin/collector/start-run', {})).status, 400, 'not set up: refused, nothing started');
+    const audit = await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='collector.run_start'");
+    assert.equal(audit.n, 0);
+  });
+
   test('"Fetch Care Jobs Now": admins with job collection access only; it shows the last successful fetch and counts', async () => {
     await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','cj'),('::1/128','cj6') ON CONFLICT DO NOTHING");
     const signIn = async (email, permissions) => {

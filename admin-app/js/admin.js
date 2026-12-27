@@ -665,6 +665,33 @@
     },
 
     async collector(q) {
+      // "Start collection now": asks GitHub to start the collector (GitHub Actions). Super Admin only; shown only
+      // when the server has a GitHub token, so it is never a button that does nothing.
+      const runPanel = d => {
+        const sup = admin.role === 'super_admin';
+        const action = sup && d.canStartRun ? '<button type="button" class="btn main sm" id="cr-start">Start collection now</button>' : '';
+        const note = !d.canStartRun && sup ? 'Starting a run from here is not set up yet: add GITHUB_DISPATCH_TOKEN (a GitHub token for this repository with "Actions: Read and write") in Vercel, then redeploy.'
+          : !sup ? 'Only a Super Admin can start a run from here.' : 'A run collects every source that is due, the "Run next" ones first, for up to 15 minutes.';
+        return html`<section class="panel" id="cr-panel">${raw(panelHead('clock', 'Collection runs', 'The collector runs on GitHub Actions every 3 hours.', action))}<p class="hint" id="cr-status">${d.canStartRun ? 'Checking the latest run...' : ''}</p><p class="hint">${note}</p></section>`;
+      };
+      const wireRunPanel = d => {
+        const out = $('#cr-status'); if (!out || !d.canStartRun) return;
+        const show = async () => {
+          const st = await api.get('/api/admin/collector/run-status').catch(() => null);
+          const r = st?.run;
+          out.textContent = !st ? 'Could not check the latest run.' : st.error ? st.error : !r ? 'No runs yet.'
+            : r.status === 'completed' ? `Latest run: ${r.conclusion === 'success' ? 'finished' : r.conclusion || 'finished'} (${dateTime(r.updated_at)}${r.event === 'workflow_dispatch' ? ', started by hand' : ''}).`
+            : `A run is ${r.status === 'in_progress' ? 'in progress' : 'waiting to start'} (started ${dateTime(r.started_at)}).`;
+          const btn = $('#cr-start'); if (btn) btn.disabled = !!r && r.status !== 'completed';
+        };
+        show();
+        $('#cr-start')?.addEventListener('click', e => act(e.currentTarget, async () => {
+          await api.post('/api/admin/collector/start-run');
+          toast('Collection run started. It takes up to 15 minutes; refresh this page to see new listings.');
+          setTimeout(show, 4000);
+        }));
+      };
+
       const tab = ['overview', 'sources', 'companies', 'listings', 'runs', 'duplicates', 'categories', 'settings'].includes(q.get('tab')) ? q.get('tab') : 'overview';
       const d = await api.get('/api/admin/collector');
       const s = d.stats, when = x => (x ? dateTime(x) : 'Not yet');
@@ -694,12 +721,13 @@
 
       if (tab === 'overview') {
         const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
-        main.innerHTML = head + careFeedPanel(cf) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+        main.innerHTML = head + careFeedPanel(cf) + runPanel(d) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
           `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
           `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
           `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +
           html`<p class="hint">The collector runs on a schedule (GitHub Actions, every 3 hours). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
+        wireRunPanel(d);
       } else if (tab === 'sources') {
         main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>`;
         $('#c-add').addEventListener('click', () => sourceDlg(d));
