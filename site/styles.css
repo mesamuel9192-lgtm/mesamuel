@@ -2214,3 +2214,9 @@ img.rv{scale:1;translate:none;transition:opacity .3s ease}
 .steps3-row li{align-content:start}
 .drive .drive-photos img{animation-duration:.3s}
 .site-foot h3{color:var(--gold)}
+/* Header: always a see-through (frosted) bar on every page; the page shows through it, with no line under it. */
+body:not(.acct) .top,body:not(.acct) .top.solid,body.acct .top{background:rgba(255,255,255,.94);border-bottom-color:transparent}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+  body:not(.acct) .top,body:not(.acct) .top.solid,body.acct .top{background:rgba(255,255,255,.62);-webkit-backdrop-filter:blur(16px) saturate(160%);backdrop-filter:blur(16px) saturate(160%)}
+}
+body:not(.acct) .top.solid{box-shadow:0 1px 0 rgba(20,37,107,.08)}
