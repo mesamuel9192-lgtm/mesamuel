@@ -149,7 +149,7 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 | `cat-education.jpg` | [canada learning code instructor](https://www.shopify.com/stock-photos/photos/canada-learning-code-instructor) | see photo page | Burst (free commercial use) |
 | `cat-office.jpg` | [business meeting in office for team](https://www.shopify.com/stock-photos/photos/business-meeting-in-office-for-team) | see photo page | Burst (free commercial use) |
 | `cat-security.jpg` | [key in hand unlocking door](https://www.shopify.com/stock-photos/photos/key-in-hand-unlocking-door) | see photo page | Burst (free commercial use) |
-| `cat-waste.jpg` | [a mix of public recycling bins at the side of a steep road](https://www.shopify.com/stock-photos/photos/a-mix-of-public-recycling-bins-at-the-side-of-a-steep-road) | see photo page | Burst (free commercial use) |
+| `cat-waste.jpg` | [Garbage truck emptying waste bin](https://www.pexels.com/photo/garbage-truck-emptying-waste-bin-11115604/) | see photo page | Pexels License (free commercial use) |
 | `cat-manufacturing.jpg` | [Tools People](https://stocksnap.io/photo/ERNYCFWP8I) | m0851 | CC0 (StockSnap) |
 | `cat-automotive.jpg` | [Car Garage](https://stocksnap.io/photo/D3AFE4D6F8) | Leeroy | CC0 (StockSnap) |
 
@@ -170,7 +170,7 @@ Short silent clips that play over the category photos on the home page while the
 | `cat-outdoor.mp4` | https://www.pexels.com/video/video-of-a-farmer-harvesting-6226989/ |
 | `cat-personal.mp4` | https://www.pexels.com/video/a-hairstylist-working-with-a-customer-10318433/ |
 | `cat-manufacturing.mp4` | https://www.pexels.com/video/men-operating-heavy-equipments-3977979/ |
-| `cat-security.mp4` | https://www.pexels.com/video/young-man-cleaning-window-glass-6196267/ |
+| `cat-security.mp4` | https://www.pexels.com/video/police-officer-monitoring-security-camera-while-looking-at-the-monitor-screen-7255101/ |
 | `cat-office.mp4` | https://www.pexels.com/video/man-working-at-a-computer-in-the-office-7504607/ |
 | `cat-automotive.mp4` | https://www.pexels.com/video/an-auto-mechanic-using-an-impact-wrench-8987071/ |
 | `cat-waste.mp4` | https://www.pexels.com/video/workers-sorting-out-trash-in-a-conveyor-in-a-recycling-plant-3195440/ |

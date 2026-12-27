@@ -12,7 +12,7 @@
     'general-labor-construction': 'cat-construction.jpg', 'healthcare-support': 'cat-healthcare.jpg',
     'childcare-education': 'cat-education.jpg', 'agriculture-outdoor': 'cat-outdoor.jpg', 'personal-community-services': 'cat-personal.jpg',
     'manufacturing-production': 'cat-manufacturing.jpg', 'security-building-services': 'cat-security.jpg', 'office-administrative': 'cat-office.jpg',
-    'automotive-car-services': 'cat-automotive.jpg', 'waste-recycling': 'cat-waste.jpg',
+    'automotive-car-services': 'cat-automotive.jpg', 'waste-recycling': 'cat-waste.jpg?v=2',
   };
   const DRIVE = ['drive-taxi.jpg', 'drive-van.jpg', 'drive-shuttle.jpg'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
@@ -22,7 +22,7 @@
     'retail-grocery': 'cat-retail.mp4', 'hotel-hospitality': 'cat-hotel.mp4', 'general-labor-construction': 'cat-construction.mp4',
     'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4',
     'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
-    'security-building-services': 'cat-security.mp4', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
+    'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
     'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4',
   };
   const ICON = {
