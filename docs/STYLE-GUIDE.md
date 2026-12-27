@@ -4,18 +4,22 @@ These are the rules for the public website. The values are set once, in the "Ski
 
 ## Colour
 
+The colours match the logo. They are set once, in the first `:root` of `site/styles.css`; everything else uses the tokens.
+
 | Use | Colour | Token |
 |---|---|---|
-| The one action colour: buttons, links, highlights | Green `#2E6B3F` | `--brand` |
-| Hover on green | Dark green `#22522F` | `--brand-dark` |
-| Soft background for icons, tags and hover | Pale green `#E8F3EA` | `--brand-soft` |
+| Main buttons (Find Jobs, Post a job, Apply), links, selected chips, step numbers | Blue `#1E5BD8` | `--blue` (also `--brand`) |
+| Hover and pressed state of buttons and links, footer, strong accents ("Apply with confidence") | Navy `#0B2A6F` | `--navy` (also `--brand-dark`) |
+| Small highlights only: badges, icons, the underline of "Read the poem" | Gold `#F5A623` | `--gold` |
+| Soft background for icons, tags and hover | Pale blue `#EAF1FD` | `--brand-soft` |
 | Text | `#1C231E` | `--ink` |
-| Secondary text | `#596058` | `--soft` |
+| Secondary text | `#5B6472` | `--muted` (also `--soft`) |
 | Lines and card borders | `#E4E1D6` | `--line` |
-| Page backgrounds | White, or warm off-white `#F7F6F1` | |
+| Page backgrounds | White, or cream `#F4F2EA` / `#F7F6F1` | `--cream` |
 
-- Orange is not used for buttons. It appears only in the logo's star, and in the safety-tip box as a warning tint.
-- The logo keeps its own colours: the name is navy `#14256B` ("Skiled") and blue `#2563EB` ("Job"). Do not use these colours for buttons.
+- No green anywhere.
+- Text on gold is always dark (`--ink`), never white.
+- The logo keeps its own colours: the name is navy `#14256B` ("Skiled") and blue `#2563EB` ("Job").
 - Text must have a contrast of at least 4.5:1 against its background. Never put grey text on a photo.
 
 ## Fonts
@@ -42,9 +46,9 @@ There is one button shape: a pill, 48 px tall, bold text.
 
 | Kind | Look | When |
 |---|---|---|
-| Primary (`.btn.main`) | Green with white text | The main action of a section |
-| Secondary (`.btn.line`) | White with a green outline | Any other action |
-| On dark or green backgrounds | White with green text | Same role as primary |
+| Primary (`.btn.main`) | Blue with white text, navy on hover | The main action of a section |
+| Secondary (`.btn.line`) | White with a blue outline | Any other action |
+| On navy or blue backgrounds | White with navy text | Same role as primary |
 | Small (`.btn.sm`) | 40 px tall | Inside cards only |
 
 Give each section one primary button:
@@ -65,7 +69,7 @@ Give each section one primary button:
 
 - White background.
 - On the left: the road mark (`site/images/logo-road.webp`, 10 KB, transparent background; the original artwork is in `docs/brand/`), 48 px tall on desktop and 34 px on phones. Next to it is the name "SkiledJob" and, under the name, the tagline "Don’t fear the road you cannot see". On screens narrower than 481 px the tagline is hidden.
-- On desktop: the links Find Jobs, Care Jobs, Safety and Sign in, then one green "Post a job" button.
+- On desktop: the links Find Jobs, Care Jobs, Safety and Sign in, then one blue "Post a job" button.
 - On phones (860 px wide or less): the same links behind the menu button.
 
 ## Images

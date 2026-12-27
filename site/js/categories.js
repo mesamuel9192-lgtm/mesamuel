@@ -37,34 +37,70 @@
   const jobsUrl = (cat, q) => `/search?type=jobs&special=1&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
 
   const clip = c => VIDEO[c.slug] ? `<video class="jc-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="media/cat/${VIDEO[c.slug]}"></video>` : '';
+  // The photos are decorative here: the category name is the card's text. Width and height keep the page from jumping.
   const media = c => {
-    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" decoding="async" loading="lazy">`).join('')}${clip(c)}</span>`;
-    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" decoding="async" loading="lazy">${clip(c)}</span>`;
+    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" width="133" height="250" decoding="async" loading="lazy">`).join('')}${clip(c)}</span>`;
+    if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" width="400" height="250" decoding="async" loading="lazy">${clip(c)}</span>`;
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
 
-  /** One sliding row: it slides on its own, one card every few seconds, round and round. It pauses while the pointer
-   *  or keyboard focus is on it, and for a few seconds after someone scrolls or presses an arrow, then carries on. */
-  function slider() {
+  /** Desktop: one row that moves only when the visitor presses an arrow, swipes, scrolls or drags it with the mouse.
+   *  The left arrow is hidden at the start and the right arrow at the end. Phones (under 768 px) get a 2-column grid of
+   *  6 categories instead (styles.css) and a button that shows all of them. */
+  function slider(total) {
     const box = grid.closest('.jc-slider'); if (!box) return;
     const prev = $('.jc-nav.prev', box), next = $('.jc-nav.next', box);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const how = () => (reduce.matches ? 'auto' : 'smooth');
     const step = () => grid.clientWidth * 0.9;
-    const atEnd = () => grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
-    const update = () => { prev.disabled = grid.scrollLeft <= 4; next.disabled = false; box.classList.toggle('fits', grid.scrollWidth <= grid.clientWidth + 4); };
-    let resumeAt = 0;
-    const touched = () => { resumeAt = Date.now() + 6000; };
-    prev.addEventListener('click', () => { touched(); grid.scrollBy({ left: -step(), behavior: 'smooth' }); });
-    next.addEventListener('click', () => { touched(); atEnd() ? grid.scrollTo({ left: 0, behavior: 'smooth' }) : grid.scrollBy({ left: step(), behavior: 'smooth' }); });
-    ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(e => grid.addEventListener(e, touched, { passive: true }));
+    const update = () => {
+      const fits = grid.scrollWidth <= grid.clientWidth + 4;
+      box.classList.toggle('fits', fits);
+      prev.hidden = fits || grid.scrollLeft <= 4;
+      next.hidden = fits || grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+    };
+    prev.addEventListener('click', () => grid.scrollBy({ left: -step(), behavior: how() }));
+    next.addEventListener('click', () => grid.scrollBy({ left: step(), behavior: how() }));
     grid.addEventListener('scroll', update, { passive: true });
     addEventListener('resize', update);
     update();
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    setInterval(() => {
-      if (reduce.matches || document.hidden || Date.now() < resumeAt || box.matches(':hover') || box.contains(document.activeElement)) return;
-      const card = grid.firstElementChild; if (!card || box.classList.contains('fits')) return;
-      grid.scrollTo({ left: atEnd() ? 0 : grid.scrollLeft + card.getBoundingClientRect().width + 16, behavior: 'smooth' });
-    }, 3000);
+    // Mouse drag (touch screens swipe natively). A drag of more than a few pixels does not count as a click.
+    let drag = null, moved = false;
+    grid.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button || box.classList.contains('fits') || getComputedStyle(grid).overflowX === 'visible') return;
+      drag = { x: e.clientX, left: grid.scrollLeft }; moved = false;
+    });
+    addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) < 6) return;
+      if (!moved) { moved = true; grid.classList.add('dragging'); }
+      grid.scrollLeft = drag.left - dx;
+    });
+    addEventListener('pointerup', () => {
+      if (!drag) return;
+      drag = null;
+      if (moved) {
+        // settle on the nearest card again
+        const left = grid.scrollLeft; grid.classList.remove('dragging'); grid.scrollLeft = left;
+        grid.scrollBy({ left: 0, behavior: how() });
+      }
+    });
+    grid.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true);
+    grid.addEventListener('dragstart', e => e.preventDefault());
+    // Phones: 6 categories, then "See all 16 categories".
+    const more = $('#jc-more');
+    if (more && total > 6) {
+      more.textContent = `See all ${total} categories`;
+      more.hidden = false;
+      more.addEventListener('click', () => {
+        const open = !grid.classList.contains('all');
+        grid.classList.toggle('all', open);
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? 'Show fewer categories' : `See all ${total} categories`;
+        if (!open) grid.closest('section').scrollIntoView({ behavior: how(), block: 'start' });
+      });
+    }
   }
 
   /** Pointing at a card plays its clip over the photo (from the start, silent, looping); leaving stops it and the photo
@@ -208,7 +244,7 @@
     const RI = 75, size = 29;                         // icon ring radius and icon box size, in the 200-unit dial
     box.classList.add('clock');
     box.innerHTML = `<svg class="clk-face" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F3C46B"/><stop offset="1" stop-color="#BF7228"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient><radialGradient id="clk-nude" cx="40%" cy="35%"><stop offset="0" stop-color="#2A4A35"/><stop offset=".65" stop-color="#173022"/><stop offset="1" stop-color="#0E1D14"/></radialGradient></defs>
+        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F3C46B"/><stop offset="1" stop-color="#BF7228"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient><radialGradient id="clk-nude" cx="40%" cy="35%"><stop offset="0" stop-color="#0B2A6F"/><stop offset=".65" stop-color="#161E31"/><stop offset="1" stop-color="#0D121E"/></radialGradient></defs>
         <circle class="clk-dial" r="98"/><circle class="clk-rim" r="98"/><circle class="clk-inner" r="62"/>${ticks}${works}
         ${hand('clk-h', 52, 10)}${hand('clk-m', 66, 12)}${hand('clk-s', 72, 16)}<circle class="clk-pin" r="3"/></svg>
       ${list.map((c, i) => {
@@ -265,24 +301,49 @@
     const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
     if (grid) {
       grid.innerHTML = results.map(c => html`<a class="jc" href="${jobsUrl(c.slug)}" data-cat="${c.slug}">${raw(media(c).replace(/<\/span>$/, blurb(c) + '</span>'))}<b>${c.name}${raw(ARROW)}</b>${c.jobTypes.length ? raw(html`<small>${c.jobTypes.length} job types</small>`) : ''}</a>`).join('');
-      slider();
+      slider(results.length);
       hoverVideos();
     }
     heroGear(results, aboutDialog(results));
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
     if (!drive || !grid || !typed.length) return;
-    const ALT = { 'drive-taxi.webp': 'Smiling taxi driver beside a yellow cab', 'drive-van.webp': 'Delivery driver loading packages into a van', 'drive-shuttle.webp': 'Shuttle bus on a tree-lined road' };
+    const ALT = {
+      'drive-taxi.webp': 'Smiling taxi driver beside a yellow cab', 'drive-van.webp': 'Delivery driver loading packages into a van', 'drive-shuttle.webp': 'Shuttle bus on a tree-lined road',
+      'cat-warehouse.webp': 'Warehouse team packing orders on a conveyor line', 'cat-restaurant.webp': 'Restaurant worker loading a commercial dishwasher',
+      'cat-cleaning.webp': 'Hotel housekeeper making a bed', 'cat-retail.webp': 'Grocery cashier at the checkout', 'cat-construction.webp': 'Construction workers digging on a site',
+      'cat-hotel.webp': 'Hotel front desk agent helping a guest', 'cat-healthcare.webp': 'Hospital food service worker with a patient', 'cat-outdoor.webp': 'Grounds crew mowing a lawn',
+    };
+    const SHOWN = 8;   // job types shown before "Show all"
+    const list = $('#drive-list');
+    /** Phones: the chosen category stays in view in the sideways chip row. */
+    const inView = () => {
+      const tabs = $('#jt-tabs'), on = tabs.querySelector('[aria-selected="true"]');
+      if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - 16;
+    };
     const pick = slug => {
       const c = typed.find(x => x.slug === slug) || typed[0];
       $('#jt-tabs').querySelectorAll('button').forEach(b => { const on = b.dataset.cat === c.slug; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+      // Driving has 3 photos; phones show only the first one (styles.css).
       const pics = c.slug === 'transportation-delivery' ? DRIVE : PHOTO[c.slug] ? [PHOTO[c.slug]] : [];
-      $('#drive-photos').innerHTML = pics.map(p => html`<img src="images/${p}" alt="${ALT[p] || c.name}" width="154" height="120" loading="lazy" decoding="async">`).join('');
+      const about = (window.CJB_CATEGORY_ABOUT || {})[c.slug]?.text;
+      $('#drive-photos').innerHTML = pics.map(p => html`<img src="images/${p}" alt="${ALT[p] || `${c.name} work`}" width="400" height="${p.startsWith('drive-') ? 300 : 250}" loading="lazy" decoding="async">`).join('')
+        + (pics.length === 1 && about ? html`<p class="jt-about">${about.split(/(?<=\.)\s/)[0]}</p>` : '');
       $('#drive-photos').hidden = !pics.length;
-      $('#drive-list').innerHTML = c.jobTypes.map(j => html`<li><a href="${jobsUrl(c.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('');
+      list.classList.remove('open');
+      list.innerHTML = c.jobTypes.map((j, i) => html`<li${i >= SHOWN ? raw(' class="jt-extra"') : ''}><a href="${jobsUrl(c.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('')
+        + (c.jobTypes.length > SHOWN ? html`<li class="jt-more-li"><button type="button" class="jt-more" aria-expanded="false">Show all ${c.jobTypes.length}</button></li>` : '');
+      inView();
       $('#drive-all').href = jobsUrl(c.slug);
       $('#drive-all').textContent = `See all ${c.name} jobs`;
     };
+    list.addEventListener('click', e => {
+      const b = e.target.closest('.jt-more'); if (!b) return;
+      list.classList.add('open');
+      const first = list.querySelector('.jt-extra a');
+      b.closest('li').remove();
+      first?.focus({ preventScroll: true });
+    });
     $('#jt-tabs').innerHTML = typed.map(c => html`<button type="button" role="tab" data-cat="${c.slug}">${c.name}</button>`).join('');
     $('#jt-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.cat); });
     $('#jt-tabs').addEventListener('keydown', e => {
@@ -293,5 +354,6 @@
     });
     pick('transportation-delivery');
     drive.hidden = false;
+    inView();
   }).catch(() => { if (grid) grid.closest('section').hidden = true; });
 })();

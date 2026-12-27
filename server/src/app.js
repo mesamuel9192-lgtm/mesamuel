@@ -28,6 +28,7 @@ import homeRoutes from './routes/home.js';
 import { robots, sitemap } from './routes/seo.js';
 import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
+import { compressedStatic } from './lib/compressStatic.js';
 
 export function createApp() {
   const app = express();
@@ -99,6 +100,8 @@ export function createApp() {
     const clean = req.path.replace(/(^|\/)index\.html$/i, '$1').replace(/\.html$/i, '') || '/';
     res.redirect(301, clean + req.originalUrl.slice(req.originalUrl.indexOf('?') === -1 ? req.originalUrl.length : req.originalUrl.indexOf('?')));
   });
+  // Compressed pages, styles and scripts when running on its own (Vercel's network compresses everything already).
+  if (!config.onVercel) app.use(compressedStatic(SITE_DIR, staticHeaders));
   app.use(express.static(SITE_DIR, { extensions: ['html'], setHeaders: staticHeaders }));
   app.use((_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
   return app;

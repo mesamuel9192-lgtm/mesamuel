@@ -156,7 +156,7 @@
 .clk-open{stroke:#D9B26A}
 .gear.clock .gear-mark span svg{stroke:#F6EFE3}
 .gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#F3C46B;box-shadow:0 0 0 3px rgb(243 196 107/.35)}
-.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#13281C}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#121929}
 .gear.clock .clk-face{filter:drop-shadow(0 18px 40px rgb(0 0 0/.55))}
 .gear.clock .gear-hub{box-shadow:0 0 0 2px #D9B26A,0 4px 12px #0008}
 /* Clock: see-through face (only the rim, marks, icons, gears and hands are drawn) */

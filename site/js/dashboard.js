@@ -710,7 +710,7 @@
 
   // ---------- Look of the job seeker's account: layout and colour theme, chosen by the job seeker ----------
   const LAYOUTS = [['map', 'Map and list'], ['cards', 'Cards'], ['list', 'Compact list']];
-  const THEMES = [['classic', 'Classic', '#2E6B3F', '#D98B3A'], ['lavender', 'Lavender', '#6C4BF4', '#F5A524'], ['midnight', 'Midnight', '#0F1B3D', '#FF6B1A'], ['forest', 'Forest', '#0E3B2E', '#C6F432']];
+  const THEMES = [['classic', 'Classic', '#1E5BD8', '#D98B3A'], ['lavender', 'Lavender', '#6C4BF4', '#F5A524'], ['midnight', 'Midnight', '#0F1B3D', '#FF6B1A'], ['forest', 'Forest', '#0C1B3D', '#F5A623']];
   const lookKey = () => 'sj_look_' + (user?.id || '');
   const getLook = () => { try { return { layout: 'map', theme: 'classic', ...JSON.parse(localStorage.getItem(lookKey()) || '{}') }; } catch { return { layout: 'map', theme: 'classic' }; } };
   const setLook = v => { try { localStorage.setItem(lookKey(), JSON.stringify({ ...getLook(), ...v })); } catch { /* private mode */ } applyLook(); };

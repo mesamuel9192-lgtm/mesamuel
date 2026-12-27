@@ -1,6 +1,6 @@
-// Home page: the live job count, the quick picker ("I want a ... job near ... posted ..."), "Use my location",
-// "Jobs near you now" (real jobs posted here by businesses: GET /api/public/home and /api/public/home/near),
-// the search bar that stays at the top on phones, and the businesses hiring here.
+// Home page: the live count of open jobs near the visitor (GET /api/public/home/near), the quick picker
+// ("I want a ... near ... posted ..."), "Use my location", the search bar that stays at the top on phones, and the
+// businesses hiring here (GET /api/public/home).
 // Where "near you" is: a ZIP code the visitor typed or chose before (kept in this browser only), their device
 // location when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored
 // on the server.
@@ -8,21 +8,9 @@
   const { $, $$, html, raw, api } = CJB;
   const form = $('#qp'); if (!form) return;
   const zipIn = $('#qp-zip'), whatIn = $('#qp-what'), geoBtn = $('#qp-geo'), msg = $('#qp-geo-msg');
-  const count = $('#hero-count'), cards = $('#near-jobs'), head = $('#near-h'), sub = $('#near-sub'), all = $('#near-all');
+  const count = $('#hero-count');
   const ZIP_KEY = 'sj_zip';
   const n = x => Number(x || 0).toLocaleString('en-US');
-  const money = v => `$${Number(v).toLocaleString('en-US', { maximumFractionDigits: v % 1 ? 2 : 0 })}`;
-  const pay = p => {
-    if (!p) return 'Pay not listed';
-    const lo = p.min, hi = p.max, unit = p.unit === 'year' ? '/yr' : '/hr';
-    if (lo != null && hi != null && hi !== lo) return `${money(lo)}–${money(hi)}${unit}`;
-    return `${money(lo ?? hi)}${unit}`;
-  };
-  const posted = t => {
-    if (!t) return '';
-    const h = (Date.now() - new Date(t)) / 3600000;
-    return h < 1 ? 'Posted just now' : h < 24 ? `Posted ${Math.floor(h)} h ago` : h < 48 ? 'Posted yesterday' : `Posted ${Math.floor(h / 24)} days ago`;
-  };
   const place = a => (a?.city ? `${a.city}, ${a.state}` : a?.zip ? `ZIP ${a.zip}` : 'you');
   const store = { get: () => { try { return localStorage.getItem(ZIP_KEY); } catch { return null; } }, set: z => { try { localStorage.setItem(ZIP_KEY, z); } catch { /* private mode */ } } };
 
@@ -30,36 +18,14 @@
   let point = null;         // { lat, lng } from "Use my location", sent with the search
   let seq = 0;              // the latest "near" request wins
 
-  const card = j => html`<article class="jcard">
-    <div class="jcard-tags">${j.checked ? raw('<span class="tag-ok" title="An admin approved this job before it went live."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Checked listing</span>') : ''}<span class="jcard-when">${posted(j.postedAt)}</span></div>
-    <h3><a href="/job?id=${j.id}">${j.title}</a></h3>
-    <p class="jcard-emp">${j.employer}${j.verified ? raw(' <span class="tick" title="Verified business">Verified</span>') : ''}</p>
-    <ul class="jcard-facts">
-      <li class="jf-pay">${pay(j.pay)}</li>
-      <li>${j.miles != null ? `${CJB.miles(j.miles)} · ` : ''}${j.city}, ${j.state}</li>
-      <li>${CJB.empLabel(j.employmentType)}${j.shift ? ` · ${j.shift}` : ''}</li>
-    </ul>
-    <div class="jcard-foot"><span class="jcard-src">Posted on SkiledJob</span><a class="btn main sm" href="/job?id=${j.id}" aria-label="${`Apply: ${j.title}`}">Apply</a></div>
-  </article>`;
-
-  function showCards(list, { title, note }) {
-    head.textContent = title; sub.textContent = note;
-    cards.removeAttribute('aria-busy');
-    cards.innerHTML = list.length ? list.map(card).join('')
-      : html`<div class="jcards-empty"><p>No businesses have posted jobs on SkiledJob near here yet.</p><a class="btn line" href="${all.href}">Search all jobs near you</a><p class="muted">The search also shows jobs we found on other job sites.</p></div>`;
-  }
-
   /** Point every "near you" link at the chosen area. */
   function nearLinks(area) {
     const q = point ? `&lat=${point.lat}&lng=${point.lng}${area?.zip ? `&zip=${area.zip}` : ''}` : area?.zip ? `&zip=${area.zip}` : '';
     $$('[data-near]').forEach(a => { a.href = a.href.replace(/&(lat|lng|zip)=[^&]*/g, '') + q; });
-    all.href = '/search?type=jobs&special=1' + q;
   }
 
   function showNational() {
-    if (!home) return;
     count.textContent = 'Add your ZIP code, or use your location, to see open jobs near you.';
-    showCards(home.latest, { title: 'Newest jobs on SkiledJob', note: 'The latest jobs posted here by local businesses.' });
   }
 
   async function loadNear(q) {
@@ -72,9 +38,6 @@
     count.innerHTML = d.openJobs
       ? html`<b>${n(d.openJobs)}</b> open ${d.openJobs === 1 ? 'job' : 'jobs'} within ${d.radiusMiles} miles of ${where}`
       : html`No open jobs within ${d.radiusMiles} miles of ${where} yet. Try a nearby ZIP code.`;
-    if (d.jobs.length) showCards(d.jobs, { title: 'Jobs near you now', note: `Posted on SkiledJob by businesses near ${where}, nearest first.` });
-    else if (home?.latest.length) showCards(home.latest, { title: 'Newest jobs on SkiledJob', note: `No business has posted a job here within 50 miles of ${where} yet. These are the newest anywhere.` });
-    else showCards([], { title: 'Jobs near you now', note: '' });
     nearLinks(d.area);
     return d;
   }
@@ -210,7 +173,6 @@
       if (!zipIn.value) zipIn.value = g.zip;
       if (await loadNear({ zip: g.zip })) return;
     }
-    if (home) showNational();
-    else { cards.removeAttribute('aria-busy'); cards.closest('section').hidden = true; }
+    showNational();
   })();
 })();
