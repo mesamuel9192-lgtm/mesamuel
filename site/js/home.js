@@ -6,6 +6,34 @@
 // on the server.
 (() => {
   const { $, $$, html, raw, api } = CJB;
+  // Background video behind the first screen (decorative, silent). The poster photo shows first; the video is asked
+  // for only after the page has loaded, and never when the visitor asks for less motion, has data saver on or is on
+  // a slow (2G/3G) connection: then only the poster shows. Phones get the 720 px version.
+  (() => {
+    const v = $('#hero-vid'), btn = $('#hero-vid-btn'); if (!v || !btn) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const net = navigator.connection;
+    const slow = !!net && (net.saveData || /(^|-)(2g|3g)$/.test(net.effectiveType || ''));
+    if (reduce.matches || slow) return;
+    const set = playing => {
+      btn.setAttribute('aria-label', playing ? 'Pause background video' : 'Play background video');
+      btn.classList.toggle('paused', !playing);
+    };
+    const start = () => {
+      const w = matchMedia('(max-width: 767px)').matches ? 720 : 1280;
+      v.innerHTML = `<source src="media/hero-${w}.webm" type="video/webm"><source src="media/hero-${w}.mp4" type="video/mp4">`;
+      v.addEventListener('playing', () => { v.classList.add('on'); btn.hidden = false; }, { once: true });
+      v.load();
+      v.play().catch(() => {});   // the poster stays if the browser refuses to play
+    };
+    btn.addEventListener('click', () => { if (v.paused) { v.play().catch(() => {}); set(true); } else { v.pause(); set(false); } });
+    v.addEventListener('play', () => set(true));
+    v.addEventListener('pause', () => set(false));
+    reduce.addEventListener('change', () => { if (reduce.matches) v.pause(); });
+    const later = () => (window.requestIdleCallback ? requestIdleCallback(start, { timeout: 2000 }) : setTimeout(start, 300));
+    document.readyState === 'complete' ? later() : addEventListener('load', later, { once: true });
+  })();
+
   const form = $('#qp'); if (!form) return;
   const zipIn = $('#qp-zip'), whatIn = $('#qp-what'), geoBtn = $('#qp-geo'), msg = $('#qp-geo-msg');
   const count = $('#hero-count');
