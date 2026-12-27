@@ -1785,3 +1785,7 @@ body:has(.hero-path) .top:not(.solid){background:rgb(10 14 12/.32);-webkit-backd
 .hero-photo .gear{--g:min(50vh,31vw)}
 @media(max-width:860px){.hero-photo .gear{--g:min(80vw,46vh)}}
 @media(min-width:861px){.hero.cover.hero-video.hero-path .hero-in > .hero-path-note{top:calc(clamp(90px,12vh,120px) + min(50vh,31vw) + 18px);font-size:clamp(20px,1.9vw,36px)}}
+/* Clock: red hour and minute hands; pointing at a job icon hides the clockwork so only the name shows */
+.clk-h line,.clk-m line{stroke:#D0182F}
+.clk-works{transition:opacity .25s ease}
+.gear.clock.named .clk-works{opacity:0}
