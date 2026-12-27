@@ -1931,3 +1931,11 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .gear.clock .gear-hub .gear-name{text-shadow:0 1px 3px rgb(0 0 0/.95),0 0 14px rgb(0 0 0/.8)}
 .gear.clock .gear-hub img.mark-road{filter:drop-shadow(0 2px 6px rgb(0 0 0/.6))}
 .gear.clock.named .clk-h line,.gear.clock.named .clk-m line{transform:none}
+/* "The Road Ahead": the full poem, right after the first screen */
+.poem{background:radial-gradient(ellipse at 50% 0%,#1d3a28 0%,#13281C 55%,#0c1a12 100%);color:#f6efe3;padding:clamp(48px,8vh,88px) 0;text-align:center}
+.poem .eyebrow{color:#ffd38a;letter-spacing:.14em;text-transform:uppercase;font:700 13px/1.3 var(--body);margin:0 0 8px}
+.poem h2{font:italic 600 clamp(30px,3vw,46px)/1.1 Georgia,"Times New Roman",serif;color:#fff;margin:0 0 clamp(26px,4vh,40px)}
+.poem-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(22px,3vw,40px) clamp(28px,5vw,72px);max-width:980px;margin:0 auto}
+.poem-st{margin:0;font:italic 400 clamp(16px,1.2vw,20px)/1.7 Georgia,"Times New Roman",serif;color:#efe6d6}
+.poem-st.poem-last{grid-column:1/-1;max-width:620px;margin:8px auto 0;padding:22px 28px;border:1px solid rgb(243 196 107/.45);border-radius:18px;background:rgb(243 196 107/.07);color:#ffe0a6}
+@media(max-width:760px){.poem-grid{grid-template-columns:1fr}.poem-st.poem-last{padding:18px}}
