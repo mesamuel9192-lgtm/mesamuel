@@ -1965,3 +1965,9 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 .jt-tabs button[aria-selected="true"]{background:var(--green);border-color:var(--green);color:#fff}
 .jt-tabs button:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 @media(max-width:720px){.jt-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.jt-tabs button{flex:none}}
+/* Job types: the chosen category's photo is a wide banner (driving: three photos side by side) */
+.drive .drive-photos{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin-block:22px}
+.drive .drive-photos img{width:100%;height:clamp(180px,22vw,300px);object-fit:cover;border-radius:18px;animation:jt-photo .45s ease-out}
+@keyframes jt-photo{from{opacity:0;scale:1.03}to{opacity:1;scale:1}}
+@media(max-width:720px){.drive .drive-photos img{height:auto;aspect-ratio:4/3}.drive .drive-photos:has(img:only-child) img{aspect-ratio:16/9}}
+@media(prefers-reduced-motion:reduce){.drive .drive-photos img{animation:none}}
