@@ -1665,3 +1665,30 @@ body:has(.hero-path) .top:not(.solid){border-bottom:0}
 .gear-mark span{inset:25%}
 .gear-mark span svg{width:70%;height:70%}
 .top .mark-road{height:60px}
+/* Home: the job clock. A nude dial without numbers; the job icons sit where the numbers would be; the hands show
+   the visitor's own local time; the logo stays in the black centre */
+.gear.clock .clk-face{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 18px 30px #0007)}
+.clk-dial{fill:url(#clk-nude)}
+.clk-rim{fill:none;stroke:#B8955A;stroke-width:3}
+.clk-inner{fill:none;stroke:#C9AE8E;stroke-width:.8}
+.clk-tick{stroke:#9C7F63;stroke-width:.8;stroke-linecap:round}
+.clk-tick.big{stroke:#6E5440;stroke-width:1.8}
+.clk-hand line{stroke-linecap:round}
+.clk-hand{transition:transform .3s cubic-bezier(.4,2.1,.6,1)}
+.clk-h line{stroke:#2B211A;stroke-width:5}
+.clk-m line{stroke:#2B211A;stroke-width:3.2}
+.clk-s line{stroke:#E85A8A;stroke-width:1.3}
+.clk-pin{fill:#E85A8A}
+.gear.clock .gear-mark span{inset:10%;background:transparent;box-shadow:none;border-radius:50%;transition:background .2s,scale .2s}
+.gear.clock .gear-mark span svg{width:78%;height:78%;stroke:#4A3628;stroke-width:2}
+.gear.clock .gear-mark:hover span,.gear.clock .gear-mark:focus-visible span{background:#fff;box-shadow:0 4px 12px #0003;scale:1.12}
+.gear.clock .gear-mark:hover span svg,.gear.clock .gear-mark:focus-visible span svg{stroke:#E85A8A}
+.gear.clock .gear-hub{width:calc(var(--g) * .44);height:calc(var(--g) * .44);background:#000;box-shadow:0 6px 18px #0005,inset 0 0 0 2px #B8955A;z-index:2}
+.gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .34)!important}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .16)!important}
+@media(prefers-reduced-motion:reduce){.clk-hand{transition:none}}
+.gear.clock .gear-mark span{inset:6%}
+.gear.clock .gear-mark span svg{width:76%;height:76%;stroke-width:2.1}
+.gear.clock .gear-hub{width:calc(var(--g) * .32);height:calc(var(--g) * .32)}
+.gear.clock .gear-hub img.mark-road{width:calc(var(--g) * .25)!important}
+.gear.clock.named .gear-hub img.mark-road{width:calc(var(--g) * .12)!important}

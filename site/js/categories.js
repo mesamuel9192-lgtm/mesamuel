@@ -108,89 +108,45 @@
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
   };
 
-  /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
-  /** Flower outlines for the small wheels. petals: how many; base: how deep the gaps between petals are;
-   *  tip: 'cosmos' (three-toothed tip), 'sakura' (one notch, like a cherry blossom) or '' (round tip). */
-  function flowerPath(R, petals, base, tip) {
-    const pts = [], per = 48;
-    for (let i = 0; i < petals * per; i++) {
-      const t = (i / (petals * per)) * Math.PI * 2, u = ((i % per) / per) * 2 - 1;   // u: -1..1 across one petal
-      let rad = R * (base + (1 - base) * Math.sqrt(Math.max(0, 1 - u * u)));
-      if (tip === 'cosmos') rad -= R * 0.09 * Math.exp(-(((Math.abs(u) - 0.3) / 0.09) ** 2));
-      if (tip === 'sakura') rad -= R * 0.2 * Math.exp(-((u / 0.13) ** 2));
-      pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`);
-    }
-    return `M${pts.join('L')}Z`;
-  }
-  function gearPath(n, r, R) {
-    const pts = [], step = (Math.PI * 2) / n;
-    for (let i = 0; i < n; i++) {
-      const a = i * step;
-      [[a - step * 0.5, r], [a - step * 0.28, r], [a - step * 0.18, R], [a + step * 0.18, R], [a + step * 0.28, r]]
-        .forEach(([t, rad]) => pts.push(`${(Math.cos(t) * rad).toFixed(2)},${(Math.sin(t) * rad).toFixed(2)}`));
-    }
-    return `M${pts.join('L')}Z`;
-  }
-
-  /** Home hero: a gear train. A large centre gear turns slowly; around it, 16 small gears mesh with its teeth and
-   *  turn the other way, faster, like real gears. Each small gear carries the mark of one job type. Pointing at a
-   *  mark names it in the middle and stops the gears; clicking opens its description. People who prefer less
-   *  motion see the gears standing still. */
+  /** Home hero: the job clock. A dial without numbers; the 16 job marks sit around it where the numbers would be,
+   *  and the hands show the visitor's own local time. Pointing at a mark names it in the middle; clicking opens
+   *  its jobs. */
   function heroGear(results, open) {
     const box = $('#hero-gear'); if (!box) return;
     const list = results.filter(c => MARK[c.slug]);
     if (!list.length) return;
     const n = list.length, esc = CJB.esc || (x => x);
-    // Same tooth size (module m) on both gears, so the teeth fit together.
-    const m = 2, NS = 72, NP = 13, RS = NS * m / 2, RP = NP * m / 2, D = RS + RP, T = 40;
-    const R = RP + m, f = v => v.toFixed(2), at = (a, r) => `${f(Math.cos(a) * r)},${f(Math.sin(a) * r)}`;
-    // The small wheels: flowers, a snowflake, a tambourine, a real toothed gear; Food Service gets a brittle star and
-    // Security a sun mask.
-    const WHEEL = {
-      cosmos: `<path class="wh" d="${flowerPath(R, 8, 0.5, 'cosmos')}"/>`,
-      sakura: `<path class="wh" d="${flowerPath(R, 5, 0.3, 'sakura')}"/>`,
-      daisy: `<path class="wh" d="${flowerPath(R, 12, 0.55, '')}"/>`,
-      gear: `<path class="wh" d="${gearPath(NP, RP - 1.25 * m, R)}"/>`,
-      snow: `<circle class="wh-disc" r="${f(R * 0.45)}"/><path class="wh-line" d="${Array.from({ length: 6 }, (_, k) => {
-        const a = k * Math.PI / 3, b = (r, d) => `M${at(a, r)}L${at(a + d, r + R * 0.26)}`;
-        return `M0,0L${at(a, R * 0.95)}${b(R * 0.5, 0.5)}${b(R * 0.5, -0.5)}${b(R * 0.72, 0.38)}${b(R * 0.72, -0.38)}`;
-      }).join('')}"/>`,
-      tamb: `<circle class="wh-rim" r="${f(R * 0.82)}"/><circle class="wh-skin" r="${f(R * 0.64)}"/>${Array.from({ length: 5 }, (_, k) => {
-        const a = k * Math.PI * 2 / 5 - Math.PI / 2, [x, y] = at(a, R * 0.82).split(',');
-        return `<circle class="wh-jingle" cx="${x}" cy="${y}" r="${f(R * 0.2)}"/>`;
-      }).join('')}`,
-      star: `<path class="wh-arm" d="${Array.from({ length: 5 }, (_, k) => {
-        const a = k * Math.PI * 2 / 5 - Math.PI / 2;
-        return `M0,0Q${at(a + 0.35, R * 0.55)} ${at(a - 0.12, R * 0.95)}`;
-      }).join('')}"/><circle class="wh-body" r="${f(R * 0.46)}"/>`,
-      sun: `<path class="wh-ray" d="M${Array.from({ length: 24 }, (_, k) => at(k * Math.PI / 12, k % 2 ? R * 0.68 : R)).join('L')}Z"/><circle class="wh-face" r="${f(R * 0.66)}"/>`,
-    };
-    const MIX = ['cosmos', 'snow', 'sakura', 'tamb', 'daisy', 'gear'];
-    const kindOf = (slug, i) => slug === 'restaurant-food-service' ? 'star' : slug === 'security-building-services' ? 'sun' : MIX[i % MIX.length];
-    // The main wheel: a ship's steering wheel (rim, 8 spokes with handles), black with brass trim.
-    const helm = Array.from({ length: 8 }, (_, k) => {
-      const d = k * 45;
-      return `<g transform="rotate(${d})"><rect class="helm-spoke" x="28" y="-3.4" width="40" height="6.8" rx="3"/><circle class="helm-bead" cx="58" r="4.6"/><circle class="helm-knob" cx="69" r="5.6"/></g>`;
-    }).join('') + '<circle class="helm-rim" r="50"/><circle class="helm-trim" r="44.5"/><circle class="helm-trim" r="55.5"/><circle class="helm-inner" r="33"/>';
-    const size = 2 * (RP + m);                       // small gear's box, in the same units as the 200-unit wheel
-    box.style.setProperty('--sun-t', `${T}s`);
-    box.style.setProperty('--planet-t', `${(T * NP / NS).toFixed(3)}s`);
-    box.innerHTML = `<svg class="gear-sun" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
-        <radialGradient id="gear-blue"><stop offset=".55" stop-color="#1c1c20"/><stop offset="1" stop-color="#050506"/></radialGradient>
-        <radialGradient id="gear-orange"><stop offset="0" stop-color="#F59AB8"/><stop offset="1" stop-color="#D6457A"/></radialGradient><radialGradient id="wheel-sakura"><stop offset="0" stop-color="#FFE3EC"/><stop offset="1" stop-color="#F49BBB"/></radialGradient><radialGradient id="wheel-daisy"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E4E6EE"/></radialGradient><radialGradient id="wheel-gear"><stop offset="0" stop-color="#D9C4FA"/><stop offset="1" stop-color="#8E62DA"/></radialGradient></defs>
-        <g class="gear-turn">${helm}</g></svg>
+    // A clock with no numbers: a nude dial with minute marks, the job icons around it where the numbers would be,
+    // and hands that show the real time. The logo sits in the black centre.
+    const f = v => v.toFixed(2);
+    const ticks = Array.from({ length: 60 }, (_, k) => {
+      const a = k * Math.PI / 30, r1 = k % 5 ? 91 : 87, c = Math.cos(a), s2 = Math.sin(a);
+      return `<line class="${k % 5 ? 'clk-tick' : 'clk-tick big'}" x1="${f(c * r1)}" y1="${f(s2 * r1)}" x2="${f(c * 95)}" y2="${f(s2 * 95)}"/>`;
+    }).join('');
+    const hand = (cls, len, tail) => `<g class="clk-hand ${cls}"><line x1="0" y1="${tail}" x2="0" y2="${-len}"/></g>`;
+    const RI = 76, size = 20;                         // icon ring radius and icon box size, in the 200-unit dial
+    box.classList.add('clock');
+    box.innerHTML = `<svg class="clk-face" viewBox="-100 -100 200 200" aria-hidden="true"><defs>
+        <radialGradient id="clk-nude" cx="40%" cy="35%"><stop offset="0" stop-color="#F6EADD"/><stop offset=".7" stop-color="#E9D3BE"/><stop offset="1" stop-color="#D8BC9F"/></radialGradient></defs>
+        <circle class="clk-dial" r="98"/><circle class="clk-rim" r="98"/><circle class="clk-inner" r="62"/>${ticks}
+        ${hand('clk-h', 52, 10)}${hand('clk-m', 66, 12)}${hand('clk-s', 72, 16)}<circle class="clk-pin" r="3"/></svg>
       ${list.map((c, i) => {
         const th = (Math.PI * 2 / n) * i - Math.PI / 2;
-        // Turn each small gear so a gap sits exactly where the big gear has a tooth at the meeting point.
-        const phi = th + Math.PI - (0.5 - th * NS / (Math.PI * 2)) * (Math.PI * 2 / NP);
-        const x = 50 + (Math.cos(th) * D) / 2, y = 50 + (Math.sin(th) * D) / 2;
-        const kind = kindOf(c.slug, i);
-        return `<a class="gear-mark wheel-${kind}" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
+        const x = 50 + (Math.cos(th) * RI) / 2, y = 50 + (Math.sin(th) * RI) / 2;
+        return `<a class="gear-mark" href="${jobsUrl(c.slug)}" data-cat="${c.slug}" aria-label="${esc(c.name)}"
           style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%;width:${size / 2}%;height:${size / 2}%">
-          <svg class="gear-planet" viewBox="${-size / 2} ${-size / 2} ${size} ${size}" aria-hidden="true"><g transform="rotate(${(phi * 180 / Math.PI).toFixed(2)})"><g class="gear-turn-back">${WHEEL[kind]}</g></g></svg>
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
       <div class="gear-hub"><img class="mark-road" src="images/logo-road-clear.png?v=2" alt="SkiledJob" width="60" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
+    // The hands follow the real time; the second hand ticks once a second.
+    const hands = { h: $('.clk-h', box), m: $('.clk-m', box), s: $('.clk-s', box) };
+    const tick = () => {
+      const d = new Date(), s3 = d.getSeconds(), m3 = d.getMinutes() + s3 / 60, h3 = (d.getHours() % 12) + m3 / 60;
+      hands.h.style.transform = `rotate(${h3 * 30}deg)`;
+      hands.m.style.transform = `rotate(${m3 * 6}deg)`;
+      hands.s.style.transform = `rotate(${s3 * 6}deg)`;
+    };
+    tick(); setInterval(tick, 1000);
     const label = $('.gear-name', box);
     const name = slug => results.find(c => c.slug === slug)?.name || '';
     // The name must stay inside the white circle: long names ("Security & Building Services") get smaller text.
