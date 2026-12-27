@@ -1610,3 +1610,7 @@ body:not(.acct) .top .burger,body.acct .top .burger{background:#ffffff1f;color:#
 .gear-sun .sun-ring{stroke:#ffffff2e}
 .gear-sun .sun-hole{fill:#ffffff;opacity:.08}
 .gear-sun circle:not(.sun-ring):not(.sun-hole){stroke:#ffffff33}
+/* Soft edges: the frosted panel fades in from the left (no hard line), tinted forest green; the photo fades
+   softly into the black header at the top */
+.hero-glass{width:calc(var(--glass-w) + 180px);border-left:0;box-shadow:none;background:linear-gradient(90deg,rgb(19 40 28/0) 0,rgb(19 40 28/.28) 180px,rgb(19 40 28/.42) 100%);-webkit-backdrop-filter:blur(16px) saturate(1.15);backdrop-filter:blur(16px) saturate(1.15);-webkit-mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.35) 70px,#000 180px);mask-image:linear-gradient(90deg,transparent 0,rgb(0 0 0/.35) 70px,#000 180px)}
+.hero-path .hero-slides::after{content:"";position:absolute;inset:0 0 auto;height:clamp(70px,14vh,140px);background:linear-gradient(180deg,rgb(0 0 0/.7) 0%,rgb(0 0 0/.25) 55%,rgb(0 0 0/0) 100%);pointer-events:none}
