@@ -2369,3 +2369,4 @@ header.bar .wm{color:#fff}header.bar .wm span{color:#8DB8FF}
 @media(prefers-reduced-motion:reduce){.tour-hole,.tour-card{transition:none}}
 @media(max-width:560px){.promo-controls{flex-wrap:wrap}.promo-dots{order:-1;width:100%;justify-content:center}.promo-dot{width:24px}}
 section.promo{overflow-x:clip}
+.g-after .g-or{margin:20px 0 16px}

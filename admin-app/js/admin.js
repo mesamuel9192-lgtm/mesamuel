@@ -14,7 +14,7 @@
     if (q.get('step') === 'mfa') {
       api.get('/api/admin/auth/session').then(r => { if (r.session?.mfa === 'required') askCode(); else if (r.session?.mfa === 'done') location.href = '/'; }).catch(() => {});
     } else {
-      CJB.googleSlot(gSlot, '/api/admin/auth/google/start', 'Sign in with Google');
+      CJB.googleSlot(gSlot, '/api/admin/auth/google/start', 'Continue with Google');
     }
     if (q.get('google_error')) showErrors(login, new ApiError(400, q.get('google_error').slice(0, 200)));
     CJB.onSubmit(login, async f => {
