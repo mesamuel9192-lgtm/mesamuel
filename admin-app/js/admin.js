@@ -879,7 +879,16 @@
           const ids = picks().map(x => x.value);
           const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { ids, action, ...(note ? { note } : {}) });
           toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval)` : ''}.`);
-          route();
+          // Update the ticked rows right away, like the one-at-a-time buttons (no need to reload the whole page).
+          // A row leaves the list when it no longer matches the filter shown.
+          const changed = new Set(r2.ids || []), label = action === 'approve' ? 'Approved and published' : 'Rejected';
+          const leaves = filter !== 'all' && !(filter === 'rejected' && action === 'reject') && !(filter === 'active' && action === 'approve');
+          $$('.bulk-pick').forEach(x => {
+            if (!changed.has(x.value)) return;
+            x.checked = false; x.disabled = true; x.dataset.status = action === 'approve' ? 'published' : 'rejected';
+            markDone(x.closest('tr'), label, { remove: leaves, countEl: $('#lf-count') });
+          });
+          syncBulk();
         };
         $('#bulk-approve').addEventListener('click', e => act(e.currentTarget, () => bulk('approve')));
         $('#bulk-reject').addEventListener('click', () => reasonDlg(`Reject ${picks().length} listings`, 'Reason (kept in the audit log)', note => bulk('reject', note)));
