@@ -85,6 +85,13 @@ export function createApp() {
   }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'SkiledJob API' }));
 
   // ---------- Frontend ----------
+  // com.skiledjob.com shows the company page. Photos, styles and scripts load from the same address; any other page
+  // address there moves to the same page on the main site, so the company page is the only page on that address.
+  app.use((req, res, next) => {
+    if (req.hostname !== config.companyHost || req.path.startsWith('/api/') || /\.(?!html$)[a-z0-9]+$/i.test(req.path)) return next();
+    if (req.path === '/' || req.path === '/company') return res.set('Cache-Control', 'public, max-age=0, must-revalidate').sendFile(path.join(SITE_DIR, 'company.html'));
+    res.redirect(301, config.appUrl.replace(/\/$/, '') + req.originalUrl);
+  });
   app.get('/robots.txt', robots);
   app.get('/sitemap.xml', sitemap);
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));

@@ -42,6 +42,8 @@ export const config = {
   adminPort: num(process.env.ADMIN_PORT, 8100),
   appUrl: process.env.APP_URL || 'http://localhost:8000',
   adminAppUrl: process.env.ADMIN_APP_URL || 'http://localhost:8100',
+  // The company page's own address ("About our company"). Its other page links go to the main site.
+  companyHost: (process.env.COMPANY_HOST || 'com.skiledjob.com').toLowerCase(),
   trustProxy: num(process.env.TRUST_PROXY, 0),
   // Which app this process runs. "all" (default) runs both, on PORT and ADMIN_PORT.
   // On hosts that give each service one port (Render, Railway, Fly), run two services: SERVE=site and SERVE=admin,

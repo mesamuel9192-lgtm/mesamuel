@@ -2500,3 +2500,10 @@ body.acct[data-theme=forest].mapmode .dash-nav{background:#0D1C3C}
 }
 .fb-report{display:grid;gap:6px;margin:0 0 14px}.fb-report[hidden],.fb-rate[hidden]{display:none}
 .fb-report select{width:100%}
+/* Company page (com.skiledjob.com) */
+.co-facts{display:grid;gap:0;margin:8px 0 0;border-top:1px solid var(--line)}
+.co-facts>div{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}
+.co-facts dt{font-weight:700;color:var(--ink)}
+.co-facts dd{margin:0;color:var(--muted,#4a5368)}
+.co-legal{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:28px}
+@media(max-width:560px){.co-facts>div{grid-template-columns:1fr;gap:2px}}
