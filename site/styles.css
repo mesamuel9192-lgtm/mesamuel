@@ -2620,6 +2620,33 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 @media(max-width:700px){.co-row{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.co-net{display:none}}
 
+/* Careers: one job and its application form (careers?job=…) */
+.co-site [hidden]{display:none!important}
+.co-jv{max-width:860px;display:grid;gap:26px}
+.co-back{font-weight:600;text-decoration:none;justify-self:start}
+.co-jv-head h2{margin:4px 0 8px;font-size:clamp(30px,4.4vw,44px)}
+.co-jv-meta{margin:0 0 18px;color:var(--co-text);font-size:16px}
+.co-jd{background:#fff;border:1px solid var(--co-line);border-radius:22px;padding:clamp(20px,4vw,36px);line-height:1.65;color:var(--ink)}
+.co-jd h3{margin:26px 0 10px;font-size:20px}.co-jd h3:first-child{margin-top:0}
+.co-jd p{margin:0 0 12px;color:#2c3444}
+.co-jd ul{margin:0 0 8px;padding-left:22px;display:grid;gap:6px;color:#2c3444}
+.co-apply{max-width:none;scroll-margin-top:90px}
+.co-apply h2{margin:0;font-size:26px}
+.co-auto{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 20px;border-radius:14px;background:#EEF3FD;border:1px solid #D3E0FA}
+.co-auto b{color:var(--ink)}.co-auto p{margin:4px 0 0;color:var(--co-text);font-size:14px}
+.co-auto-btn{flex:none;cursor:pointer;background:#fff}
+.co-auto-msg{margin:-8px 0 0;font-size:14px;color:var(--co-text)}
+.co-req{color:#c62828;margin-right:auto}
+.co-f .co-drop{position:relative;display:grid;grid-template-columns:1fr;justify-items:center;gap:4px;padding:26px 16px;border:1.5px dashed #B9C3D6;border-radius:14px;background:#FAFBFD;text-align:center;cursor:pointer;color:var(--ink);font-weight:400!important}
+.co-drop:hover,.co-drop.over{border-color:var(--blue);background:#F1F5FE}
+.co-drop.has{border-style:solid;border-color:#9FB8EE}
+.co-drop-in{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.co-drop.has .co-drop-in{pointer-events:none}
+.co-drop:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.co-drop-t{position:relative;z-index:1}
+.co-drop-x{border:0;background:none;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;padding:0 4px;text-decoration:underline}
+@media(max-width:560px){.co-auto{flex-direction:column;align-items:flex-start}}
+
 /* Sign-up: the Terms of use and Privacy policy checkbox */
 .terms-agree{margin:6px 0 14px}.terms-agree .check{font-weight:500;line-height:1.5}
 .terms-agree input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:#1d5bd8}

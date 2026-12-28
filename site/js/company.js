@@ -18,7 +18,7 @@
       if (!jobs?.length) { box.innerHTML = empty; return; }
       box.innerHTML = '<ul class="co-job-list">' + jobs.map(j => {
         const bits = [j.location ? `${j.location.city}, ${j.location.state}` : (j.remote ? 'Remote' : ''), TYPE[j.employmentType] || '', pay(j.pay)].filter(Boolean);
-        return `<li><a class="co-job" href="https://skiledjob.com/job?id=${encodeURIComponent(j.id)}"><span class="co-job-t">${esc(j.title)}</span>`
+        return `<li><a class="co-job" href="careers?job=${encodeURIComponent(j.id)}"><span class="co-job-t">${esc(j.title)}</span>`
           + `<span class="co-job-m">${bits.map(esc).join(' · ')}</span><span class="co-job-go" aria-hidden="true">View job ›</span></a></li>`;
       }).join('') + '</ul>';
     })

@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=1799880034">
+<link rel="stylesheet" href="/styles.css?v=1799880036">
 </head>
 <body class="co-site">
 <header class="co-top"><div class="co-top-in">
@@ -23,16 +23,18 @@
  <nav class="co-nav" aria-label="Company"><a href="about">About us</a><a href="careers" aria-current="page">Careers</a><a href="contact">Contact</a></nav>
  <a class="btn co-visit" href="https://skiledjob.com/">Visit SkiledJob</a>
 </div></header><main class="about">
-<section class="ab-hero co-pagehead"><div class="wrap ab-hero-in">
+<section class="ab-hero co-pagehead" id="co-hero"><div class="wrap ab-hero-in">
  <div class="ab-hero-text"><p class="kicker">Careers</p><h1>Work with us</h1>
  <p class="lede">Help people across the United States find work close to home. Our open roles are listed below.</p><div class="ab-actions"><a class="btn sun" href="#jobs">See open jobs</a></div></div>
  <img class="ab-hero-photo" src="/images/ad-hired.webp" alt="" width="1100" height="733" decoding="async" fetchpriority="high">
 </div></section>
 <section class="ab-sec" id="jobs"><div class="wrap">
  <p class="ab-eyebrow">Open roles</p><h2>Jobs at SkiledJob</h2>
- <p class="co-jobs-lede">Open roles on our own team. Each job opens on SkiledJob, where you can read the details and apply.</p>
+ <p class="co-jobs-lede">Open roles on our own team. Open a job to read the details and apply here. You do not need a SkiledJob account.</p>
  <div id="co-jobs" class="co-jobs" aria-live="polite"><p class="muted">Loading open jobs&hellip;</p></div>
 </div></section>
+
+<section class="ab-sec co-jobview" id="co-jobview" aria-live="polite" hidden><div class="wrap"><p class="muted">Loading the job&hellip;</p></div></section>
 
 <section class="ab-sec ab-alt" id="no-role"><div class="wrap ab-split">
  <div><p class="ab-eyebrow">No role for you yet?</p><h2>Tell us about yourself anyway</h2>
@@ -46,6 +48,7 @@
  <p class="co-copy">&copy; <span id="co-year">2026</span> SkiledJob</p>
 </div></footer>
 <script src="/js/motion.js?v=5"></script>
-<script src="/js/company.js?v=4"></script>
+<script src="/js/company.js?v=5"></script>
+<script src="/js/company-careers.js?v=1"></script>
 </body>
 </html>

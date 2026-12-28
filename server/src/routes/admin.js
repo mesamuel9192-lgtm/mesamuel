@@ -1119,6 +1119,34 @@ r.post('/company-messages/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Applications for SkiledJob's own jobs, sent on the company site's Careers page (Admin project, Super Admins only).
+const APP_STATUS = ['new', 'reviewing', 'interview', 'hired', 'rejected', 'archived'];
+r.get('/company-applications', async (req, res) => {
+  const status = [...APP_STATUS, 'all'].includes(req.query.status) ? req.query.status : 'new';
+  const rows = await A.many(
+    `SELECT a.id, a.created_at, a.job_id, a.job_title, a.first_name, a.last_name, a.email, a.phone, a.linkedin_url,
+            a.resume_name, a.resume_size, a.status, a.handled_at, (f.application_id IS NOT NULL) AS has_resume
+       FROM company_applications a LEFT JOIN company_application_files f ON f.application_id=a.id
+      WHERE ($1='all' OR a.status=$1) ORDER BY a.created_at DESC LIMIT 200`, [status]);
+  const counts = await A.many('SELECT status, count(*)::int AS n FROM company_applications GROUP BY status');
+  res.json({ results: rows, counts: Object.fromEntries(counts.map(c => [c.status, c.n])) });
+});
+r.post('/company-applications/:id', async (req, res) => {
+  const b = parse(z.object({ status: z.enum(APP_STATUS) }), req.body);
+  const row = await A.one('UPDATE company_applications SET status=$2, handled_by=$3, handled_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, req.admin.id]);
+  if (!row) throw notFound('Application not found.');
+  await audit(req, 'super.company_application_update', 'company_application', String(row.id), b);
+  res.json({ ok: true });
+});
+r.get('/company-applications/:id/resume', async (req, res) => {
+  const f = await A.one(`SELECT a.id, a.resume_name, f.data FROM company_applications a JOIN company_application_files f ON f.application_id=a.id WHERE a.id=$1`, [Number(req.params.id) || 0]);
+  if (!f) throw notFound('No resume for this application.');
+  await audit(req, 'super.company_application_resume_viewed', 'company_application', String(f.id), {});
+  const name = String(f.resume_name || 'resume.pdf').replace(/[^\w .()-]+/g, '_');
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.send(f.data);
+});
+
 // The SkiledJob employer account: its open jobs appear on the company page ("Jobs at SkiledJob").
 // Chosen by email; only the account id and email are stored (Website project setting "company_jobs").
 r.get('/company-jobs', async (_req, res) => res.json({ value: (await getSetting('company_jobs')) || { employer_id: null, email: null } }));

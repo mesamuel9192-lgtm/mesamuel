@@ -8,6 +8,13 @@ import { parse, zText, zEmail, HttpError } from '../lib/http.js';
 import { clientIp } from '../lib/ip.js';
 import { sendMail } from '../services/mailer.js';
 import { config } from '../config.js';
+import { rateLimit } from 'express-rate-limit';
+import { fileTypeFromBuffer } from 'file-type';
+import { upload } from './files.js';
+import { jobCard } from '../services/present.js';
+import { getSetting } from '../services/settings.js';
+import { OPEN_JOB, JOB_FROM } from '../services/jobs.js';
+import { pdfText, readResume } from '../services/resumeRead.js';
 
 const r = Router();
 const PER_IP_DAY = 3, PER_DAY = 200;
@@ -57,6 +64,101 @@ r.post('/company/contact', async (req, res) => {
       subject: `New message on the company site from ${b.fullName}`,
       text: `${b.fullName} (${b.country}) sent a message through the SkiledJob company site's Contact page.\n\nRead it in Admin → Company messages:\n${link}\n`,
     }).catch(e => console.error('company message email failed', e.message));
+  }
+  res.status(201).json({ ok: true, id: row.id });
+});
+
+// ---------- Careers page: apply for one of SkiledJob's own open jobs, without a SkiledJob account ----------
+// The jobs are the open jobs of the company's own employer account (Admin → Platform settings → Company jobs account).
+async function companyJob(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return null;
+  const owner = (await getSetting('company_jobs'))?.employer_id;
+  if (!owner) return null;
+  return db.employer.one(`SELECT j.*, l.city, l.state, l.zip, l.public_lat, l.public_lng, eu.first_name AS emp_first, eu.last_name AS emp_last,
+      ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status ${JOB_FROM} WHERE j.id=$1 AND j.employer_id=$2 AND ${OPEN_JOB}`, [id, owner]).catch(() => null);
+}
+
+r.get('/company/jobs/:id', async (req, res) => {
+  const j = await companyJob(req.params.id);
+  if (!j) throw new HttpError(404, 'This job is no longer open.');
+  res.set('Cache-Control', 'public, max-age=60').json({ job: jobCard(j, { full: true }) });
+});
+
+const ipLimit = (limit, message) => rateLimit({ windowMs: 10 * 60_000, limit, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: req => clientIp(req), handler: (_q, res) => res.status(429).json({ error: { message } }) });
+
+async function pdfOrNull(file) {
+  if (!file) return null;
+  const type = await fileTypeFromBuffer(file.buffer);
+  if (type?.mime !== 'application/pdf') throw new HttpError(400, 'Upload your resume as a PDF.', { fields: { resume: 'Upload your resume as a PDF.' } });
+  return file;
+}
+
+// "Autofill from resume": reads the PDF and returns what it clearly says, for the applicant to check. Nothing is saved.
+r.post('/company/careers/resume-read', ipLimit(10, 'Too many resumes read. Try again in a few minutes.'), upload.single('resume'), async (req, res) => {
+  const f = await pdfOrNull(req.file);
+  if (!f) throw new HttpError(400, 'Choose your resume (PDF).');
+  let text = '';
+  try { text = await pdfText(f.buffer); } catch { text = ''; }
+  if (text.replace(/\s/g, '').length < 40) return res.json({ found: {}, readable: false });
+  const got = readResume(text);
+  const found = {};
+  if (got.name) { const parts = got.name.split(/\s+/); found.firstName = parts[0]; found.lastName = parts.slice(1).join(' '); }
+  if (got.email) found.email = got.email;
+  if (got.phone) found.phone = got.phone;
+  const li = text.match(/(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[A-Za-z0-9_%-]+\/?/i);
+  if (li) found.linkedinUrl = li[0].startsWith('http') ? li[0] : `https://${li[0]}`;
+  res.json({ found, readable: true });
+});
+
+const applySchema = z.object({
+  jobId: z.string().uuid('This job is no longer open.'),
+  firstName: zText(60).min(1, 'Enter your first name.'),
+  lastName: zText(60).min(1, 'Enter your last name.'),
+  email: zEmail,
+  phone: z.string().trim().max(40).regex(/^$|^\+?[\d\s().-]{7,25}$/, 'Enter a phone number, like +1 555 123 4567.').optional(),
+  linkedinUrl: z.union([z.literal(''), linkedin]).optional(),
+  // Left empty by people; bots that fill every field are quietly ignored.
+  website: z.string().max(200).optional(),
+});
+const APPLY_PER_IP_DAY = 5, APPLY_PER_DAY = 300;
+
+r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few minutes.'), upload.single('resume'), async (req, res) => {
+  const b = parse(applySchema, req.body);
+  const resume = await pdfOrNull(req.file);
+  if (b.website) return res.status(201).json({ ok: true });
+  const job = await companyJob(b.jobId);
+  if (!job) throw new HttpError(404, 'This job is no longer open.');
+  const ip = clientIp(req);
+  const A = db.admin;
+  const { n } = await A.one("SELECT count(*)::int AS n FROM company_applications WHERE ip=$1::inet AND created_at > now() - interval '1 day'", [ip]).catch(() => ({ n: 0 }));
+  if (n >= APPLY_PER_IP_DAY) throw new HttpError(429, 'We already have several applications from your network today. Please try again tomorrow.');
+  const { d } = await A.one("SELECT count(*)::int AS d FROM company_applications WHERE created_at > now() - interval '1 day'");
+  if (d >= APPLY_PER_DAY) throw new HttpError(429, "We're getting a lot of applications right now. Please try again tomorrow.");
+  const name = resume ? String(resume.originalname || 'resume.pdf').replace(/[^\w .()-]+/g, '_').slice(0, 120) : null;
+  let row;
+  try {
+    row = await A.tx(async c => {
+      const a = (await c.query(
+        `INSERT INTO company_applications (job_id, job_title, first_name, last_name, email, phone, linkedin_url, resume_name, resume_size, ip, user_agent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [job.id, job.title, b.firstName, b.lastName, b.email, b.phone || null, b.linkedinUrl || null, name, resume?.size ?? null,
+          ip, String(req.get('user-agent') || '').slice(0, 300)])).rows[0];
+      if (resume) await c.query("INSERT INTO company_application_files (application_id, mime, data) VALUES ($1, 'application/pdf', $2)", [a.id, resume.buffer]);
+      return a;
+    });
+  } catch (e) {
+    if (e.code === '23505') throw new HttpError(409, 'You have already applied for this job with this email. We will be in touch.');
+    throw e;
+  }
+  const admins = await A.many("SELECT email FROM admin_users WHERE role='super_admin' AND status='active'").catch(() => []);
+  const link = `${config.adminAppUrl.replace(/\/$/, '')}/#company-applications`;
+  for (const a of admins) {
+    await sendMail({
+      to: a.email,
+      subject: `New application: ${job.title}`,
+      text: `${b.firstName} ${b.lastName} applied for ${job.title} on the SkiledJob company site's Careers page.\n\nSee it in Admin → Job applications at SkiledJob:\n${link}\n`,
+    }).catch(e => console.error('company application email failed', e.message));
   }
   res.status(201).json({ ok: true, id: row.id });
 });
