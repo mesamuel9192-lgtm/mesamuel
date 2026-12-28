@@ -21,9 +21,9 @@
   const VIDEO = {
     'restaurant-food-service': 'cat-restaurant.mp4', 'cleaning-janitorial': 'cat-cleaning.mp4', 'warehouse-distribution': 'cat-warehouse.mp4',
     'retail-grocery': 'cat-retail.mp4', 'hotel-hospitality': 'cat-hotel.mp4', 'general-labor-construction': 'cat-construction.mp4',
-    'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4',
+    'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4?v=2',
     'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
-    'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
+    'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4?v=2', 'automotive-car-services': 'cat-automotive.mp4',
     'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4', 'professional-business-services': 'cat-professional.mp4',
   };
   const ICON = {
@@ -164,10 +164,18 @@
    *  shows again. Touch screens and reduced-motion settings keep the photo. */
   function hoverVideos() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches) return;
+    // Load a card's clip ahead of time once the card is on screen, so it plays at once when pointed at
+    // (loading it only on hover took a second or two). Not with Data Saver: then it still loads on hover.
+    const warm = v => { if (!v.src) { v.preload = 'auto'; v.src = v.dataset.src; } };
+    const saveData = navigator.connection?.saveData;
+    const io = !saveData && 'IntersectionObserver' in window
+      ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { warm(e.target); io.unobserve(e.target); } }), { rootMargin: '100px' })
+      : null;
     grid.querySelectorAll('.jc').forEach(card => {
       const v = card.querySelector('.jc-video'); if (!v) return;
+      io?.observe(v);
       card.addEventListener('pointerenter', () => {
-        if (!v.src) v.src = v.dataset.src;
+        warm(v);
         try { v.currentTime = 0; } catch {}
         v.play().then(() => card.classList.add('jc-playing')).catch(() => {});
       });
