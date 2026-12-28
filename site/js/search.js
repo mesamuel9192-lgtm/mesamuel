@@ -34,7 +34,7 @@ async function startSearch() {
   let page = 1;
   let placeSearch = false; // a state or city search: distances from its centre mean little
 
-  // Three searches: Special Jobs (onsite work in 16 categories, posted here or found on job sites
+  // Three searches: Special Jobs (onsite work in 18 categories, posted here or found on job sites
   // unless changed), Care Jobs (caregiving jobs posted here, and from the CareJobs.Now feed) and caregivers (for families).
   const mode = type === 'caregivers' ? 'caregivers' : params.get('care') ? 'care' : 'special';
   $$('.seg a').forEach(a => a.setAttribute('aria-current', a.dataset.mode === mode ? 'page' : 'false'));

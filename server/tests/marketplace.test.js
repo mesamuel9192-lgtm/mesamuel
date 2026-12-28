@@ -137,13 +137,16 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     assert.deepEqual(await ids('source=employer'), [direct.id]);
     assert.ok(!(await ids('source=aggregated')).includes(direct.id));
     assert.deepEqual((await pub.get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
-    // The 16 categories, in order; Transportation & Delivery lists its 16 driving job types; the others 8 each.
+    // The 18 categories, in order; Transportation & Delivery lists its 16 driving job types; every category has job types.
     const cats = (await client().get('/api/job-categories')).body.results;
-    assert.equal(cats.length, 16);
+    assert.equal(cats.length, 18);
+    assert.ok(cats.some(c => c.slug === 'beauty-personal-care') && cats.some(c => c.slug === 'professional-business-services'));
+    assert.equal(cats.find(c => c.slug === 'healthcare-support').name, 'Healthcare & Medical');
+    assert.ok(cats.find(c => c.slug === 'general-labor-construction').jobTypes.some(t => t.title === 'Electrician'));
     const transport = cats.find(c => c.slug === 'transportation-delivery');
     assert.equal(transport.jobTypes.length, 16);
     assert.deepEqual(transport.jobTypes[0], { title: 'Taxi Driver', work: 'Traditional taxi services', search: 'taxi' });
-    assert.ok(cats.filter(c => c.slug !== 'transportation-delivery').every(c => c.jobTypes.length === 8 && c.jobTypes.every(j => j.title && j.work && j.search)), 'every other category has 8 job types');
+    assert.ok(cats.every(c => c.jobTypes.length >= 5 && c.jobTypes.every(j => j.title && j.work && j.search)), 'every category has job types');
     assert.ok(!(await ids('postedWithin=30')).some(Boolean) || !(await ids('postedWithin=30')).includes((await em().one("SELECT id FROM jobs WHERE external_identifier='a4'")).id));
   });
 

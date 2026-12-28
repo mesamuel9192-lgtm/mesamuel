@@ -7,6 +7,7 @@ from __future__ import annotations
 import html
 import urllib.parse
 
+from ..http import MAX_BODY_LARGE
 from ..models import FetchResult, RawJob
 from .common import parse_time, company_of
 
@@ -15,7 +16,7 @@ API = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"
 
 def fetch(source: dict, client) -> FetchResult:
     token = source["identifier"]
-    data = client.get_json(API.format(token=urllib.parse.quote(token, safe="")))
+    data = client.get_json(API.format(token=urllib.parse.quote(token, safe="")), max_body=MAX_BODY_LARGE)
     jobs = []
     for j in data.get("jobs", []):
         url = j.get("absolute_url")

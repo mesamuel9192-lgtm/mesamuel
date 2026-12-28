@@ -72,9 +72,19 @@ window.CJB_CATEGORY_ABOUT = {
     skills: ['Working outdoors in any weather', 'Physical stamina', 'Using outdoor equipment', 'Early starts'],
   },
   'personal-community-services': {
-    text: 'Salons, gyms, community centers and service businesses help people in their daily lives. Jobs include hair and beauty services, front desk work at gyms and spas, pet grooming, and helping at community programs. Some roles need a state license, such as cosmetology.',
-    jobs: ['Hair stylist', 'Barber', 'Salon receptionist', 'Gym front desk', 'Pet groomer', 'Community program aide'],
-    skills: ['Friendly service', 'Listening to what customers want', 'Cleanliness', 'State license (for some roles)'],
+    text: 'Gyms, pet businesses, community centers and service businesses help people in their daily lives. Jobs include front desk work at gyms, pet grooming and pet sitting, fitness instruction and helping at community programs. Hair, nail and skin care jobs are in Beauty & Personal Care.',
+    jobs: ['Personal care aide', 'Gym front desk', 'Fitness instructor', 'Pet groomer', 'Pet sitter', 'Community program aide'],
+    skills: ['Friendly service', 'Listening to what people need', 'Reliability', 'Patience'],
+  },
+  'beauty-personal-care': {
+    text: 'Salons, barbershops, spas and nail studios help people look and feel their best. Jobs include cutting and styling hair, nail care, facials and skin care, massage and makeup. Most of these jobs need a state license, such as cosmetology, barbering, esthetics or massage therapy.',
+    jobs: ['Licensed hair stylist', 'Barber', 'Nail technician', 'Esthetician', 'Massage therapist', 'Makeup artist'],
+    skills: ['State license (for most roles)', 'Friendly service', 'Steady hands and an eye for detail', 'Cleanliness and hygiene'],
+  },
+  'professional-business-services': {
+    text: 'Offices, firms and companies of every kind need people to manage money, people, projects and marketing. Jobs include accounting and bookkeeping, legal support, human resources, project management, marketing and design. Many need a degree or certificate, and some can be done partly from home.',
+    jobs: ['Accountant', 'Bookkeeper', 'Paralegal', 'Human resources specialist', 'Project manager', 'Marketing specialist', 'Graphic designer', 'Financial analyst'],
+    skills: ['Computer skills', 'Organisation', 'Clear writing', 'A degree or certificate (for many roles)'],
   },
   'waste-recycling': {
     text: 'Waste and recycling companies collect trash and recycling, sort materials and keep cities clean. Jobs include helpers on collection trucks, sorters at recycling centers and drivers. Shifts often start very early in the morning.',

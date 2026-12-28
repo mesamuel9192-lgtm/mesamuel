@@ -13,6 +13,7 @@
     'childcare-education': 'cat-education.webp', 'agriculture-outdoor': 'cat-outdoor.webp', 'personal-community-services': 'cat-personal.webp',
     'manufacturing-production': 'cat-manufacturing.webp', 'security-building-services': 'cat-security.webp', 'office-administrative': 'cat-office.webp',
     'automotive-car-services': 'cat-automotive.webp', 'waste-recycling': 'cat-waste.webp',
+    'beauty-personal-care': 'cat-beauty.webp', 'professional-business-services': 'cat-professional.webp',
   };
   const DRIVE = ['drive-taxi.webp', 'drive-van.webp', 'drive-shuttle.webp'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
@@ -31,6 +32,8 @@
     'office-administrative': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
     'automotive-car-services': '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    'beauty-personal-care': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
+    'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
     other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
   };
   const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
@@ -143,7 +146,7 @@
       document.addEventListener('visibilitychange', bg);
       reduce.addEventListener?.('change', bg);
     }
-    // Phones: 6 categories, then "See all 16 categories".
+    // Phones: 6 categories, then "See all 18 categories".
     const more = $('#jc-more');
     if (more && total > 6) {
       more.textContent = `See all ${total} categories`;
@@ -223,6 +226,8 @@
     'agriculture-outdoor': '<path d="M12 21v-8M12 13c-4 0-7-3-7-8 5 0 7 3 7 8zM12 13c4 0 7-3 7-8-5 0-7 3-7 8z"/>',
     'personal-community-services': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+    'beauty-personal-care': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
+    'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
   };
 
   /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
@@ -236,7 +241,7 @@
     return `M${pts.join('L')}Z`;
   }
 
-  /** Home hero: the job clock. A dial without numbers; the 16 job marks sit around it where the numbers would be,
+  /** Home hero: the job clock. A dial without numbers; the job marks (one per category) sit around it where the numbers would be,
    *  and the hands show the visitor's own local time. Pointing at a mark names it in the middle; clicking opens
    *  its jobs. */
   function heroGear(results, open) {

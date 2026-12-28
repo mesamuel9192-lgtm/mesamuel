@@ -32,7 +32,7 @@ class FakeClient:
     def get(self, url, *, robots=True, headers=None):
         return self._resp(url, robots=robots)
 
-    def get_json(self, url, *, robots=False, headers=None):
+    def get_json(self, url, *, robots=False, headers=None, max_body=None):
         self.last_headers = headers or {}
         r = self._resp(url, robots=robots)
         if r.status >= 400:

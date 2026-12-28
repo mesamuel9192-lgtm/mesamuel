@@ -258,3 +258,24 @@ class Verify(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourcePayCapTest(unittest.TestCase):
+    def test_own_cap_or_global(self):
+        from collector.main import source_pay_cap
+        self.assertEqual(source_pay_cap({"config": {"payCap": 60}}, {"special_pay_cap": 25}), 60.0)
+        self.assertEqual(source_pay_cap({"config": {}}, {"special_pay_cap": 25}), 25.0)
+        self.assertEqual(source_pay_cap({"config": {"payCap": 5000}}, {"special_pay_cap": 25}), 25.0)  # out of range: ignored
+        self.assertEqual(source_pay_cap({"config": {"payCap": "x"}}, {}), 25.0)
+
+
+class NotSkilledTitleTest(unittest.TestCase):
+    def test_titles(self):
+        from collector.processing.screen import not_skilled
+        for t in ["Manufacturing Engineer II", "AME Intern - Powertrain", "Staff Technical Program Manager", "Director of Operations",
+                  "Research Scientist"]:
+            self.assertTrue(not_skilled(t), t)
+        for t in ["Sr. Technician, Drive Unit Prototype Builds", "Service Advisor", "Machinist", "Welder II", "Registered Nurse",
+                  "Certified Medical Assistant", "Staff Accountant", "Licensed Plumber", "Automotive Technician", "Financial Analyst",
+                  "Sr. Staff Paralegal Litigation"]:
+            self.assertFalse(not_skilled(t), t)

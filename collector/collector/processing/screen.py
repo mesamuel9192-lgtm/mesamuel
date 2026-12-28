@@ -66,6 +66,18 @@ def looks_like_it(title: str) -> bool:
     return bool(IT_TITLE.search(title or ""))
 
 
+# Titles that are not hands-on or front-line work: engineering, research, internships and senior leadership.
+# Used for sources set to "skilledOnly" (big employers whose boards list every kind of job).
+NOT_SKILLED_TITLE = re.compile(r"\b(engineer(?:ing)?|scientist|research(?:er)?|intern(?:ship)?|co-?op|director|vice president|vp|"
+                               r"head of|principal|program manager|sr\.? manager|senior manager|supply (?:chain )?manager|feature owner|technical project manager|product designer|"
+                               r"architect|counsel|attorney|lawyer|physician|surgeon|executive|chief|president)\b", re.I)
+
+
+def not_skilled(title: str) -> bool:
+    """Engineering, research, intern and senior leadership titles: not what SkiledJob lists from big employers."""
+    return bool(NOT_SKILLED_TITLE.search(title or ""))
+
+
 def outside_special(job: NormalizedJob, *, pay_cap: float = 25.0) -> str | None:
     """Why a listing is not a Special Job (None if it is). Jobs that don't show their pay are kept: the site lists
     them apart as "Pay not listed"."""

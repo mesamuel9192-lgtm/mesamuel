@@ -31,6 +31,17 @@ from .sources.common import SourceError
 SPECIAL_ONLY_KINDS = ("smartrecruiters", "remoteok", "arbeitnow")
 
 
+def source_pay_cap(source: dict, cfg: dict) -> float:
+    """The source's own pay cap ($/hour, config "payCap", 10 to 200), else the global Special Jobs cap."""
+    try:
+        own = float((source.get("config") or {}).get("payCap"))
+        if 10 <= own <= 200:
+            return own
+    except (TypeError, ValueError):
+        pass
+    return float(cfg.get("special_pay_cap", 25))
+
+
 @dataclass
 class Context:
     settings: config_mod.Settings
@@ -61,9 +72,11 @@ def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id,
     job.category = categorize.categorize(job.title, job.description, categories, (source.get("config") or {}).get("category"))
     job.care_category = categorize.care_category(job.title, job.description, job.category)
     # Special-Jobs-only sources (SmartRecruiters always; others with config "specialOnly"): keep US, onsite, non-IT
-    # work paying up to the cap. Jobs without pay are kept and shown apart on the site.
+    # work paying up to the cap. Jobs without pay are kept and shown apart on the site. A source can set its own cap
+    # ("payCap", in $/hour) for skilled work such as technicians and clinic staff.
     if source["kind"] in SPECIAL_ONLY_KINDS or (source.get("config") or {}).get("specialOnly"):
-        if screen.outside_special(job, pay_cap=float(cfg.get("special_pay_cap", 25))):
+        if screen.outside_special(job, pay_cap=source_pay_cap(source, cfg)) or (
+                (source.get("config") or {}).get("skilledOnly") and screen.not_skilled(job.title)):
             counts["skipped"] += 1
             return
     job.skills, job.preferred_skills, job.certifications = extract_skills.extract(job.title, job.description)

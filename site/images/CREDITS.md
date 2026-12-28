@@ -176,3 +176,9 @@ ad-*.webp are 720x540 crops of photos listed above: ad-join (cat-hotel), ad-hire
 - "Men Working in a Warehouse", Pexels video 4281405: https://www.pexels.com/video/men-working-in-a-warehouse-4281405/
 - Pexels License (free to use and modify, no attribution required: https://www.pexels.com/license/). Re-encoded to 1280x720
   without sound, and shown under a dark veil. It is decoration only: it does not show any employer or job on SkiledJob.
+
+## New category photos (Dec 28, 2026)
+
+- cat-beauty.webp / cat-beauty.jpg: "Woman Getting a New Haircut", Pexels photo 7755223, https://www.pexels.com/photo/woman-getting-a-new-haircut-7755223/
+- cat-professional.webp / cat-professional.jpg: "People Working at the Office", Pexels photo 8547344, https://www.pexels.com/photo/people-working-at-the-office-8547344/
+- Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.

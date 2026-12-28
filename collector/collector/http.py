@@ -15,6 +15,9 @@ import urllib.robotparser
 from dataclasses import dataclass, field
 
 MAX_BODY = 8 * 1024 * 1024
+# Official job board APIs of large employers return every job with its description in one answer (one board is
+# over 40 MB), so those calls may ask for more, up to this.
+MAX_BODY_LARGE = 64 * 1024 * 1024
 
 
 class FetchError(Exception):
@@ -75,11 +78,11 @@ class PoliteClient:
         return True if rp is None else rp.can_fetch(self.user_agent, url)
 
     # ---------- requests ----------
-    def get(self, url: str, *, robots: bool = True, headers: dict | None = None) -> Response:
-        return self._send("GET", url, None, headers or {}, robots=robots)
+    def get(self, url: str, *, robots: bool = True, headers: dict | None = None, max_body: int = MAX_BODY) -> Response:
+        return self._send("GET", url, None, headers or {}, robots=robots, max_body=max_body)
 
-    def get_json(self, url: str, *, robots: bool = False, headers: dict | None = None):
-        res = self.get(url, robots=robots, headers={"Accept": "application/json", **(headers or {})})
+    def get_json(self, url: str, *, robots: bool = False, headers: dict | None = None, max_body: int = MAX_BODY):
+        res = self.get(url, robots=robots, headers={"Accept": "application/json", **(headers or {})}, max_body=min(max_body, MAX_BODY_LARGE))
         if res.status >= 400:
             raise FetchError(f"HTTP {res.status} from {urllib.parse.urlsplit(url).netloc}", res.status)
         try:
@@ -105,7 +108,7 @@ class PoliteClient:
                 self.sleep(gap)
         self._last[host] = time.monotonic()
 
-    def _send(self, method, url, body, headers, *, robots=True, retry=True, redact=None) -> Response:
+    def _send(self, method, url, body, headers, *, robots=True, retry=True, redact=None, max_body=MAX_BODY) -> Response:
         if not url.startswith(("https://", "http://")):
             raise FetchError("Only http(s) addresses are fetched.")
         shown = url.replace(redact, "***") if redact else url
@@ -119,8 +122,8 @@ class PoliteClient:
             self.requests += 1
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                    data = r.read(MAX_BODY + 1)
-                    if len(data) > MAX_BODY:
+                    data = r.read(max_body + 1)
+                    if len(data) > max_body:
                         raise FetchError(f"Response too large from {host}")
                     return Response(r.status, r.geturl(), data, {k.lower(): v for k, v in r.headers.items()})
             except urllib.error.HTTPError as e:
