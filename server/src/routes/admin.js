@@ -1041,6 +1041,9 @@ const fraudRulesSchema = z.object({
   reports_min: z.number().int().min(1).max(100),
   message_burst_min: z.number().int().min(5).max(10000),
   invitation_burst_min: z.number().int().min(2).max(10000),
+  location_mismatch_min: z.number().int().min(1).max(100).default(1),
+  location_states_30d: z.number().int().min(2).max(50).default(3),
+  location_cities_7d: z.number().int().min(2).max(100).default(4),
 });
 r.get('/fraud-rules', async (_req, res) => res.json({ value: await getFraudRules(), signals: SIGNALS }));
 r.put('/fraud-rules', async (req, res) => {

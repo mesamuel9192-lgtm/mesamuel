@@ -1061,6 +1061,9 @@
   }
 
   const HEARD_LABEL = { search: 'Search engine', social: 'Social media', friend: 'Friend, family or coworker', job_site: 'Another job site', ad: 'Advertisement', employer: 'An employer or agency', other: 'Other' };
+// Location alerts are approximate (city level) and never shown to the member.
+const ALERT_KIND = { risk_score: 'Risk score', location_mismatch: 'Signs in away from own state', many_locations: 'Signs in from many places' };
+const alertKind = k => ALERT_KIND[k] || String(k).replaceAll('_', ' ');
 const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
   const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', extension: 'Browser extension (uploads)' };
 
@@ -1142,7 +1145,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       main.innerHTML = h2('Fraud monitoring') + html`<p class="muted">Risk scores and alerts are signals for a person to review. A VPN, a proxy or a shared address is not proof of fraud on its own: families, offices and mobile networks share addresses, and many people use VPNs for privacy. Nothing here acts automatically.</p>
         <form class="filters-row" id="ipf"><label>Look up an IP address <input class="field" name="ip" placeholder="203.0.113.7"></label><button class="btn main sm">Look up</button></form><div id="ip-out"></div>
         <h3>Alerts</h3><div class="seg" role="group" aria-label="Status">${[['open', 'Open'], ['acknowledged', 'Acknowledged'], ['resolved', 'Resolved'], ['dismissed', 'Dismissed'], ['all', 'All']].map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="#fraud?status=${v}">${l}</a>`))}</div>` +
-        table(['Raised', 'Account', 'Type', 'Severity', 'Risk', 'Status', 'Signals', ''], alerts.results.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.name} <small class="muted">${x.role}</small></td><td>${x.kind.replaceAll('_', ' ')}</td>
+        table(['Raised', 'Account', 'Type', 'Severity', 'Risk', 'Status', 'Signals', ''], alerts.results.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.name} <small class="muted">${x.role}</small></td><td>${alertKind(x.kind)}</td>
           <td>${raw(sevBadge(x.severity))}</td><td>${x.risk_score}</td><td>${x.status}${x.account_status !== 'active' ? ` (account ${x.account_status})` : ''}</td><td class="small">${(x.details.fired || []).join(', ')}</td>
           <td class="ractions"><button type="button" class="btn line sm" data-acct="${x.account_id}">Investigate</button>
           ${['open', 'acknowledged'].includes(x.status) ? raw(html`${x.status === 'open' ? raw(html`<button type="button" class="btn line sm" data-alert="${x.id}:acknowledged">Acknowledge</button>`) : ''}<button type="button" class="btn line sm" data-alert="${x.id}:resolved">Resolve</button><button type="button" class="btn line sm" data-alert="${x.id}:dismissed">Dismiss</button>`) : ''}</td></tr>`)) +
@@ -1600,6 +1603,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <div class="fieldwrap"><label class="lab" for="t-alert">Open an alert at</label><input class="field" id="t-alert" name="t.alert" type="number" min="1" max="100" value="${value.thresholds.alert}"></div>
           <div class="fieldwrap"><label class="lab" for="t-high">High severity at</label><input class="field" id="t-high" name="t.high" type="number" min="1" max="100" value="${value.thresholds.high}"></div></div>
         <h3>When signals fire</h3><div class="grid3">${raw(['shared_ip_min_accounts', 'failed_logins_min', 'reports_min', 'message_burst_min', 'invitation_burst_min'].map(k => html`<div class="fieldwrap"><label class="lab" for="m-${k}">${k.replaceAll('_', ' ')}</label><input class="field" id="m-${k}" name="${k}" type="number" min="1" value="${value[k]}"></div>`).join(''))}</div>
+        <h3>Sign-in location alerts</h3><p class="muted small">Sign-in places are approximate (city level). Travel, VPNs and mobile networks often show another place, so these only open an alert to review and never block anyone. The member is not told.</p>
+        <div class="grid3">${raw([['location_mismatch_min', 'Sign-ins from outside the member\'s own state (30 days)'], ['location_states_30d', 'Different states or countries (30 days)'], ['location_cities_7d', 'Different cities (7 days)']].map(([k, l]) => html`<div class="fieldwrap"><label class="lab" for="m-${k}">${l}</label><input class="field" id="m-${k}" name="${k}" type="number" min="1" value="${value[k]}"></div>`).join(''))}</div>
         <button class="btn main">Save rules</button></form>`;
       CJB.onSubmit($('#rf'), async f => {
         const body = { weights: {}, thresholds: {} };
@@ -1746,7 +1751,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <button type="button" class="btn line sm danger-line" id="a-delete">${a.state === 'deleting' ? 'Finish deleting' : 'Delete account'}</button></div>
       ${a.state === 'deleting' ? raw('<p class="note">A deletion of this account started but did not finish in every project. The account is blocked. Press Finish deleting to complete it.</p>') : ''}
 
-      <h3>Fraud alerts</h3>${raw(table(['Raised', 'Type', 'Severity', 'Status', 'Signals'], d.alerts.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.kind.replaceAll('_', ' ')}</td><td>${raw(sevBadge(x.severity))}</td><td>${x.status}</td><td class="small">${(x.details.fired || []).join(', ')}</td></tr>`)))}
+      <h3>Fraud alerts</h3>${raw(table(['Raised', 'Type', 'Severity', 'Status', 'Signals'], d.alerts.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${alertKind(x.kind)}</td><td>${raw(sevBadge(x.severity))}</td><td>${x.status}</td><td class="small">${(x.details.fired || []).join(', ')}</td></tr>`)))}
       <h3>IP history</h3><p class="hint">Location is approximate. VPN and shared-address flags are signals to weigh, not proof.</p>
       ${raw(table(['When', 'Event', 'IP', 'Flags', 'Approx. location', 'Accounts on this IP'], d.ipHistory.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.event}</td><td><code>${x.ip || ''}</code></td><td>${ipFlags(x)}</td><td>${place(x)}</td><td>${x.accounts_on_ip > 1 ? x.accounts_on_ip : ''}</td></tr>`)))}
       <h3>Risk score history</h3>${raw(table(['When', 'Score', 'Signals'], d.riskHistory.map(x => html`<tr><td>${dateTime(x.computed_at)}</td><td>${x.score}</td><td class="small">${(x.signals.fired || []).join(', ') || 'none'}</td></tr>`)))}

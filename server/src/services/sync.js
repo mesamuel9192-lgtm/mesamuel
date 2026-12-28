@@ -44,6 +44,10 @@ const handlers = {
     }
     const { analyzeAccount } = await import('./risk.js');
     background(() => analyzeAccount(p.accountId, p.ip), 'risk analysis');
+    if (p.geo?.country) {
+      const { checkSignInLocations } = await import('./locationFlags.js');
+      background(() => checkSignInLocations(p.accountId), 'sign-in location check');
+    }
   },
   async account_activate(p) {
     await admin().query("UPDATE accounts SET state='active', activated_at=coalesce(activated_at, now()), updated_at=now() WHERE id=$1 AND state='pending'", [p.accountId]);

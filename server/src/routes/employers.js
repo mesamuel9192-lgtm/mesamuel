@@ -8,6 +8,8 @@ import { createLocation } from '../services/geo.js';
 import { caregiverCard, jobCard, displayName } from '../services/present.js';
 import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
+import { background } from '../lib/background.js';
+import { checkSignInLocations } from '../services/locationFlags.js';
 import { applied as referralApplied } from '../services/referrals.js';
 import { notifySafe } from '../services/notify.js';
 import { currentPlan, invitationQuota } from '../services/plans.js';
@@ -64,6 +66,7 @@ const profileSchema = z.object({
 r.put('/employer/profile', employerOnly, async (req, res) => {
   const b = parse(profileSchema, req.body);
   if (b.jobCategories) b.jobCategories = await checkJobCategories(b.jobCategories);
+  let moved = false;
   await em.tx(async c => {
     // Same ZIP and no manualLocation sent (left out, not null): keep the current location and its pin.
     const cur = b.zip ? (await c.query('SELECT l.zip FROM employer_profiles p JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1', [req.user.id])).rows[0] : null;
@@ -71,6 +74,7 @@ r.put('/employer/profile', employerOnly, async (req, res) => {
     const loc = b.zip && !keep ? await createLocation(c, b.manualLocation ? { zip: b.zip, ...b.manualLocation, precision: 'manual' } : { zip: b.zip }) : undefined;
     const set = [], vals = [req.user.id];
     const col = (n, v) => { if (v !== undefined) { vals.push(v); set.push(`${n}=$${vals.length}`); } };
+    moved = !!b.zip && cur?.zip !== b.zip;
     col('org_name', b.orgName); col('contact_person', b.contactPerson); col('description', b.description);
     col('phone', b.phone); col('email', b.email); col('website', b.website); col('org_type', b.orgType);
     col('care_categories', b.careCategories); col('job_categories', b.jobCategories); col('location_id', loc);
@@ -80,6 +84,7 @@ r.put('/employer/profile', employerOnly, async (req, res) => {
     await c.query(`UPDATE employer_profiles SET ${set.join(', ')} WHERE user_id=$1`, vals);
   });
   await audit(req, 'employer.profile_updated', 'account', req.user.id);
+  if (moved) background(() => checkSignInLocations(req.user.id), 'sign-in location check');
   res.json({ profile: await profileOut(req.user.id) });
 });
 

@@ -14,6 +14,9 @@ export const DEFAULT_RULES = {
   weights: { vpn: 10, proxy: 20, tor: 30, datacenter: 10, shared_ip: 20, failed_logins: 15, reports: 25, message_burst: 15, invitation_burst: 15, unverified_old: 5 },
   thresholds: { alert: 40, high: 70 },
   shared_ip_min_accounts: 4, failed_logins_min: 5, reports_min: 2, message_burst_min: 60, invitation_burst_min: 20,
+  // Sign-in location alerts (services/locationFlags.js): sign-ins away from the member's own state before an alert,
+  // different states/countries in 30 days, and different cities in 7 days.
+  location_mismatch_min: 1, location_states_30d: 3, location_cities_7d: 4,
 };
 
 /** Pure: which signals fire for these facts, and the resulting score. */
@@ -38,7 +41,9 @@ export function scoreRisk(facts, rules = DEFAULT_RULES) {
 
 export async function getFraudRules() {
   const row = await db.admin.one("SELECT value FROM security_config WHERE key='fraud_rules'");
-  return row?.value || DEFAULT_RULES;
+  // Rules saved before a setting existed get its default.
+  const v = row?.value || {};
+  return { ...DEFAULT_RULES, ...v, weights: { ...DEFAULT_RULES.weights, ...(v.weights || {}) }, thresholds: { ...DEFAULT_RULES.thresholds, ...(v.thresholds || {}) } };
 }
 
 /** Gather facts about one account from every project, score it, store it, and open an alert if needed. */

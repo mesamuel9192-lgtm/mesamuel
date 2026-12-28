@@ -49,8 +49,8 @@ class Context:
     client: PoliteClient
     started: float = field(default_factory=time.monotonic)
 
-    def out_of_time(self) -> bool:
-        return time.monotonic() - self.started > self.settings.max_runtime
+    def out_of_time(self, grace: float = 0.0) -> bool:
+        return time.monotonic() - self.started > self.settings.max_runtime + grace
 
 
 def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id, seen, complete=True) -> None:
@@ -125,8 +125,10 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
     stopped = False
     for raw in result.jobs:
         # A long source (e.g. USAJOBS) must not run past the time budget: stop, keep what was saved, and resume at
-        # the next run. A list that was not fully processed never closes anything.
-        if ctx.out_of_time():
+        # the next run. A list that was not fully processed never closes anything. A list that is already downloaded
+        # gets a short grace period, so a source whose download ends near the limit still saves its jobs (before,
+        # such a source saved nothing, run after run).
+        if ctx.out_of_time(grace=ctx.settings.process_grace):
             stopped = True
             break
         try:
@@ -144,7 +146,8 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
     elif result.complete:
         ctx.repo.log_error(run_id, source["id"], "verify", "The source returned no jobs; open listings were kept until the next run.")
     status = "success" if not counts["errors"] and not stopped else "partial"
-    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=1 if stopped else source["interval_hours"])
+    # Stopped part-way: due again at once, so the next run starts with it instead of after the sources due before it.
+    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=0 if stopped else source["interval_hours"])
     ctx.repo.finish_run(run_id, status, counts, "; ".join(result.notes) or None)
     return {"source": source["name"], "status": status, **counts}
 

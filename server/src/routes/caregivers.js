@@ -11,6 +11,8 @@ import { caregiverCard, CAREGIVER_CARD_SQL, attachRatings } from '../services/pr
 import { searchCaregivers } from '../services/jobs.js';
 import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
+import { background } from '../lib/background.js';
+import { checkSignInLocations } from '../services/locationFlags.js';
 import { profileSaved } from '../services/referrals.js';
 import { zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 import { getFile } from '../services/storage.js';
@@ -109,6 +111,7 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
   col('employment_types', b.employmentTypes); col('rate_min', b.rateMin); col('rate_max', b.rateMax);
   col('has_transportation', b.hasTransportation); col('max_travel_miles', b.maxTravelMiles); col('is_visible', b.isVisible);
 
+  let moved = false;
   await js.tx(async c => {
     if (b.zip) {
       // Same ZIP and no new point (manualLocation/deviceLocation left out, not null): keep the current location,
@@ -118,6 +121,7 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
       if (!keep) {
         const locId = await createLocation(c, b.manualLocation ? { zip: b.zip, ...b.manualLocation, precision: 'manual' } : { zip: b.zip, ...(b.deviceLocation || {}) });
         col('location_id', locId);
+        moved = cur.rows[0]?.zip !== b.zip;
       }
     }
     set.push('updated_at=now()');
@@ -138,6 +142,8 @@ r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
     }
   });
   await audit(req, 'caregiver.profile_updated', 'account', req.user.id);
+  // A new ZIP: compare it with recent sign-in places (an alert for Admin only; the member is not told).
+  if (moved) background(() => checkSignInLocations(req.user.id), 'sign-in location check');
   await profileSaved(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   res.json({ profile: await ownProfile(req.user.id) });
 });

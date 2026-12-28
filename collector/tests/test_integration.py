@@ -117,14 +117,25 @@ class Collector(unittest.TestCase):
         self.collect(self.src, [raw("tb-1"), raw("tb-2", title="Prep Cook")])
         old = CTX.started
         try:
-            CTX.started = old - CTX.settings.max_runtime - 1      # out of time from the first listing on
+            CTX.started = old - CTX.settings.max_runtime - CTX.settings.process_grace - 1   # past the grace from the first listing on
             r = self.collect(self.src, [raw("tb-3", title="Line Cook")], complete=True)
         finally:
             CTX.started = old
         self.assertEqual((r["status"], r["created"], r["closed"]), ("partial", 0, 0), "nothing is closed from a list that was not processed")
         self.assertEqual(self.job("tb-1")["status"], "published")
         nxt = CTX.repo.db.execute("SELECT next_run_at - now() AS d FROM job_sources WHERE id=%s", (self.src["id"],)).fetchone()["d"]
-        self.assertLess(nxt.total_seconds(), 2 * 3600, "it resumes at the next run")
+        self.assertLessEqual(nxt.total_seconds(), 1, "it is first in the next run")
+
+    def test_a_downloaded_list_is_saved_in_the_grace_period(self):
+        # The download ended just after the time budget: the listings are still saved (before, none were, every run).
+        old = CTX.started
+        try:
+            CTX.started = old - CTX.settings.max_runtime - 1
+            r = self.collect(self.src, [raw("gr-1"), raw("gr-2", title="Prep Cook")], complete=True)
+            self.assertTrue(CTX.out_of_time(), "no new source is started after the budget")
+        finally:
+            CTX.started = old
+        self.assertEqual((r["status"], r["created"]), ("success", 2))
 
     def test_interrupted_runs_are_closed(self):
         rid = CTX.repo.db.execute("INSERT INTO collection_runs (source_id, kind, trigger, started_at) VALUES (%s,'collect','schedule', now() - interval '3 hours') RETURNING id", (self.src["id"],)).fetchone()["id"]
