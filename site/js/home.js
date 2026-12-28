@@ -213,9 +213,11 @@
   const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
   const pauseBtn = document.getElementById('promo-pause'), box = stage.closest('.promo');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let at = 0, stopped = reduce.matches, over = false, seen = false;
+  let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
+  const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
   const show = n => {
-    at = (n + slides.length) % slides.length;
+    at = (n + slides.length) % slides.length; last = Date.now();
+    load(at); load(at + 1);
     slides.forEach((s, i) => { const off = i !== at; s.classList.toggle('off', off); s.inert = off; if (off) s.setAttribute('aria-hidden', 'true'); else s.removeAttribute('aria-hidden'); s.classList.toggle('in', !off); });
     dots.forEach((d, i) => (i === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
   };
@@ -228,10 +230,12 @@
   dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
   pauseBtn.addEventListener('click', () => setPaused(!stopped));
   setPaused(stopped);
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(1); o.disconnect(); } }, { rootMargin: '300px' }).observe(stage);
   box.addEventListener('pointerenter', () => { over = true; });
   box.addEventListener('pointerleave', () => { over = false; });
   box.addEventListener('focusin', () => { over = true; });
   box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) over = false; });
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
-  setInterval(() => { if (!stopped && !over && seen && !document.hidden) show(at + 1); }, 7000);
+  // Each ad stays at least 7 s, counted again after every arrow or dot click.
+  setInterval(() => { if (!stopped && !over && seen && !document.hidden && Date.now() - last >= 7000) show(at + 1); }, 1000);
 })();

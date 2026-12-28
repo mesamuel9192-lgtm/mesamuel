@@ -2309,7 +2309,7 @@ body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgba(6,10,8,.2
 /* A soft dark glow right behind the headline and the line under it, so the white text stays readable (WCAG AA)
    while the rest of the picture stays light. */
 .hero2-video h1,.hero2-video .hero2-count{position:relative;isolation:auto}
-.hero2-video h1::before,.hero2-video .hero2-count::before{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(18px)}
+.hero2-video h1::before,.hero2-video .hero2-count::before{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%}
 .hero2-video h1::before{inset:-6% -10% -8% -6%;background:radial-gradient(closest-side,rgba(6,10,8,.62),rgba(6,10,8,.48) 55%,rgba(6,10,8,0))}
 .hero2-video .hero2-count::before{inset:-40% -6% -40% -3%;background:radial-gradient(closest-side,rgba(6,10,8,.66),rgba(6,10,8,.52) 60%,rgba(6,10,8,0))}
 .hero2-video h1::before{background:radial-gradient(closest-side,rgba(6,10,8,.72),rgba(6,10,8,.58) 55%,rgba(6,10,8,0))}
@@ -2368,3 +2368,14 @@ body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgba(6,10,8,.2
 .fb-err{margin:10px 0 0;color:#B42318;font-weight:600}
 .fb-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 .fb-done p{color:var(--muted)}
+/* Logo: the winding road with mountains (owner's picture) beside the SkiledJob name.
+   Black road on light backgrounds; the light version on dark ones (footer, home bar over the video). */
+.logo .mark.logo-road{height:48px;width:auto;aspect-ratio:365/120;border-radius:0;box-shadow:none;display:block;-webkit-mask-image:none;mask-image:none}
+.logo .mark.logo-road-light,.top .logo .mark.logo-road-light{display:none}
+body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road{display:none}
+body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road-light,.site-foot .logo .mark.logo-road-light{display:block}
+.logo:has(.logo-road){gap:8px}
+@media(max-width:767px){.logo .mark.logo-road{height:36px}}
+@media(max-width:360px){.logo .mark.logo-road{height:30px}.top .wm{font-size:19px}}
+.promo-badge{width:150px;height:auto;padding:8px 12px;background:rgba(7,20,50,.78);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+header.bar .wm{color:#fff}header.bar .wm span{color:#8DB8FF}

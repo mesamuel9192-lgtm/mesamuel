@@ -109,7 +109,7 @@ function openFeedback(){
     });
     d.addEventListener('close',()=>{form.hidden=false;done.hidden=true;err.hidden=true});
   }
-  d.showModal();$('#fb-msg').focus();
+  if(!d.open)d.showModal();$('#fb-msg').focus();
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-feedback]');if(t){e.preventDefault();openFeedback()}});
 {const help=$('.site-foot a[href="/help"]');if(help&&!$('.site-foot [data-feedback]'))help.insertAdjacentHTML('afterend','<a href="#feedback" data-feedback>Send feedback</a>')}
