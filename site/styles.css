@@ -2261,3 +2261,10 @@ body.home-video .top:not(.solid):not(.menu) .burger{background:rgba(255,255,255,
 .logo .mark.logo-full{height:50px;width:auto;aspect-ratio:151/50;border-radius:8px;display:block;box-shadow:0 1px 2px rgba(11,42,111,.25)}
 .logo:has(.logo-full) .logo-txt,.logo:has(.logo-full)>.wm{display:none}
 @media(max-width:767px){.logo .mark.logo-full{height:42px}}
+/* First screen, like the original: the scene stays clear; only a soft dark fade on the left (top on phones)
+   keeps the white text readable, with a light shadow on the text. */
+.hero2-shade{background:linear-gradient(90deg,rgba(6,10,8,.80) 0%,rgba(6,10,8,.66) 38%,rgba(6,10,8,.28) 62%,rgba(6,10,8,0) 85%),linear-gradient(180deg,rgba(6,10,8,.35) 0%,rgba(6,10,8,0) 22%,rgba(6,10,8,0) 75%,rgba(6,10,8,.35) 100%)}
+@media(max-width:767px){.hero2-shade{background:linear-gradient(180deg,rgba(6,10,8,.80) 0%,rgba(6,10,8,.66) 50%,rgba(6,10,8,.45) 100%)}}
+.hero2-video h1,.hero2-video .hero2-count{text-shadow:0 2px 14px rgba(0,0,0,.45)}
+.hero2-video{background:#0d140f}
+body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgba(6,10,8,.25)}

@@ -1190,7 +1190,7 @@
     'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/cat-education.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg', 'manufacturing-production': 'images/cat-manufacturing.jpg', 'security-building-services': 'images/cat-security.jpg', 'office-administrative': 'images/cat-office.jpg', 'automotive-car-services': 'images/cat-automotive.jpg', 'waste-recycling': 'images/cat-waste.jpg?v=2',
     'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/cat-personal.jpg',
   };
-  const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'media/hero-poster.webp?v=2';
+  const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'media/hero-poster.webp?v=3';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">
     <a class="tile-img" href="/job?id=${j.id}" tabindex="-1" aria-hidden="true"><img src="${coverFor(j)}" alt="" loading="lazy">${raw(fitBadge(j.match))}</a>
     <div class="tile-body"><div class="tile-top"><h3><a href="/job?id=${j.id}">${j.title}</a></h3>${j.employer.verified ? raw('<span class="tick" title="Verified employer">Verified</span>') : ''}</div>
