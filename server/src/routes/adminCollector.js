@@ -183,7 +183,8 @@ r.post('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
      ON CONFLICT (source_id) DO UPDATE SET key_hash=EXCLUDED.key_hash, key_hint=EXCLUDED.key_hint, created_by=EXCLUDED.created_by, created_at=now(), last_used_at=NULL`,
     [s.id, sha256(key), key.slice(-4), req.admin.id]);
   await audit(req, 'collector.upload_key', 'job_source', String(s.id), { hint: key.slice(-4) });
-  res.status(201).json({ key, endpoint: `${config.appUrl.replace(/\/$/, '')}/api/ingest/jobs` });
+  const site = config.appUrl.replace(/\/$/, '');
+  res.status(201).json({ key, endpoint: `${site}/api/ingest/jobs`, websiteUrl: site });
 });
 r.delete('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
   const row = await em.one('DELETE FROM ingest_keys WHERE source_id=$1 RETURNING source_id', [Number(req.params.id) || 0]);

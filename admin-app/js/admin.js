@@ -209,6 +209,53 @@
     const chip = (label, v) => html`<span class="ipchk ${v === true ? 'yes' : v === false ? 'no' : 'unk'}">${label}: ${v === true ? 'Yes' : v === false ? 'No' : 'Unknown'}</span>`;
     return raw(chip('VPN', c.vpn) + chip('Proxy', c.proxy) + (c.tor ? '<span class="ipchk yes">Tor</span>' : ''));
   };
+  // ----- The "Bandana to SkillJob" browser extension (version 0.4.2 and later) -----
+  // Its content script runs on this admin site only: it says hello, and passes "Connect the extension" (a new upload
+  // key) to the extension, which checks the key is for this site's upload API, saves it and tests the connection.
+  let extInfo = null;
+  const extWaiters = new Map();
+  window.addEventListener('message', e => {
+    if (e.source !== window || e.origin !== location.origin || e.data?.source !== 'skiledjob-extension') return;
+    if (e.data.type === 'hello') {
+      extInfo = { version: String(e.data.version || '').slice(0, 20) };
+      $$('.ext-here').forEach(el => (el.textContent = `Found (version ${extInfo.version})`));
+    }
+    if (e.data.type === 'connect-result' && extWaiters.has(e.data.nonce)) extWaiters.get(e.data.nonce)(e.data);
+  });
+  window.postMessage({ source: 'skiledjob-admin', type: 'ping' }, location.origin);
+  const extConnect = payload => new Promise(done => {
+    const nonce = crypto.randomUUID();
+    const t = setTimeout(() => { extWaiters.delete(nonce); done({ ok: false, error: 'The extension did not answer. Reload it in chrome://extensions, then reload this page and try again.' }); }, 20000);
+    extWaiters.set(nonce, r => { clearTimeout(t); extWaiters.delete(nonce); done(r); });
+    window.postMessage({ source: 'skiledjob-admin', type: 'connect', nonce, ...payload }, location.origin);
+  });
+  const extState = () => (extInfo ? `Found (version ${extInfo.version})` : 'Not found in this browser');
+  /** Connect the extension in this browser to an extension source: a new upload key, handed straight to it. */
+  function connectExtension(x, d) {
+    if (!x.enabled || !x.terms_note) {
+      openDlg(html`<div><h2>Before connecting</h2><p class="sub">SkiledJob refuses uploads from "${x.name}" until it is switched on and says why collecting is permitted.</p>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button type="button" class="btn main" id="ext-edit">Edit the source</button></div></div>`);
+      $('#ext-edit', dlg).onclick = () => sourceDlg(d, x);
+      return;
+    }
+    if (!extInfo) {
+      openDlg(html`<div><h2>The extension was not found</h2><p class="sub">Open this page in the Chrome that has "Bandana to SkillJob" version 0.4.2 or later.</p>
+        <ol class="steps-list"><li>Open chrome://extensions and turn on Developer mode.</li><li>Load the extension folder (Load unpacked), or press Reload on it after updating its files.</li><li>Reload this page, then press Connect the extension again.</li></ol>
+        <p class="hint">An older version can still be connected by hand: press Make upload key under Sources and paste the key into the extension.</p>
+        <div class="dlg-actions"><button type="button" class="btn main" data-close>OK</button></div></div>`);
+      return;
+    }
+    openDlg(html`<form novalidate><h2>Connect the extension</h2>
+      <p class="sub">A new upload key for "${x.name}" is made and sent straight to the extension in this browser (version ${extInfo.version}), which tests it. The key is never shown. The old key stops working.</p>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Connect</button></div></form>`, async () => {
+      const k = await api.post(`/api/admin/collector/sources/${x.id}/upload-key`);
+      const r = await extConnect({ key: k.key, endpoint: k.endpoint, websiteUrl: k.websiteUrl });
+      if (!r.ok) throw new ApiError(400, `${r.error || 'The extension could not connect.'} The new key is not in use: press Connect the extension again, or Make upload key under Sources.`);
+      toast(`Connected. The extension saves its jobs to SkiledJob ("${r.sourceName}").`);
+      route();
+    });
+  }
+
   const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
   const go = (sec, params) => { location.hash = `${sec}${params && [...params].length ? '?' + params : ''}`; };
 
@@ -815,7 +862,7 @@
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
         <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'extension'
-          ? raw(admin.role === 'super_admin' ? html`<button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
+          ? raw(admin.role === 'super_admin' ? html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
             + raw(html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
           : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
 
@@ -837,7 +884,14 @@
 
       if (tab === 'overview') {
         const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
-        main.innerHTML = head + careFeedPanel(cf) + runPanel(d) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+        const exts = d.sources.filter(x => x.kind === 'extension');
+        const extPanel = exts.length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extension: Bandana to SkillJob', 'Collects jobs on Bandana in your browser and saves them in SkiledJob\'s job database (Employer project), held for review.')}` +
+          table(['Source', 'Status', 'Connection', 'Extension in this browser', ''], exts.map(x => html`<tr><td><b>${x.name}</b><br><small class="muted">${num(x.active_jobs)} live, ${num(x.held_jobs)} held</small></td>
+            <td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.terms_note ? '' : raw(' <small class="muted">needs a permission note</small>')}</td>
+            <td>${x.upload_key ? (x.upload_key.last_used_at ? `Connected · last upload or check ${dateTime(x.upload_key.last_used_at)}` : 'Key made, not used yet') : 'Not connected'}</td>
+            <td class="ext-here">${extState()}</td>
+            <td>${admin.role === 'super_admin' ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`)) + '</section>' : '';
+        main.innerHTML = head + careFeedPanel(cf) + extPanel + runPanel(d) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
           `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
           `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
@@ -1016,6 +1070,7 @@
       }
       wire({
         '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
+        '[data-ext-connect]': b => connectExtension(d.sources.find(x => String(x.id) === b.dataset.extConnect), d),
         // Upload key for a browser extension: shown once, here only; a new key replaces the old one.
         '[data-ukey]': b => openDlg(html`<form novalidate><h2>Upload key: ${b.dataset.name}</h2>
             <p class="sub">The extension sends jobs with this key. A new key stops the old one working. Only an admin with this page can make one, and it is shown only now.</p>
