@@ -132,6 +132,10 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 | `cat-manufacturing.jpg` | [Tools People](https://stocksnap.io/photo/ERNYCFWP8I) | m0851 | CC0 (StockSnap) |
 | `cat-automotive.jpg` | [Car Garage](https://stocksnap.io/photo/D3AFE4D6F8) | Leeroy | CC0 (StockSnap) |
 
+## Home page background video (`site/media/hero-*`)
+
+`hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a slow slideshow made from five road pictures supplied by the site owner (a misty forest road, a sunset mountain bend, winding mountain switchbacks, a tunnel exit and a rock tunnel facing the sunrise). The text printed on the tunnel-exit picture was cropped off.
+
 ## Category card videos (`site/media/cat/`)
 
 Short silent clips that play over the category photos on the home page while the pointer is on a card. All are from Pexels, under the Pexels License: free for commercial use, changes allowed, credit not required (given here anyway). Selling the unaltered clips is not allowed. https://www.pexels.com/license/

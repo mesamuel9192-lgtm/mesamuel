@@ -44,7 +44,7 @@
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
 
-  /** Desktop: one row that moves only when the visitor presses an arrow, swipes, scrolls or drags it with the mouse.
+  /** Desktop: one row that slides by itself (see below) and also moves when the visitor presses an arrow, swipes, scrolls or drags it.
    *  The left arrow is hidden at the start and the right arrow at the end. Phones (under 768 px) get a 2-column grid of
    *  6 categories instead (styles.css) and a button that shows all of them. */
   function slider(total) {
@@ -88,6 +88,38 @@
     });
     grid.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true);
     grid.addEventListener('dragstart', e => e.preventDefault());
+    // Moves by itself: one card every 3.5 s, back to the first card after the last. It waits while the mouse is over
+    // the row, while something in it has keyboard focus, for a few seconds after a touch, while the row is off screen
+    // or the tab is hidden, and never runs for visitors who ask for less motion. The button stops it until pressed again.
+    const play = $('#jc-play');
+    let stopped = false, over = false, focused = false, touchedAt = 0, seen = false;
+    const sliding = () => !box.classList.contains('fits') && getComputedStyle(grid).overflowX !== 'visible';
+    const can = () => !reduce.matches && !stopped && !over && !focused && !drag && seen && !document.hidden && sliding() && Date.now() - touchedAt > 6000;
+    const card = () => {
+      const c = grid.querySelector('.jc'); if (!c) return step();
+      return c.getBoundingClientRect().width + (parseFloat(getComputedStyle(grid).columnGap) || 0);
+    };
+    setInterval(() => {
+      if (!can()) return;
+      if (grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4) grid.scrollTo({ left: 0, behavior: 'smooth' });
+      else grid.scrollBy({ left: card(), behavior: 'smooth' });
+    }, 3500);
+    box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') over = true; });
+    box.addEventListener('pointerleave', () => { over = false; });
+    box.addEventListener('focusin', () => { focused = true; });
+    box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) focused = false; });
+    box.addEventListener('touchstart', () => { touchedAt = Date.now(); }, { passive: true });
+    new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.5 }).observe(box);
+    if (play) {
+      const show = () => { play.hidden = reduce.matches || !sliding(); };
+      show(); addEventListener('resize', show); reduce.addEventListener?.('change', show);
+      play.addEventListener('click', () => {
+        stopped = !stopped;
+        play.classList.toggle('paused', stopped);
+        play.setAttribute('aria-label', stopped ? 'Play moving categories' : 'Pause moving categories');
+        $('.jc-play-t', play).textContent = stopped ? 'Play' : 'Pause';
+      });
+    }
     // Phones: 6 categories, then "See all 16 categories".
     const more = $('#jc-more');
     if (more && total > 6) {

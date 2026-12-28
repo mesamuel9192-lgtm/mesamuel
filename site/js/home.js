@@ -21,7 +21,7 @@
     };
     const start = () => {
       const w = matchMedia('(max-width: 767px)').matches ? 720 : 1280;
-      v.innerHTML = `<source src="media/hero-${w}.webm" type="video/webm"><source src="media/hero-${w}.mp4" type="video/mp4">`;
+      v.innerHTML = `<source src="media/hero-${w}.webm?v=2" type="video/webm"><source src="media/hero-${w}.mp4?v=2" type="video/mp4">`;
       v.addEventListener('playing', () => { v.classList.add('on'); btn.hidden = false; }, { once: true });
       v.load();
       v.play().catch(() => {});   // the poster stays if the browser refuses to play

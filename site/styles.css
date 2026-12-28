@@ -2213,3 +2213,14 @@ body.home-video .top:not(.solid):not(.menu) .wm span{color:#9DBBFF}
 }
 body.home-video .top:not(.solid):not(.menu) .burger{background:rgba(255,255,255,.18);color:#fff}
 @media(prefers-reduced-motion:reduce){.hero2-vid{display:none}}
+/* Categories row: pause / play for the automatic sliding (tablets and computers only). */
+.jc-play{display:inline-flex;align-items:center;gap:6px;margin:6px 0 0 auto;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--navy);font-family:inherit;font-size:14px;font-weight:600;line-height:1;width:max-content;cursor:pointer}
+.jc-play[hidden]{display:none}
+.jc-play:hover{border-color:var(--blue);color:var(--blue)}
+.jc-play:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.jc-play svg{width:14px;height:14px;fill:currentColor}
+.jc-play .i-play,.jc-play.paused .i-pause{display:none}
+.jc-play.paused .i-play{display:block}
+.jobcats .wrap>.jc-play{display:flex}
+.jobcats .wrap>.jc-play[hidden]{display:none}
+@media(max-width:767px){.jc-play{display:none!important}}
