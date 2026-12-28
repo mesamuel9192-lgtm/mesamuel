@@ -24,3 +24,4 @@
     })
     .catch(() => { box.innerHTML = '<p class="muted">Open jobs could not be loaded right now. Please try again later.</p>'; });
 })();
+{ const y = document.getElementById('co-year'); if (y) y.textContent = String(new Date().getFullYear()); }
