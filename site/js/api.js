@@ -438,7 +438,7 @@
       const z = map.getZoom(), group = state.placed.length > CLUSTER_MIN && z < CLUSTER_UNTIL;
       const cells = new Map();
       for (const x of state.placed) {
-        if (!group) { cells.set(x.p.id, [x]); continue; }
+        if (!group || x.p.id === state.solo) { cells.set(x.p.id, [x]); continue; }   // the one chosen with "Show on map" always gets its own pin
         const pt = map.project([x.lat, x.lng], z), key = `${Math.floor(pt.x / 64)}:${Math.floor(pt.y / 64)}`;
         (cells.get(key) || cells.set(key, []).get(key)).push(x);
       }
@@ -464,8 +464,12 @@
     return {
       onMove(cb) { moved = cb; },
       focus(id) {
-        if (!byId[id] && state) { const x = state.placed.find(o => o.p.id === id); if (x) { map.setView([x.lat, x.lng], CLUSTER_UNTIL); draw(); } }
-        const m = byId[id]; if (m) { map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup(); }
+        if (!state) return;
+        const x = state.placed.find(o => o.p.id === id); if (!x) return;
+        state.solo = id;
+        map.setView([x.lat, x.lng], Math.max(map.getZoom(), 12), { animate: false });
+        draw();
+        byId[id]?.openPopup();
       },
       highlight(id) {
         for (const [k, m] of Object.entries(byId)) { m.getElement()?.querySelector('.pin')?.classList.toggle('active', k === id); m.setZIndexOffset?.(k === id ? 5000 : (m.options.zIndexOffset0 ??= m.options.zIndexOffset)); }
@@ -477,7 +481,9 @@
         if (origin) {
           circle = L.circle([origin.lat, origin.lng], { radius: radiusMiles * 1609.344, color: '#1E5BD8', weight: 1.5, fillColor: '#1E5BD8', fillOpacity: 0.04 }).addTo(map);
           map.fitBounds(circle.getBounds(), { padding: [10, 10] });
-          L.marker([origin.lat, origin.lng], { icon: L.divIcon({ className: 'pin-wrap', html: flagHtml(origin), iconSize: [0, 0] }), keyboard: false, zIndexOffset: 10000 }).addTo(layer);
+          // The flag sits under the pins: someone in the same ZIP code is placed at its centre, right where the flag is,
+          // and must stay visible and clickable. The flag's pole still marks the spot.
+          L.marker([origin.lat, origin.lng], { icon: L.divIcon({ className: 'pin-wrap', html: flagHtml(origin), iconSize: [0, 0] }), keyboard: false, interactive: false, zIndexOffset: -1000 }).addTo(layer);
         }
         const placed = spread(points);
         // A search with a centre shows the whole area searched (the circle, fitted above); the pins are inside it.
@@ -510,7 +516,7 @@
     return {
       focus(id) { const e = byId[id]; if (e) { map.setCenter(e.pos); map.setZoom(Math.max(map.getZoom(), 12)); open(e); } },
       highlight(id) {
-        for (const [k, e] of Object.entries(byId)) { e.tag.div.querySelector('.pin')?.classList.toggle('active', k === id); e.tag.div.style.zIndex = k === id ? '1000' : String(e.score || 0); }
+        for (const [k, e] of Object.entries(byId)) { e.tag.div.querySelector('.pin')?.classList.toggle('active', k === id); e.tag.div.style.zIndex = k === id ? '1000' : String(1 + (e.score || 0)); }
       },
       show(origin, radiusMiles, points, popup, onClick) {
         shapes.forEach(s => s.setMap(null)); shapes = []; byId = {};
@@ -518,7 +524,7 @@
           const c = new maps.Circle({ map, center: { lat: origin.lat, lng: origin.lng }, radius: radiusMiles * 1609.344, strokeColor: '#1E5BD8', strokeWeight: 1.5, fillColor: '#1E5BD8', fillOpacity: 0.04, clickable: false });
           shapes.push(c); map.fitBounds(c.getBounds(), 10);
           const you = new Tag(new maps.LatLng(origin.lat, origin.lng), flagHtml(origin), () => {});
-          you.div.style.zIndex = '2000'; you.setMap(map); shapes.push(you);
+          you.div.style.zIndex = '0'; you.setMap(map); shapes.push(you);   // under the pins (see leafletMap)
         }
         const placed = spread(points);
         if (placed.length && !origin) {
@@ -529,7 +535,7 @@
         for (const { p, lat, lng } of placed) {
           const e = { pos: new maps.LatLng(lat, lng), html: popup(p), score: p.score };
           e.tag = new Tag(e.pos, pinFor(p), () => { open(e); if (onClick) onClick(p); });
-          e.tag.div.style.zIndex = String(p.score || 0); e.tag.setMap(map); shapes.push(e.tag); byId[p.id] = e;
+          e.tag.div.style.zIndex = String(1 + (p.score || 0)); e.tag.setMap(map); shapes.push(e.tag); byId[p.id] = e;
         }
       },
     };
