@@ -392,7 +392,7 @@
       'automotive-car-services': ['jt-automotive-car-services.webp?v=1', 'Hands on a motorcycle handlebar'],
       'agriculture-outdoor': ['jt-agriculture-outdoor.webp?v=1', 'Gardener watering plants with a green watering can'],
       'personal-community-services': ['jt-personal-community-services.webp?v=1', "Hair stylist drying a client's hair at a salon"],
-      'waste-recycling': ['jt-waste-recycling.webp?v=1', 'Public recycling bins lined up beside a road'],
+      'waste-recycling': ['jt-waste-recycling.webp?v=2', 'Recycling bin filled with bottles and paper'],
     };
     const SHOWN = 8;   // job types shown before "Show all"
     const list = $('#drive-list');
