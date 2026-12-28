@@ -2507,3 +2507,12 @@ body.acct[data-theme=forest].mapmode .dash-nav{background:#0D1C3C}
 .co-facts dd{margin:0;color:var(--muted,#4a5368)}
 .co-legal{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:28px}
 @media(max-width:560px){.co-facts>div{grid-template-columns:1fr;gap:2px}}
+.co-jobs-lede{max-width:640px;color:var(--muted,#4a5368)}
+.co-job-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.co-job{display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:center;padding:18px 22px;background:#fff;border:1px solid var(--line);border-radius:18px;color:var(--ink);text-decoration:none;transition:box-shadow .2s,translate .2s}
+.co-job:hover,.co-job:focus-visible{box-shadow:0 12px 30px rgba(11,42,111,.12);translate:0 -2px}
+.co-job-t{font-weight:700;font-size:18px;line-height:1.3}
+.co-job-m{grid-column:1;color:var(--muted,#4a5368);font-size:15px}
+.co-job-go{grid-column:2;grid-row:1/span 2;font-weight:700;color:var(--accent-ink,#1f5fd6);white-space:nowrap}
+.co-empty{margin-top:18px;padding:22px;background:#fff;border:1px dashed var(--line);border-radius:18px}
+@media(max-width:560px){.co-job{grid-template-columns:1fr}.co-job-go{grid-column:1;grid-row:auto}}

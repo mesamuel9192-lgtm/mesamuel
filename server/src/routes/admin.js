@@ -1019,6 +1019,24 @@ const SETTING_SCHEMAS = {
   }),
 };
 
+// The SkiledJob employer account: its open jobs appear on the company page ("Jobs at SkiledJob").
+// Chosen by email; only the account id and email are stored (Website project setting "company_jobs").
+r.get('/company-jobs', async (_req, res) => res.json({ value: (await getSetting('company_jobs')) || { employer_id: null, email: null } }));
+r.put('/company-jobs', async (req, res) => {
+  const b = parse(z.object({ email: z.union([zEmail, z.literal('')]) }), req.body);
+  let value = { employer_id: null, email: null };
+  if (b.email) {
+    const u = await db.employer.one('SELECT id, email, status FROM users WHERE email=$1', [b.email]);
+    if (!u) throw badRequest('No employer account uses this email. Create the SkiledJob employer account on the site first.');
+    if (u.status !== 'active') throw badRequest('That employer account is not active.');
+    value = { employer_id: u.id, email: u.email };
+  }
+  const before = await getSetting('company_jobs');
+  await setSetting('company_jobs', value, req.admin.id);
+  await audit(req, 'super.setting_update', 'setting', 'company_jobs', { before, after: value });
+  res.json({ value });
+});
+
 r.get('/settings', async (_req, res) => {
   res.json({ results: await web.many('SELECT key, value, updated_at FROM settings ORDER BY key') });
 });

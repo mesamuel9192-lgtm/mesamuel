@@ -118,6 +118,14 @@ r.get('/employers/:id', async (req, res) => {
   });
 });
 
+/** Jobs at SkiledJob: open jobs of the company's own employer account (Admin → Settings), for the company page. */
+r.get('/company/jobs', async (_req, res) => {
+  const id = (await getSetting('company_jobs'))?.employer_id;
+  if (!id) return res.json({ jobs: [] });
+  const jobs = await em.many(`SELECT j.*, l.city, l.state, l.zip, l.public_lat, l.public_lng, eu.first_name AS emp_first, eu.last_name AS emp_last, ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status ${JOB_FROM} WHERE j.employer_id=$1 AND eu.status='active' AND ${OPEN_JOB} ORDER BY j.published_at DESC LIMIT 50`, [id]).catch(() => []);
+  res.set('Cache-Control', 'public, max-age=60').json({ jobs: jobs.map(j => jobCard(j)) });
+});
+
 r.get('/employer/subscription', employerOnly, async (req, res) => {
   res.json({ ...(await currentPlan(req.user.id)), invitations: await invitationQuota(req.user.id), pricing: await getSetting('pricing') });
 });

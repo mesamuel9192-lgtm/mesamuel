@@ -1589,6 +1589,19 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         await api.put(`/api/admin/settings/${f.dataset.key}`, readForm(f));
         toast('Setting saved. It applies within a few seconds.');
       }));
+      // Jobs at SkiledJob: the company's own employer account, whose open jobs the company page lists.
+      const cj = (await api.get('/api/admin/company-jobs').catch(() => ({ value: {} }))).value || {};
+      const cjState = v => (v.employer_id ? 'Linked: the company page shows this account\'s open jobs.' : 'Not linked: the company page says there are no open roles.');
+      main.insertAdjacentHTML('beforeend', html`<form class="card form-card" id="cjf" novalidate><h3>Company jobs account</h3>
+        <p class="hint">The SkiledJob employer account. Jobs it posts (and that are open) appear under "Jobs at SkiledJob" on the company page (com.skiledjob.com and /company). Create that account on the site first, then enter its email here. Leave empty to show no jobs.</p>
+        <div class="fieldwrap"><label class="lab" for="cj-email">Employer account email</label><input class="field" id="cj-email" name="email" type="email" maxlength="254" value="${cj.email || ''}" placeholder="jobs@skiledjob.com"></div>
+        <p class="hint" id="cj-state">${cjState(cj)}</p>
+        <button class="btn main">Save</button></form>`);
+      CJB.onSubmit($('#cjf'), async f => {
+        const { value } = await api.put('/api/admin/company-jobs', { email: f.elements.email.value.trim() });
+        $('#cj-state').textContent = cjState(value);
+        toast(value.employer_id ? 'Company jobs account saved.' : 'Company jobs account removed.');
+      });
     },
 
     async rules() {
