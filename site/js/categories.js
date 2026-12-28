@@ -118,7 +118,30 @@
         play.classList.toggle('paused', stopped);
         play.setAttribute('aria-label', stopped ? 'Play moving categories' : 'Pause moving categories');
         $('.jc-play-t', play).textContent = stopped ? 'Play' : 'Pause';
+        bg();
       });
+    }
+    // The section's background video: computers only (not phones or Data Saver), loaded when the section comes near,
+    // playing only while it is on screen, and stopped with the same Pause button. Less motion: the still photo stays.
+    const vid = document.querySelector('.jc-bg-v');
+    let near = false;
+    const wantVideo = () => vid && !reduce.matches && !navigator.connection?.saveData && matchMedia('(min-width:768px)').matches;
+    function bg() {
+      if (!vid) return;
+      if (wantVideo() && near && !stopped && !document.hidden) {
+        if (!vid.dataset.loaded) {
+          vid.dataset.loaded = '1';
+          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) vid.append(Object.assign(document.createElement('source'), { src: vid.dataset[k], type }));
+          vid.addEventListener('playing', () => vid.classList.add('on'), { once: true });
+          vid.load();
+        }
+        vid.play().catch(() => {});
+      } else vid.pause();
+    }
+    if (vid) {
+      new IntersectionObserver(([e]) => { near = e.isIntersecting; bg(); }, { rootMargin: '200px 0px' }).observe(vid.parentElement);
+      document.addEventListener('visibilitychange', bg);
+      reduce.addEventListener?.('change', bg);
     }
     // Phones: 6 categories, then "See all 16 categories".
     const more = $('#jc-more');

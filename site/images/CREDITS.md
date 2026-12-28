@@ -170,3 +170,9 @@ Short silent clips that play over the category photos on the home page while the
 ## Home page ads (Dec 28, 2026)
 
 ad-*.webp are 720x540 crops of photos listed above: ad-join (cat-hotel), ad-hired (employer-deal), ad-employer (employer-owner), ad-references (seeker-meeting), ad-invite (about-careers), ad-feedback (help-contact), ad-safety (safety-report), ad-kitchen (cat-restaurant), ad-driving (drive-van), ad-care (cat-healthcare), ad-map (employer-kitchen).
+
+## Job categories background video (site/media/jc-bg-720.mp4, jc-bg-720.webm, jc-bg-poster.webp)
+
+- "Men Working in a Warehouse", Pexels video 4281405: https://www.pexels.com/video/men-working-in-a-warehouse-4281405/
+- Pexels License (free to use and modify, no attribution required: https://www.pexels.com/license/). Re-encoded to 1280x720
+  without sound, and shown under a dark veil. It is decoration only: it does not show any employer or job on SkiledJob.

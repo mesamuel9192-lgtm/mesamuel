@@ -273,15 +273,20 @@
       : '<p class="pop-empty">Nothing is waiting.</p>');
   }
 
+  // Redrawing the section already shown (after approving, filtering, saving...) happens in place: no "Loading..." and
+  // the page stays where it was scrolled. Opening another section starts fresh.
+  let shownSec = null;
   function route() {
     const sec = location.hash.slice(1).split('?')[0];
     const entry = SECTIONS.filter(allowed).find(s => s[0] === sec) || SECTIONS[0];
+    const same = entry[0] === shownSec, y = scrollY;
+    shownSec = entry[0];
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === entry[0] ? 'page' : 'false'));
     $('#a-side').classList.remove('open'); $('#a-menu').setAttribute('aria-expanded', 'false');
     closePops();
     document.title = `${entry[1]} | Admin | SkiledJob`;
-    main.innerHTML = '<p class="loading">Loading...</p>';
-    Promise.resolve(VIEWS[entry[0]](qs())).then(() => { const f = afterRender; afterRender = null; f?.(); }).catch(err => {
+    if (!same) main.innerHTML = '<p class="loading">Loading...</p>';
+    Promise.resolve(VIEWS[entry[0]](qs())).then(() => { const f = afterRender; afterRender = null; f?.(); if (same) scrollTo(0, y); }).catch(err => {
       if (err.status === 401) { location.href = '/login.html'; return; }
       main.innerHTML = empty(err.message);
     });

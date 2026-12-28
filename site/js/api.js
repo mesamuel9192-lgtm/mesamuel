@@ -226,51 +226,109 @@
     if (!av?.days) return weekView(av);
     return html`<dl class="avail-view">${DAYS.map(([k, l]) => raw(html`<div><dt>${l}</dt><dd>${av.days[k]?.length ? av.days[k].map(fmtRange).join(', ') : raw('<span class="muted">Not available</span>')}</dd></div>`))}</dl><p class="muted">Times are in ${tzName(av.tz)}.</p>`;
   }
-  /** Editor: a row per day (tick + up to 3 time ranges) and a time zone. read() returns { tz, days }. */
+  /**
+   * Editor: a weekly calendar (Mon–Sun, half-hour cells) with a time zone. Click or drag over the times you can work
+   * (on a phone, tap the cells); quick choices fill common patterns. read() returns { tz, days } with up to 3 time
+   * ranges a day; a block that runs past midnight into the next day is saved as one overnight range.
+   * Nothing changes if the member does not touch the calendar (exact times saved earlier are kept as they are).
+   */
   function availabilityEditor(container, value, { legend = 'When can you work?', name = 'availability' } = {}) {
-    const days = value?.days || gridToDays(value || {});
+    const original = value?.days ? value : null;
+    const days0 = value?.days || gridToDays(value || {});
     const tz = value?.tz || deviceTz();
     const zones = TIME_ZONES.some(([k]) => k === tz) ? TIME_ZONES : [...TIME_ZONES, [tz, tz.replace(/_/g, ' ')]];
-    const rangeRow = (r = { from: '09:00', to: '17:00' }) => html`<div class="range"><input type="time" class="field" step="900" aria-label="From" value="${r.from}"><span>to</span><input type="time" class="field" step="900" aria-label="To" value="${r.to}"><button type="button" class="linkish" data-remove>Remove</button></div>`;
-    container.innerHTML = html`<fieldset class="avail" data-field="${name}"><legend>${legend}</legend>
+    const N = 48, keys = DAYS.map(([d]) => d);
+    const toIdx = t => { const [h, m] = t.split(':').map(Number); return h * 2 + (m >= 30 ? 1 : 0); };
+    const toIdxUp = t => { const [h, m] = t.split(':').map(Number); return Math.min(N, h * 2 + Math.ceil(m / 30)); };
+    const idxTime = i => `${String(Math.floor(i / 2) % 24).padStart(2, '0')}:${i % 2 ? '30' : '00'}`;
+    const label = i => { const h = Math.floor(i / 2) % 24, m = i % 2 ? '30' : ''; return `${h % 12 || 12}${m ? ':' + m : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+    // on[d][i]: the half hour starting at i/2 o'clock on day d
+    const on = Object.fromEntries(keys.map(d => [d, Array(N).fill(false)]));
+    keys.forEach((d, di) => (days0[d] || []).forEach(r => {
+      const a = toIdx(r.from), b = toIdxUp(r.to);
+      if (r.to > r.from) { for (let i = a; i < b; i++) on[d][i] = true; return; }
+      for (let i = a; i < N; i++) on[d][i] = true;                    // overnight: to midnight, then the next morning
+      const next = keys[(di + 1) % 7]; for (let i = 0; i < b; i++) on[next][i] = true;
+    }));
+    let touched = false;
+    container.innerHTML = html`<fieldset class="avail cal" data-field="${name}"><legend>${legend}</legend>
       <div class="avail-tz"><label class="lab" for="avail-tz">Time zone</label><select class="field" id="avail-tz">${zones.map(([k, l]) => raw(html`<option value="${k}" ${k === tz ? raw('selected') : ''}>${l}</option>`))}</select></div>
-      ${DAYS.map(([d, l]) => raw(html`<div class="avail-day" data-d="${d}"><label class="avail-on"><input type="checkbox" ${days[d]?.length ? raw('checked') : ''}> <b>${l}</b></label>
-        <div class="avail-ranges"><div class="list">${raw((days[d] || []).map(rangeRow).join(''))}</div><button type="button" class="linkish" data-add>+ Add another time</button></div>
-        <span class="muted avail-off">Not available</span></div>`))}
-      <p class="hint">An end time earlier than the start time means the shift ends the next morning. <button type="button" class="linkish" data-copy>Copy Monday's times to Tuesday–Friday</button></p></fieldset>`;
-    const row = d => $(`.avail-day[data-d="${d}"]`, container);
-    const sync = day => {
-      const on = $('input[type=checkbox]', day).checked, list = $('.list', day);
-      if (on && !list.children.length) list.insertAdjacentHTML('beforeend', rangeRow());
-      $('.avail-ranges', day).hidden = !on; $('.avail-off', day).hidden = on;
-      $('[data-add]', day).hidden = list.children.length >= 3;
+      <p class="hint">Click or drag over the times you can work. On a phone, tap the half hours. Press again to clear.</p>
+      <div class="cal-quick" role="group" aria-label="Quick choices"><button type="button" class="btn line sm" data-q="weekdays">Weekdays 9 AM–5 PM</button><button type="button" class="btn line sm" data-q="evenings">Evenings 5–10 PM</button><button type="button" class="btn line sm" data-q="weekends">Weekends 9 AM–5 PM</button><button type="button" class="btn line sm" data-q="clear">Clear all</button></div>
+      <div class="cal-scroll"><div class="cal-grid" role="grid" aria-label="Weekly availability. Arrow keys move, Space marks a half hour.">
+        <div class="cal-corner" aria-hidden="true"></div>${DAYS.map(([, l]) => raw(html`<div class="cal-day" role="columnheader">${l}</div>`))}
+        ${raw(Array.from({ length: N }, (_, i) => `<div class="cal-time${i % 2 ? ' half' : ''}" aria-hidden="true">${i % 2 ? '' : label(i)}</div>` +
+          DAYS.map(([d, l]) => `<button type="button" class="cal-cell${i % 2 ? ' half' : ''}" data-d="${d}" data-i="${i}" aria-pressed="false" aria-label="${l} ${label(i)}" tabindex="-1"></button>`).join('')).join(''))}
+      </div></div>
+      <p class="cal-sum" aria-live="polite"></p></fieldset>`;
+    const grid = $('.cal-grid', container), sum = $('.cal-sum', container);
+    const cell = (d, i) => $(`.cal-cell[data-d="${d}"][data-i="${i}"]`, grid);
+    const ranges = d => {                                             // half-hour runs of one day, as [start, end) indexes
+      const out = []; let s = -1;
+      for (let i = 0; i <= N; i++) { if (i < N && on[d][i]) { if (s < 0) s = i; } else if (s >= 0) { out.push([s, i]); s = -1; } }
+      return out;
     };
-    container.addEventListener('change', e => { const day = e.target.closest('.avail-day'); if (day && e.target.type === 'checkbox') sync(day); });
+    const build = () => {
+      const days = {};
+      keys.forEach((d, di) => {
+        const list = ranges(d).filter(([a]) => !(a === 0 && on[keys[(di + 6) % 7]][N - 1]));   // carried over from yesterday
+        days[d] = list.map(([a, b]) => {
+          if (b === N) {                                               // runs to midnight: join the next morning if it goes on
+            const next = keys[(di + 1) % 7]; let e = 0; while (e < N && on[next][e]) e++;
+            if (a === 0 && e === 0) return { from: '00:00', to: '23:59' };
+            if (e === N) e = N - 1;
+            return { from: idxTime(a), to: idxTime(e) };
+          }
+          return { from: idxTime(a), to: idxTime(b) };
+        }).filter(r => r.from !== r.to);
+        if (!days[d].length) delete days[d];
+      });
+      return days;
+    };
+    const paint = () => {
+      keys.forEach(d => on[d].forEach((v, i) => { const c = cell(d, i); c.classList.toggle('on', v); c.setAttribute('aria-pressed', String(v)); }));
+      const days = build(), many = DAYS.filter(([d]) => (days[d] || []).length > 3).map(([, l]) => l);
+      sum.innerHTML = many.length
+        ? html`<b class="cal-warn">Up to 3 blocks of time a day: join or clear some on ${many.join(', ')}.</b>`
+        : html`${Object.keys(days).length ? `You can work: ${availabilityText({ tz: $('#avail-tz', container).value, days })}` : 'No times chosen yet.'}`;
+    };
+    const set = (d, i, v) => { on[d][i] = v; touched = true; };
+    const QUICK = { weekdays: [['mon', 'tue', 'wed', 'thu', 'fri'], 18, 34], evenings: [keys, 34, 44], weekends: [['sat', 'sun'], 18, 34] };
     container.addEventListener('click', e => {
-      const day = e.target.closest('.avail-day');
-      if (e.target.matches('[data-add]')) { $('.list', day).insertAdjacentHTML('beforeend', rangeRow({ from: '18:00', to: '22:00' })); sync(day); }
-      if (e.target.matches('[data-remove]')) { e.target.closest('.range').remove(); if (!$('.list', day).children.length) $('input[type=checkbox]', day).checked = false; sync(day); }
-      if (e.target.matches('[data-copy]')) {
-        const mon = row('mon'), monRanges = $$('.range', mon).map(r => $$('input', r).map(i => i.value));
-        for (const d of ['tue', 'wed', 'thu', 'fri']) {
-          const day2 = row(d);
-          $('input[type=checkbox]', day2).checked = $('input[type=checkbox]', mon).checked;
-          $('.list', day2).innerHTML = monRanges.map(([from, to]) => rangeRow({ from, to })).join('');
-          sync(day2);
-        }
-      }
+      const q = e.target.closest('[data-q]')?.dataset.q; if (!q) return;
+      if (q === 'clear') keys.forEach(d => on[d].fill(false)); else { const [ds, a, b] = QUICK[q]; ds.forEach(d => { for (let i = a; i < b; i++) on[d][i] = true; }); }
+      touched = true; paint();
     });
-    $$('.avail-day', container).forEach(sync);
+    $('#avail-tz', container).addEventListener('change', () => { touched = true; paint(); });
+    // Mouse and pen: press and drag to mark (or clear, if the first cell was marked). Touch: a tap toggles one cell,
+    // so the calendar can still be scrolled with a finger.
+    let drag = null;
+    grid.addEventListener('pointerdown', e => {
+      const c = e.target.closest('.cal-cell'); if (!c) return;
+      if (e.pointerType === 'touch') return;
+      e.preventDefault(); c.focus({ preventScroll: true });
+      drag = !on[c.dataset.d][+c.dataset.i]; set(c.dataset.d, +c.dataset.i, drag); paint();
+    });
+    grid.addEventListener('pointerover', e => { if (drag === null) return; const c = e.target.closest('.cal-cell'); if (c) { set(c.dataset.d, +c.dataset.i, drag); paint(); } });
+    addEventListener('pointerup', () => { drag = null; });
+    grid.addEventListener('click', e => {
+      const c = e.target.closest('.cal-cell'); if (!c) return;
+      if (e.pointerType === 'touch' || e.detail === 0) { set(c.dataset.d, +c.dataset.i, !on[c.dataset.d][+c.dataset.i]); paint(); }   // touch tap or keyboard
+    });
+    grid.addEventListener('keydown', e => {
+      const c = e.target.closest('.cal-cell'); if (!c) return;
+      let di = keys.indexOf(c.dataset.d), i = +c.dataset.i;
+      const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!mv) return;
+      e.preventDefault(); di = Math.max(0, Math.min(6, di + mv[0])); i = Math.max(0, Math.min(N - 1, i + mv[1]));
+      const n = cell(keys[di], i); c.tabIndex = -1; n.tabIndex = 0; n.focus();
+    });
+    cell('mon', 18).tabIndex = 0;
+    paint();
+    // Start the view at 6 AM (most work starts after that); earlier and later hours are a scroll away.
+    requestAnimationFrame(() => { const s = $('.cal-scroll', container), r = cell('mon', 12); if (s && r) s.scrollTop = r.offsetTop - 34; });
     return {
-      read: () => {
-        const out = { tz: $('#avail-tz', container).value, days: {} };
-        for (const day of $$('.avail-day', container)) {
-          if (!$('input[type=checkbox]', day).checked) continue;
-          const ranges = $$('.range', day).map(r => { const [a, b] = $$('input', r); return { from: a.value, to: b.value }; }).filter(r => r.from && r.to);
-          if (ranges.length) out.days[day.dataset.d] = ranges;
-        }
-        return out;
-      },
+      read: () => (!touched && original ? { tz: original.tz, days: original.days } : { tz: $('#avail-tz', container).value, days: build() }),
     };
   }
 

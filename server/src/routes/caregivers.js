@@ -13,6 +13,9 @@ import { upload, saveUpload, fileOut } from './files.js';
 import { audit } from '../services/audit.js';
 import { profileSaved } from '../services/referrals.js';
 import { zJobCategories, checkJobCategories } from '../services/jobTypes.js';
+import { getFile } from '../services/storage.js';
+import { pdfText, readResume } from '../services/resumeRead.js';
+import { rateLimit } from 'express-rate-limit';
 
 const r = Router();
 const js = db.jobseeker, em = db.employer; // caregiver data / employer-side data
@@ -149,6 +152,22 @@ r.post('/caregiver/documents', caregiverOnly, upload.single('file'), async (req,
   const kind = req.query.kind === 'resume' ? 'resume' : 'document';
   const f = await saveUpload(req, kind);
   res.status(201).json({ document: fileOut(f, 'jobseeker') });
+});
+
+// Read the caregiver's own resume PDF and return what it clearly says, for the profile form to offer. Nothing is saved:
+// the person checks the suggestions and saves the profile themselves. Only their own resume files can be read.
+const readLimit = rateLimit({ windowMs: 10 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, keyGenerator: req => req.user.id,
+  handler: (_q, res) => res.status(429).json({ error: { message: 'Too many resumes read. Try again in a few minutes.' } }) });
+r.post('/caregiver/documents/:id/read', caregiverOnly, readLimit, async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound();
+  const f = await js.one("SELECT * FROM files WHERE id=$1 AND owner_id=$2 AND kind='resume'", [req.params.id, req.user.id]);
+  if (!f) throw notFound();
+  let text = '';
+  try { text = await pdfText(await getFile('jobseeker', f.storage_key)); } catch { text = ''; }
+  if (text.replace(/\s/g, '').length < 40) {
+    return res.json({ found: {}, readable: false, message: 'We could not read text in this PDF (it may be a scanned picture). Fill in your profile by hand.' });
+  }
+  res.json({ found: readResume(text), readable: true });
 });
 
 // ---------- Search (employers and the public): Job Seeker project, by public (ZIP centre) points ----------

@@ -1,5 +1,30 @@
 // Map + list search for caregivers (families) or jobs (caregivers).
-(async () => {
+// Switching between Special Jobs, Care Jobs and Find caregivers happens in place: the search area is rebuilt from its
+// original markup for the new mode, without loading the page again (Back and Forward work too).
+const SEARCH_MAIN = document.querySelector('main');
+const SEARCH_PRISTINE = SEARCH_MAIN.innerHTML;
+let searchGen = 0;
+function switchSearch(url, push) {
+  if (push) history.pushState(null, '', url);
+  SEARCH_MAIN.innerHTML = SEARCH_PRISTINE;
+  startSearch();
+  scrollTo(0, 0);
+}
+SEARCH_MAIN.addEventListener('click', e => {
+  const a = e.target.closest('.seg a[data-mode]');
+  if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  if (a.getAttribute('aria-current') === 'page') return;
+  // Keep the place already chosen.
+  const u = new URL(a.href), f = document.querySelector('#search-form');
+  for (const k of ['zip', 'radius']) { const v = f?.elements[k]?.value; if (v) u.searchParams.set(k, v); }
+  switchSearch(u.href, true);
+});
+addEventListener('popstate', () => { if (location.pathname.replace(/\.html$/, '') === '/search') switchSearch(location.href, false); });
+startSearch();
+
+async function startSearch() {
+  const gen = ++searchGen;
   const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, deviceLocation, scheduleText, availabilityText, date } = CJB;
   const params = new URLSearchParams(location.search);
   const type = params.get('type') === 'jobs' ? 'jobs' : 'caregivers';
@@ -176,10 +201,12 @@
     }
     msg.hidden = true;
     results.innerHTML = '<p class="loading">Searching...</p>';
+    if (gen !== searchGen) return; // the visitor switched to another search meanwhile
     if (push) { const shown = new URLSearchParams(q); shown.delete('lat'); shown.delete('lng'); shown.delete('pageSize'); shown.set('type', type); history.replaceState(null, '', '?' + shown); }
     try {
       const base = type === 'jobs' ? '/api/jobs' : '/api/caregivers';
       const [list, pts] = await Promise.all([api.get(`${base}/nearby?${q}`), api.get(`${base}/map?${q}`)]);
+      if (gen !== searchGen) return;
       const byPlace = type === 'jobs' && !!q.get('state');
       placeSearch = byPlace;
       const where = byPlace ? (q.get('city') ? `in ${q.get('city')}, ${q.get('state')}` : `in ${stateSel.selectedOptions[0]?.textContent || q.get('state')}`) : `within ${list.radius} miles of ${list.origin.label}`;
@@ -221,4 +248,4 @@
   // Signed-in caregivers searching jobs start from their profile location.
   syncTools();
   statesReady.finally(() => run({ push: false }));
-})();
+}

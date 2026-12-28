@@ -116,7 +116,7 @@
   const verify = $('#verify');
   if (verify && params.get('signup')) (async () => {
     // Sign-up waiting for its codes. The account is created when both codes are right.
-    const go = params.get('go') === 'dish' ? '/dashboard#dish' : (safeNext(sessionStorage.getItem('cjb_after_signup')) || '/dashboard#profile');
+    const go = params.get('go') === 'dish' ? '/dashboard#home' : (safeNext(sessionStorage.getItem('cjb_after_signup')) || '/dashboard#profile');
     $('h1').textContent = 'Enter your code to create your account';
     $('#verify .sub').textContent = 'Your account is created only after you enter the code from your email. Codes work for 30 minutes. After 5 wrong codes the sign-up is cancelled, and an email with too many requests is blocked for 24 hours.';
     document.querySelectorAll('a[href="/dashboard"]').forEach(a => { if (a.closest('.fine')) a.closest('.fine').hidden = true; else { a.href = '/login'; a.textContent = 'Log in'; } });
@@ -183,7 +183,7 @@
         try { await api.post(`/api/auth/verify/${kind}/send`); toast('A new code is on its way.'); } catch (err) { toast(err.message); }
       }, 'Sending...'));
     }
-    const go = params.get('go') === 'dish' ? '/dashboard#dish' : null;
+    const go = params.get('go') === 'dish' ? '/dashboard#home' : null;
     $('#verify-done a').href = go || (params.get('new') ? '/dashboard#profile' : '/dashboard');
     if (go) document.querySelectorAll('a[href="/dashboard"]').forEach(a => (a.href = go));
   })();

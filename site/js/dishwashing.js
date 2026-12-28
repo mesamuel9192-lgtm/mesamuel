@@ -60,7 +60,7 @@
   // Signed-in people go straight to their dishwashing section.
   me().then(u => {
     if (!u) return;
-    if (u.role === 'caregiver') { $('#dw-seeker-cta').href = '/dashboard#dish'; $('#dw-seeker-cta').textContent = 'See my dishwashing matches'; }
+    if (u.role === 'caregiver') { $('#dw-seeker-cta').href = '/dashboard#home'; $('#dw-seeker-cta').textContent = 'See jobs near me'; }
     if (u.role === 'employer') { $('#dw-hire-cta').href = '/dashboard#dish'; $('#dw-hire-cta').textContent = 'Post a dishwasher job'; }
   });
 })();

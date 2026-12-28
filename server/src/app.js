@@ -28,6 +28,7 @@ import homeRoutes from './routes/home.js';
 import feedbackRoutes from './routes/feedback.js';
 import { robots, sitemap } from './routes/seo.js';
 import ingestRoutes from './routes/ingest.js';
+import calendarFeedRoutes from './routes/calendarFeed.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 import { compressedStatic } from './lib/compressStatic.js';
 
@@ -68,6 +69,7 @@ export function createApp() {
   api.use(analyticsRoutes);
   api.use(homeRoutes);
   api.use(feedbackRoutes);
+  api.use(calendarFeedRoutes);
   api.get('/job-ad-templates', jobAdTemplatesForEmployers);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
   api.use(errorHandler);

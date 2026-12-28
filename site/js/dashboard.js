@@ -35,17 +35,23 @@
   };
   const navIcon = k => `<svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.recommended}</svg>`;
 
+  // The dashboard menu, in order. A third item starts a group: its heading is shown above it in the menu.
   const SECTIONS = {
     caregiver: [
-      ['overview', 'Overview'], ['home', 'Special Jobs'], ['profile', 'My profile'], ['dish', 'Dishwashing jobs'], ['recommended', 'Care Jobs'], ['map', 'Care jobs map'], ['search', 'Search jobs'],
-      ['saved', 'Saved jobs'], ['applications', 'My applications'], ['invitations', 'Invitations'], ['messages', 'Messages'],
-      ['interviews', 'Interviews'], ['calendar', 'Calendar'], ['notifications', 'Notifications'], ['alerts', 'Job alerts'], ['reminders', 'Reminders'], ['refer', 'Invite friends'], ['settings', 'Account settings'],
+      ['overview', 'Dashboard'],
+      ['home', 'Special Jobs', 'Find work'], ['search', 'Search jobs'], ['saved', 'Saved jobs'], ['alerts', 'Job alerts'],
+      ['profile', 'My profile', 'Your profile'],
+      ['applications', 'My applications', 'Applications'], ['invitations', 'Invitations'], ['interviews', 'Interviews'], ['calendar', 'Calendar'],
+      ['messages', 'Messages', 'Inbox'], ['notifications', 'Notifications'], ['reminders', 'Reminders'],
+      ['refer', 'Invite friends', 'Account'], ['settings', 'Account settings'],
     ],
     employer: [
-      ['overview', 'Overview'], ['profile', 'Employer profile'], ['post', 'Post a job'], ['jobs', 'Manage jobs'], ['find', 'Candidates'],
-      ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['applications', 'Applications'], ['analytics', 'Hiring analytics'],
-      ['invitations', 'Invitations'], ['messages', 'Messages'], ['interviews', 'Interviews'], ['calendar', 'Calendar'], ['saved', 'Saved candidates'],
-      ['notifications', 'Notifications'], ['alerts', 'Candidate alerts'], ['reminders', 'Reminders'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
+      ['overview', 'Dashboard'],
+      ['post', 'Post a job', 'Hiring'], ['jobs', 'Manage jobs'], ['applications', 'Applications'], ['analytics', 'Hiring analytics'],
+      ['find', 'Candidates', 'Candidates'], ['map', 'Candidates map'], ['recommended', 'Recommended candidates'], ['saved', 'Saved candidates'], ['alerts', 'Candidate alerts'],
+      ['invitations', 'Invitations', 'Schedule'], ['interviews', 'Interviews'], ['calendar', 'Calendar'],
+      ['messages', 'Messages', 'Inbox'], ['notifications', 'Notifications'], ['reminders', 'Reminders'],
+      ['profile', 'Employer profile', 'Account'], ['subscription', 'Subscription'], ['settings', 'Account settings'],
     ],
   };
 
@@ -78,6 +84,7 @@
   function wire(root, map) { for (const [sel, fn] of Object.entries(map)) $$(sel, root).forEach(el => el.addEventListener('click', e => fn(e.currentTarget, e))); }
 
   // ---------- Router ----------
+  let shownSec = null;
   function route() {
     clearInterval(pollTimer);
     const [name, query] = location.hash.slice(1).split('?');
@@ -85,12 +92,63 @@
     const sec = list.find(s => s[0] === name) ? name : list[0][0];
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === sec ? 'page' : 'false'));
     const q = new URLSearchParams(query || '');
-    main.innerHTML = '<p class="loading">Loading...</p>';
+    // Moving within the same section (a calendar arrow, a filter, a saved change) redraws it in place: no
+    // "Loading..." flash and the page stays where it was scrolled. Opening another section starts fresh.
+    const same = sec === shownSec, y = scrollY;
+    shownSec = sec;
+    if (!same) { main.innerHTML = '<p class="loading">Loading...</p>'; ivCache = null; }
     const fn = (user.role === 'caregiver' ? CG : EMP)[sec] || COMMON[sec];
     document.body.classList.toggle('mapmode', MAP_SECTIONS.includes(sec));
-    Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); }).finally(mapLayout);
+    Promise.resolve(fn(q)).catch(err => { main.innerHTML = empty(err.message || 'Something went wrong.'); }).finally(() => { mapLayout(); if (same) scrollTo(0, y); });
   }
   const MAP_SECTIONS = ['home', 'dish', 'recommended', 'map'];
+  let ivCache = null;   // interviews shown in the Calendar (see COMMON.calendar)
+  let feedLink = null;
+  /** Show a newly uploaded photo or logo in a .photo-row, in place of the old one or the "?" placeholder. */
+  function setAvatar(row, url, alt) {
+    const old = row?.querySelector('.avatar'); if (!old || !url) return;
+    const img = Object.assign(document.createElement('img'), { className: 'avatar big', src: url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), alt });
+    old.replaceWith(img);
+  }  // the private calendar link just made (the server shows it only once)
+
+  /** "Connect your calendar": a private link that Google Calendar, Outlook or Apple Calendar subscribe to. */
+  function calFeedBox(state) {
+    const intro = '<h4>Connect your calendar</h4><p class="hint">See your SkiledJob interviews in Google Calendar, Outlook or Apple Calendar. New and changed interviews appear there by themselves.</p>';
+    if (feedLink) {
+      const g = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(feedLink.webcal);
+      const o = 'https://outlook.live.com/calendar/0/addfromweb?' + new URLSearchParams({ url: feedLink.url, name: 'SkiledJob interviews' });
+      const o365 = 'https://outlook.office.com/calendar/0/addfromweb?' + new URLSearchParams({ url: feedLink.url, name: 'SkiledJob interviews' });
+      return intro + html`<div class="feed-links"><a class="btn line sm" href="${g}" target="_blank" rel="noopener">Add to Google Calendar</a>
+          <a class="btn line sm" href="${o}" target="_blank" rel="noopener">Add to Outlook.com</a>
+          <a class="btn line sm" href="${o365}" target="_blank" rel="noopener">Add to Outlook (work or school)</a>
+          <a class="btn line sm" href="${feedLink.webcal}">Add to Apple Calendar</a></div>
+        <label class="lab" for="feed-url">Or copy your private link into any calendar app</label>
+        <div class="feed-copy"><input class="field" id="feed-url" readonly value="${feedLink.url}"><button type="button" class="btn line sm" id="feed-copy">Copy</button></div>
+        <p class="hint">Keep this link private: anyone who has it can see your interview times and job titles (never addresses or contact details). Calendar apps check it for changes every few hours; Google can take up to a day.</p>
+        <p class="feed-acts"><button type="button" class="linkish" id="feed-new">Make a new link</button> · <button type="button" class="linkish" id="feed-off">Turn off</button></p>`;
+    }
+    if (state?.enabled) {
+      return intro + html`<p class="meta">Your calendar link is on (made ${date(state.createdAt)}). For your privacy it is shown only once.</p>
+        <p class="feed-acts"><button type="button" class="btn line sm" id="feed-new">Make a new link</button> <button type="button" class="linkish" id="feed-off">Turn off</button></p>
+        <p class="hint">A new link stops the old one: add the new one to your calendar app again.</p>`;
+    }
+    return intro + '<button type="button" class="btn main sm" id="feed-new">Make my calendar link</button>';
+  }
+  function wireCalFeed(box) {
+    const redraw = state => { box.innerHTML = calFeedBox(state); wireCalFeed(box); };
+    $('#feed-new', box)?.addEventListener('click', async e => {
+      if (e.target.textContent.includes('new') && !confirm('Make a new link? The old link stops working in every calendar app that uses it.')) return;
+      try { feedLink = await api.post('/api/calendar/feed'); ivCache = null; redraw(); } catch (err) { toast(err.message); }
+    });
+    $('#feed-off', box)?.addEventListener('click', async () => {
+      if (!confirm('Turn off your calendar link? Calendar apps that use it stop getting your interviews.')) return;
+      try { await api.del('/api/calendar/feed'); feedLink = null; toast('Calendar link turned off.'); redraw({ enabled: false }); } catch (err) { toast(err.message); }
+    });
+    $('#feed-copy', box)?.addEventListener('click', async () => {
+      const inp = $('#feed-url', box);
+      try { await navigator.clipboard.writeText(inp.value); toast('Link copied.'); } catch { inp.select(); toast('Press Ctrl+C (or Cmd+C) to copy.'); }
+    });
+  }
   /** On map screens, everything above and below the cards moves into the left column, so the map can run
    *  from the menu bar to the bottom of the window. Screens without a map (e.g. setup forms) use the normal layout. */
   function mapLayout() {
@@ -134,7 +192,8 @@
     if (!$('#d-settings')) $('#d-lede').insertAdjacentHTML('afterend', '<p><a class="btn line sm acct-btn" id="d-settings" href="#settings">' + CJB.GEAR_ICON + ' Account settings</a></p>');
     $('#verify-banner').hidden = !!user.verified;
     applyLook();
-    nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
+    nav.innerHTML = html`<p class="dash-who"><b>${user.firstName}</b><span>${user.role === 'caregiver' ? 'Job seeker' : 'Employer'}</span></p>` +
+      SECTIONS[user.role].map(([k, l, group]) => (group ? html`<p class="dash-grp" aria-hidden="true">${group}</p>` : '') + html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
     window.SJTour?.maybeStart(user, nav);   // welcome guide for new accounts (js/tour.js)
@@ -493,7 +552,12 @@
 
     // ---------- Calendar: interviews by month, week or day ----------
     async calendar(q) {
-      const { results } = await api.get('/api/interviews');
+      // The interviews are loaded once and re-used while moving around the calendar; changing an interview loads them again.
+      if (!ivCache || Date.now() - ivCache.at > 60000) {
+        const [iv, feed] = await Promise.all([api.get('/api/interviews'), api.get('/api/calendar/feed').catch(() => null)]);
+        ivCache = { at: Date.now(), results: iv.results, feed };
+      }
+      const { results } = ivCache;
       const view = ['month', 'week', 'day', 'list'].includes(q.get('view')) ? q.get('view') : (innerWidth < 700 ? 'list' : 'month');
       const at = fromYmd(q.get('date')) || startOfDay(new Date());
       const showOff = q.get('all') === '1';
@@ -543,15 +607,17 @@
         <div class="cal-wrap"><aside class="cal-side">${raw(miniMonth(at, all, { selected: at }))}
           <div class="cal-key"><h4>Interview types</h4><ul>${kinds.map(([k, l]) => raw(html`<li><span class="key ev-${MODE_KEY[k]}" aria-hidden="true"></span>${l}<b>${up.filter(e => e.mode === k).length}</b></li>`))}</ul>
             <p class="hint">Dashed: waiting for an answer. Numbers are upcoming interviews.</p></div>
-          <div class="cal-up"><h4>Coming up</h4>${up.length ? raw(html`<ul class="iv-lines">${up.slice(0, 5).map(e => raw(ivLine(e)))}</ul>`) : raw('<p class="muted">No interviews coming up.</p>')}</div></aside>
+          <div class="cal-up"><h4>Coming up</h4>${up.length ? raw(html`<ul class="iv-lines">${up.slice(0, 5).map(e => raw(ivLine(e)))}</ul>`) : raw('<p class="muted">No interviews coming up.</p>')}</div>
+          <div class="cal-feed" id="cal-feed">${raw(calFeedBox(ivCache.feed))}</div></aside>
         <section class="cal-main"><div class="cal-bar"><a class="btn line sm" href="${link(view, startOfDay(new Date()))}">Today</a>
           <a class="cal-arrow" href="${link(view, back(at))}" aria-label="Earlier">‹</a><a class="cal-arrow" href="${link(view, step(at))}" aria-label="Later">›</a>
           <h3>${title}</h3>
           <label class="check cal-off"><input type="checkbox" id="cal-all" ${showOff ? raw('checked') : ''}> Show cancelled and declined</label>
           <nav class="seg" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['list', 'List']].map(([v, l]) => raw(html`<a href="${link(v, at)}" ${v === view ? raw('aria-current="true"') : ''}>${l}</a>`))}</nav></div>
           ${raw(grid)}</section></div>`;
+      wireCalFeed($('#cal-feed'));
       $('#cal-all').addEventListener('change', e => { location.hash = '#calendar?' + new URLSearchParams({ view, date: ymd(at), ...(e.target.checked ? { all: '1' } : {}) }); });
-      $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(all.find(e => e.id === b.dataset.ev), route)));
+      $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(all.find(e => e.id === b.dataset.ev), () => { ivCache = null; route(); })));
     },
   });
 
@@ -606,7 +672,8 @@
       </div></div>`;
     $('#ov-cv').addEventListener('change', async e => {
       const file = e.target.files[0]; if (!file) return;
-      try { await api.upload('/api/caregiver/documents?kind=resume', file); toast('Resume uploaded.'); seekerOverview(); } catch (err) { toast(err.message); e.target.value = ''; }
+      // Uploaded: open the profile, which fills in its empty parts from the resume for the person to check.
+      try { const { document: d } = await api.upload('/api/caregiver/documents?kind=resume', file); toast('Resume uploaded.'); location.hash = `#profile?fill=${d.id}`; } catch (err) { toast(err.message); e.target.value = ''; }
     });
     $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(evs.find(e => e.id === b.dataset.ev), route)));
   }
@@ -850,11 +917,12 @@
       wireBoard(q);
       wire(main, { '[data-apply]': b => applyDlg(b), '[data-save]': b => act(b, async () => { await api.put(`/api/caregiver/saved-jobs/${b.dataset.save}`); b.textContent = 'Saved'; b.disabled = true; }) });
     },
-    async profile() {
+    async profile(q = new URLSearchParams()) {
       const [{ profile: p }, jc] = await Promise.all([api.get('/api/caregiver/profile'), api.get('/api/job-categories').catch(() => ({ results: [] }))]);
       const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
       main.innerHTML = h2('My profile', html`<a class="btn line sm" href="/caregiver?id=${user.id}">See how employers see it</a>`) + html`
       <form class="card form-card" id="pf" novalidate>
+        <div class="cv-note" id="cv-note" role="status" hidden></div>
         <div class="photo-row">${p.photoUrl ? raw(html`<img class="avatar big" src="${p.photoUrl}" alt="Your profile photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
           <div><label class="lab" for="photo">Profile photo</label><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><p class="hint">JPG, PNG or WebP, up to 8 MB. A friendly, clear photo helps families trust you.</p></div></div>
         ${raw(field('headline', 'Headline', input('headline', p.headline, 'maxlength="120" placeholder="e.g. Patient nanny with 8 years of experience"')))}
@@ -880,7 +948,8 @@
         <fieldset class="group"><legend>Resume</legend>
           ${raw(field('resumeUrl', 'Link to your resume', input('resumeUrl', p.resumeUrl, 'type="url" inputmode="url" maxlength="500" placeholder="https://"'), 'Paste a share link from Google Drive, Dropbox, OneDrive or LinkedIn that starts with https:// and opens without a sign-in.'))}
           ${p.resumeUrl ? raw(html`<p class="hint"><a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">Open my resume link</a> to check it works.</p>`) : ''}
-          <div><label class="lab" for="resume-file">Or upload your resume (PDF)</label><input type="file" id="resume-file" accept="application/pdf"></div>
+          <div><label class="lab" for="resume-file">Or upload your resume (PDF)</label><input type="file" id="resume-file" accept="application/pdf">
+            <p class="hint">Optional. When you upload one, we fill in the empty parts of this form from it, for you to check before you save.</p></div>
           ${p.documents.some(d => d.kind === 'resume') ? raw(html`<p class="hint">Uploaded: ${p.documents.filter(d => d.kind === 'resume').map(d => d.name).join(', ')} (listed under Other documents, where you can delete it).</p>`) : ''}
           ${raw(check('resumePublic', 'true', 'Make my resume public: every signed-in employer can see it', p.resumePublic))}
           <p class="hint">When this is off, only employers you apply to or who invite you can see your resume. Your references and other documents always stay private to them.</p></fieldset>
@@ -925,14 +994,60 @@
         await api.put('/api/caregiver/profile', body);
         toast('Profile saved. Your recommendations are updated.');
       });
-      const up = (el, url, msg) => el.addEventListener('change', async () => {
+      const up = (el, url, msg, done) => el.addEventListener('change', async () => {
         const file = el.files[0]; if (!file) return;
-        try { await api.upload(url, file); toast(msg); CG.profile(); } catch (err) { toast(err.message); el.value = ''; }
+        try { done(await api.upload(url, file)); toast(msg); } catch (err) { toast(err.message); }
+        el.value = '';
       });
-      up($('#photo'), '/api/caregiver/profile/photo', 'Photo updated.');
-      up($('#doc'), '/api/caregiver/documents', 'Document uploaded.');
-      up($('#resume-file'), '/api/caregiver/documents?kind=resume', 'Resume uploaded.');
-      wire(main, { '[data-del-doc]': b => { if (confirm('Delete this file?')) act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); CG.profile(); }); } });
+      up($('#photo'), '/api/caregiver/profile/photo', 'Photo updated.', r => setAvatar($('.photo-row', form), r.photoUrl, 'Your profile photo'));
+      up($('#doc'), '/api/caregiver/documents', 'Document uploaded.', ({ document: d }) =>
+        $('.docs').insertAdjacentHTML('afterbegin', html`<li><a href="${d.url}">${d.name}</a> <small>Document · ${date(d.createdAt)}</small> <button type="button" class="linkish" data-del-doc="${d.id}">Delete</button></li>`));
+      // A resume upload keeps the form as it is (nothing typed is lost) and fills in only its empty parts from the PDF.
+      const fillFromResume = async docId => {
+        const note = $('#cv-note');
+        note.hidden = false; note.className = 'cv-note'; note.textContent = 'Reading your resume...';
+        let r;
+        try { r = await api.post(`/api/caregiver/documents/${docId}/read`); } catch (err) { note.textContent = err.message; return; }
+        const f = r.found || {}, filled = [];
+        const put = (name, value, label) => {
+          const el = form.elements[name];
+          if (value == null || value === '' || !el || (el.value.trim() && !(name === 'experienceYears' && +el.value === 0))) return;
+          el.value = value; el.classList.add('from-cv'); filled.push(label);
+        };
+        put('headline', f.headline, 'headline'); put('intro', f.intro, 'introduction');
+        put('experienceYears', f.experienceYears, 'years of experience'); put('education', f.education, 'education');
+        put('experienceText', f.experienceText, 'professional experience');
+        put('skills', f.skills?.join(', '), 'skills'); put('certifications', f.certifications?.join(', '), 'certifications'); put('languages', f.languages?.join(', '), 'languages');
+        if (f.employment?.length && !$$('#emp-rows .repeat').length) {
+          f.employment.forEach(e => addRow($('#emp-rows'), empRow(e)));
+          $$('#emp-rows .repeat').forEach(r => r.classList.add('from-cv'));
+          filled.push(`${f.employment.length} ${f.employment.length === 1 ? 'job' : 'jobs'} in your employment history`);
+        }
+        const contact = [f.name, f.email, f.phone].filter(Boolean);
+        note.className = 'cv-note ' + (filled.length ? 'ok' : '');
+        note.innerHTML = !r.readable ? html`<p>${r.message}</p>`
+          : (filled.length ? html`<p><b>Filled in from your resume:</b> ${filled.join(', ')}. They are marked below. Check them, change anything that's wrong, then press <b>Save profile</b>.</p>`
+            : html`<p>Your resume is uploaded. Every part of the form we could fill from it already has your own text, so nothing was changed.</p>`) +
+            (contact.length ? html`<p class="hint">Contact details on your resume: ${contact.join(' · ')}. Your contact details are kept in <a href="#settings">Account settings</a>.</p>` : '');
+        note.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (filled.length) toast('Check the filled-in parts, then press Save profile.');
+      };
+      $('#resume-file').addEventListener('change', async e => {
+        const el = e.target, file = el.files[0]; if (!file) return;
+        try {
+          const { document: d } = await api.upload('/api/caregiver/documents?kind=resume', file);
+          toast('Resume uploaded.');
+          $('.docs').insertAdjacentHTML('afterbegin', html`<li><a href="${d.url}">${d.name}</a> <small>Resume · ${date(d.createdAt)}</small> <button type="button" class="linkish" data-del-doc="${d.id}">Delete</button></li>`);
+          el.value = '';
+          await fillFromResume(d.id);
+        } catch (err) { toast(err.message); el.value = ''; }
+      });
+      if (q.get('fill')) { history.replaceState(null, '', '#profile'); fillFromResume(q.get('fill')); }
+      // Delegated, so files added after the page was drawn can be deleted too.
+      $('.docs').addEventListener('click', e => {
+        const b = e.target.closest('[data-del-doc]'); if (!b || !confirm('Delete this file?')) return;
+        act(b, async () => { await api.del(`/api/files/jobseeker/${b.dataset.delDoc}`); b.closest('li').remove(); toast('File deleted.'); });
+      });
     },
 
     async recommended(q, sec = 'recommended') {
@@ -1517,8 +1632,23 @@
         await api.put('/api/employer/profile', { careCategories: checkedValues(f, 'careCategories'), jobCategories: checkedValues(f, 'jobCategories'), orgType: v('orgType'), orgName: v('orgName') || null, contactPerson: v('contactPerson') || undefined, description: v('description') || null, phone: v('phone') || null, email: v('email') || null, website: v('website') || null, zip: v('zip') || undefined, ...(pin !== undefined ? { manualLocation: pin } : {}), ...readShare(f) });
         toast('Profile saved.');
       });
-      $('#logo').addEventListener('change', async e => { try { await api.upload('/api/employer/profile/logo', e.target.files[0]); toast('Logo updated.'); EMP.profile(); } catch (err) { toast(err.message); } });
-      $('#vdoc').addEventListener('change', async e => { try { await api.upload('/api/employer/verification-documents', e.target.files[0]); toast('Document uploaded. Our team will review it.'); EMP.profile(); } catch (err) { toast(err.message); } });
+      // Uploads change only that part of the page, so anything typed in the form stays.
+      $('#logo').addEventListener('change', async e => {
+        const el = e.target; if (!el.files[0]) return;
+        try { const r = await api.upload('/api/employer/profile/logo', el.files[0]); setAvatar($('#ef .photo-row'), r.logoUrl, 'Your logo or photo'); toast('Logo updated.'); } catch (err) { toast(err.message); }
+        el.value = '';
+      });
+      $('#vdoc').addEventListener('change', async e => {
+        const el = e.target; if (!el.files[0]) return;
+        try {
+          const { document: d, profile: np } = await api.upload('/api/employer/verification-documents', el.files[0]);
+          el.closest('section').querySelector('.docs').insertAdjacentHTML('beforeend', html`<li>${d.name} <small>${date(d.createdAt)}</small></li>`);
+          const badge = el.closest('section').querySelector('h3 .badge');
+          if (badge && np?.verificationStatus) { badge.className = `badge v-${np.verificationStatus}`; badge.textContent = { unverified: 'Not verified', pending: 'Under review', verified: 'Verified', rejected: 'Not approved' }[np.verificationStatus]; }
+          toast('Document uploaded. Our team will review it.');
+        } catch (err) { toast(err.message); }
+        el.value = '';
+      });
     },
 
     async post(q) {
