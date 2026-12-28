@@ -136,7 +136,8 @@
 
   /** After approving, rejecting or closing an item: show the result in its row or card right away, and in a list
    *  of items waiting for review take it out, so the page does not have to load again. */
-  function markDone(el, label, { remove = false, countEl = null } = {}) {
+  // onEmpty: called once the last row of its list has been removed (e.g. to load the next listings).
+  function markDone(el, label, { remove = false, countEl = null, onEmpty = null } = {}) {
     if (!el) return;
     const actions = el.querySelector('td:last-child, .ractions');
     if (actions) actions.innerHTML = `<span class="done-chip">${esc(label)}</span>`;
@@ -145,8 +146,10 @@
     setTimeout(() => {
       el.classList.add('is-gone');
       setTimeout(() => {
+        const list = el.parentElement;
         el.remove();
         if (countEl) { const n = Math.max(0, (parseInt(countEl.textContent.replace(/\D/g, ''), 10) || 1) - 1); countEl.textContent = countEl.textContent.replace(/[\d,]+/, n.toLocaleString('en-US')); }
+        if (onEmpty && list && !list.children.length) onEmpty();
       }, 350);
     }, 700);
   }
@@ -868,6 +871,18 @@
             <td><small>Seen ${j.last_seen_at ? date(j.last_seen_at) : '-'}<br>Checked ${j.last_verified_at ? date(j.last_verified_at) : '-'}</small></td>
             <td>${raw([j.status === 'pending_approval' && html`<button type="button" class="btn main sm" data-mod="approve" data-id="${j.id}">Approve</button>`, j.status !== 'rejected' && html`<button type="button" class="btn line sm" data-mod="reject" data-id="${j.id}">Reject</button>`, j.status === 'published' && html`<button type="button" class="btn line sm" data-mod="expire" data-id="${j.id}">Close</button>`, ['rejected', 'expired'].includes(j.status) && html`<button type="button" class="btn line sm" data-mod="restore" data-id="${j.id}">Restore</button>`].filter(Boolean).join(' '))}</td></tr>`)) +
           pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'listings'); return n; })());
+        // When every row on this page has been approved or rejected, load the listings still waiting (they move up
+        // into this page), or the last page that still has listings. Before, the table just stayed empty.
+        let reloading = false;
+        const refill = () => {
+          if (reloading) return; reloading = true;
+          const left = parseInt($('#lf-count')?.textContent.replace(/\D/g, ''), 10) || 0;
+          const n = new URLSearchParams(q); n.set('tab', 'listings');
+          const target = Math.min(page, Math.max(1, Math.ceil(left / 100)));
+          if (target > 1) n.set('page', target); else n.delete('page');
+          const hash = `#collector?${n}`;
+          if (location.hash === hash) route(); else location.hash = hash;
+        };
         $('#lf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'listings' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
         // Bulk approve / reject.
         const picks = () => $$('.bulk-pick:checked');
@@ -892,7 +907,7 @@
           $$('.bulk-pick').forEach(x => {
             if (!changed.has(x.value)) return;
             x.checked = false; x.disabled = true; x.dataset.status = action === 'approve' ? 'published' : 'rejected';
-            markDone(x.closest('tr'), label, { remove: leaves, countEl: $('#lf-count') });
+            markDone(x.closest('tr'), label, { remove: leaves, countEl: $('#lf-count'), onEmpty: refill });
           });
           syncBulk();
         };
@@ -903,7 +918,7 @@
           const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };
           const waiting = ['held', 'suspicious'].includes(filter), row = b.closest('tr');
           const run = note => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}) })
-            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count') }); });
+            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count'), onEmpty: refill }); });
           if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
           else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);
         } });
