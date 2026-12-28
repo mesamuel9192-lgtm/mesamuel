@@ -2347,7 +2347,7 @@ body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgba(6,10,8,.2
 .fb-done p{color:var(--muted)}
 /* Logo: the winding road with mountains (owner's picture) beside the SkiledJob name.
    Black road on light backgrounds; the light version on dark ones (footer, home bar over the video). */
-.logo .mark.logo-road{height:48px;width:auto;aspect-ratio:1752/805;border-radius:0;box-shadow:none;display:block;-webkit-mask-image:none;mask-image:none}
+.logo .mark.logo-road{height:48px;width:auto;aspect-ratio:1286/1138;border-radius:0;box-shadow:none;display:block;-webkit-mask-image:none;mask-image:none}
 .logo .mark.logo-road-light,.top .logo .mark.logo-road-light{display:none}
 body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road{display:none}
 body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road-light,.site-foot .logo .mark.logo-road-light{display:block}

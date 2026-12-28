@@ -40,7 +40,7 @@
 
   function render(j) {
     document.title = `${j.title} | Careers at SkiledJob`;
-    const bits = [j.location ? `${j.location.city}, ${j.location.state}` : '', WHERE[j.workArrangement] || '', TYPE[j.employmentType] || '', pay(j.pay)].filter(Boolean);
+    const bits = [j.location && j.workArrangement !== 'remote' ? `${j.location.city}, ${j.location.state}` : '', WHERE[j.workArrangement] || '', TYPE[j.employmentType] || '', pay(j.pay)].filter(Boolean);
     view.innerHTML = `<div class="wrap co-jv">
       <a class="co-back" href="careers#jobs">‹ All open jobs</a>
       <header class="co-jv-head"><p class="ab-eyebrow">Jobs at SkiledJob</p><h2>${esc(j.title)}</h2><p class="co-jv-meta">${bits.map(esc).join(' · ')}</p>

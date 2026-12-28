@@ -320,7 +320,7 @@
           style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%;width:${size / 2}%;height:${size / 2}%">
           <span><svg viewBox="0 0 24 24" aria-hidden="true">${MARK[c.slug]}</svg></span></a>`;
       }).join('')}
-      <div class="gear-hub"><img class="mark-road" src="images/logo-road.webp?v=2" alt="SkiledJob" width="64" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
+      <div class="gear-hub"><img class="mark-road" src="images/logo-road.webp?v=3" alt="SkiledJob" width="64" height="40"><span class="gear-name" aria-live="polite"></span></div>`;
     // The hands follow the real time; the second hand ticks once a second.
     const hands = { h: $('.clk-h', box), m: $('.clk-m', box), s: $('.clk-s', box) };
     const tick = () => {
