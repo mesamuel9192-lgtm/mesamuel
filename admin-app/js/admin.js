@@ -7,7 +7,16 @@
 
   // ======================= Sign in =======================
   if (onLogin) {
-    const login = $('#a-login'), mfa = $('#a-mfa');
+    const login = $('#a-login'), mfa = $('#a-mfa'), gSlot = $('#g-slot');
+    const q = new URLSearchParams(location.search);
+    const askCode = () => { login.hidden = true; gSlot.hidden = true; mfa.hidden = false; $('#a-code').focus(); };
+    // Sign in with Google (existing admins only; shown only when it is turned on). The authenticator code is still asked.
+    if (q.get('step') === 'mfa') {
+      api.get('/api/admin/auth/session').then(r => { if (r.session?.mfa === 'required') askCode(); else if (r.session?.mfa === 'done') location.href = '/'; }).catch(() => {});
+    } else {
+      CJB.googleSlot(gSlot, '/api/admin/auth/google/start', 'Sign in with Google');
+    }
+    if (q.get('google_error')) showErrors(login, new ApiError(400, q.get('google_error').slice(0, 200)));
     CJB.onSubmit(login, async f => {
       const r = await api.post('/api/admin/auth/login', { email: f.elements.email.value.trim(), password: f.elements.password.value });
       if (r.mfa !== 'required') { location.href = '/'; return; }   // two-step verification is off for this admin

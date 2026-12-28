@@ -371,3 +371,6 @@ td.lastip code{white-space:nowrap}
 /* The SkilledJob logo picture (it contains the name, so the text name is hidden). */
 .adm-logo .mark.logo-full{height:46px;width:auto;aspect-ratio:151/50;border-radius:7px}
 .adm-logo:has(.logo-full) .wm{display:none}
+.login-card .g-slot{margin:0 0 6px}
+.login-card .g-btn{text-decoration:none}
+.login-card a.g-btn,.login-card a.g-btn:hover{color:#1F1F1F!important}

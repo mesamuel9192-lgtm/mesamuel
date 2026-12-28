@@ -81,16 +81,17 @@ async function sendCode(p, kind, project) {
 }
 
 /** Create a pending sign-up and send both codes. Returns the cookie token. */
-export async function startSignup(role, { email, phone, passwordHash, data, ip }) {
+/** emailVerified: the email was already confirmed by Google, so no email code is sent or needed. */
+export async function startSignup(role, { email, phone, passwordHash, data, ip, emailVerified = false }) {
   const project = userDb(role);
   const id = crypto.randomUUID(), token = crypto.randomBytes(32).toString('base64url');
   // One pending sign-up per email: a new attempt replaces the earlier one (in either project).
   for (const r of ['caregiver', 'employer']) await userDb(r).query('DELETE FROM pending_signups WHERE lower(email)=lower($1) OR expires_at < now()', [email]);
   const p = await project.one(
-    `INSERT INTO pending_signups (id, token_hash, email, phone, password_hash, data, ip, expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7, now() + make_interval(mins => $8)) RETURNING *`,
-    [id, sha256(token), email, phone, passwordHash, JSON.stringify({ ...data, role }), ip, PENDING_MIN]);
-  await Promise.allSettled([sendCode(p, 'email', project), phoneCodeRequired() ? sendCode(p, 'phone', project) : null]);
+    `INSERT INTO pending_signups (id, token_hash, email, phone, password_hash, data, ip, expires_at, email_ok)
+     VALUES ($1,$2,$3,$4,$5,$6,$7, now() + make_interval(mins => $8), $9) RETURNING *`,
+    [id, sha256(token), email, phone, passwordHash, JSON.stringify({ ...data, role }), ip, PENDING_MIN, emailVerified]);
+  await Promise.allSettled([emailVerified ? null : sendCode(p, 'email', project), phoneCodeRequired() ? sendCode(p, 'phone', project) : null]);
   return { token, pending: p };
 }
 

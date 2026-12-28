@@ -22,6 +22,10 @@ import {
 import { emit } from '../services/sync.js';
 import { attachReferral } from '../services/referrals.js';
 import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
+import {
+  googleEnabled, googleStart, googleFinish, sealTicket, readTicket, safeNext,
+  GOOGLE_FLOW_COOKIE, GOOGLE_TICKET_COOKIE, flowCookieOpts, ticketCookieOpts,
+} from '../services/google.js';
 
 const r = Router();
 const MAX_FAILS = 5, LOCK_MIN = 15;
@@ -66,7 +70,10 @@ const registerSchema = z.object({
   lastName: zReqText(60, 'Enter your last name.'),
   email: zEmail,
   phone: zPhone,
-  password: zPassword,
+  // Not needed with Google: the account then has no password until the person sets one (Forgot password).
+  password: zPassword.optional(),
+  // Sign-up started with Google: the verified email comes from the Google cookie, never from this body.
+  google: z.boolean().optional(),
   preferredContact: z.enum(['email', 'phone', 'both'], { message: 'Choose how you prefer to be contacted.' }),
   bestTimeToContact: zText(100).optional(),
   additionalContact: zText(300).optional(),
@@ -86,6 +93,7 @@ const registerSchema = z.object({
     orgType: z.enum(['family', 'agency', 'facility', 'business', 'other']).optional(),
   }).optional(),
 }).superRefine((b, ctx) => {
+  if (!b.google && !b.password) ctx.addIssue({ code: 'custom', path: ['password'], message: 'Choose a password.' });
   const o = b.onboarding || {};
   if (!o.careType && !o.careTypes?.length && !o.jobCategories?.length) {
     ctx.addIssue({ code: 'custom', path: ['jobTypes'], message: b.role === 'employer' ? 'Choose the kinds of jobs you will post.' : 'Choose the kinds of jobs you are looking for.' });
@@ -99,6 +107,10 @@ const registerSchema = z.object({
 r.post('/register', authLimiter, async (req, res) => {
   const b = parse(registerSchema, req.body);
   await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
+  // With Google, the email must be the one Google verified in this browser.
+  const ticket = b.google ? readTicket(req.cookies?.[GOOGLE_TICKET_COOKIE]) : null;
+  if (b.google && !ticket) throw new HttpError(410, 'Your Google sign-up has expired. Please press "Continue with Google" again.');
+  if (ticket && ticket.email !== b.email) throw badRequest('Use the email address of your Google account.', { email: 'This must be your Google email address.' });
   const ip = clientIp(req);
   await assertNotBlocked(b.email);
   await recordAttempt(b.email, 'request', ip);
@@ -106,9 +118,15 @@ r.post('/register', authLimiter, async (req, res) => {
   if (taken) throw taken;
   const { password, ...data } = b;
   if (b.role !== 'caregiver') delete data.references;   // employers have no references
-  const { token, pending } = await startSignup(b.role, { email: b.email, phone: b.phone, passwordHash: await hashPassword(password), data, ip });
+  // Google sign-up without a password: a random one nobody knows, so only Google (or a password reset) signs in.
+  const passwordHash = await hashPassword(password || crypto.randomBytes(32).toString('base64url'));
+  const { token, pending } = await startSignup(b.role, { email: b.email, phone: b.phone, passwordHash, data: { ...data, google: !!ticket }, ip, emailVerified: !!ticket });
+  if (ticket) res.clearCookie(GOOGLE_TICKET_COOKIE, { path: ticketCookieOpts.path });
+  // Google already confirmed the email: with no phone code needed, the account is created right away.
+  const p = { ...pending, role: b.role };
+  if (signupComplete(p)) return completeSignup(req, res, p);
   res.cookie(SIGNUP_COOKIE, token, signupCookieOpts);
-  res.status(202).json({ pending: pendingOut({ ...pending, role: b.role }) });
+  res.status(202).json({ pending: pendingOut(p) });
 });
 
 r.get('/register/pending', async (req, res) => {
@@ -135,8 +153,11 @@ r.post('/register/verify', authLimiter, async (req, res) => {
     throw e;
   }
   if (!signupComplete(p)) return res.json({ pending: pendingOut(p) });
+  return completeSignup(req, res, p);
+});
 
-  // Both codes are right: create the account now, already verified.
+/** Every check passed (codes, or Google for the email): create the account, already verified, and sign it in. */
+async function completeSignup(req, res, p) {
   const b = p.data;
   const id = crypto.randomUUID();
   const careTypes = [...new Set([...(b.onboarding?.careTypes || []), ...(b.onboarding?.careType ? [b.onboarding.careType] : [])])];
@@ -169,14 +190,14 @@ r.post('/register/verify', authLimiter, async (req, res) => {
 
   const user = await fullUser(b.role, id);
   req.user = user;
-  await audit(req, 'user.register', 'account', id, { role: b.role });
+  await audit(req, 'user.register', 'account', id, { role: b.role, method: b.google ? 'google' : 'password' });
   // Invite friends: only a job seeker account counts, only once, and never with your own code.
   if (b.role === 'caregiver' && b.ref) await attachReferral({ referredId: id, code: b.ref, email: b.email, ip }).catch(e => console.error('referral not recorded', e.message));
   if (p.phone_ok) await emit(userDb(b.role), 'account_verified', { accountId: id });
   res.clearCookie(SIGNUP_COOKIE, { path: signupCookieOpts.path });
   const csrf = await createSession(req, res, user);
   res.status(201).json(meResponse(user, csrf));
-});
+}
 
 // ---------------------------------------------------------------- Login / logout
 const loginSchema = z.object({ email: zEmail, password: z.string().min(1, 'Enter your password.').max(200) });
@@ -211,6 +232,58 @@ r.post('/login', authLimiter, async (req, res) => {
   await emit(project, 'ip_seen', { accountId: u.id, event: 'login', ip: clientIp(req), userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) });
   await audit(req, 'user.login', 'account', u.id);
   res.json(meResponse(u, csrf));
+});
+
+// ---------------------------------------------------------------- Sign in with Google
+// Google confirms the email address; which account it opens, and whether that account may sign in, is decided here.
+r.get('/providers', (req, res) => res.json({ google: googleEnabled() }));
+
+r.get('/google/start', authLimiter, (req, res) => {
+  const role = ['caregiver', 'employer'].includes(req.query.role) ? req.query.role : undefined;
+  const { url, cookie } = googleStart({ redirectUri: `${config.appUrl}/api/auth/google/callback`, extra: { role, next: safeNext(req.query.next, undefined) } });
+  res.cookie(GOOGLE_FLOW_COOKIE, cookie, flowCookieOpts('/api/auth/google'));
+  res.redirect(302, url);
+});
+
+r.get('/google/callback', authLimiter, async (req, res) => {
+  const flow = req.cookies?.[GOOGLE_FLOW_COOKIE];
+  res.clearCookie(GOOGLE_FLOW_COOKIE, { path: '/api/auth/google' });
+  const back = msg => res.redirect(302, `/login?google_error=${encodeURIComponent(msg)}`);
+  let g, u;
+  try {
+    g = await googleFinish({ cookie: flow, query: req.query });
+    u = await findMemberByEmail(g.profile.email);
+  } catch (e) {
+    return back(e.status && e.status < 500 ? e.message : "Google sign-in didn't work. Please try again.");
+  }
+  if (!u) {
+    // No account with this email yet: the rest of the sign-up form, with the verified email and name filled in.
+    res.cookie(GOOGLE_TICKET_COOKIE, sealTicket(g.profile), ticketCookieOpts);
+    return res.redirect(302, g.extra.role ? `/signup?role=${g.extra.role}&google=1` : '/register?google=1');
+  }
+  const ev = { accountId: u.id, role: u.role, meta: { method: 'google' } };
+  if (u.locked_until && new Date(u.locked_until) > new Date()) {
+    await securityEvent(req, 'login_locked', ev);
+    return back(`Too many failed attempts. Try again in ${LOCK_MIN} minutes.`);
+  }
+  if (u.status !== 'active') {
+    await securityEvent(req, 'login_blocked_status', { ...ev, meta: { method: 'google', status: u.status } });
+    return back('This account is not active. Contact us through the help center.');
+  }
+  const project = userDb(u.role);
+  // Google has just confirmed this person owns the email address.
+  await project.query('UPDATE users SET failed_logins=0, locked_until=NULL, last_login_at=now(), email_verified_at=coalesce(email_verified_at, now()) WHERE id=$1', [u.id]);
+  req.user = u;
+  await createSession(req, res, u);
+  await emit(project, 'ip_seen', { accountId: u.id, event: 'login', ip: clientIp(req), userAgent: String(req.get('user-agent') || '').slice(0, 300), geo: requestGeo(req) });
+  await audit(req, 'user.login', 'account', u.id, { method: 'google' });
+  res.redirect(302, g.extra.next || '/dashboard');
+});
+
+/** The Google sign-up in progress (verified email and name), for the sign-up form; null when there is none. */
+r.get('/google/pending', (req, res) => {
+  const t = readTicket(req.cookies?.[GOOGLE_TICKET_COOKIE]);
+  res.json({ google: t ? { email: t.email, firstName: t.firstName, lastName: t.lastName } : null });
 });
 
 r.post('/logout', async (req, res) => {

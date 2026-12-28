@@ -40,6 +40,7 @@ import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders, render 
 import { sendMail } from '../services/mailer.js';
 import { CARE_CATEGORIES, EMPLOYMENT_TYPES, zTags } from '../lib/http.js';
 import crypto from 'node:crypto';
+import { googleEnabled, googleStart, googleFinish, GOOGLE_FLOW_COOKIE, flowCookieOpts } from '../services/google.js';
 
 const r = Router();
 const A = db.admin, em = db.employer, js = db.jobseeker, web = db.website;
@@ -111,6 +112,54 @@ r.post('/auth/mfa', authLimiter, async (req, res) => {
   await A.query('UPDATE admin_sessions SET mfa_passed=true WHERE id_hash=$1', [req.adminSession.id_hash]);
   await finishLogin(req, u);
   res.json({ ok: true, csrfToken: req.adminSession.csrf_token });
+});
+
+// ---------- Sign in with Google (existing admin accounts only) ----------
+// Google stands in for the password only. The approved-network rule, the account status and lock, and the
+// authenticator code (when the admin turned it on) are still checked here, exactly as for a password sign-in.
+const ADMIN_GOOGLE_PATH = '/api/admin/auth/google';
+r.get('/auth/providers', (req, res) => res.json({ google: googleEnabled() }));
+
+r.get('/auth/google/start', authLimiter, async (req, res) => {
+  await vpnGate(req);
+  const { url, cookie } = googleStart({ redirectUri: `${config.adminAppUrl}${ADMIN_GOOGLE_PATH}/callback` });
+  res.cookie(GOOGLE_FLOW_COOKIE, cookie, flowCookieOpts(ADMIN_GOOGLE_PATH));
+  res.redirect(302, url);
+});
+
+r.get('/auth/google/callback', authLimiter, async (req, res) => {
+  const flow = req.cookies?.[GOOGLE_FLOW_COOKIE];
+  res.clearCookie(GOOGLE_FLOW_COOKIE, { path: ADMIN_GOOGLE_PATH });
+  const back = msg => res.redirect(302, `/login?google_error=${encodeURIComponent(msg)}`);
+  let g;
+  try {
+    await vpnGate(req);
+    g = await googleFinish({ cookie: flow, query: req.query });
+  } catch (e) {
+    return back(e.status && e.status < 500 ? e.message : "Google sign-in didn't work. Please try again.");
+  }
+  const u = await A.one('SELECT * FROM admin_users WHERE email=$1', [g.profile.email]);
+  if (!u) {
+    await securityEvent(req, 'admin_login_failed', { meta: { unknownEmail: true, method: 'google' } });
+    return back("This Google account doesn't belong to an admin. Admin accounts are created by a Super Admin.");
+  }
+  if (u.locked_until && new Date(u.locked_until) > new Date()) return back('Too many failed attempts. Try again later.');
+  if (u.status !== 'active') { await securityEvent(req, 'admin_login_inactive', { adminId: u.id, meta: { method: 'google' } }); return back('This admin account is not active.'); }
+  await A.query('UPDATE admin_users SET failed_logins=0, locked_until=NULL WHERE id=$1', [u.id]);
+  await createAdminSession(req, res, u, { mfaPassed: !u.mfa_enabled_at });
+  await securityEvent(req, 'admin_password_ok', { adminId: u.id, meta: { method: 'google' } });
+  if (!u.mfa_enabled_at) {
+    req.admin = req.admin || { id: u.id, role: u.role, email: u.email };
+    await finishLogin(req, u);
+    return res.redirect(302, '/');
+  }
+  res.redirect(302, '/login?step=mfa');   // the authenticator code is asked next
+});
+
+/** A sign-in that still needs its authenticator code (after Google): its security token, for the code form. */
+r.get('/auth/session', (req, res) => {
+  if (!req.admin || !req.adminSession) return res.json({ session: null });
+  res.json({ session: { mfa: req.adminSession.mfa_passed ? 'done' : 'required' }, csrfToken: req.adminSession.csrf_token });
 });
 
 r.post('/auth/logout', async (req, res) => {

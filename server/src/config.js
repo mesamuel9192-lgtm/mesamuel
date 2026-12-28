@@ -92,6 +92,8 @@ export const config = {
   // restricted in Google Cloud to this site's address (HTTP referrers) and to the Maps JavaScript API only.
   // Empty: maps use OpenStreetMap instead.
   googleMapsKey: (process.env.GOOGLE_MAPS_API_KEY || '').trim(),
+  // "Sign in with Google" (OAuth client of type Web application). Off while either is empty.
+  google: { clientId: (process.env.GOOGLE_CLIENT_ID || '').trim(), clientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim() },
 };
 
 export function assertConfig() {

@@ -73,13 +73,31 @@
       name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null,
       phone: $('[name=r_phone]', r).value.trim() || null, email: $('[name=r_email]', r).value.trim() || null,
     })).filter(x => x.name || x.relationship || x.phone || x.email);
+    // Sign up with Google: the email (already verified by Google) and name are filled in; no password is needed.
+    let viaGoogle = false;
+    const gSlot = $('#g-slot'), gNote = $('#g-note');
+    if (params.get('google') === '1') {
+      api.get('/api/auth/google/pending').catch(() => ({ google: null })).then(({ google: g }) => {
+        if (!g) { gNote.textContent = 'Your Google sign-up expired. Press "Continue with Google" again, or fill in the form.'; gNote.hidden = false; CJB.googleSlot(gSlot, `/api/auth/google/start?role=${role}`); return; }
+        viaGoogle = true;
+        const el = signup.elements;
+        if (g.firstName && !el.firstName.value) el.firstName.value = g.firstName;
+        if (g.lastName && !el.lastName.value) el.lastName.value = g.lastName;
+        el.email.value = g.email; el.email.readOnly = true;
+        for (const x of [el.password, $('label[for=password]'), $('#pw-hint')]) if (x) x.hidden = true;
+        gNote.textContent = `Signing up with Google as ${g.email}. Your email is already verified, and you won't need a password.`;
+        gNote.hidden = false;
+      });
+    } else {
+      CJB.googleSlot(gSlot, `/api/auth/google/start?role=${role}`, 'Sign up with Google');
+    }
     onSubmit(signup, async f => {
       const v = Object.fromEntries(new FormData(f));
       const refs = references();
       if (refs?.some(x => !x.name)) throw new ApiError(400, 'Enter a name for each reference, or remove the empty one.');
       const res = await api.post('/api/auth/register', {
         // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
-        role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
+        role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: viaGoogle ? undefined : v.password, google: viaGoogle || undefined,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
         heardFrom: v.heardFrom || undefined, heardFromOther: v.heardFrom === 'other' ? (v.heardFromOther || undefined) : undefined,
         ref: role === 'caregiver' ? (CJB.refCode() || undefined) : undefined,
@@ -174,6 +192,9 @@
   const login = $('#login-form');
   if (login) {
     me().then(u => { if (u) location.replace(safeNext(params.get('next')) || '/dashboard'); });
+    // Sign in with Google (only shown when it is turned on). Google's answer comes back with an error message if it failed.
+    CJB.googleSlot($('#g-slot'), `/api/auth/google/start${safeNext(params.get('next')) ? `?next=${encodeURIComponent(safeNext(params.get('next')))}` : ''}`);
+    if (params.get('google_error')) CJB.showErrors(login, new ApiError(400, params.get('google_error').slice(0, 200)));
     onSubmit(login, async f => {
       const res = await api.post('/api/auth/login', { email: f.elements.email.value, password: f.elements.password.value });
       setMe(res.user);
