@@ -183,7 +183,9 @@
 (() => {
   const stage = document.getElementById('promo-stage'); if (!stage) return;
   const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
-  const pauseBtn = document.getElementById('promo-pause'), box = stage.closest('.promo');
+  // No pause button: the ads stop moving while the pointer or keyboard focus is on them, and never move for people
+  // whose device asks for less motion.
+  const box = stage.closest('.promo');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
   const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
@@ -193,15 +195,9 @@
     slides.forEach((s, i) => { const off = i !== at; s.classList.toggle('off', off); s.inert = off; if (off) s.setAttribute('aria-hidden', 'true'); else s.removeAttribute('aria-hidden'); s.classList.toggle('in', !off); });
     dots.forEach((d, i) => (i === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
   };
-  const setPaused = p => {
-    stopped = p; pauseBtn.classList.toggle('paused', p);
-    pauseBtn.setAttribute('aria-label', p ? 'Play the ads' : 'Pause the ads');
-  };
   document.getElementById('promo-prev').addEventListener('click', () => show(at - 1));
   document.getElementById('promo-next').addEventListener('click', () => show(at + 1));
   dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
-  pauseBtn.addEventListener('click', () => setPaused(!stopped));
-  setPaused(stopped);
   new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(1); o.disconnect(); } }, { rootMargin: '300px' }).observe(stage);
   box.addEventListener('pointerenter', () => { over = true; });
   box.addEventListener('pointerleave', () => { over = false; });

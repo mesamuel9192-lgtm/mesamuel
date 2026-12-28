@@ -2091,7 +2091,11 @@ footer.site-foot{background:var(--navy)}
 .jt-body .jt-tabs button[aria-selected="true"]{background:var(--blue);color:#fff}
 .jt-main .drive-photos:has(> img:only-of-type){grid-template-columns:minmax(0,400px) minmax(0,1fr);grid-auto-flow:row;align-items:center}
 .jt-main .drive-photos:has(> img:only-of-type) img{height:220px}
-.jt-about{margin:0;color:var(--soft);font-size:17px;line-height:1.6;max-width:46ch}
+.jt-about{margin:0;color:var(--soft);font-size:16.5px;line-height:1.6;max-width:62ch;display:grid;gap:10px;align-content:center}
+.jt-about p{margin:0}
+.jt-about .jt-skills-h{margin-top:4px;font-weight:700;color:var(--ink);font-size:15px}
+.jt-skills{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.jt-skills li{padding:6px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink);font-size:14px;line-height:1.3}
 @media(max-width:767px){
   .drive{padding-block:28px}
   .drive-head{flex-wrap:nowrap;align-items:flex-end}
@@ -2105,7 +2109,8 @@ footer.site-foot{background:var(--navy)}
   .jt-main .drive-photos,.jt-main .drive-photos:has(> img:only-of-type){display:block;margin:0 0 12px}
   .jt-main .drive-photos img{display:none}
   .jt-main .drive-photos img:first-of-type{display:block;width:100%;height:120px;aspect-ratio:auto;object-fit:cover;border-radius:14px;animation:none}
-  .jt-about{display:none}
+  .jt-about{font-size:15px;margin-bottom:6px}
+  .jt-skills li{font-size:13px;padding:5px 10px}
   .jt-main .drive-list{display:flex;flex-wrap:wrap;gap:8px}
   .drive-list li{display:block}
   .drive-list a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:var(--r-btn);height:auto}
@@ -2680,3 +2685,6 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 .terms-agree input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:#1d5bd8}
 .terms-agree input[aria-invalid=true]{outline:2px solid #c62828;outline-offset:2px}
 .terms-agree a{color:#1d5bd8;text-decoration:underline;font-weight:600}.terms-agree .check{gap:12px}
+
+/* Job types on phones: a short photo, then the description. */
+@media(max-width:767px){#drive-types .jt-main .drive-photos img{height:auto!important;aspect-ratio:16/9!important;max-height:200px;margin-bottom:12px}}

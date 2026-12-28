@@ -374,11 +374,25 @@
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
     if (!drive || !grid || !typed.length) return;
-    const ALT = {
-      'drive-taxi.webp': 'Smiling taxi driver beside a yellow cab', 'drive-van.webp': 'Delivery driver loading packages into a van', 'drive-shuttle.webp': 'Shuttle bus on a tree-lined road',
-      'cat-warehouse.webp': 'Warehouse team packing orders on a conveyor line', 'cat-restaurant.webp': 'Restaurant worker loading a commercial dishwasher',
-      'cat-cleaning.webp': 'Hotel housekeeper making a bed', 'cat-retail.webp': 'Grocery cashier at the checkout', 'cat-construction.webp': 'Construction workers digging on a site',
-      'cat-hotel.webp': 'Hotel front desk agent helping a guest', 'cat-healthcare.webp': 'Hospital food service worker with a patient', 'cat-outdoor.webp': 'Grounds crew mowing a lawn',
+    /** Job types' own photos (free Burst photos, see images/CREDITS.md), used nowhere else on the site. */
+    const JT_PHOTO = {
+      'restaurant-food-service': ['jt-restaurant-food-service.webp?v=1', 'Barista talking with a customer at a cafe counter'],
+      'cleaning-janitorial': ['jt-cleaning-janitorial.webp?v=1', 'Cleaner carrying a bucket of cleaning supplies'],
+      'warehouse-distribution': ['jt-warehouse-distribution.webp?v=1', 'Worker packing an order into a shipping box'],
+      'retail-grocery': ['jt-retail-grocery.webp?v=1', 'Store worker turning the sign to open in the morning'],
+      'hotel-hospitality': ['jt-hotel-hospitality.webp?v=1', 'Room service meal being served on a hotel bed'],
+      'general-labor-construction': ['jt-general-labor-construction.webp?v=1', 'Construction worker in a hard hat reading plans on site'],
+      'manufacturing-production': ['jt-manufacturing-production.webp?v=1', 'Worker shaping wood with a hand tool at a workbench'],
+      'transportation-delivery': ['jt-transportation-delivery.webp?v=1', 'Courier handing over a package for a signature'],
+      'healthcare-support': ['jt-healthcare-support.webp?v=1', 'Nurse pushing a patient in a wheelchair'],
+      'childcare-education': ['jt-childcare-education.webp?v=1', 'Children playing with colorful building blocks'],
+      'security-building-services': ['jt-security-building-services.webp?v=1', 'Maintenance worker in a tool apron'],
+      'office-administrative': ['jt-office-administrative.webp?v=1', 'Office worker typing on a laptop at a desk'],
+      'professional-business-services': ['jt-professional-business-services.webp?v=1', 'Team meeting around a table in a modern office'],
+      'automotive-car-services': ['jt-automotive-car-services.webp?v=1', 'Hands on a motorcycle handlebar'],
+      'agriculture-outdoor': ['jt-agriculture-outdoor.webp?v=1', 'Gardener watering plants with a green watering can'],
+      'personal-community-services': ['jt-personal-community-services.webp?v=1', "Hair stylist drying a client's hair at a salon"],
+      'waste-recycling': ['jt-waste-recycling.webp?v=1', 'Public recycling bins lined up beside a road'],
     };
     const SHOWN = 8;   // job types shown before "Show all"
     const list = $('#drive-list');
@@ -390,12 +404,12 @@
     const pick = slug => {
       const c = typed.find(x => x.slug === slug) || typed[0];
       $('#jt-tabs').querySelectorAll('button').forEach(b => { const on = b.dataset.cat === c.slug; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
-      // Driving has 3 photos; phones show only the first one (styles.css).
-      const pics = c.slug === 'transportation-delivery' ? DRIVE : PHOTO[c.slug] ? [PHOTO[c.slug]] : [];
-      const about = (window.CJB_CATEGORY_ABOUT || {})[c.slug]?.text;
-      $('#drive-photos').innerHTML = pics.map(p => html`<img src="images/${p}" alt="${ALT[p] || `${c.name} work`}" width="400" height="${p.startsWith('drive-') ? 300 : 250}" loading="lazy" decoding="async">`).join('')
-        + (pics.length === 1 && about ? html`<p class="jt-about">${about.split(/(?<=\.)\s/)[0]}</p>` : '');
-      $('#drive-photos').hidden = !pics.length;
+      // One photo of its own, and the whole description with the skills that help.
+      const ph = JT_PHOTO[c.slug];
+      const info = (window.CJB_CATEGORY_ABOUT || {})[c.slug];
+      $('#drive-photos').innerHTML = (ph ? html`<img src="images/${ph[0]}" alt="${ph[1]}" width="1000" height="600" loading="lazy" decoding="async">` : '')
+        + (info?.text ? html`<div class="jt-about"><p>${info.text}</p>${info.skills?.length ? raw(html`<p class="jt-skills-h">Skills that help</p><ul class="jt-skills">${info.skills.map(s => raw(html`<li>${s}</li>`))}</ul>`) : ''}</div>` : '');
+      $('#drive-photos').hidden = !ph && !info?.text;
       list.classList.remove('open');
       list.innerHTML = c.jobTypes.map((j, i) => html`<li${i >= SHOWN ? raw(' class="jt-extra"') : ''}><a href="${jobsUrl(c.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('')
         + (c.jobTypes.length > SHOWN ? html`<li class="jt-more-li"><button type="button" class="jt-more" aria-expanded="false">Show all ${c.jobTypes.length}</button></li>` : '');

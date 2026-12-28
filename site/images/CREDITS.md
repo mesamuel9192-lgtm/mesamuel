@@ -132,6 +132,30 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 | `cat-manufacturing.jpg` | [Tools People](https://stocksnap.io/photo/ERNYCFWP8I) | m0851 | CC0 (StockSnap) |
 | `cat-automotive.jpg` | [Car Garage](https://stocksnap.io/photo/D3AFE4D6F8) | Leeroy | CC0 (StockSnap) |
 
+## Job types photos (home page, `jt-*.webp`)
+
+One photo per kind of work in the home page's Job types section, used nowhere else on the site. All from Burst (free commercial use, changes allowed).
+
+| File | Photo | License |
+| --- | --- | --- |
+| `jt-restaurant-food-service.webp` | [a barista chats to a customer at the cash till](https://www.shopify.com/stock-photos/photos/a-barista-chats-to-a-customer-at-the-cash-till) | Burst (free commercial use) |
+| `jt-cleaning-janitorial.webp` | [holding bucket of cleaning supplies](https://www.shopify.com/stock-photos/photos/holding-bucket-of-cleaning-supplies) | Burst (free commercial use) |
+| `jt-warehouse-distribution.webp` | [young man preparing a package for fulfillment](https://www.shopify.com/stock-photos/photos/young-man-preparing-a-package-for-fulfillment) | Burst (free commercial use) |
+| `jt-retail-grocery.webp` | [opening the retail store for the day](https://www.shopify.com/stock-photos/photos/opening-the-retail-store-for-the-day) | Burst (free commercial use) |
+| `jt-hotel-hospitality.webp` | [hotel room service meal](https://www.shopify.com/stock-photos/photos/hotel-room-service-meal) | Burst (free commercial use) |
+| `jt-general-labor-construction.webp` | [construction worker holding blueprints](https://www.shopify.com/stock-photos/photos/construction-worker-holding-blueprints) | Burst (free commercial use) |
+| `jt-manufacturing-production.webp` | [man crafting wood](https://www.shopify.com/stock-photos/photos/man-crafting-wood) | Burst (free commercial use) |
+| `jt-transportation-delivery.webp` | [man signing for shipping box](https://www.shopify.com/stock-photos/photos/man-signing-for-shipping-box) | Burst (free commercial use) |
+| `jt-healthcare-support.webp` | [nurse pushing wheelchair](https://www.shopify.com/stock-photos/photos/nurse-pushing-wheelchair) | Burst (free commercial use) |
+| `jt-childcare-education.webp` | [children sharing and playing with toys](https://www.shopify.com/stock-photos/photos/children-sharing-and-playing-with-toys) | Burst (free commercial use) |
+| `jt-security-building-services.webp` | [handymans apron](https://www.shopify.com/stock-photos/photos/handymans-apron) | Burst (free commercial use) |
+| `jt-office-administrative.webp` | [hands typing laptop keyboard](https://www.shopify.com/stock-photos/photos/hands-typing-laptop-keyboard) | Burst (free commercial use) |
+| `jt-professional-business-services.webp` | [team brainstorm meeting in modern office](https://www.shopify.com/stock-photos/photos/team-brainstorm-meeting-in-modern-office) | Burst (free commercial use) |
+| `jt-automotive-car-services.webp` | [hands on motorcycle](https://www.shopify.com/stock-photos/photos/hands-on-motorcycle) | Burst (free commercial use) |
+| `jt-agriculture-outdoor.webp` | [green watering can pours water in garden](https://www.shopify.com/stock-photos/photos/green-watering-can-pours-water-in-garden) | Burst (free commercial use) |
+| `jt-personal-community-services.webp` | [male stylist cutting hair at salon](https://www.shopify.com/stock-photos/photos/male-stylist-cutting-hair-at-salon) | Burst (free commercial use) |
+| `jt-waste-recycling.webp` | [a mix of public recycling bins at the side of a steep road](https://www.shopify.com/stock-photos/photos/a-mix-of-public-recycling-bins-at-the-side-of-a-steep-road) | Burst (free commercial use) |
+
 ## Home page background video (`site/media/hero-*`)
 
 `hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a 12-second loop made from two street pictures supplied by the site owner (a town main street and a wide city avenue at sunrise), each slowly zooming and fading into the other.
