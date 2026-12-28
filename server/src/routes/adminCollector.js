@@ -16,7 +16,7 @@ import { runCareFeed, careFeedStatus } from '../services/careFeed.js';
 import { background } from '../lib/background.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { config } from '../config.js';
-import { createLocation } from '../services/geo.js';
+import { createLocation, defaultZipFor } from '../services/geo.js';
 
 const r = Router();
 const em = db.employer;
@@ -260,6 +260,7 @@ const LISTING_FILTERS = {
   suspicious: "cardinality(j.suspicious_reasons) > 0 AND j.status IN ('published','pending_approval')",
   expired: "(j.status='expired' OR j.verification_status IN ('unavailable','expired'))",
   rejected: "j.status='rejected'",
+  noplace: "(j.location_id IS NULL AND j.status='pending_approval')",
   all: 'true',
 };
 r.get('/jobs', async (req, res) => {
@@ -277,7 +278,16 @@ r.get('/jobs', async (req, res) => {
             count(*) OVER ()::int AS total_count
        FROM jobs j JOIN job_sources s ON s.id=j.source_id LEFT JOIN locations l ON l.id=j.location_id
       WHERE ${where.join(' AND ')} ORDER BY j.created_at DESC LIMIT $1 OFFSET $2`, params);
-  res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => ({ ...x, description: htmlToText(x.description).slice(0, 600) })) });
+  // Listings without a ZIP: the city's common ZIP, chosen by default when they are approved.
+  const defaults = new Map();
+  for (const x of rows.filter(r => r.needs_place)) {
+    const k = `${x.listed_city}|${x.listed_state}`;
+    if (!defaults.has(k)) defaults.set(k, await defaultZipFor(x.listed_city, x.listed_state).catch(() => null));
+  }
+  res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => ({
+    ...x, description: htmlToText(x.description).slice(0, 600),
+    ...(x.needs_place ? { default_zip: defaults.get(`${x.listed_city}|${x.listed_state}`) || null } : {}),
+  })) });
 });
 
 /** ZIP codes that may fit a listing whose city is not in the ZIP list ("Flatiron, NY", "North Brunswick Township, NJ"):
@@ -290,11 +300,20 @@ r.get('/zip-suggest', async (req, res) => {
   const tries = [...new Set([city, words.slice(0, 2).join(' '), words[0] || ''].filter(Boolean))];
   let rows = [];
   for (const t of tries) {
+    // Each city's common ZIP (the one nearest the middle of its ZIPs, as the collector uses for a known city) comes
+    // first and is marked main; the closest name match first of all. The first result is the default choice.
     rows = await db.website.many(
-      `SELECT zip, city, state FROM zip_codes WHERE state=$1 AND lower(city) LIKE lower($2)||'%' ORDER BY (lower(city)=lower($2)) DESC, city, zip LIMIT 12`, [state, t]);
+      `WITH c AS (SELECT zip, city, state, lat, lng FROM zip_codes WHERE state=$1 AND lower(city) LIKE lower($2)||'%'),
+            m AS (SELECT city, avg(lat) AS lat, avg(lng) AS lng FROM c GROUP BY city),
+            r AS (SELECT c.zip, c.city, c.state, row_number() OVER (PARTITION BY c.city ORDER BY (c.lat-m.lat)^2 + (c.lng-m.lng)^2) AS n
+                    FROM c JOIN m ON m.city=c.city)
+       SELECT zip, city, state, (n = 1) AS main FROM r
+        ORDER BY (lower(city)=lower($2)) DESC, (n = 1) DESC, length(city), city, n LIMIT 12`, [state, t]);
     if (rows.length) break;
   }
-  res.json({ results: rows });
+  const def = await defaultZipFor(req.query.city, state).catch(() => null);
+  const results = def ? [{ zip: def.zip, city: def.city, state: def.state, main: true, default: true, via: def.via }, ...rows.filter(x => x.zip !== def.zip)] : rows;
+  res.json({ results: results.slice(0, 12) });
 });
 
 /** Approve or reject many listings at once (the ticked rows on Imported listings). Same rules as one at a time. */
@@ -306,8 +325,20 @@ r.post('/jobs/moderate-many', async (req, res) => {
   }), req.body);
   if (b.action === 'reject' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
   const ids = [...new Set(b.ids)];
+  const placed = [];
+  if (b.action === 'approve') {
+    const unplaced = await em.many("SELECT id, listed_city, listed_state FROM jobs WHERE id = ANY($1::uuid[]) AND source_type='aggregated' AND status='pending_approval' AND location_id IS NULL", [ids]);
+    for (const j of unplaced) {
+      const d = await defaultZipFor(j.listed_city, j.listed_state).catch(() => null);
+      if (d) placed.push({ id: j.id, zip: d.zip });
+    }
+  }
   // Approve: only listings waiting for approval. Reject: any listing not already rejected.
   const done = await em.tx(async c => {
+    for (const x of placed) {
+      const loc = await createLocation(c, { zip: x.zip });
+      await c.query('UPDATE jobs SET location_id=$2 WHERE id=$1 AND location_id IS NULL', [x.id, loc]);
+    }
     const rows = (await c.query(
       `UPDATE jobs j SET status = $2::job_status, moderation_note = $3, updated_at = now(),
               published_at = CASE WHEN $2::job_status = 'published' THEN coalesce(j.published_at, now()) ELSE j.published_at END,
@@ -323,8 +354,8 @@ r.post('/jobs/moderate-many', async (req, res) => {
     }
     return rows;
   });
-  if (done.length) await audit(req, `collector.listing_${b.action}_bulk`, 'job', null, { count: done.length, ids: done.map(r => r.id), note: b.note });
-  res.json({ ok: true, changed: done.length, skipped: ids.length - done.length, ids: done.map(r => r.id) });
+  if (done.length) await audit(req, `collector.listing_${b.action}_bulk`, 'job', null, { count: done.length, ids: done.map(r => r.id), note: b.note, ...(placed.length ? { placedWithDefaultZip: placed } : {}) });
+  res.json({ ok: true, changed: done.length, skipped: ids.length - done.length, placed: placed.length, ids: done.map(r => r.id) });
 });
 
 r.post('/jobs/:id/moderate', async (req, res) => {

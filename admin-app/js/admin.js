@@ -887,7 +887,7 @@
         const filter = q.get('filter') || 'held', page = Number(q.get('page')) || 1;
         const p = new URLSearchParams({ filter, page }); if (q.get('source')) p.set('source', q.get('source')); if (q.get('q')) p.set('q', q.get('q'));
         const r = await api.get(`/api/admin/collector/jobs?${p}`);
-        const F = [['held', 'Held for review'], ['suspicious', 'Warning signs'], ['active', 'Active'], ['expired', 'Closed or expired'], ['rejected', 'Rejected'], ['all', 'All']];
+        const F = [['held', 'Held for review'], ['suspicious', 'Warning signs'], ['active', 'Active'], ['expired', 'Closed or expired'], ['rejected', 'Rejected'], ['noplace', 'No ZIP yet'], ['all', 'All']];
         main.innerHTML = head + html`<form class="filters-row" id="lf"><label>Show<select class="field" name="filter">${raw(F.map(([k, l]) => html`<option value="${k}" ${k === filter ? raw('selected') : ''}>${l}</option>`).join(''))}</select></label>
           <label>Source<select class="field" name="source"><option value="">All sources</option>${raw(d.sources.map(x => html`<option value="${x.id}" ${String(x.id) === q.get('source') ? raw('selected') : ''}>${x.name}</option>`).join(''))}</select></label>
           <label>Title or company<input class="field" name="q" value="${q.get('q') || ''}"></label><button class="btn line sm">Apply</button></form>` +
@@ -897,7 +897,7 @@
             <span class="muted" id="bulk-n">0 selected</span>
             <button type="button" class="btn main sm" id="bulk-approve" disabled>Approve selected</button>
             <button type="button" class="btn line sm" id="bulk-reject" disabled>Reject selected</button></div>` +
-          table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.needs_place ? raw(html`<br><span class="noplace">No ZIP yet: ${j.listed_city || 'city unknown'}, ${j.listed_state || ''}. Choose the ZIP when you approve it; then it is on the map.</span>`) : ''}${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
+          table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.needs_place ? raw(html`<br><span class="noplace">No ZIP yet: ${j.listed_city || 'city unknown'}, ${j.listed_state || ''}. ${j.default_zip ? `Default ZIP ${j.default_zip.zip} (${j.default_zip.city}): approving puts it there on the map.` : 'No default ZIP found: choose one when you approve it.'}</span>`) : ''}${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
             <td>${j.source_name}<br><a href="${j.original_job_url || j.application_url}" target="_blank" rel="noopener noreferrer">Original listing ↗</a></td>
             <td>${raw(badge(j.status === 'published' ? 'accepted' : j.status === 'pending_approval' ? 'under_review' : 'rejected', STATUS[j.status] || j.status))}<br><small class="muted">${j.verification_status}${j.verification_note ? `: ${j.verification_note}` : ''}</small></td>
             <td><small>Seen ${j.last_seen_at ? date(j.last_seen_at) : '-'}<br>Checked ${j.last_verified_at ? date(j.last_verified_at) : '-'}</small></td>
@@ -931,7 +931,7 @@
         const bulk = async (action, note) => {
           const ids = picks().map(x => x.value);
           const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { ids, action, ...(note ? { note } : {}) });
-          toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval, or still needs a ZIP: approve those one at a time)` : ''}.`);
+          toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.placed ? ` (${num(r2.placed)} placed at their default ZIP)` : ''}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval, or no default ZIP found: approve those one at a time)` : ''}.`);
           // Update the ticked rows right away, like the one-at-a-time buttons (no need to reload the whole page).
           // A row leaves the list when it no longer matches the filter shown.
           const changed = new Set(r2.ids || []), label = action === 'approve' ? 'Approved and published' : 'Rejected';
@@ -954,7 +954,7 @@
           if ((b.dataset.mod === 'approve' || b.dataset.mod === 'restore') && b.dataset.noplace) {
             // No ZIP was found for the listing's city: choose one (suggestions from the same state), then it goes live on the map.
             const { city, state } = b.dataset;
-            openDlg(html`<form novalidate><h2>Choose the ZIP code</h2><p class="sub">The listing says <b>${city || 'no city'}, ${state}</b>, which is not in our ZIP list (it may be a neighbourhood or a township). Choose the ZIP that fits; the listing is placed at that ZIP's centre on the map.</p>
+            openDlg(html`<form novalidate><h2>Choose the ZIP code</h2><p class="sub">The listing says <b>${city || 'no city'}, ${state}</b>, which is not in our ZIP list (it may be a neighbourhood or a township). The city's common ZIP is chosen for you; change it if another fits better. The listing is placed at that ZIP's centre on the map.</p>
               <div id="zs-list" class="zs-list"><p class="muted">Looking for ZIP codes…</p></div>
               <label class="lab" for="zs-zip">ZIP code</label><input class="field" id="zs-zip" name="zip" inputmode="numeric" maxlength="5" placeholder="5 digits" autocomplete="off">
               <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">${b.dataset.mod === 'restore' ? 'Restore' : 'Approve'} and put on the map</button></div></form>`,
@@ -965,9 +965,13 @@
             });
             api.get(`/api/admin/collector/zip-suggest?${new URLSearchParams({ city: city || '', state: state || '' })}`).then(z => {
               const box = $('#zs-list'); if (!box) return;
-              box.innerHTML = z.results.length ? html`<p class="lab">Suggestions in ${state}</p><div class="zs-chips">${z.results.map(x => raw(html`<button type="button" class="btn line sm" data-zip="${x.zip}">${x.zip} · ${x.city}</button>`))}</div>`
+              box.innerHTML = z.results.length ? html`<p class="lab">Suggestions in ${state}</p><div class="zs-chips">${z.results.map(x => raw(html`<button type="button" class="btn line sm" data-zip="${x.zip}">${x.zip} · ${x.city}${x.default ? ' (default)' : x.main ? ' (common ZIP)' : ''}</button>`))}</div>`
                 : html`<p class="muted">No close match in ${state}. Look up the ZIP for ${city}, ${state} and type it below.</p>`;
-              $$('[data-zip]', box).forEach(c => c.addEventListener('click', () => { $('#zs-zip').value = c.dataset.zip; $$('[data-zip]', box).forEach(o => o.classList.toggle('main', o === c)); }));
+              const pick = c => { $('#zs-zip').value = c.dataset.zip; $$('[data-zip]', box).forEach(o => o.classList.toggle('main', o === c)); };
+              $$('[data-zip]', box).forEach(c => c.addEventListener('click', () => pick(c)));
+              // Default: the city's common ZIP (the first suggestion), unless a ZIP was typed already.
+              const first = $('[data-zip]', box);
+              if (first && !$('#zs-zip').value) pick(first);
             }).catch(() => { const box = $('#zs-list'); if (box) box.innerHTML = ''; });
           } else if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
           else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);

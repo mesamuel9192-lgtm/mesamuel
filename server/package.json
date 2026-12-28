@@ -35,6 +35,7 @@
     "migrate:test": "node -e \"process.env.NODE_ENV='test'; import('./scripts/migrate.js').then(m=>m.migrate()).then(()=>process.exit(0),e=>{console.error(e.message);process.exit(1)})\"",
     "setup-backend-role": "node scripts/setup-backend-role.js",
     "zips": "node scripts/load-zips.js",
+    "places": "node scripts/load-places.js",
     "seed": "node scripts/seed-dev.js",
     "create-super-admin": "node scripts/create-super-admin.js",
     "test": "node --test --test-concurrency=1 --test-reporter=spec tests/*.test.js",

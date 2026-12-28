@@ -312,6 +312,20 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal(after.status, 'published');
     assert.equal(after.zip, zipOf);
     assert.ok(after.public_lat != null, 'it has a point on the map');
+
+    // Approving many: a listing without a ZIP is placed at its city's common ZIP when one is found.
+    const town = await db.employer.one("SELECT l.city, l.state FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.external_identifier='dsp-1'");
+    const np2 = (await db.employer.one("UPDATE jobs SET status='pending_approval', location_id=NULL, listed_city=$1, listed_state=$2 WHERE external_identifier='hha-1' RETURNING id", [`${town.city} Township`, town.state])).id;
+    const shown = (await a.get('/api/admin/collector/jobs?filter=noplace')).body.results;
+    assert.deepEqual(shown.map(x => x.id), [np2], 'the No ZIP yet filter');
+    assert.ok(shown[0].default_zip?.zip, 'a default ZIP is offered');
+    const sug = await a.get(`/api/admin/collector/zip-suggest?city=${encodeURIComponent(town.city + ' Township')}&state=${town.state}`);
+    assert.equal(sug.body.results[0].zip, shown[0].default_zip.zip, 'the default comes first');
+    assert.equal(sug.body.results[0].default, true);
+    const all = await a.post('/api/admin/collector/jobs/moderate-many', { ids: [np2], action: 'approve' });
+    assert.deepEqual([all.body.changed, all.body.placed, all.body.skipped], [1, 1, 0], JSON.stringify(all.body));
+    const after2 = await db.employer.one('SELECT j.status, l.zip FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.id=$1', [np2]);
+    assert.deepEqual([after2.status, after2.zip], ['published', shown[0].default_zip.zip]);
     await db.admin.query("DELETE FROM vpn_networks WHERE label IN ('cj','cj6')");
   });
 });

@@ -104,3 +104,45 @@ export async function placeOrigin(q) {
   if (s?.lat == null) throw badRequest('That state is not in our ZIP code list.');
   return { lat: s.lat, lng: s.lng, label: US_STATES[f.state], place: f };
 }
+
+// ---------- Default ZIP for a city and state that are not a postal city in zip_codes ----------
+// A few common names that are areas, not places.
+const AREA_ALIASES = { 'hamptons|NY': 'Southampton', 'the hamptons|NY': 'Southampton', 'manhattan|NY': 'New York', 'brooklyn|NY': 'Brooklyn' };
+const cleanCity = c => String(c || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+/** Names to try for a city: as written, without "Township"/"Twp"/"Village"/"Borough", and St./Saint, Ft./Fort, Mt./Mount. */
+function cityNames(city, state) {
+  const c = cleanCity(city);
+  const out = [AREA_ALIASES[`${c.toLowerCase()}|${state}`], c, c.replace(/\b(township|twp\.?|village|borough|city|town|cdp)\b/gi, '').replace(/\s+/g, ' ').trim()];
+  for (const n of [...out]) {
+    if (!n) continue;
+    out.push(n.replace(/^st\.? /i, 'Saint '), n.replace(/^saint /i, 'St. '), n.replace(/^ft\.? /i, 'Fort '), n.replace(/^mt\.? /i, 'Mount '));
+  }
+  return [...new Set(out.filter(n => n && n.length > 1))];
+}
+
+/**
+ * The city's common ZIP code: for a postal city, its ZIP nearest the middle of its ZIPs (as the collector does); for any
+ * other place in the GeoNames list (a city whose ZIPs carry another postal name, a township, a neighbourhood), the ZIP
+ * nearest the place's centre. Returns { zip, city, state, via } or null when the place is not found.
+ */
+export async function defaultZipFor(city, state) {
+  state = String(state || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(state) || !cleanCity(city)) return null;
+  for (const name of cityNames(city, state)) {
+    const z = await db.website.one(
+      `WITH c AS (SELECT zip, city, state, lat, lng FROM zip_codes WHERE state=$1 AND lower(city)=lower($2)), m AS (SELECT avg(lat) AS lat, avg(lng) AS lng FROM c)
+       SELECT c.zip, c.city, c.state FROM c, m ORDER BY (c.lat-m.lat)^2 + (c.lng-m.lng)^2 LIMIT 1`, [state, name]);
+    if (z) return { ...z, via: 'postal city' };
+  }
+  for (const name of cityNames(city, state)) {
+    const p = await db.website.one(
+      `SELECT name, lat, lng FROM geo_places WHERE state=$1 AND (lower(name)=lower($2) OR lower(ascii_name)=lower($2) OR lower(name) LIKE lower($2)||' district')
+        ORDER BY population DESC, (feature LIKE 'PPLA%' OR feature='PPLC') DESC, (feature='PPLX') ASC LIMIT 1`, [state, name]).catch(() => null);
+    if (!p) continue;
+    const z = await db.website.one(
+      `SELECT zip, city, state FROM zip_codes WHERE state=$1 AND lat BETWEEN $2::float8-1 AND $2::float8+1 AND lng BETWEEN $3::float8-1.3 AND $3::float8+1.3
+        ORDER BY (lat-$2::float8)^2 + ((lng-$3::float8)*cos(radians($2::float8)))^2 LIMIT 1`, [state, p.lat, p.lng]);
+    if (z) return { ...z, via: `nearest ZIP to ${p.name}` };
+  }
+  return null;
+}
