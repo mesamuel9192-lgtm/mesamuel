@@ -35,6 +35,7 @@ import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
 import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
+import ghostRoutes from './adminGhosts.js';
 import referralAdminRoutes from './adminReferrals.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
 import { setApplicationStatus, STATUS_LABEL } from './applications.js';
@@ -305,6 +306,7 @@ r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
   const { pageSize, offset, page } = paging(req.query, 100);
   const params = [];
   const where = ["a.state IN ('active','deleting')"];
+  if (req.admin.role !== 'super_admin') where.push('NOT a.is_ghost'); // ghost accounts: Super Admins only
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
   if (['caregiver', 'employer'].includes(req.query.role)) add('a.role = ?', req.query.role);
   if (['active', 'suspended', 'banned'].includes(req.query.status)) add('a.status = ?', req.query.status);
@@ -365,8 +367,10 @@ r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
   if (!UUID.test(req.params.id)) throw notFound('Account not found.');
   const acc = await A.one(
     `SELECT id, role, state, status, status_reason, verification_required, host(registration_ip) AS registration_ip, created_at, activated_at,
-            last_login_at, host(last_login_ip) AS last_login_ip, risk_score, risk_updated_at, is_sample FROM accounts WHERE id=$1`, [req.params.id]);
+            last_login_at, host(last_login_ip) AS last_login_ip, risk_score, risk_updated_at, is_sample, is_ghost, trust_status, trust_reason, trust_at FROM accounts WHERE id=$1`, [req.params.id]);
   if (!acc) throw notFound('Account not found.');
+  // Ghost accounts are known to Super Admins only.
+  if (acc.is_ghost && req.admin.role !== 'super_admin') throw notFound('Account not found.');
   const u = userDb(acc.role);
   const [member, sessions, ipHistory, alerts, notes, risk, actions, reports, events] = await Promise.all([
     u.one(`SELECT first_name, last_name, email, phone, status, email_verified_at, phone_verified_at, preferred_contact, best_time_to_contact,
@@ -390,7 +394,9 @@ r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
     : [[], await em.many('SELECT a.id, a.status, a.created_at, j.title FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 ORDER BY a.created_at DESC LIMIT 50', [acc.id]).catch(() => [])];
   const profile = member ? await memberProfile(acc.role, acc.id).catch(() => null) : null;
   await audit(req, 'admin.account_viewed', 'account', acc.id);
-  res.json({ account: acc, member, profile, projectReachable: !!member, sessions, ipHistory, alerts, notes, riskHistory: risk, actions, reports, securityEvents: events, jobs, applications });
+  // Activity with ghost accounts (fraud finding): indicators for a person to review. Super Admins only.
+  const ghostEvents = req.admin.role !== 'super_admin' ? [] : await A.many('SELECT e.kind, e.created_at, e.ghost_id, e.job_id FROM ghost_events e WHERE e.account_id=$1 AND e.kind IN (\'applied\',\'messaged\',\'reported\',\'invited\') ORDER BY e.created_at DESC LIMIT 50', [acc.id]).catch(() => []);
+  res.json({ ghostEvents, account: acc, member, profile, projectReachable: !!member, sessions, ipHistory, alerts, notes, riskHistory: risk, actions, reports, securityEvents: events, jobs, applications });
 });
 
 /**
@@ -633,7 +639,7 @@ r.get('/jobs/employers', requirePermission('jobs.moderate'), async (req, res) =>
   const rows = await em.many(
     `SELECT u.id, u.first_name, u.last_name, u.email, u.status, p.org_name, p.org_type, p.care_categories, p.job_categories, l.zip, l.city, l.state
        FROM users u JOIN employer_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
-      WHERE ($1 = '' OR u.first_name ILIKE '%'||$1||'%' OR u.last_name ILIKE '%'||$1||'%' OR p.org_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%' OR l.zip = $1)
+      WHERE NOT u.is_ghost AND ($1 = '' OR u.first_name ILIKE '%'||$1||'%' OR u.last_name ILIKE '%'||$1||'%' OR p.org_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%' OR l.zip = $1)
       ORDER BY (u.status = 'active') DESC, coalesce(p.org_name, u.first_name) LIMIT 30`, [q]);
   res.json({ results: rows.map(x => ({ id: x.id, name: x.org_name || displayName(x.first_name, x.last_name), contact: displayName(x.first_name, x.last_name),
     email: x.email, status: x.status, orgType: x.org_type, careCategories: x.care_categories, jobCategories: x.job_categories, zip: x.zip, city: x.city, state: x.state })) });
@@ -646,8 +652,9 @@ r.post('/jobs/post', requirePermission('jobs.moderate'), async (req, res) => {
   const { employerId: _ignored, ...rest } = req.body || {};
   const b = parse(jobSchema, rest);
   if (b.careCategory === 'other') [b.jobCategory] = await checkJobCategories([b.jobCategory], 'jobCategory');
-  const emp = await em.one("SELECT u.id, u.status FROM users u JOIN employer_profiles p ON p.user_id=u.id WHERE u.id=$1", [employerId]);
+  const emp = await em.one("SELECT u.id, u.status, u.is_ghost FROM users u JOIN employer_profiles p ON p.user_id=u.id WHERE u.id=$1", [employerId]);
   if (!emp) throw notFound('Employer not found.');
+  if (emp.is_ghost) throw badRequest('This is a ghost account. Post its jobs in Super Admin → Ghost accounts.');
   if (emp.status !== 'active') throw badRequest('This employer account is not active, so it cannot have open jobs.');
   const id = await createEmployerJob(employerId, b, { adminId: req.admin.id });
   await audit(req, 'job.post_for_employer', 'job', id, { employerId, title: b.title, careCategory: b.careCategory, jobCategory: b.jobCategory || null });
@@ -1040,6 +1047,8 @@ r.delete('/job-ad-templates/:id', tplPerm, async (req, res) => {
 
 // ================= Super Admin only =================
 r.use(requireSuperAdmin);
+// Ghost accounts for finding fraud (Super Admins only).
+r.use('/ghosts', ghostRoutes);
 
 r.get('/security-events', async (req, res) => {
   const { pageSize, offset } = paging(req.query, 200);

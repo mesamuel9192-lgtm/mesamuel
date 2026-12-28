@@ -57,7 +57,7 @@ export const JOB_CARD_SQL = `
   j.schedule, j.schedule_note, j.start_date, j.show_start_date, j.positions, j.deadline, j.status,
   j.published_at, j.created_at, j.updated_at, j.allow_reapply, j.employer_id, j.easy_apply,
   l.city, l.state, l.zip, l.public_lat, l.public_lng,
-  eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status,
+  eu.first_name AS emp_first, eu.last_name AS emp_last, eu.status AS emp_status, eu.is_ghost AS emp_ghost,
   ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status,
   j.source_type, j.work_arrangement, j.application_type, j.company_name, j.category, jc.name AS category_name, j.preferred_skills, j.experience_level, j.image_url,
   j.entry_level, j.experience_required, j.education_required, j.skilled_trade, j.is_remote,

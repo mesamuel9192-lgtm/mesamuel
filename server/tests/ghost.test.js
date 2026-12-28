@@ -1,0 +1,143 @@
+// Ghost accounts: employer accounts run by Super Admins to find fraud. Never visible in search, on the map, in lists or
+// on employer pages; their jobs are seen only by invited members; a member who reports one no longer sees it and is
+// marked safe; applying or messaging is recorded for review.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, caregiverWithProfile, publishedJob } from './helpers.js';
+import { hashPassword } from '../src/lib/crypto.js';
+
+const ok = await dbAvailable();
+const skip = ok ? false : 'test databases not configured or not reachable';
+after(() => closeAll());
+
+async function signInAdmin(email, role = 'super_admin', permissions = []) {
+  const password = 'AdminPassword1';
+  const { id } = await db.admin.one("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ($1,'Ada','Admin',$2,$3) RETURNING id", [role, email, await hashPassword(password)]);
+  for (const p of permissions) await db.admin.query('INSERT INTO admin_permissions (admin_id, permission) VALUES ($1,$2)', [id, p]);
+  const a = adminClient();
+  const r = a.remember(await a.post('/api/admin/auth/login', { email, password }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return a;
+}
+const JOB = {
+  title: 'Weekend caregiver', description: 'Help an older man on Saturdays and Sundays.', careCategory: 'senior-care',
+  employmentType: 'part_time', payMin: 24, payMax: 28, payUnit: 'hour', zip: '60657',
+};
+
+describe('ghost accounts', { skip }, () => {
+  let sup, staff, ghostId, jobId, invited, reporter, other, normalJob;
+  before(async () => {
+    await resetDb();
+    await db.admin.query("INSERT INTO vpn_networks (cidr, label) VALUES ('127.0.0.1/32','local'),('::1/128','local6')");
+    sup = await signInAdmin('super@example.com');
+    staff = await signInAdmin('mod@example.com', 'admin', ['jobs.moderate', 'users.manage']);
+    normalJob = await publishedJob(await signUp('employer'));
+    invited = await caregiverWithProfile({}, { email: 'checked@example.com' });
+    reporter = await caregiverWithProfile({}, { email: 'careful@example.com' });
+    other = await caregiverWithProfile({}, { email: 'someone@example.com' });
+  });
+
+  test('only Super Admins run ghost accounts; a ghost cannot sign in', async () => {
+    assert.equal((await staff.get('/api/admin/ghosts')).status, 403);
+    const bad = await sup.post('/api/admin/ghosts', { firstName: 'Pat', lastName: 'Lane', zip: '1' });
+    assert.equal(bad.status, 400);
+    const g = await sup.post('/api/admin/ghosts', { firstName: 'Pat', lastName: 'Lane', orgName: 'Lane Home Care', orgType: 'agency', zip: '60657' });
+    assert.equal(g.status, 201, JSON.stringify(g.body));
+    ghostId = g.body.id;
+    const acc = await db.admin.one('SELECT is_ghost, state FROM accounts WHERE id=$1', [ghostId]);
+    assert.deepEqual([acc.is_ghost, acc.state], [true, 'active']);
+    const u = await db.employer.one('SELECT email, is_ghost, email_verified_at FROM users WHERE id=$1', [ghostId]);
+    assert.equal(u.is_ghost, true);
+    assert.match(u.email, /\.invalid$/, 'an address that cannot receive mail');
+    assert.equal(u.email_verified_at, null, 'so no email is ever sent to it');
+    // The general "post a job for an employer" refuses ghosts and does not list them.
+    assert.equal((await staff.post('/api/admin/jobs/post', { employerId: ghostId, ...JOB })).status, 400);
+    const picker = await staff.get('/api/admin/jobs/employers?q=Lane');
+    assert.equal(picker.body.results.length, 0);
+  });
+
+  test("a ghost's job: never in search, on the map or on employer pages; only invited members see it", async () => {
+    const j = await sup.post(`/api/admin/ghosts/${ghostId}/jobs`, JOB);
+    assert.equal(j.status, 201, JSON.stringify(j.body));
+    jobId = j.body.job.id;
+    assert.ok(j.body.job.deadline, 'it closes on its own');
+    for (const c of [invited, other]) {
+      const near = await c.get('/api/jobs/nearby?zip=60657&radius=25');
+      assert.equal(near.status, 200);
+      assert.ok(near.body.results.some(x => x.id === normalJob.id), 'ordinary jobs are listed');
+      assert.ok(!near.body.results.some(x => x.id === jobId), 'the ghost job is not');
+      const map = await c.get('/api/jobs/map?zip=60657&radius=25');
+      assert.ok(!JSON.stringify(map.body).includes(jobId));
+      assert.equal((await c.get(`/api/jobs/${jobId}`)).status, 404, 'not even by its link before an invitation');
+    }
+    assert.equal((await client().get(`/api/employers/${ghostId}`)).status, 404, 'no public employer page');
+    assert.equal((await other.post(`/api/jobs/${jobId}/apply`, { coverNote: 'Hi' })).status, 404);
+
+    // A member to check, found by email (with their ZIP, to post near them), then invited.
+    const m = await sup.get(`/api/admin/ghosts/${ghostId}/member?email=checked@example.com`);
+    assert.equal(m.status, 200);
+    const inv = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: m.body.member.id, jobId, message: 'Saw your profile' });
+    assert.equal(inv.status, 201, JSON.stringify(inv.body));
+    assert.equal((await invited.get(`/api/jobs/${jobId}`)).status, 200, 'the invited member sees it');
+    assert.equal((await other.get(`/api/jobs/${jobId}`)).status, 404, 'others still do not');
+    const list = await invited.get('/api/caregiver/invitations');
+    assert.ok(list.body.results.some(x => x.job?.id === jobId || x.jobId === jobId || JSON.stringify(x).includes(jobId)));
+
+    // Applying is recorded for review.
+    assert.equal((await invited.post(`/api/jobs/${jobId}/apply`, { coverNote: 'I can start now' })).status, 201);
+    const d = await sup.get(`/api/admin/ghosts/${ghostId}`);
+    assert.equal(d.status, 200);
+    assert.ok(d.body.events.some(e => e.kind === 'applied' && e.member.id === m.body.member.id));
+    const acct = await sup.get(`/api/admin/accounts/${m.body.member.id}`);
+    assert.ok(acct.body.ghostEvents.some(e => e.kind === 'applied'), "it shows on the member's account");
+    assert.deepEqual((await staff.get(`/api/admin/accounts/${m.body.member.id}`)).body.ghostEvents, [], 'to Super Admins only');
+    assert.equal((await staff.get(`/api/admin/accounts/${ghostId}`)).status, 404, 'other admins do not see ghost accounts');
+    const listed = await staff.get('/api/admin/accounts?q=Lane');
+    assert.ok(!JSON.stringify(listed.body).includes(ghostId));
+  });
+
+  test('messages to a ghost are answered in Admin', async () => {
+    const start = await invited.post('/api/conversations', { recipientId: ghostId, jobId, body: 'Is the job still open?' });
+    assert.equal(start.status, 201, JSON.stringify(start.body));
+    const d = await sup.get(`/api/admin/ghosts/${ghostId}`);
+    const conv = d.body.conversations[0];
+    assert.equal(conv.unread, 1);
+    assert.ok(d.body.events.some(e => e.kind === 'messaged'));
+    const msgs = await sup.get(`/api/admin/ghosts/${ghostId}/conversations/${conv.id}`);
+    assert.equal(msgs.body.messages[0].body, 'Is the job still open?');
+    assert.equal((await sup.post(`/api/admin/ghosts/${ghostId}/conversations/${conv.id}`, { body: 'Yes, it is.' })).status, 201);
+    const seen = await invited.get(`/api/conversations/${conv.id}/messages`);
+    assert.equal(seen.body.messages.at(-1).body, 'Yes, it is.');
+  });
+
+  test('a member who reports the ghost no longer sees it and is marked safe', async () => {
+    const m = await sup.get(`/api/admin/ghosts/${ghostId}/member?email=careful@example.com`);
+    await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: m.body.member.id, jobId });
+    assert.equal((await reporter.get(`/api/jobs/${jobId}`)).status, 200);
+    const rep = await reporter.post('/api/reports', { targetType: 'job', targetId: jobId, reason: 'scam', details: 'This looks like a fake job offer.' });
+    assert.equal(rep.status, 201, JSON.stringify(rep.body));
+    assert.equal((await reporter.get(`/api/jobs/${jobId}`)).status, 404, 'hidden from the reporter');
+    const invs = await reporter.get('/api/caregiver/invitations');
+    assert.ok(!JSON.stringify(invs.body).includes(jobId), 'the invitation is gone from their list');
+    const acc = await db.admin.one('SELECT trust_status FROM accounts WHERE id=$1', [m.body.member.id]);
+    assert.equal(acc.trust_status, 'safe');
+    const again = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: m.body.member.id, jobId });
+    assert.equal(again.status, 409, 'a hidden member cannot be invited again until unhidden');
+    assert.equal((await sup.del(`/api/admin/ghosts/${ghostId}/hide/${m.body.member.id}`)).status, 200);
+    // The invited member can still see it; an admin can hide it from them too.
+    assert.equal((await invited.get(`/api/jobs/${jobId}`)).status, 200);
+    const im = await sup.get(`/api/admin/ghosts/${ghostId}/member?email=checked@example.com`);
+    assert.equal((await sup.post(`/api/admin/ghosts/${ghostId}/hide`, { caregiverId: im.body.member.id })).status, 200);
+    assert.equal((await invited.get(`/api/jobs/${jobId}`)).status, 404);
+    const convs = await invited.get('/api/conversations');
+    assert.equal(convs.body.results.length, 0, 'and the conversation with it');
+    const apps = await invited.get('/api/caregiver/applications');
+    assert.ok(!JSON.stringify(apps.body).includes(jobId));
+    assert.ok((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'super.ghost_%'")).n >= 4);
+  });
+
+  test('the public home page counts do not include ghost jobs', async () => {
+    const home = await client().get('/api/home');
+    assert.ok(!JSON.stringify(home.body).includes(jobId));
+  });
+});

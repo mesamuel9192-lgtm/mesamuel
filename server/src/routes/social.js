@@ -9,6 +9,7 @@ import { requireAuth, requireRole, requireVerified } from '../middleware/auth.js
 import { messageLimiter } from '../middleware/limits.js';
 import { notifySafe } from '../services/notify.js';
 import { audit } from '../services/audit.js';
+import { isGhost, ghostReported, recordGhostEvent } from '../services/ghost.js';
 import { displayName } from '../services/present.js';
 import { memberNames } from '../services/jobs.js';
 import { lookupZip } from '../services/geo.js';
@@ -58,6 +59,7 @@ const participant = (convId, userId) => em.one(
 async function sendMessage(conv, me, body) {
   const other = await em.one('SELECT user_id, role FROM conversation_participants WHERE conversation_id=$1 AND user_id<>$2', [conv.id, me.id]);
   if (await blocked(me.id, other.user_id)) throw forbidden("You can't message this person.");
+  if (await em.one('SELECT 1 FROM ghost_hidden WHERE ghost_id=$1 AND viewer_id=$2', [other.user_id, me.id])) throw notFound('Conversation not found.');
   // Email only for the first unread message, so a busy conversation doesn't flood an inbox.
   const hadUnread = await em.one(
     `SELECT 1 FROM messages m JOIN conversation_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$2
@@ -69,6 +71,8 @@ async function sendMessage(conv, me, body) {
     await c.query('UPDATE conversation_participants SET last_read_at=now() WHERE conversation_id=$1 AND user_id=$2', [conv.id, me.id]);
     return m;
   });
+  // A message to a ghost account: kept for the Super Admins, who answer it in Admin → Ghost accounts.
+  if (me.role === 'caregiver' && await isGhost(other.user_id)) await recordGhostEvent({ ghostId: other.user_id, accountId: me.id, kind: 'messaged', detail: { conversationId: conv.id, messageId: msg.id } });
   await notifySafe(other.role, other.user_id, { tpl: 'message.new', vars: { senderName: displayName(me.first_name, me.last_name), preview: body.slice(0, 140) }, link: `/dashboard#messages?c=${conv.id}`, email: !hadUnread });
   return msg;
 }
@@ -84,7 +88,8 @@ r.get('/conversations', member, async (req, res) => {
        FROM conversation_participants me JOIN conversations c ON c.id=me.conversation_id
        JOIN conversation_participants op ON op.conversation_id=c.id AND op.user_id<>$1
        LEFT JOIN jobs j ON j.id=c.job_id
-      WHERE me.user_id=$1 ORDER BY c.last_message_at DESC`, [req.user.id]);
+      WHERE me.user_id=$1 AND NOT EXISTS (SELECT 1 FROM ghost_hidden gh WHERE gh.viewer_id=$1 AND gh.ghost_id=op.user_id)
+      ORDER BY c.last_message_at DESC`, [req.user.id]);
   const names = await memberNames(rows.map(x => x.other_id));
   res.json({
     results: rows.map(x => ({
@@ -120,6 +125,7 @@ r.post('/conversations', member, requireVerified, messageLimiter, async (req, re
 r.get('/conversations/:id/messages', member, async (req, res) => {
   const conv = await participant(req.params.id, req.user.id);
   if (!conv) throw notFound('Conversation not found.');
+  if (await em.one('SELECT 1 FROM conversation_participants p JOIN ghost_hidden g ON g.ghost_id=p.user_id AND g.viewer_id=$2 WHERE p.conversation_id=$1', [conv.id, req.user.id])) throw notFound('Conversation not found.');
   const before = req.query.before ? Number(req.query.before) : null;
   const rows = await em.many(
     'SELECT * FROM messages WHERE conversation_id=$1 AND ($2::bigint IS NULL OR id < $2) ORDER BY id DESC LIMIT 50', [conv.id, before]);
@@ -182,6 +188,8 @@ r.post('/reports', requireAuth, async (req, res) => {
     excerpt = m?.body?.slice(0, 2000) ?? null;
   }
   if (!found) throw notFound("We couldn't find what you're reporting.");
+  // Reporting a ghost account: it is hidden from the reporter at once and they are marked safe (services/ghost.js).
+  if (accountId && await isGhost(accountId)) await ghostReported({ ghostId: accountId, reporterId: req.user.id, targetType: b.targetType, targetId: b.targetId, reason: b.reason });
   const admin = db.admin;
   try {
     if (await admin.one("SELECT 1 FROM reports WHERE reporter_id=$1 AND target_type=$2 AND target_id=$3 AND status IN ('open','reviewing')", [req.user.id, b.targetType, b.targetId])) {

@@ -32,8 +32,9 @@ export const JOB_FROM = `
  *  - direct employer jobs: the employer's account is active;
  *  - external listings: the source still lists it (not unavailable or expired) and it hasn't reached its expiry date.
  */
+// A ghost account's jobs (services/ghost.js) are never open to the public: only invited members see them.
 export const OPEN_JOB = `j.status='published' AND (j.deadline IS NULL OR j.deadline >= current_date)
-  AND ((j.source_type='employer' AND eu.status='active')
+  AND ((j.source_type='employer' AND eu.status='active' AND eu.is_ghost IS NOT TRUE)
     OR (j.source_type='aggregated' AND j.verification_status IN ('active','unverified') AND (j.expires_at IS NULL OR j.expires_at > now())))`;
 
 /** The same rule for a row already loaded with JOB_CARD_SQL. */

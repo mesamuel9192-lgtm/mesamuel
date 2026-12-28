@@ -105,7 +105,7 @@ r.get('/employers/:id', async (req, res) => {
   const p = await em.one(
     `SELECT u.id, u.first_name, u.last_name, p.org_name, p.org_type, p.description, p.website, p.logo_file_id, p.verification_status, l.city, l.state
        FROM users u JOIN employer_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
-      WHERE u.id=$1 AND u.status='active'`, [req.params.id]).catch(() => null);
+      WHERE u.id=$1 AND u.status='active' AND NOT u.is_ghost`, [req.params.id]).catch(() => null);
   if (!p) throw notFound('Employer not found.');
   const jobs = await em.many(`SELECT j.*, l.city, l.state, l.zip, l.public_lat, l.public_lng, eu.first_name AS emp_first, eu.last_name AS emp_last, ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status ${JOB_FROM} WHERE j.employer_id=$1 AND ${OPEN_JOB} ORDER BY j.published_at DESC`, [p.id]);
   res.json({
@@ -210,7 +210,8 @@ r.get('/employer/invitations', employerOnly, async (req, res) => {
 r.get('/caregiver/invitations', caregiverOnly, async (req, res) => {
   const rows = await em.many(
     `SELECT i.*, j.title AS job_title FROM invitations i JOIN jobs j ON j.id=i.job_id
-      WHERE i.caregiver_id=$1 ORDER BY i.created_at DESC`, [req.user.id]);
+      WHERE i.caregiver_id=$1 AND NOT EXISTS (SELECT 1 FROM ghost_hidden gh WHERE gh.viewer_id=$1 AND gh.ghost_id=i.employer_id)
+      ORDER BY i.created_at DESC`, [req.user.id]);
   const names = await memberNames(rows.map(x => x.employer_id));
   // Seeing the list counts as viewing new invitations.
   const fresh = rows.filter(x => x.status === 'sent');

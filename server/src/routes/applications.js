@@ -6,6 +6,7 @@ import { parse, notFound, badRequest, conflict, zText, HttpError } from '../lib/
 import { requireRole, requireVerified } from '../middleware/auth.js';
 import { notifySafe } from '../services/notify.js';
 import { audit } from '../services/audit.js';
+import { ghostJobVisible, recordGhostEvent } from '../services/ghost.js';
 import { applied as referralApplied } from '../services/referrals.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
 import { caregiverForMatching, getJobRow, caregiverRowsByIds, memberNames } from '../services/jobs.js';
@@ -74,6 +75,7 @@ r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
   const job = await getJobRow(req.params.id).catch(() => null);
   const today = new Date().toISOString().slice(0, 10);
   if (!job || job.status !== 'published' || (job.deadline && job.deadline < today)) throw notFound('This job is no longer accepting applications.');
+  if (!(await ghostJobVisible(job, req.user.id))) throw notFound('This job is no longer accepting applications.');
   if (job.application_type !== 'internal') throw badRequest("This is an external listing. Apply on the employer's own site with the Apply button.");
   if (job.easy_apply === false) throw badRequest('This employer takes applications by message. Use "Message employer" on the job page.');
   const recent = await em.one("SELECT count(*)::int AS n FROM applications WHERE caregiver_id=$1 AND created_at > now() - interval '24 hours'", [req.user.id]);
@@ -93,6 +95,8 @@ r.post('/jobs/:id/apply', caregiverOnly, requireVerified, async (req, res) => {
     throw e;
   }
   await audit(req, 'application.create', 'application', app.id, { jobId: job.id, reference: app.reference });
+  // Applied to a ghost account's job: kept for the Super Admins to review (an indicator, not proof of fraud).
+  if (job.emp_ghost) await recordGhostEvent({ ghostId: job.employer_id, accountId: req.user.id, kind: 'applied', jobId: job.id, detail: { reference: app.reference } });
   await referralApplied(req.user.id).catch(e => console.error('referral progress not recorded', e.message));
   await notifySafe('employer', job.employer_id, {
     tpl: 'application.new',
@@ -116,7 +120,8 @@ r.get('/caregiver/applications', caregiverOnly, async (req, res) => {
             eu.first_name AS emp_first, eu.last_name AS emp_last, ep.org_name, ep.org_type, ep.logo_file_id, ep.verification_status
        FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users eu ON eu.id=j.employer_id
        LEFT JOIN employer_profiles ep ON ep.user_id=j.employer_id LEFT JOIN locations l ON l.id=j.location_id
-      WHERE a.caregiver_id=$1 ORDER BY a.created_at DESC`, [req.user.id]);
+      WHERE a.caregiver_id=$1 AND NOT EXISTS (SELECT 1 FROM ghost_hidden gh WHERE gh.viewer_id=$1 AND gh.ghost_id=j.employer_id)
+      ORDER BY a.created_at DESC`, [req.user.id]);
   const history = await em.many(
     `SELECT h.application_id, h.to_status, h.created_at FROM application_status_history h
        JOIN applications a ON a.id=h.application_id WHERE a.caregiver_id=$1 ORDER BY h.created_at`, [req.user.id]);

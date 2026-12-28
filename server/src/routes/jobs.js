@@ -17,6 +17,7 @@ import {
 } from '../services/jobs.js';
 import { getSetting } from '../services/settings.js';
 import { audit } from '../services/audit.js';
+import { ghostJobVisible } from '../services/ghost.js';
 import { employerInfo } from '../services/employerInfo.js';
 import { background } from '../lib/background.js';
 import { checkJobCategories } from '../services/jobTypes.js';
@@ -122,6 +123,7 @@ r.get('/jobs/:id', membersOnly, async (req, res) => {
   const isOwner = row && req.user?.id === row.employer_id;
   const open = jobIsOpen(row);
   if (!row || (!open && !isOwner && !['paused', 'filled', 'expired'].includes(row.status))) throw notFound('Job not found.');
+  if (!(await ghostJobVisible(row, req.user?.id))) throw notFound('Job not found.');
   const job = isOwner ? ownJob(row) : jobCard(row, { full: true });
   job.acceptingApplications = !!open;
   // Count the view for the employer's analytics (a member other than the employer, once a day, jobs posted here only).
@@ -166,6 +168,7 @@ r.get('/jobs/:id/employer', membersOnly, async (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const open = row && row.status === 'published' && (!row.deadline || row.deadline >= today);
   if (!row || (!open && req.user?.id !== row.employer_id)) throw notFound('Job not found.');
+  if (!(await ghostJobVisible(row, req.user?.id))) throw notFound('Job not found.');
   if (row.source_type === 'aggregated') throw notFound('This is an external listing: contact details are on the employer\'s own site.');
   if (!(await em.one("SELECT 1 FROM users WHERE id=$1 AND status='active'", [row.employer_id]))) throw notFound('Job not found.');
   res.json(await employerInfo(row, req.user));

@@ -429,3 +429,13 @@ td.lastip code{white-space:nowrap}
 /* Imported listings without a ZIP (city not in the ZIP list): choose one when approving */
 .noplace{display:inline-block;margin-top:4px;font-size:12.5px;color:#ffbe6b}
 .zs-list{margin:8px 0 4px}.zs-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+/* Ghost accounts: messages to the ghost and the "Safe" note on an account */
+.g-convs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.g-conv{display:flex;flex-direction:column;gap:2px;min-width:200px;max-width:280px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none}
+.g-conv small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-conv.on,.g-conv:hover{border-color:var(--green)}
+.g-msgs{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;margin:8px 0 12px}
+.g-msg{max-width:72%;padding:8px 12px;border:1px solid var(--line);border-radius:12px;align-self:flex-start}
+.g-msg.mine{align-self:flex-end;background:var(--primary-soft)}
+.g-msg p{margin:0 0 4px;white-space:pre-wrap}
+.ok-note{border-left:3px solid #22c55e}

@@ -40,7 +40,7 @@
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['applications', 'Applications', 'applications.manage'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
-    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
+    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['ghosts', 'Ghost accounts', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
@@ -349,6 +349,7 @@
     reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     feedback: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
     'company-messages': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    ghosts: '<path d="M5 20V10a7 7 0 0 1 14 0v10l-2.3-1.6L14.3 20 12 18.4 9.7 20l-2.4-1.6z"/><circle cx="9.5" cy="10.5" r="1"/><circle cx="14.5" cy="10.5" r="1"/>',
     'company-applications': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     referrals: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
@@ -1073,15 +1074,77 @@
     },
   };
 
+  const GHOST_KIND = { invited: 'Invited', applied: 'Applied', messaged: 'Sent a message', reported: 'Reported it', hidden: 'Hidden from them', unhidden: 'Shown again' };
+  const GHOST_KINDS_SUMMARY = evs => Object.entries(evs.reduce((o, e) => ((o[e.kind] = (o[e.kind] || 0) + 1), o), {})).map(([k, n]) => `${GHOST_KIND[k] || k} ${n}×`).join(', ');
+  /** One ghost account: its jobs, the members invited, what they did, messages to it, and who it is hidden from. */
+  async function ghostDetail(id, q) {
+    const d = await api.get(`/api/admin/ghosts/${encodeURIComponent(id)}`);
+    const g = d.ghost, gname = g.org_name || `${g.first_name} ${g.last_name}`;
+    const open = d.jobs.filter(j => j.status === 'published' && (!j.deadline || j.deadline.slice(0, 10) >= new Date().toISOString().slice(0, 10)));
+    const conv = q.get('c') && d.conversations.find(c => c.id === q.get('c'));
+    const member = m => m ? raw(html`<button type="button" class="linkish" data-acct="${m.id}">${m.name}</button>`) : '—';
+    main.innerHTML = pageHead(gname, `Ghost account of ${g.first_name} ${g.last_name}${g.city ? ` · ${g.city}, ${g.state} ${g.zip}` : ''} · since ${date(g.created_at)}`, '<a class="btn line" href="#ghosts">All ghost accounts</a>') +
+      html`<section class="panel">${raw(panelHead('ghosts', 'Check a member', 'Find the member by email. Then post a job near them (their ZIP code is filled in) and invite them to it. Only invited members can see a ghost job.'))}
+        <form class="filters-row" id="gm-f" novalidate><input class="field" name="email" type="email" style="min-width:min(100%,340px)" placeholder="Member's email" aria-label="Member's email"><button class="btn line sm">Find</button></form><div id="gm-out"></div></section>` +
+      `<section class="panel">${panelHead('alljobs', 'Ghost jobs', 'Seen only by invited members. They close on their own after 14 days.', '<button type="button" class="btn main sm" id="g-post">Post a ghost job</button>')}` +
+      table(['Job', 'Where', 'Status', 'Closes', 'Invited', 'Applied', ''], d.jobs.map(j => html`<tr><td>${j.title}</td><td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : j.zip || ''}</td>
+        <td>${raw(badge(open.includes(j) ? 'published' : 'expired', open.includes(j) ? 'Open' : 'Closed'))}</td><td>${j.deadline ? date(j.deadline) : ''}</td><td class="num">${j.invitations}</td><td class="num">${j.applications}</td>
+        <td>${open.includes(j) ? raw(html`<button type="button" class="btn line sm" data-g-close="${j.id}">Close now</button>`) : ''}</td></tr>`)) + '</section>' +
+      `<section class="panel">${panelHead('reports', 'What members did', 'Applying or writing to a ghost job is a sign to review, not proof of fraud. A member who reports the ghost account is marked safe and stops seeing it.')}` +
+      table(['When', 'Member', 'What', 'Job', 'Account'], d.events.map(e => html`<tr><td>${dateTime(e.created_at)}</td><td>${member(e.member)}</td><td>${GHOST_KIND[e.kind] || e.kind}${e.detail?.reason ? ` (${e.detail.reason})` : ''}</td><td>${e.jobTitle || ''}</td>
+        <td>${e.trust_status === 'safe' ? raw('<span class="badge s-accepted">Safe</span> ') : ''}${e.account_status && e.account_status !== 'active' ? raw(badge(e.account_status === 'banned' ? 'rejected' : 'under_review', e.account_status)) : ''}</td></tr>`)) + '</section>' +
+      `<section class="panel">${panelHead('company-messages', 'Messages to this ghost account', 'Answer as the ghost account. Members get the usual new-message notice.')}` +
+      (d.conversations.length ? html`<div class="g-convs">${d.conversations.map(c => raw(html`<a class="g-conv ${conv && conv.id === c.id ? 'on' : ''}" href="#ghosts?id=${g.id}&c=${c.id}"><b>${c.other.name}</b>${c.unread ? raw(html` <span class="badge s-submitted">${c.unread} new</span>`) : ''}<small class="muted">${c.lastMessage || ''}</small></a>`))}</div><div id="g-thread"></div>` : empty('No messages yet.')) + '</section>' +
+      `<section class="panel">${panelHead('vpn', 'Hidden from', 'Members who reported this ghost account, or that you hid it from. They do not see its jobs, invitations or messages.')}` +
+      table(['Member', 'Why', 'Since', ''], d.hidden.map(h => html`<tr><td>${member(h.member)}</td><td>${h.reason === 'reported' ? 'They reported it' : 'Hidden by an admin'}</td><td>${dateTime(h.created_at)}</td><td><button type="button" class="btn line sm" data-g-unhide="${h.viewer_id}">Show again</button></td></tr>`)) + '</section>';
+
+    const preset = { ghostId: g.id, name: gname, zip: g.zip };
+    $('#g-post').addEventListener('click', async () => { const cats = await api.get('/api/admin/job-categories').then(r => r.results || []).catch(() => []); postJobDlg(cats, preset); });
+    const invite = m => openDlg(html`<form novalidate><h2>Invite ${m.name}</h2>
+      <p class="sub">They get the usual invitation notice and can then see the job. Nobody else can.</p>
+      <div class="fieldwrap"><label class="lab" for="gi-job">Job</label><select class="field" id="gi-job" name="jobId">${raw(open.map(j => html`<option value="${j.id}">${j.title} · ${j.zip || ''}</option>`).join(''))}</select></div>
+      <div class="fieldwrap"><label class="lab" for="gi-msg">Message (optional)</label><textarea class="field" id="gi-msg" name="message" rows="3" maxlength="1000"></textarea></div>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send invitation</button></div></form>`, async f => {
+      await api.post(`/api/admin/ghosts/${g.id}/invite`, { caregiverId: m.id, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined });
+      toast('Invitation sent.'); route();
+    });
+    CJB.onSubmit($('#gm-f'), async f => {
+      const r = await api.get(`/api/admin/ghosts/${g.id}/member?email=${encodeURIComponent(f.elements.email.value.trim())}`);
+      const m = r.member;
+      $('#gm-out').innerHTML = html`<div class="item"><div class="rhead"><h3>${m.name}</h3>${raw(badge(m.status === 'active' ? 'accepted' : 'rejected', m.status))}</div>
+        <p class="meta">${m.zip ? `${m.city}, ${m.state} ${m.zip}` : 'No ZIP code on the profile'}${m.hidden ? ' · this ghost account is hidden from them' : ''}</p>
+        <div class="ractions"><button type="button" class="btn line sm" id="gm-acct">Open account</button>
+        ${m.zip ? raw('<button type="button" class="btn line sm" id="gm-post">Post a job near them</button>') : ''}
+        ${!m.hidden && m.status === 'active' ? raw(html`<button type="button" class="btn main sm" id="gm-inv" ${open.length ? '' : raw('disabled title="Post a ghost job first"')}>Invite to a job</button>`) : ''}
+        ${!m.hidden ? raw('<button type="button" class="btn line sm" id="gm-hide">Hide from them</button>') : ''}</div></div>`;
+      $('#gm-acct').onclick = () => accountDlg(m.id);
+      if ($('#gm-post')) $('#gm-post').onclick = async () => { const cats = await api.get('/api/admin/job-categories').then(x => x.results || []).catch(() => []); postJobDlg(cats, { ...preset, zip: m.zip }); };
+      if ($('#gm-inv')) $('#gm-inv').onclick = () => invite(m);
+      if ($('#gm-hide')) $('#gm-hide').onclick = e => act(e.currentTarget, async () => { await api.post(`/api/admin/ghosts/${g.id}/hide`, { caregiverId: m.id }); toast('Hidden from them.'); route(); });
+    });
+    wire({
+      '[data-acct]': b => accountDlg(b.dataset.acct),
+      '[data-g-close]': b => { if (confirm('Close this ghost job now? Invited members can no longer apply.')) act(b, async () => { await api.post(`/api/admin/ghosts/${g.id}/jobs/${b.dataset.gClose}/close`); route(); }); },
+      '[data-g-unhide]': b => act(b, async () => { await api.del(`/api/admin/ghosts/${g.id}/hide/${b.dataset.gUnhide}`); toast('They can see it again if invited.'); route(); }),
+    });
+    if (conv) {
+      const t = await api.get(`/api/admin/ghosts/${g.id}/conversations/${conv.id}`);
+      const box = $('#g-thread'); if (!box) return;
+      box.innerHTML = html`<h3>With ${t.other.name}</h3><div class="g-msgs">${t.messages.map(m => raw(html`<div class="g-msg ${m.mine ? 'mine' : ''}"><p>${m.body}</p><small class="muted">${m.mine ? 'Ghost account' : t.other.name} · ${dateTime(m.createdAt)}</small></div>`))}</div>
+        <form id="g-reply" novalidate><label class="lab" for="g-body">Answer as ${gname}</label><textarea class="field" id="g-body" name="body" rows="3" maxlength="5000"></textarea><button class="btn main sm">Send</button></form>`;
+      CJB.onSubmit($('#g-reply'), async f => { await api.post(`/api/admin/ghosts/${g.id}/conversations/${conv.id}`, { body: f.elements.body.value.trim() }); toast('Sent.'); route(); });
+    }
+  }
+
   const CARE_TYPES = [['child-care', 'Child care'], ['senior-care', 'Senior care'], ['adult-care', 'Adult care'], ['pet-care', 'Pet care'], ['housekeeping', 'Housekeeping'], ['tutoring', 'Tutoring']];
   /** Post a Care or Special job on an employer's behalf: the job belongs to that employer and goes live at once. */
   function postJobDlg(jobCats, preset = null) {
     let picked = preset;
     const opts = (list, sel = '') => list.map(([v, l]) => html`<option value="${v}" ${v === sel ? raw('selected') : ''}>${l}</option>`).join('');
-    openDlg(html`<form novalidate class="dlg-wide"><h2>${preset ? 'Post a job at SkiledJob' : 'Post a job for an employer'}</h2>
-      <p class="sub">${preset ? "The job goes live right away on the company site's Careers page, where people apply without an account. It is recorded in the audit log."
+    openDlg(html`<form novalidate class="dlg-wide"><h2>${preset?.ghostId ? 'Post a ghost job' : preset ? 'Post a job at SkiledJob' : 'Post a job for an employer'}</h2>
+      <p class="sub">${preset?.ghostId ? `Posted as the ghost account ${preset.name}. It is never shown in search, on the map or in lists, and no "new job" emails go out: only members you invite see it. It closes on its own after 14 days.` : preset ? "The job goes live right away on the company site's Careers page, where people apply without an account. It is recorded in the audit log."
         : "The job is posted on the employer's behalf: it shows their name, applications go to their dashboard, and it goes live right away. It is recorded in the audit log."}</p>
-      ${raw(preset ? html`<p class="hint" id="pj-picked">Posting as <b>${preset.name}</b> (${preset.email}), the company jobs account.</p>`
+      ${raw(preset?.ghostId ? '' : preset ? html`<p class="hint" id="pj-picked">Posting as <b>${preset.name}</b> (${preset.email}), the company jobs account.</p>`
         : html`<div class="fieldwrap" data-field="employerId"><label class="lab" for="pj-q">Employer</label><input class="field" id="pj-q" placeholder="Search by name, organization, email or ZIP" autocomplete="off">
         <div id="pj-list" class="pick-list" role="listbox" aria-label="Employers"></div><p class="hint" id="pj-picked">No employer chosen yet.</p></div>`)}
       <fieldset class="seg-ctl" role="radiogroup" aria-label="Kind of job"><label><input type="radio" name="kind" value="care" checked> Care job</label><label><input type="radio" name="kind" value="special"> Special job</label></fieldset>
@@ -1101,11 +1164,12 @@
       const v = n => f.elements[n].value.trim();
       const n = x => (x === '' ? null : Number(x));
       const special = f.elements.kind.value === 'special';
-      const r = await api.post('/api/admin/jobs/post', {
-        employerId: picked?.id, title: v('title'), description: v('description'), employmentType: v('employmentType') || undefined,
+      const r = await api.post(preset?.ghostId ? `/api/admin/ghosts/${preset.ghostId}/jobs` : '/api/admin/jobs/post', {
+        employerId: preset?.ghostId ? undefined : picked?.id, title: v('title'), description: v('description'), employmentType: v('employmentType') || undefined,
         ...(special ? { careCategory: 'other', jobCategory: v('jobCategory') || null } : { careCategory: v('careCategory') || undefined }),
         payMin: n(v('payMin')), payMax: n(v('payMax')), payUnit: v('payUnit'), workArrangement: v('workArrangement'), zip: v('zip'), startDate: v('startDate') || null, positions: Number(v('positions')) || 1,
       });
+      if (preset?.ghostId) { toast(`Posted. Only members you invite can see it; it closes on ${date(r.job.deadline)}.`); route(); return; }
       toast('The job is live.');
       window.open(site(`/job.html?id=${r.job.id}`), '_blank', 'noopener');
       route();
@@ -1113,6 +1177,7 @@
     const list = $('#pj-list'), q = $('#pj-q');
     const sync = () => { const sp = $('input[name=kind]:checked', dlg).value === 'special'; $('#pj-care').hidden = sp; $('#pj-special').hidden = !sp; };
     $$('input[name=kind]', dlg).forEach(r => r.addEventListener('change', sync));
+    if (preset?.ghostId) { if (preset.zip) $('#pj-zip').value = preset.zip; return; }
     if (preset) {
       // A company job: a Special job; pick the category when the account names only one.
       $('input[name=kind][value=special]', dlg).checked = true; sync();
@@ -1393,6 +1458,30 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     },
 
     // ---------- Messages from the company site's Contact page (com.skiledjob.com/contact): Super Admin ----------
+    // ---------- Ghost accounts (Super Admin): employer accounts run by Super Admins to find fraud ----------
+    async ghosts(q) {
+      if (q.get('id')) return ghostDetail(q.get('id'), q);
+      const { results } = await api.get('/api/admin/ghosts');
+      main.innerHTML = pageHead('Ghost accounts', 'Employer accounts run by Super Admins to find fraud. A ghost account and its jobs never appear in search, on the map, in lists or on employer pages: only members you invite see its jobs. It cannot sign in and receives no email. What members do with it is shown here as signs to review, not proof.', '<button type="button" class="btn main" id="g-new">New ghost account</button>') +
+        (results.length ? table(['Ghost account', 'Area', 'Open jobs', 'Invited', 'Applied', 'Messaged', 'Reported', 'Hidden from', ''], results.map(g => html`<tr>
+          <td><a href="#ghosts?id=${g.id}">${g.org_name || `${g.first_name} ${g.last_name}`}</a><br><small class="muted">${g.first_name} ${g.last_name} · since ${date(g.created_at)}</small></td>
+          <td>${g.city ? `${g.city}, ${g.state} ${g.zip}` : g.zip || ''}</td><td class="num">${g.open_jobs}</td><td class="num">${g.invitations}</td>
+          <td class="num">${g.applied}</td><td class="num">${g.messaged}</td><td class="num">${g.reported}</td><td class="num">${g.hidden_from}</td>
+          <td><a class="btn line sm" href="#ghosts?id=${g.id}">Open</a></td></tr>`)) : empty('No ghost accounts yet. Make one, post a job near a member you want to check, and invite them.'));
+      $('#g-new').addEventListener('click', () => openDlg(html`<form novalidate><h2>New ghost account</h2>
+        <p class="sub">An employer account nobody can sign in to. Its name is what invited members see. Choose the ZIP code of the area it seems to be in; each job can have its own ZIP code.</p>
+        <div class="grid2"><div class="fieldwrap"><label class="lab" for="g-fn">First name</label><input class="field" id="g-fn" name="firstName" maxlength="60"></div>
+        <div class="fieldwrap"><label class="lab" for="g-ln">Last name</label><input class="field" id="g-ln" name="lastName" maxlength="60"></div></div>
+        <div class="grid2"><div class="fieldwrap"><label class="lab" for="g-on">Organization (optional)</label><input class="field" id="g-on" name="orgName" maxlength="120"></div>
+        <div class="fieldwrap"><label class="lab" for="g-ot">Kind of employer</label><select class="field" id="g-ot" name="orgType"><option value="family">Family</option><option value="agency">Agency</option><option value="facility">Facility</option><option value="business" selected>Business</option><option value="other">Other</option></select></div></div>
+        <div class="fieldwrap"><label class="lab" for="g-zip">ZIP code</label><input class="field" id="g-zip" name="zip" inputmode="numeric" maxlength="5"></div>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Create</button></div></form>`, async f => {
+        const v = n => f.elements[n].value.trim();
+        const r = await api.post('/api/admin/ghosts', { firstName: v('firstName'), lastName: v('lastName'), orgName: v('orgName') || undefined, orgType: v('orgType'), zip: v('zip') });
+        toast('Ghost account created.'); go('ghosts', new URLSearchParams({ id: r.id }));
+      }));
+    },
+
     async 'company-messages'(q) {
       const status = ['new', 'read', 'replied', 'archived', 'all'].includes(q.get('status')) ? q.get('status') : 'new';
       const { results, counts } = await api.get(`/api/admin/company-messages?status=${status}`);
@@ -2032,7 +2121,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     const who = m ? `${m.first_name} ${m.last_name}` : 'Member details unavailable';
     const available = Object.keys(ACTIONS).filter(k => !(k === 'restore' && a.status === 'active') && !(k === 'suspend' && a.status === 'suspended') && !(k === 'ban' && a.status === 'banned'));
     dlg.innerHTML = html`<div class="dlg-wide"><h2>${who}</h2>
-      <p class="sub">${a.role} · account <code>${a.id}</code>${m ? ` · ${m.email} · ${m.phone || 'no phone'}` : ''}${a.is_sample ? ' · sample data' : ''}</p>
+      <p class="sub">${a.role} · account <code>${a.id}</code>${m ? ` · ${m.email} · ${m.phone || 'no phone'}` : ''}${a.is_sample ? ' · sample data' : ''}${a.is_ghost ? ' · ghost account' : ''}</p>${a.trust_status === 'safe' ? raw(html`<p class="note ok-note"><b>Safe:</b> ${a.trust_reason || 'Marked safe.'}${a.trust_at ? ` (${dateTime(a.trust_at)})` : ''}</p>`) : ''}${d.ghostEvents?.length ? raw(html`<p class="note"><b>With ghost accounts:</b> ${GHOST_KINDS_SUMMARY(d.ghostEvents)}. <a href="#ghosts?id=${d.ghostEvents[0].ghost_id}" data-close>Open the ghost account</a></p>`) : ''}
       ${d.projectReachable ? '' : raw(html`<p class="note">The ${a.role === 'caregiver' ? 'Job Seeker' : 'Employer'} project could not be reached, so only registry data is shown.</p>`)}
       <dl class="facts-list"><div><dt>Status</dt><dd>${a.status}${a.status_reason ? ` (${a.status_reason})` : ''}${a.verification_required ? ' · re-verification required' : ''}</dd></div>
       <div><dt>Risk score</dt><dd>${raw(riskBadge(a.risk_score))} ${a.risk_updated_at ? raw(html`<small class="muted">updated ${dateTime(a.risk_updated_at)}</small>`) : ''}</dd></div>
