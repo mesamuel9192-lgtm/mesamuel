@@ -676,6 +676,29 @@ r.get('/reports', requirePermission('reports.review'), async (req, res) => {
   });
 });
 
+// ---------- Feedback and "Contact us" messages (Website project) ----------
+r.get('/feedback', requirePermission('reports.review'), async (req, res) => {
+  const status = ['new', 'read', 'done', 'all'].includes(req.query.status) ? req.query.status : 'new';
+  const rows = await web.many(
+    `SELECT id, created_at, kind, rating, name, email, message, page, user_id, role, status, handled_at
+       FROM feedback WHERE ($1='all' OR status=$1) ORDER BY created_at DESC LIMIT 200`, [status]);
+  const counts = await web.many('SELECT status, count(*)::int AS n FROM feedback GROUP BY status');
+  const names = await memberNames(rows.map(x => x.user_id));
+  res.json({
+    counts: Object.fromEntries(counts.map(c => [c.status, c.n])),
+    results: rows.map(x => ({ id: x.id, createdAt: x.created_at, kind: x.kind, rating: x.rating, name: x.name, email: x.email, message: x.message,
+      page: x.page, member: x.user_id ? { id: x.user_id, role: x.role, name: nameOf(names.get(x.user_id)) } : null, status: x.status, handledAt: x.handled_at })),
+  });
+});
+
+r.post('/feedback/:id', requirePermission('reports.review'), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['new', 'read', 'done']) }), req.body);
+  const row = await web.one('UPDATE feedback SET status=$2, handled_by=$3, handled_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, req.admin.id]);
+  if (!row) throw notFound('Message not found.');
+  await audit(req, 'admin.feedback_update', 'feedback', String(row.id), b);
+  res.json({ ok: true });
+});
+
 r.post('/reports/:id', requirePermission('reports.review'), async (req, res) => {
   const b = parse(z.object({ status: z.enum(['reviewing', 'resolved', 'dismissed']), resolutionNote: zText(1000).optional() }), req.body);
   const rep = await A.one('UPDATE reports SET status=$2, resolution_note=coalesce($3, resolution_note), reviewed_by=$4, updated_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, b.resolutionNote || null, req.admin.id]);

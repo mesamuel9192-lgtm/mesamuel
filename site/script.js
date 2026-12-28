@@ -62,8 +62,58 @@ $$('form[data-check]').forEach(f=>f.addEventListener('submit',e=>{
   });
   note.textContent='';
   if(first){first.focus();return}
+  // Help page "Contact us": saved for the team (Admin → Feedback).
+  if(f.dataset.send==='contact'){
+    const KIND={'A question about finding care':'question','A question about finding jobs':'question','Safety concern':'safety','Listing a business':'business','Press':'press','Feedback about SkiledJob':'feedback'};
+    const btn=$('button',f);btn.disabled=true;
+    sendFeedback({kind:KIND[$('#h-topic').value]||'other',name:$('#h-name').value.trim(),email:$('#h-email').value.trim(),message:$('#h-msg').value.trim(),page:location.pathname})
+      .then(()=>{note.textContent="Thanks! Your message was sent. We'll reply to the email address you gave.";f.reset()})
+      .catch(err=>{note.textContent=err.message||"Your message couldn't be sent. Please try again."})
+      .finally(()=>{btn.disabled=false});
+    return;
+  }
   requestAnimationFrame(()=>note.textContent="Thanks! Sending isn't connected yet, so nothing was sent.");
 }));
+
+// Send feedback: one small form on every page, opened by the footer link "Send feedback", any [data-feedback] button
+// or the #feedback address. Messages go to Admin → Feedback.
+function sendFeedback(body){
+  if(window.CJB?.api)return CJB.api.post('/api/feedback',body);
+  return fetch('/api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+    .then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Your feedback couldn't be sent. Please try again.");return r.json()});
+}
+function openFeedback(){
+  let d=$('#fb-dlg');
+  if(!d){
+    const stars=[1,2,3,4,5].map(n=>`<label class="fb-star"><input type="radio" name="rating" value="${n}"><span aria-hidden="true">★</span><span class="sr-only">${n} out of 5</span></label>`).join('');
+    document.body.insertAdjacentHTML('beforeend',`<dialog id="fb-dlg" class="fb-dlg" aria-labelledby="fb-h"><form class="fb-form" novalidate>
+<h2 id="fb-h">Send us feedback</h2><p class="fb-sub">Tell us what works, what doesn't, or what you'd like to see. We read every message.</p>
+<fieldset class="fb-rate"><legend>How is SkiledJob so far? <span class="fb-opt">(optional)</span></legend><div class="fb-stars">${stars}</div></fieldset>
+<label for="fb-msg">Your feedback</label><textarea id="fb-msg" name="message" rows="5" maxlength="4000"></textarea>
+<label for="fb-email">Email <span class="fb-opt">(optional, if you'd like an answer)</span></label><input id="fb-email" name="email" type="email" autocomplete="email" maxlength="254">
+<input class="fb-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<p class="fb-err" role="alert" hidden></p>
+<div class="fb-actions"><button type="button" class="btn line" data-fb-close>Cancel</button><button type="submit" class="btn main">Send feedback</button></div></form>
+<div class="fb-done" hidden><h2>Thank you!</h2><p>Your feedback was sent to the SkiledJob team.</p><button type="button" class="btn main" data-fb-close>Close</button></div></dialog>`);
+    d=$('#fb-dlg');const form=$('.fb-form',d),err=$('.fb-err',d),done=$('.fb-done',d);
+    d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-fb-close]'))d.close()});
+    form.addEventListener('submit',e=>{
+      e.preventDefault();err.hidden=true;
+      const msg=form.elements.message.value.trim();
+      if(msg.length<3){err.textContent='Write a few words first.';err.hidden=false;form.elements.message.focus();return}
+      const btn=$('button[type=submit]',form);btn.disabled=true;
+      sendFeedback({kind:'feedback',rating:Number(form.elements.rating.value)||null,message:msg,email:form.elements.email.value.trim()||null,website:form.elements.website.value,page:location.pathname})
+        .then(()=>{form.hidden=true;done.hidden=false;form.reset();$('button',done).focus()})
+        .catch(x=>{err.textContent=x.message||"Your feedback couldn't be sent. Please try again.";err.hidden=false})
+        .finally(()=>{btn.disabled=false});
+    });
+    d.addEventListener('close',()=>{form.hidden=false;done.hidden=true;err.hidden=true});
+  }
+  d.showModal();$('#fb-msg').focus();
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-feedback]');if(t){e.preventDefault();openFeedback()}});
+{const help=$('.site-foot a[href="/help"]');if(help&&!$('.site-foot [data-feedback]'))help.insertAdjacentHTML('afterend','<a href="#feedback" data-feedback>Send feedback</a>')}
+if(location.hash==='#feedback')openFeedback();
 
 // Cost of care calculator.
 const calc=$('#calc');

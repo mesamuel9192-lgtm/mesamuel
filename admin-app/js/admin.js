@@ -36,7 +36,7 @@
 
   const SECTIONS = [
     ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', ['analytics.view', 'fraud.review', 'users.manage']],
-    ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'], ['referrals', 'Referrals', 'referrals.manage'],
+    ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'], ['feedback', 'Feedback', 'reports.review'], ['referrals', 'Referrals', 'referrals.manage'],
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
@@ -308,6 +308,7 @@
     fraud: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="M12 8v4M12 15.5v.5"/>',
     verifications: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+    feedback: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
     referrals: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
     collector: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
@@ -1271,6 +1272,25 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); refreshTasks(); });
           reasonDlg(s === 'resolved' ? 'Resolve report' : 'Dismiss report', 'What was done (optional)', async note => { await api.post(`/api/admin/reports/${id}`, { status: s, resolutionNote: note || undefined }); route(); refreshTasks(); }, false);
         },
+      });
+    },
+
+    // ---------- Feedback and "Contact us" messages from the site: permission reports.review ----------
+    async feedback(q) {
+      const status = ['new', 'read', 'done', 'all'].includes(q.get('status')) ? q.get('status') : 'new';
+      const { results, counts } = await api.get(`/api/admin/feedback?status=${status}`);
+      const KIND = { feedback: 'Feedback', question: 'Question', safety: 'Safety concern', business: 'Listing a business', press: 'Press', other: 'Other' };
+      const seg = [['new', 'New'], ['read', 'Read'], ['done', 'Done'], ['all', 'All']];
+      main.innerHTML = h2('Feedback') + html`<p class="muted">Messages people send with "Send feedback" (on every page) and the Help page's "Contact us" form. Reply from your own email when they leave an address.</p>
+        <div class="seg" role="group" aria-label="Status">${seg.map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="#feedback?status=${v}">${l}${v !== 'all' && counts[v] ? ` (${counts[v]})` : ''}</a>`))}</div>` +
+        (results.length ? html`<div class="cards-list">${results.map(f => raw(html`<article class="item"><div class="rhead"><h3>${KIND[f.kind] || f.kind}${f.rating ? ` · ${'★'.repeat(f.rating)}${'☆'.repeat(5 - f.rating)}` : ''}</h3>${raw(badge(f.status === 'new' ? 'submitted' : f.status === 'read' ? 'under_review' : 'accepted', f.status))}</div>
+          <p class="meta">${dateTime(f.createdAt)} · ${f.member ? `${f.member.name} (${f.member.role === 'employer' ? 'employer' : 'job seeker'})` : (f.name || 'Visitor')}${f.email ? raw(html` · <a href="mailto:${f.email}">${f.email}</a>`) : ''}${f.page ? ` · from ${f.page}` : ''}</p>
+          <blockquote>${f.message}</blockquote>
+          <div class="ractions">${f.member && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${f.member.id}">Open account</button>`) : ''}
+          ${f.status !== 'read' ? raw(html`<button type="button" class="btn line sm" data-fb="${f.id}:read">Mark read</button>`) : ''}${f.status !== 'done' ? raw(html`<button type="button" class="btn main sm" data-fb="${f.id}:done">Done</button>`) : raw(html`<button type="button" class="btn line sm" data-fb="${f.id}:new">Mark new</button>`)}</div></article>`))}</div>` : empty('No messages here.'));
+      wire({
+        ...openAccount,
+        '[data-fb]': b => { const [id, s] = b.dataset.fb.split(':'); return act(b, async () => { await api.post(`/api/admin/feedback/${id}`, { status: s }); route(); }); },
       });
     },
 

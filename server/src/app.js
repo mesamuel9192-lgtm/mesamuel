@@ -25,6 +25,7 @@ import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
 import analyticsRoutes from './routes/analytics.js';
 import homeRoutes from './routes/home.js';
+import feedbackRoutes from './routes/feedback.js';
 import { robots, sitemap } from './routes/seo.js';
 import ingestRoutes from './routes/ingest.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
@@ -66,6 +67,7 @@ export function createApp() {
   api.use(alertRoutes);
   api.use(analyticsRoutes);
   api.use(homeRoutes);
+  api.use(feedbackRoutes);
   api.get('/job-ad-templates', jobAdTemplatesForEmployers);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
   api.use(errorHandler);

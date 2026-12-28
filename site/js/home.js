@@ -21,7 +21,7 @@
     };
     const start = () => {
       const w = matchMedia('(max-width: 767px)').matches ? 720 : 1280;
-      v.innerHTML = `<source src="media/hero-${w}.webm?v=5" type="video/webm"><source src="media/hero-${w}.mp4?v=5" type="video/mp4">`;
+      v.innerHTML = `<source src="media/hero-${w}.webm?v=6" type="video/webm"><source src="media/hero-${w}.mp4?v=6" type="video/mp4">`;
       v.addEventListener('playing', () => { v.classList.add('on'); btn.hidden = false; }, { once: true });
       v.load();
       v.play().catch(() => {});   // the poster stays if the browser refuses to play
@@ -203,4 +203,35 @@
     }
     showNational();
   })();
+})();
+
+// SkiledJob ads slideshow: one card at a time; arrows, dots and a pause button. It moves by itself every 7 s, but waits
+// while the pointer or keyboard focus is on it, while it is off screen or the tab is hidden, and never moves by itself
+// for visitors who ask for less motion (they still have the arrows and dots).
+(() => {
+  const stage = document.getElementById('promo-stage'); if (!stage) return;
+  const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
+  const pauseBtn = document.getElementById('promo-pause'), box = stage.closest('.promo');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let at = 0, stopped = reduce.matches, over = false, seen = false;
+  const show = n => {
+    at = (n + slides.length) % slides.length;
+    slides.forEach((s, i) => { const off = i !== at; s.classList.toggle('off', off); s.inert = off; if (off) s.setAttribute('aria-hidden', 'true'); else s.removeAttribute('aria-hidden'); s.classList.toggle('in', !off); });
+    dots.forEach((d, i) => (i === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+  };
+  const setPaused = p => {
+    stopped = p; pauseBtn.classList.toggle('paused', p);
+    pauseBtn.setAttribute('aria-label', p ? 'Play the ads' : 'Pause the ads');
+  };
+  document.getElementById('promo-prev').addEventListener('click', () => show(at - 1));
+  document.getElementById('promo-next').addEventListener('click', () => show(at + 1));
+  dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
+  pauseBtn.addEventListener('click', () => setPaused(!stopped));
+  setPaused(stopped);
+  box.addEventListener('pointerenter', () => { over = true; });
+  box.addEventListener('pointerleave', () => { over = false; });
+  box.addEventListener('focusin', () => { over = true; });
+  box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) over = false; });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
+  setInterval(() => { if (!stopped && !over && seen && !document.hidden) show(at + 1); }, 7000);
 })();
