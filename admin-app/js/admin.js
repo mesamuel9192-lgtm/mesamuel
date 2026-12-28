@@ -46,6 +46,25 @@
   ];
   const allowed = ([, , p]) => !p || admin.role === 'super_admin' || (p !== 'super' && [].concat(p).some(x => admin.permissions.includes(x)));
   const can = p => admin.role === 'super_admin' || admin.permissions.includes(p);
+  // "View and change" for a permission (the server checks it again on every change). Older sessions without levels: change.
+  const canEdit = p => admin.role === 'super_admin' || (admin.permissions.includes(p) && (admin.access?.[p] ?? 'edit') === 'edit');
+  // Permissions that have something to change. audit.view and analytics.view are only ever looked at.
+  const CHANGEABLE = new Set(['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'employers.verify', 'collector.manage', 'templates.manage', 'referrals.manage']);
+  /** A page this admin may only look at: action buttons are hidden and forms locked, with a note saying why. */
+  function markViewOnly(entry) {
+    const p = entry[2];
+    const ro = typeof p === 'string' && CHANGEABLE.has(p) && !canEdit(p);
+    main.classList.toggle('ro', ro);
+    if (!ro) return;
+    $$('form:not(.filters-row)', main).forEach(f => { for (const el of f.elements) el.disabled = true; });
+    if (!$('.ro-note', main)) {
+      const note = document.createElement('p');
+      note.className = 'ro-note';
+      note.textContent = 'View only: you can look at this page but not change anything. A Super Admin can give you change access.';
+      const head = $('h1, h2, .page-head', main);
+      if (head) head.after(note); else main.prepend(note);
+    }
+  }
 
   const h2 = (t, extra = '') => html`<div class="sec-head"><h2>${t}</h2>${raw(extra)}</div>`;
   const empty = t => html`<div class="empty"><p>${t}</p></div>`;
@@ -216,7 +235,8 @@
   let afterRender = null;
   const POPS = [['#a-bell', '#a-tasks'], ['#a-add', '#a-addmenu'], ['#a-user', '#a-usermenu']];
   function closePops(except) {
-    for (const [b, p] of POPS) if (p !== except) { $(p).hidden = true; $(b).setAttribute('aria-expanded', 'false'); }
+    // A menu can be missing: "Add new" is removed for an admin who may not add anything.
+    for (const [b, p] of POPS) if (p !== except && $(p)) { $(p).hidden = true; $(b)?.setAttribute('aria-expanded', 'false'); }
   }
   /** Go to a section, then run fn once it has rendered (e.g. open its "add" dialog). */
   function openThen(hash, fn) {
@@ -252,8 +272,8 @@
     if (!can('reports.review')) $('#a-reports').remove();
     // Add New: only what this admin can create.
     const adds = [
-      can('collector.manage') && ['Job source', () => openThen('#collector?tab=sources', () => $('#c-add')?.click())],
-      can('collector.manage') && ['Job category', () => openThen('#collector?tab=categories', () => $('#cat-add')?.click())],
+      canEdit('collector.manage') && ['Job source', () => openThen('#collector?tab=sources', () => $('#c-add')?.click())],
+      canEdit('collector.manage') && ['Job category', () => openThen('#collector?tab=categories', () => $('#cat-add')?.click())],
       admin.role === 'super_admin' && ['Announcement', () => openThen('#announcements', () => $('#new-ann')?.click())],
       admin.role === 'super_admin' && ['Administrator', () => openThen('#admins', () => $('#new-admin')?.click())],
       admin.role === 'super_admin' && ['Approved network', () => openThen('#vpn', () => $('#v-cidr')?.focus())],
@@ -289,12 +309,22 @@
     closePops();
     document.title = `${entry[1]} | Admin | SkiledJob`;
     if (!same) main.innerHTML = '<p class="loading">Loading...</p>';
-    Promise.resolve(VIEWS[entry[0]](qs())).then(() => { const f = afterRender; afterRender = null; f?.(); if (same) scrollTo(0, y); }).catch(err => {
+    Promise.resolve(VIEWS[entry[0]](qs())).then(() => { markViewOnly(entry); const f = afterRender; afterRender = null; f?.(); if (same) scrollTo(0, y); }).catch(err => {
       if (err.status === 401) { location.href = '/login.html'; return; }
       main.innerHTML = empty(err.message);
     });
   }
 
+  /** A column heading that sorts the Accounts list; pressing it again turns the order around. */
+  const SORT_FIRST = { type: 'asc', status: 'asc', lastip: 'asc' };
+  function sortHead(q, label, key) {
+    const curKey = q.get('sort') || 'joined', on = curKey === key;
+    const curDir = q.get('dir') || SORT_FIRST[curKey] || 'desc';
+    const next = new URLSearchParams(q); next.delete('page'); next.set('sort', key);
+    next.set('dir', on ? (curDir === 'asc' ? 'desc' : 'asc') : (SORT_FIRST[key] || 'desc'));
+    const arrow = on ? (curDir === 'asc' ? ' ▲' : ' ▼') : '';
+    return raw(html`<a class="th-sort${on ? ' on' : ''}" href="#accounts?${next}" aria-sort="${on ? (curDir === 'asc' ? 'ascending' : 'descending') : 'none'}" title="Sort by ${label}">${label}${arrow}</a>`);
+  }
   const table = (heads, rows) => (rows.length ? html`<div class="table-wrap"><table class="table"><thead><tr>${heads.map(h => raw(html`<th scope="col">${h}</th>`))}</tr></thead><tbody>${raw(rows.join(''))}</tbody></table></div>` : empty('Nothing here.'));
   const badge = (s, label) => html`<span class="badge s-${s}">${label || STATUS[s] || s}</span>`;
   const statusBadge = s => badge(s === 'active' ? 'accepted' : 'rejected', s);
@@ -700,12 +730,12 @@
         `<section class="panel">${panelHead('locations', 'Map', `${num(pts.filter(p => p.lat != null && inUsEurope(p)).length)} of ${num(pts.length)} shown on the map (United States and Europe)${pts.some(p => p.lat != null && !inUsEurope(p)) ? `; ${num(pts.filter(p => p.lat != null && !inUsEurope(p)).length)} elsewhere are listed in the table below` : ''}${d.unmapped ? '; some have no location yet' : ''}`, filters)}
           <div class="loc-legend" aria-label="Legend">${Object.values(KIND).map(k => `<span><i style="background:${k.color}"></i>${k.label}</span>`).join('')}<span><i class="ring"></i>VPN / proxy flagged</span></div>
           <div id="loc-map" class="loc-map" role="region" aria-label="Map of latest locations. The table below lists the same people."></div></section>` +
-        `<section class="panel">${panelHead('globe', 'Latest location per person', 'Newest first', can('fraud.review') && unchecked.length && !providerOff ? `<button type="button" class="btn main sm" id="loc-check">Check ${Math.min(25, unchecked.length)} addresses for VPN / proxy</button>` : '')}` +
+        `<section class="panel">${panelHead('globe', 'Latest location per person', 'Newest first', canEdit('fraud.review') && unchecked.length && !providerOff ? `<button type="button" class="btn main sm" id="loc-check">Check ${Math.min(25, unchecked.length)} addresses for VPN / proxy</button>` : '')}` +
         table(['Who', 'Approx. location', 'IP address', 'VPN / proxy', 'Last activity', 'When', ''], pts.map(p => html`<tr>
           <td>${raw(who(p))} ${raw(typeChip(p))}<br><span class="muted small">${KIND[p.kind].label}</span></td>
           <td>${p.place || 'Unknown'}${p.precision === 'city centre' ? raw(' <span class="muted small">(city centre)</span>') : ''}</td>
           <td><span class="code-ip">${p.ip || ''}</span></td><td>${raw(flagCell(p))}</td><td>${activity(p)}</td><td>${dateTime(p.at)}</td>
-          <td>${p.ip && can('fraud.review') && !providerOff ? raw(html`<button type="button" class="btn line sm" data-check="${p.ip}">${p.checked ? 'Check again' : 'Check'}</button>`) : ''}</td></tr>`)) + '</section>';
+          <td>${p.ip && canEdit('fraud.review') && !providerOff ? raw(html`<button type="button" class="btn line sm" data-check="${p.ip}">${p.checked ? 'Check again' : 'Check'}</button>`) : ''}</td></tr>`)) + '</section>';
 
       // Map: one marker per person; flagged addresses get a dark ring. Popups repeat the table row.
       const map = L.map('loc-map', { scrollWheelZoom: false, zoomSnap: 0.1 }).setView([42, -45], 3);
@@ -730,7 +760,7 @@
 
       // Unchecked addresses are checked as the map opens (25 at a time, each address once per session), so the
       // VPN / proxy column fills in without a button. A provider error leaves them unchecked, not flagged.
-      const autoIps = providerOff || !can('fraud.review') ? [] : unchecked.filter(ip => !AUTO_CHECKED.has(ip)).slice(0, 25);
+      const autoIps = providerOff || !canEdit('fraud.review') ? [] : unchecked.filter(ip => !AUTO_CHECKED.has(ip)).slice(0, 25);
       if (autoIps.length) {
         autoIps.forEach(ip => AUTO_CHECKED.add(ip));
         api.post('/api/admin/locations/check', { ips: autoIps }).then(r => { if (Object.values(r.results).some(x => x.checked) && location.hash.startsWith('#locations')) route(); }).catch(() => {});
@@ -1122,7 +1152,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
   const VIEWS = {
     async accounts(q) {
       const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
-      for (const k of ['q', 'role', 'status', 'minRisk', 'sort']) if (q.get(k)) p.set(k, q.get(k));
+      for (const k of ['q', 'role', 'status', 'minRisk', 'sort', 'dir']) if (q.get(k)) p.set(k, q.get(k));
       const r = await api.get(`/api/admin/accounts?${p}`);
       const opt = (k, v, l) => raw(html`<option value="${v}" ${q.get(k) === v ? raw('selected') : ''}>${l}</option>`);
       main.innerHTML = h2('Accounts') + html`<p class="muted">Caregivers (Job Seeker project) and employers (Employer project), through the shared account registry.</p>
@@ -1130,14 +1160,15 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <label>Type <select class="field" name="role"><option value="">All</option>${opt('role', 'caregiver', 'Caregivers')}${opt('role', 'employer', 'Employers')}</select></label>
         <label>Status <select class="field" name="status"><option value="">All</option>${['active', 'suspended', 'banned'].map(v => opt('status', v, v))}</select></label>
         <label>Risk <select class="field" name="minRisk"><option value="">Any</option>${opt('minRisk', '40', '40 or more')}${opt('minRisk', '70', '70 or more')}</select></label>
-        <label>Sort <select class="field" name="sort"><option value="">Newest</option>${opt('sort', 'risk', 'Highest risk')}</select></label><button class="btn main sm">Search</button></form>
+        <label>Sort by <select class="field" name="sort"><option value="">Joined</option>${opt('sort', 'risk', 'Risk')}${opt('sort', 'alerts', 'Alerts')}${opt('sort', 'reports', 'Reports')}${opt('sort', 'lastlogin', 'Last sign-in')}${opt('sort', 'lastip', 'Last IP')}${opt('sort', 'status', 'Status')}${opt('sort', 'type', 'Type')}</select></label>
+        <label>Order <select class="field" name="dir"><option value="">Default</option>${opt('dir', 'desc', 'High to low / newest first')}${opt('dir', 'asc', 'Low to high / oldest first')}</select></label><button class="btn main sm">Search</button></form>
         <p class="count">${r.total} accounts</p>` +
         html`<p class="hint">Last IP: the last sign-in, or the sign-up address if they never signed in again. VPN and proxy are signals to weigh, not proof of fraud.</p>` +
-        table(['Name', 'Type', 'Email', 'Verified', 'Status', 'Risk', 'Alerts', 'Reports', 'Last IP', 'Joined', ''], r.results.map(u => html`<tr>
+        table(['Name', sortHead(q, 'Type', 'type'), 'Email', 'Verified', sortHead(q, 'Status', 'status'), sortHead(q, 'Risk', 'risk'), sortHead(q, 'Alerts', 'alerts'), sortHead(q, 'Reports', 'reports'), sortHead(q, 'Last IP', 'lastip'), sortHead(q, 'Joined', 'joined'), ''], r.results.map(u => html`<tr>
           <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td>${u.email || ''}</td>
           <td>${[u.emailVerified && 'Email', u.phoneVerified && 'Phone'].filter(Boolean).join(', ') || 'No'}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
           <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td class="lastip">${u.lastIp ? raw(html`<code>${u.lastIp}</code><div class="ipchks">${ipCheckChips(u.lastIpCheck)}</div>`) : raw('<span class="muted">None</span>')}</td><td>${date(u.created_at)}</td>
-          <td class="nowrap"><button type="button" class="btn line sm" data-acct="${u.id}">Open</button>${can('users.manage') && u.state !== 'deleting' ? raw(u.status === 'banned'
+          <td class="nowrap"><button type="button" class="btn line sm" data-acct="${u.id}">Open</button>${canEdit('users.manage') && u.state !== 'deleting' ? raw(u.status === 'banned'
             ? html` <button type="button" class="btn line sm" data-quick="restore" data-id="${u.id}" data-name="${u.name || 'this account'}">Unblock</button>`
             : html` <button type="button" class="btn line sm danger-line" data-quick="ban" data-id="${u.id}" data-name="${u.name || 'this account'}">Block</button>`) : ''}</td></tr>`)) +
         pager(r.total, r.page, r.pageSize, 'accounts', q);
@@ -1212,7 +1243,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const sourceText = j => (j.source_type === 'employer' ? 'Posted here' : `Web · ${j.source_name || 'job site'}`);
       const pages = Math.max(1, Math.ceil(r.total / r.pageSize));
       const views = `<div class="seg-ctl" role="group" aria-label="View"><a href="${link('view', '')}" aria-current="${asMap}">Map and table</a><a href="${link('view', 'table')}" aria-current="${!asMap}">Table only</a></div>`;
-      main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.', views + (can('jobs.moderate') ? ' <button type="button" class="btn main sm" id="aj-post">Post a job</button>' : '')) +
+      main.innerHTML = pageHead('All jobs', 'Every job on SkiledJob: jobs employers posted here and jobs collected from job sites. Use Job moderation or Job collection to approve, reject or take jobs down.', views + (canEdit('jobs.moderate') ? ' <button type="button" class="btn main sm" id="aj-post">Post a job</button>' : '')) +
         `<div class="kpis">${kpi('Open jobs', num(r.counts.published), 'Published now', 'jobs', link('status', ''))}${kpi('Posted here', num(r.counts.employer), 'Open jobs from employers on SkiledJob', 'admins', '#alljobs?source=employer')}${kpi('From job sites', num(r.counts.aggregated), 'Open jobs collected from the web', 'globe', '#alljobs?source=aggregated')}${kpi('Waiting for approval', num(r.counts.waiting), `${num(r.counts.all)} jobs in total, any status`, 'shield', '#alljobs?status=pending_approval')}</div>` +
         html`<section class="panel"><form class="filters-row" id="aj-f">
           <label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Title, company, city or ZIP"></label>
@@ -1475,26 +1506,36 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
 
     // ---------------- Super Admin ----------------
     async admins() {
-      const { results, availablePermissions: perms } = await api.get('/api/admin/admins');
+      const { results, permissionInfo: info } = await api.get('/api/admin/admins');
+      const LEVEL = { view: 'view only', edit: 'view and change' };
+      const permText = a => info.filter(p => a.permissions.includes(p.key)).map(p => `${p.label} (${p.edit ? LEVEL[a.access?.[p.key] || 'edit'] : 'view'})`).join(', ');
       main.innerHTML = h2('Administrators', '<button type="button" class="btn main sm" id="new-admin">Add administrator</button>') +
         table(['Name', 'Email', 'Role', 'Permissions', 'Two-step', 'Last sign-in', 'Status', ''], results.map(a => html`<tr><td>${name(a)}</td><td>${a.email}</td><td>${a.role === 'super_admin' ? 'Super Admin' : 'Admin'}</td>
-          <td>${a.role === 'super_admin' ? 'All' : a.permissions.join(', ') || 'None'}</td><td>${a.mfa_enabled_at ? 'On' : 'Off'}</td><td>${a.last_login_at ? dateTime(a.last_login_at) : 'Never'}</td><td>${a.status}</td>
-          <td class="ractions">${a.id === admin.id ? raw('<span class="muted">You</span>') : raw(html`${a.role === 'admin' ? raw(html`<button type="button" class="btn line sm" data-perm="${a.id}" data-has="${a.permissions.join(',')}">Permissions</button>`) : ''}
+          <td class="small">${a.role === 'super_admin' ? 'All' : permText(a) || 'None'}</td><td>${a.mfa_enabled_at ? 'On' : 'Off'}</td><td>${a.last_login_at ? dateTime(a.last_login_at) : 'Never'}</td><td>${a.status}</td>
+          <td class="ractions">${a.id === admin.id ? raw('<span class="muted">You</span>') : raw(html`${a.role === 'admin' ? raw(html`<button type="button" class="btn line sm" data-perm="${a.id}">Permissions</button>`) : ''}
             <button type="button" class="btn line sm" data-astatus="${a.id}:${a.status === 'active' ? 'suspended' : 'active'}">${a.status === 'active' ? 'Suspend' : 'Reactivate'}</button>
             <button type="button" class="btn line sm" data-mfa="${a.id}">Reset two-step</button>
             <button type="button" class="btn line sm danger-line" data-adel="${a.id}" data-name="${name(a)}">Delete</button>`)}</td></tr>`));
-      const permChecks = has => perms.map(p => html`<label class="check"><input type="checkbox" name="perm" value="${p}" ${has.includes(p) ? raw('checked') : ''}> ${p}</label>`).join('');
+      // Each permission: No access, View only, or View and change (only "View" where there is nothing to change).
+      const permChecks = (a = { permissions: [], access: {} }) => html`<div class="perm-list">${info.map(p => {
+        const cur = !a.permissions.includes(p.key) ? '' : p.edit ? (a.access?.[p.key] || 'edit') : 'view';
+        const opts = [['', 'No access'], ['view', p.edit ? 'View only' : 'View'], ...(p.edit ? [['edit', 'View and change']] : [])];
+        return raw(html`<div class="perm-row"><div class="perm-txt"><b>${p.label}</b> <code>${p.key}</code>
+          <small>View: ${p.view}.${p.edit ? ` Change: ${p.edit}.` : ' There is nothing to change here.'}</small></div>
+          <select class="field" name="perm" data-key="${p.key}" aria-label="${p.label}">${opts.map(([v, l]) => raw(html`<option value="${v}" ${v === cur ? raw('selected') : ''}>${l}</option>`))}</select></div>`);
+      })}</div>`;
+      const permValues = f => $$('select[name=perm]', f).filter(s => s.value).map(s => ({ permission: s.dataset.key, access: s.value }));
       $('#new-admin').addEventListener('click', () => openDlg(html`<form novalidate><h2>Add administrator</h2><p class="sub">There is no public admin sign-up. They will set up two-step verification the first time they sign in, from an approved network.</p>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="n-first">First name</label><input class="field" id="n-first" name="firstName"></div><div class="fieldwrap"><label class="lab" for="n-last">Last name</label><input class="field" id="n-last" name="lastName"></div></div>
         <div class="fieldwrap"><label class="lab" for="n-email">Email</label><input class="field" id="n-email" name="email" type="email"></div>
         <div class="fieldwrap"><label class="lab" for="n-pw">Temporary password</label><input class="field" id="n-pw" name="password" type="password" autocomplete="new-password"><p class="hint">At least 10 characters with letters and a number. Share it securely.</p></div>
         <div class="fieldwrap"><label class="lab" for="n-role">Role</label><select class="field" id="n-role" name="role"><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select></div>
-        <fieldset class="group" data-field="permissions"><legend>Permissions (Admins only)</legend>${raw(permChecks([]))}</fieldset>
+        <fieldset class="group" data-field="permissions"><legend>Permissions (Admins only)</legend>${raw(permChecks())}</fieldset>
         <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Create</button></div></form>`,
-        async f => { await api.post('/api/admin/admins', { firstName: f.elements.firstName.value.trim(), lastName: f.elements.lastName.value.trim(), email: f.elements.email.value.trim(), password: f.elements.password.value, role: f.elements.role.value, permissions: $$('input[name=perm]:checked', f).map(i => i.value) }); toast('Administrator added.'); route(); }));
+        async f => { await api.post('/api/admin/admins', { firstName: f.elements.firstName.value.trim(), lastName: f.elements.lastName.value.trim(), email: f.elements.email.value.trim(), password: f.elements.password.value, role: f.elements.role.value, permissions: permValues(f) }); toast('Administrator added.'); route(); }));
       wire({
-        '[data-perm]': b => openDlg(html`<form novalidate><h2>Permissions</h2>${raw(permChecks(b.dataset.has.split(',')))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`,
-          async f => { await api.put(`/api/admin/admins/${b.dataset.perm}/permissions`, { permissions: $$('input[name=perm]:checked', f).map(i => i.value) }); toast('Permissions saved.'); route(); }),
+        '[data-perm]': b => openDlg(html`<form novalidate><h2>Permissions: ${name(results.find(x => x.id === b.dataset.perm))}</h2>${raw(permChecks(results.find(x => x.id === b.dataset.perm)))}<div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`,
+          async f => { await api.put(`/api/admin/admins/${b.dataset.perm}/permissions`, { permissions: permValues(f) }); toast('Permissions saved.'); route(); }),
         '[data-astatus]': b => { const [id, status] = b.dataset.astatus.split(':'); reasonDlg(status === 'suspended' ? 'Suspend administrator' : 'Reactivate administrator', 'Reason', async reason => { await api.post(`/api/admin/admins/${id}/status`, { status, reason }); route(); }); },
         '[data-adel]': b => deleteDlg(`Delete administrator ${b.dataset.name}?`,
           'They are signed out at once and can never sign in again. Their permissions and email are removed. Their name stays in the audit log so it still shows who did what. You cannot delete yourself or the last Super Admin.',
@@ -1798,9 +1839,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div><dt>Heard about us</dt><dd>${HEARD_LABEL[m.heard_from] || 'Not asked'}${m.heard_from_other ? `: ${m.heard_from_other}` : ''}</dd></div>
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>
       <p>${a.role === 'caregiver' ? raw(html`<a href="${site(`/caregiver.html?id=${a.id}`)}" target="_blank" rel="noopener">Open public profile</a>`) : ''}</p>
-      <div class="ractions">${available.map(k => raw(html`<button type="button" class="btn ${k === 'restore' ? 'main' : 'line'} sm" data-action="${k}">${ACTIONS[k][0]}</button>`))}
-        ${can('fraud.review') ? raw('<button type="button" class="btn line sm" id="a-analyze">Recompute risk</button>') : ''}
-        <button type="button" class="btn line sm danger-line" id="a-delete">${a.state === 'deleting' ? 'Finish deleting' : 'Delete account'}</button></div>
+      ${canEdit('users.manage') || canEdit('fraud.review') ? raw(html`<div class="ractions">${canEdit('users.manage') ? available.map(k => raw(html`<button type="button" class="btn ${k === 'restore' ? 'main' : 'line'} sm" data-action="${k}">${ACTIONS[k][0]}</button>`)) : ''}
+        ${canEdit('fraud.review') ? raw('<button type="button" class="btn line sm" id="a-analyze">Recompute risk</button>') : ''}
+        ${canEdit('users.manage') ? raw(html`<button type="button" class="btn line sm danger-line" id="a-delete">${a.state === 'deleting' ? 'Finish deleting' : 'Delete account'}</button>`) : ''}</div>`) : raw('<p class="ro-note">View only: you can look at this account but not change it.</p>')}
       ${a.state === 'deleting' ? raw('<p class="note">A deletion of this account started but did not finish in every project. The account is blocked. Press Finish deleting to complete it.</p>') : ''}
 
       <h3>Fraud alerts</h3>${raw(table(['Raised', 'Type', 'Severity', 'Status', 'Signals'], d.alerts.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${alertKind(x.kind)}</td><td>${raw(sevBadge(x.severity))}</td><td>${x.status}</td><td class="small">${(x.details.fired || []).join(', ')}</td></tr>`)))}
@@ -1808,7 +1849,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       ${raw(table(['When', 'Event', 'IP', 'Flags', 'Approx. location', 'Accounts on this IP'], d.ipHistory.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.event}</td><td><code>${x.ip || ''}</code></td><td>${ipFlags(x)}</td><td>${place(x)}</td><td>${x.accounts_on_ip > 1 ? x.accounts_on_ip : ''}</td></tr>`)))}
       <h3>Risk score history</h3>${raw(table(['When', 'Score', 'Signals'], d.riskHistory.map(x => html`<tr><td>${dateTime(x.computed_at)}</td><td>${x.score}</td><td class="small">${(x.signals.fired || []).join(', ') || 'none'}</td></tr>`)))}
       <h3>Notes</h3>${raw(table(['When', 'By', 'Note'], d.notes.map(n => html`<tr><td>${dateTime(n.created_at)}</td><td>${n.by || ''}</td><td>${n.body}</td></tr>`)))}
-      <form id="a-note" novalidate><label class="lab" for="a-note-body">Add a note (staff only)</label><textarea class="field" id="a-note-body" name="body" rows="2" maxlength="4000"></textarea><button class="btn line sm">Add note</button></form>
+      ${canEdit('users.manage') ? raw('<form id="a-note" novalidate><label class="lab" for="a-note-body">Add a note (staff only)</label><textarea class="field" id="a-note-body" name="body" rows="2" maxlength="4000"></textarea><button class="btn line sm">Add note</button></form>') : ''}
       <h3>Admin actions</h3>${raw(table(['When', 'Action', 'By', 'Reason', 'Result'], d.actions.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td>${x.action.replaceAll('_', ' ')}</td><td>${x.by || ''}</td><td>${x.reason}</td><td>${x.result}${x.error ? ` (${x.error})` : ''}</td></tr>`)))}
       <h3>Reports against this account</h3>${raw(table(['When', 'Type', 'Reason', 'Status', 'Details'], d.reports.map(r => html`<tr><td>${date(r.created_at)}</td><td>${r.target_type}</td><td>${r.reason}</td><td>${r.status}</td><td>${r.details || r.message_excerpt || ''}</td></tr>`)))}
       ${d.jobs.length ? raw(html`<h3>Jobs</h3>${raw(table(['Title', 'Status', 'Created'], d.jobs.map(j => html`<tr><td>${j.title}</td><td>${STATUS[j.status]}</td><td>${date(j.created_at)}</td></tr>`)))}`) : ''}
@@ -1825,7 +1866,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         if (location.hash.startsWith('#accounts') || location.hash.startsWith('#fraud')) route();
       }));
     $('#a-analyze', dlg)?.addEventListener('click', e => act(e.currentTarget, async () => { const r = await api.post(`/api/admin/accounts/${a.id}/analyze`); toast(`Risk score: ${r.score}`); accountDlg(a.id); }));
-    CJB.onSubmit($('#a-note', dlg), async f => { await api.post(`/api/admin/accounts/${a.id}/notes`, { body: f.elements.body.value.trim() }); accountDlg(a.id); });
+    if ($('#a-note', dlg)) CJB.onSubmit($('#a-note', dlg), async f => { await api.post(`/api/admin/accounts/${a.id}/notes`, { body: f.elements.body.value.trim() }); accountDlg(a.id); });
     $$('[data-action]', dlg).forEach(b => (b.onclick = () => {
       const k = b.dataset.action;
       reasonDlg(`${ACTIONS[k][0]}: ${who}`, 'Reason (kept in the audit log)', async reason => {

@@ -13,7 +13,7 @@ import { clientIp } from '../lib/ip.js';
 import { requestGeo } from '../lib/geo.js';
 import { config } from '../config.js';
 import {
-  createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission,
+  createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission, PERMISSION_INFO,
   ipAllowed, ADMIN_PERMISSIONS, adminNetworkMode, forgetNetworkMode,
 } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/limits.js';
@@ -172,8 +172,12 @@ r.post('/auth/logout', async (req, res) => {
 r.use(requireAdmin);
 
 r.get('/auth/me', async (req, res) => {
-  const perms = req.admin.role === 'super_admin' ? ADMIN_PERMISSIONS : (await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission);
-  res.json({ user: { id: req.admin.id, role: req.admin.role, name: `${req.admin.first_name} ${req.admin.last_name}`, email: req.admin.email, permissions: perms }, siteUrl: config.appUrl, csrfToken: req.adminSession.csrf_token });
+  const rows = req.admin.role === 'super_admin' ? ADMIN_PERMISSIONS.map(permission => ({ permission, access: 'edit' }))
+    : await A.many('SELECT permission, access FROM admin_permissions WHERE admin_id=$1', [req.admin.id]);
+  const perms = rows.map(p => p.permission);
+  // access: "view" (look only) or "edit" (look and change) for each permission. The server checks it on every request.
+  const access = Object.fromEntries(rows.map(p => [p.permission, p.access]));
+  res.json({ user: { id: req.admin.id, role: req.admin.role, name: `${req.admin.first_name} ${req.admin.last_name}`, email: req.admin.email, permissions: perms, access }, siteUrl: config.appUrl, csrfToken: req.adminSession.csrf_token });
 });
 
 // ================= My account (the signed-in admin's own settings) =================
@@ -303,7 +307,17 @@ r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
   if (['active', 'suspended', 'banned'].includes(req.query.status)) add('a.status = ?', req.query.status);
   if (req.query.minRisk) add('a.risk_score >= ?', Math.max(0, Math.min(100, Number(req.query.minRisk) || 0)));
   if (req.query.q) add('a.id = ANY(?::uuid[])', await searchMemberIds(req.query.q));
-  const order = req.query.sort === 'risk' ? 'a.risk_score DESC, a.created_at DESC' : 'a.created_at DESC';
+  // Sort by a column the account registry (Admin project) holds. Name, email and verification live in the Job Seeker
+  // and Employer projects, so they cannot order the whole list across pages and are not offered.
+  const SORTS = {
+    joined: 'a.created_at', risk: 'a.risk_score', type: 'a.role', status: 'a.status', lastip: 'coalesce(a.last_login_ip, a.registration_ip)',
+    lastlogin: 'a.last_login_at',
+    alerts: "(SELECT count(*) FROM fraud_alerts f WHERE f.account_id=a.id AND f.status IN ('open','acknowledged'))",
+    reports: "(SELECT count(*) FROM reports rp WHERE rp.reported_account_id=a.id AND rp.status IN ('open','reviewing'))",
+  };
+  const sortKey = SORTS[req.query.sort] ? req.query.sort : 'joined';
+  const dir = req.query.dir === 'asc' ? 'ASC' : req.query.dir === 'desc' ? 'DESC' : (['type', 'status', 'lastip'].includes(sortKey) ? 'ASC' : 'DESC');
+  const order = `${SORTS[sortKey]} ${dir} NULLS LAST, a.created_at DESC, a.id`;
   const total = (await A.one(`SELECT count(*)::int AS n FROM accounts a WHERE ${where.join(' AND ')}`, params)).n;
   params.push(pageSize, offset);
   const rows = await A.many(
@@ -909,37 +923,55 @@ r.get('/security-events', async (req, res) => {
 r.get('/admins', async (_req, res) => {
   const rows = await A.many(
     `SELECT u.id, u.role, u.first_name, u.last_name, u.email, u.status, u.mfa_enabled_at, u.last_login_at, u.created_at,
-            coalesce(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions
+            coalesce(array_agg(p.permission) FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions,
+            coalesce(jsonb_object_agg(p.permission, p.access) FILTER (WHERE p.permission IS NOT NULL), '{}') AS access
        FROM admin_users u LEFT JOIN admin_permissions p ON p.admin_id=u.id WHERE u.status <> 'deleted' GROUP BY u.id ORDER BY u.created_at`);
-  res.json({ results: rows, availablePermissions: ADMIN_PERMISSIONS });
+  res.json({ results: rows, availablePermissions: ADMIN_PERMISSIONS, permissionInfo: PERMISSION_INFO });
 });
+
+// A permission is sent as its name (look and change, as before) or as { permission, access: 'view' | 'edit' }.
+// Permissions with nothing to change (audit.view, analytics.view) are always stored as "view".
+const zPermGrants = z.array(z.union([
+  z.enum(ADMIN_PERMISSIONS),
+  z.object({ permission: z.enum(ADMIN_PERMISSIONS), access: z.enum(['view', 'edit']) }),
+])).max(50);
+function grants(list) {
+  const viewOnly = new Set(PERMISSION_INFO.filter(p => !p.edit).map(p => p.key));
+  const out = new Map();
+  for (const g of list) {
+    const permission = typeof g === 'string' ? g : g.permission;
+    out.set(permission, viewOnly.has(permission) ? 'view' : (typeof g === 'string' ? 'edit' : g.access));
+  }
+  return [...out].map(([permission, access]) => ({ permission, access }));
+}
 
 r.post('/admins', async (req, res) => {
   const b = parse(z.object({
     firstName: zReqText(60), lastName: zReqText(60), email: zEmail, password: zPassword,
     role: z.enum(['admin', 'super_admin']).default('admin'),
-    permissions: z.array(z.enum(ADMIN_PERMISSIONS)).default([]),
+    permissions: zPermGrants.default([]),
   }), req.body);
+  const given = grants(b.permissions);
   if (await A.one('SELECT 1 FROM admin_users WHERE email=$1', [b.email])) throw conflict('That email is already used.', { email: 'That email is already used by another administrator.' });
   const id = await A.tx(async c => {
     const u = (await c.query(
       'INSERT INTO admin_users (role, first_name, last_name, email, password_hash, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
       [b.role, b.firstName, b.lastName, b.email, await hashPassword(b.password), req.admin.id])).rows[0];
-    for (const p of b.permissions) await c.query('INSERT INTO admin_permissions (admin_id, permission, granted_by) VALUES ($1,$2,$3)', [u.id, p, req.admin.id]);
+    for (const g of given) await c.query('INSERT INTO admin_permissions (admin_id, permission, access, granted_by) VALUES ($1,$2,$3,$4)', [u.id, g.permission, g.access, req.admin.id]);
     return u.id;
   });
-  await audit(req, 'super.admin_create', 'admin', id, { role: b.role, permissions: b.permissions });
+  await audit(req, 'super.admin_create', 'admin', id, { role: b.role, permissions: given });
   await securityEvent(req, 'admin_created', { adminId: req.admin.id, meta: { newAdmin: id, role: b.role } });
   res.status(201).json({ id });
 });
 
 r.put('/admins/:id/permissions', async (req, res) => {
-  const { permissions } = parse(z.object({ permissions: z.array(z.enum(ADMIN_PERMISSIONS)) }), req.body);
+  const permissions = grants(parse(z.object({ permissions: zPermGrants }), req.body).permissions);
   const u = await A.one("SELECT id FROM admin_users WHERE id=$1 AND role='admin'", [req.params.id]).catch(() => null);
   if (!u) throw notFound('Administrator not found.');
   await A.tx(async c => {
     await c.query('DELETE FROM admin_permissions WHERE admin_id=$1', [u.id]);
-    for (const p of permissions) await c.query('INSERT INTO admin_permissions (admin_id, permission, granted_by) VALUES ($1,$2,$3)', [u.id, p, req.admin.id]);
+    for (const g of permissions) await c.query('INSERT INTO admin_permissions (admin_id, permission, access, granted_by) VALUES ($1,$2,$3,$4)', [u.id, g.permission, g.access, req.admin.id]);
   });
   await audit(req, 'super.admin_permissions', 'admin', u.id, { permissions });
   res.json({ ok: true });

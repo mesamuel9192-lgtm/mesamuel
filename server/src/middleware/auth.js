@@ -195,8 +195,30 @@ export const requireSuperAdmin = (req, _res, next) => (req.admin?.role === 'supe
 
 export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage', 'analytics.view', 'collector.manage', 'templates.manage', 'referrals.manage'];
 
+/**
+ * What each permission covers, for the Super Admin's permission form. view: what "View only" allows; edit: what
+ * "View and change" adds (null: there is nothing to change, so only "View" is offered).
+ * webjobs.manage is not listed: nothing in the Admin uses it yet, so offering it would promise access that does nothing.
+ */
+export const PERMISSION_INFO = [
+  { key: 'users.manage', label: 'Accounts', view: 'Search accounts and open their details', edit: 'Block, suspend, unblock, add notes and delete accounts' },
+  { key: 'fraud.review', label: 'Fraud monitoring', view: 'See fraud alerts, risk scores and blocked emails', edit: 'Resolve alerts, release blocked emails, recompute risk and check IP addresses' },
+  { key: 'jobs.moderate', label: 'Job moderation', view: 'See jobs waiting for review', edit: 'Approve, reject and take down jobs, and post jobs' },
+  { key: 'reports.review', label: 'Reports and feedback', view: 'Read reports and feedback', edit: 'Resolve or dismiss reports and mark feedback as read or done' },
+  { key: 'employers.verify', label: 'Employer verification', view: 'See verification requests', edit: 'Approve or reject employer verification' },
+  { key: 'collector.manage', label: 'Job collection', view: 'See job sources, imported listings, runs and errors', edit: 'Add and change sources, run collection, approve or reject listings, edit categories and companies' },
+  { key: 'templates.manage', label: 'Email, alarm and job ad templates', view: 'See the templates', edit: 'Edit, test and delete templates' },
+  { key: 'referrals.manage', label: 'Referrals', view: 'See referrals and rewards', edit: 'Review referrals and approve or reject rewards' },
+  { key: 'analytics.view', label: 'Site traffic and dashboard', view: 'See traffic, charts and the location map', edit: null },
+  { key: 'audit.view', label: 'Audit log', view: 'Read the audit log', edit: null },
+];
+
+/** Looking (GET) needs the permission at either level; any change (POST, PUT, PATCH, DELETE) needs "edit". */
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const requirePermission = perm => async (req, _res, next) => {
   if (req.admin?.role === 'super_admin') return next();
-  const has = await db.admin.one('SELECT 1 FROM admin_permissions WHERE admin_id=$1 AND permission=$2', [req.admin.id, perm]);
-  return has ? next() : next(forbidden(`You need the "${perm}" permission.`));
+  const row = await db.admin.one('SELECT access FROM admin_permissions WHERE admin_id=$1 AND permission=$2', [req.admin.id, perm]);
+  if (!row) return next(forbidden(`You need the "${perm}" permission.`));
+  if (READ_METHODS.has(req.method) || row.access === 'edit') return next();
+  return next(forbidden(`You can view this but not change it ("${perm}" is view only). A Super Admin can give you change access.`));
 };
