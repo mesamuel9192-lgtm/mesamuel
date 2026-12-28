@@ -92,7 +92,7 @@ describe('sign in with Google', { skip }, () => {
     assert.equal(r.headers.location, '/signup?role=caregiver&google=1');
     assert.deepEqual((await c.get('/api/auth/google/pending')).body.google, { email: 'new.google@example.com', firstName: 'Gina', lastName: 'Grove' });
 
-    const body = { role: 'caregiver', firstName: 'Gina', lastName: 'Grove', phone: '3125557701', preferredContact: 'both', heardFrom: 'search', onboarding: { zip: '60614', careTypes: ['senior-care'] }, google: true };
+    const body = { role: 'caregiver', firstName: 'Gina', lastName: 'Grove', phone: '3125557701', preferredContact: 'both', acceptedTerms: true, heardFrom: 'search', onboarding: { zip: '60614', careTypes: ['senior-care'] }, google: true };
     // Another email than Google's is refused.
     assert.equal((await c.post('/api/auth/register', { ...body, email: 'someone.else@example.com' })).status, 400);
 
@@ -111,7 +111,7 @@ describe('sign in with Google', { skip }, () => {
   });
 
   test('without a Google sign-up in this browser, google:true is refused and a password is required', async () => {
-    const body = { role: 'caregiver', firstName: 'No', lastName: 'Ticket', email: 'noticket@example.com', phone: '3125557702', preferredContact: 'both', heardFrom: 'search', onboarding: { careTypes: ['senior-care'] } };
+    const body = { role: 'caregiver', firstName: 'No', lastName: 'Ticket', email: 'noticket@example.com', phone: '3125557702', preferredContact: 'both', acceptedTerms: true, heardFrom: 'search', onboarding: { careTypes: ['senior-care'] } };
     assert.equal((await client().post('/api/auth/register', { ...body, google: true })).status, 410);
     assert.equal((await client().post('/api/auth/register', body)).status, 400);
   });

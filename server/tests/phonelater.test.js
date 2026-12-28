@@ -17,7 +17,7 @@ describe('email first, phone check later', { skip }, () => {
     const sentSms = testSms.length;
     const start = c.remember(await c.post('/api/auth/register', {
       role: 'caregiver', firstName: 'Email', lastName: 'First', email: 'emailfirst@example.com', phone: '3125557001',
-      password: 'Password123', preferredContact: 'email', heardFrom: 'search', bestTimeToContact: 'Evenings', onboarding: { zip: '60614', careTypes: ['senior-care'] },
+      password: 'Password123', preferredContact: 'email', acceptedTerms: true, heardFrom: 'search', bestTimeToContact: 'Evenings', onboarding: { zip: '60614', careTypes: ['senior-care'] },
     }));
     assert.equal(start.status, 202, JSON.stringify(start.body));
     assert.equal(start.body.pending.phoneRequired, false);

@@ -100,6 +100,7 @@
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: viaGoogle ? undefined : v.password, google: viaGoogle || undefined,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
         heardFrom: v.heardFrom || undefined, heardFromOther: v.heardFrom === 'other' ? (v.heardFromOther || undefined) : undefined,
+        acceptedTerms: f.elements.acceptedTerms?.checked === true,
         ref: role === 'caregiver' ? (CJB.refCode() || undefined) : undefined,
         references: refs?.length ? refs : undefined,
         onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),

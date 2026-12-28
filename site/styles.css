@@ -2615,3 +2615,9 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 @media(max-width:700px){.co-row{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.co-net{display:none}}
 .co-site .co-top .co-nav a{color:#dfe6f5!important}.co-site .co-top .co-nav a[aria-current=page],.co-site .co-top .co-nav a:hover{color:#fff!important}
+
+/* Sign-up: the Terms of use and Privacy policy checkbox */
+.terms-agree{margin:6px 0 14px}.terms-agree .check{font-weight:500;line-height:1.5}
+.terms-agree input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:#1d5bd8}
+.terms-agree input[aria-invalid=true]{outline:2px solid #c62828;outline-offset:2px}
+.terms-agree a{color:#1d5bd8;text-decoration:underline;font-weight:600}.terms-agree .check{gap:12px}

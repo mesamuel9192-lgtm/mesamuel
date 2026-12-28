@@ -29,7 +29,7 @@ const schema = z.object({
   bestTime: zText(200).optional().or(z.literal('')),
   about: zText(4000).min(20, 'Tell us a little more about yourself (at least 20 characters).'),
   approach: zText(4000).min(20, 'Tell us a little more about how you would work with us (at least 20 characters).'),
-  agreed: z.literal(true, { errorMap: () => ({ message: 'Please confirm that you have read how we work.' }) }),
+  agreed: z.literal(true, { message: 'Please confirm that you have read how we work.' }),
   // Left empty by people; bots that fill every field are quietly ignored.
   website: z.string().max(200).optional(),
 });

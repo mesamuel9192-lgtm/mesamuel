@@ -76,6 +76,8 @@ const registerSchema = z.object({
   // Sign-up started with Google: the verified email comes from the Google cookie, never from this body.
   google: z.boolean().optional(),
   preferredContact: z.enum(['email', 'phone', 'both'], { message: 'Choose how you prefer to be contacted.' }),
+  // The person ticked "I agree to the Terms of use and Privacy policy". Required; recorded with the account (TERMS_VERSION).
+  acceptedTerms: z.literal(true, { message: 'Please accept the Terms of use and Privacy policy to create your account.' }),
   bestTimeToContact: zText(100).optional(),
   additionalContact: zText(300).optional(),
   // How the person heard about SkiledJob. Free text is kept only for "other".
@@ -105,6 +107,9 @@ const registerSchema = z.object({
 //  1. POST /register checks the details and sends a code to the email and to the phone (a pending sign-up, 30 min)
 //  2. POST /register/verify takes each code; when both are right, the account is created and signed in.
 // Repeated requests for one email block it for a while (services/signup.js).
+/** The Terms of use and Privacy policy that sign-up asks people to accept. Change it when either page changes. */
+export const TERMS_VERSION = '2026-12-28';
+
 r.post('/register', authLimiter, async (req, res) => {
   const b = parse(registerSchema, req.body);
   await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
@@ -173,6 +178,8 @@ async function completeSignup(req, res, p) {
         b.heardFrom, b.heardFrom === 'other' ? (b.heardFromOther || null) : null],
     );
     await c.query('UPDATE users SET email_verified_at=now(), phone_verified_at = CASE WHEN $2 THEN now() END WHERE id=$1', [id, p.phone_ok]);
+    // When the person accepted the Terms of use and Privacy policy (ticked on the sign-up form), and which version.
+    if (b.acceptedTerms === true) await c.query('UPDATE users SET terms_accepted_at=now(), terms_version=$2 WHERE id=$1', [id, TERMS_VERSION]);
     await c.query('DELETE FROM pending_signups WHERE id=$1', [p.id]);
     const zip = b.onboarding?.zip;
     const locationId = zip ? await createLocation(c, { zip }).catch(() => null) : null;

@@ -154,7 +154,7 @@ describe('company contact form', { skip: dbOk ? false : 'test databases not conf
     await resetDb();
     for (const [change, re] of [
       [{ linkedinUrl: 'https://example.com/me' }, /LinkedIn/i],
-      [{ agreed: false }, /./],
+      [{ agreed: false }, /how we work/],
       [{ about: 'too short' }, /./],
       [{ email: 'not-an-email' }, /./],
       [{ timeZone: 'Nowhere; DROP' }, /./],

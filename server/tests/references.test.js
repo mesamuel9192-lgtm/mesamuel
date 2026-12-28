@@ -14,7 +14,7 @@ const REFS = [
 ];
 const base = (email, phone) => ({
   role: 'caregiver', firstName: 'Ref', lastName: 'Seeker', email, phone, password: 'Password123',
-  preferredContact: 'both', heardFrom: 'search', onboarding: { zip: '60614', careTypes: ['senior-care'] },
+  preferredContact: 'both', acceptedTerms: true, heardFrom: 'search', onboarding: { zip: '60614', careTypes: ['senior-care'] },
 });
 
 describe('references', { skip }, () => {

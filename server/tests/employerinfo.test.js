@@ -117,7 +117,7 @@ describe('dishwasher and restaurant accounts', { skip }, () => {
   before(resetDb);
   const reg = (role, onboarding, n) => register(client(), {
     role, firstName: 'Dana', lastName: 'Lee', email: `dish${n}@example.com`, phone: String(3125559100 + n),
-    password: 'Password123', preferredContact: 'both', heardFrom: 'search', onboarding,
+    password: 'Password123', preferredContact: 'both', acceptedTerms: true, heardFrom: 'search', onboarding,
   });
 
   test('a dishwasher account starts with the dishwashing job type; a restaurant account as a business', async () => {

@@ -14,7 +14,7 @@ async function joinWith(ref, role = 'caregiver', email) {
   const c = client(); const n = seq++;
   const res = await register(c, {
     role, firstName: 'Friend', lastName: `Number${n}`, email: email || `friend${n}@example.com`, phone: String(n), password: 'Password123',
-    preferredContact: 'email', heardFrom: 'friend', onboarding: { zip: '60614', careTypes: ['senior-care'] }, ref,
+    preferredContact: 'email', acceptedTerms: true, heardFrom: 'friend', onboarding: { zip: '60614', careTypes: ['senior-care'] }, ref,
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return c;

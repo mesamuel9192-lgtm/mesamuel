@@ -56,7 +56,7 @@ describe('templates, alerts and reminders', { skip }, () => {
     for (const role of ['caregiver', 'employer']) {
       const c = client();
       const email = `nia.${role}@example.com`;
-      const reg = c.remember(await c.post('/api/auth/register', { role, firstName: 'Nia', lastName: 'Test', email, phone: role === 'caregiver' ? '3125551201' : '3125551202', password: 'Password123', preferredContact: 'email', heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
+      const reg = c.remember(await c.post('/api/auth/register', { role, firstName: 'Nia', lastName: 'Test', email, phone: role === 'caregiver' ? '3125551201' : '3125551202', password: 'Password123', preferredContact: 'email', acceptedTerms: true, heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
       assert.equal(reg.status, 202, JSON.stringify(reg.body));
       const mail = testOutbox.filter(m => m.to === email).at(-1);
       assert.match(mail.subject, /^Your SkiledJob code: \d{6}$/, role);
