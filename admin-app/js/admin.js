@@ -1821,6 +1821,54 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
   };
 
   /** Investigate one member account: registry, member project, IP history, alerts, notes, actions. */
+  /** The member's full profile in the account window: photo, contact details, location, resume and files, and what
+   *  they wrote. Files open through the Admin API, and each opening is recorded in the audit log. */
+  function profileBlock(a, m, p) {
+    if (!m) return '';
+    const fileUrl = fid => `/api/admin/accounts/${a.id}/files/${fid}`;
+    const list = v => (v && v.length ? v.join(', ') : '');
+    const row = (label, value) => value || value === 0 ? html`<div><dt>${label}</dt><dd>${value}</dd></div>` : '';
+    const rowRaw = (label, value) => value ? html`<div><dt>${label}</dt><dd>${raw(value)}</dd></div>` : '';
+    const KB = n => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const CONTACT = { email: 'Email', phone: 'Phone', both: 'Email or phone' };
+    const contact = html`<h3>Contact details</h3><dl class="facts-list">
+      ${raw(rowRaw('Email', html`<a href="mailto:${m.email}">${m.email}</a>`))}
+      ${raw(rowRaw('Phone', m.phone ? html`<a href="tel:${m.phone}">${m.phone}</a>` : ''))}
+      ${raw(row('Prefers', CONTACT[m.preferred_contact] || m.preferred_contact))}
+      ${raw(row('Best time to contact', m.best_time_to_contact))}
+      ${raw(row('Other contact details', m.additional_contact))}
+      ${p?.kind === 'employer' ? raw(row('Business phone', p.phone) + row('Business email', p.email)) : ''}
+      ${raw(row('Location', p?.location ? `${p.location.city}, ${p.location.state} ${p.location.zip}` : ''))}</dl>`;
+    if (!p) return contact + '<p class="note">The profile could not be loaded.</p>';
+    if (p.missing) return contact + '<p class="muted">No profile filled in yet.</p>';
+    const photo = p.photoFileId ? html`<img class="acct-photo" src="${fileUrl(p.photoFileId)}" alt="${p.kind === 'employer' ? 'Logo' : 'Profile photo'}" width="96" height="96">` : '';
+    const files = p.files.length ? table(['File', 'Type', 'Size', 'Added', ''], p.files.map(f => html`<tr><td>${f.name}</td><td>${f.kind}</td><td>${KB(f.size)}</td><td>${date(f.createdAt)}</td>
+      <td><a class="btn line sm" href="${fileUrl(f.id)}" target="_blank" rel="noopener">${f.mime.startsWith('image/') ? 'View' : 'Download'}</a></td></tr>`)) : '<p class="muted">No files uploaded.</p>';
+    if (p.kind === 'employer') {
+      return html`<h3>Profile</h3><div class="acct-prof">${raw(photo)}<dl class="facts-list">
+        ${raw(row('Organization', p.orgName))}${raw(row('Contact person', p.contactPerson))}${raw(row('Type', p.orgType))}
+        ${raw(rowRaw('Website', p.website ? html`<a href="${p.website}" target="_blank" rel="noopener noreferrer">${p.website}</a>` : ''))}
+        ${raw(row('Verification', p.verificationStatus))}${raw(row('About', p.description))}</dl></div>` + contact + html`<h3>Files</h3>${raw(files)}`;
+    }
+    const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const avail = DAYS.filter(dy => p.availability?.[dy]?.length).map(dy => `${dy[0].toUpperCase()}${dy.slice(1)}: ${p.availability[dy].join(', ')}`).join(' · ');
+    const pay = p.rateMin || p.rateMax ? `$${p.rateMin ?? '?'} to $${p.rateMax ?? '?'} an hour` : '';
+    return html`<h3>Profile</h3><div class="acct-prof">${raw(photo)}<dl class="facts-list">
+      ${raw(row('Headline', p.headline))}${raw(row('About', p.intro))}
+      ${raw(row('Experience', `${p.experienceYears} years${p.experienceText ? `: ${p.experienceText}` : ''}`))}
+      ${raw(row('Job types', list(p.jobCategories)))}${raw(row('Care types', list(p.careCategories)))}
+      ${raw(row('Skills', list(p.skills)))}${raw(row('Certifications', list(p.certifications)))}
+      ${raw(row('Education', p.education))}${raw(row('Languages', list(p.languages)))}
+      ${raw(row('Available', avail))}${raw(row('Can start', p.availableFrom ? date(p.availableFrom) : ''))}${raw(row('Hours a week', p.hoursPerWeek))}
+      ${raw(row('Job kinds', list(p.employmentTypes)))}${raw(row('Pay expected', pay))}
+      ${raw(row('Transportation', p.hasTransportation ? `Yes, up to ${p.maxTravelMiles} miles` : `No · up to ${p.maxTravelMiles} miles`))}
+      ${raw(row('Profile shown to employers', p.isVisible ? 'Yes' : 'No (hidden)'))}
+      ${raw(rowRaw('Resume link', p.resumeUrl ? html`<a href="${p.resumeUrl}" target="_blank" rel="noopener noreferrer">${p.resumeUrl}</a> ${p.resumePublic ? '(shown on profile)' : '(private)'}` : ''))}</dl></div>`
+      + contact + html`<h3>Resume and files</h3>${raw(files)}
+      <h3>Work history</h3>${raw(table(['Employer', 'Role', 'From', 'To', 'What they did'], p.employment.map(x => html`<tr><td>${x.employer_name}</td><td>${x.role}</td><td>${x.start_date ? date(x.start_date) : ''}</td><td>${x.end_date ? date(x.end_date) : 'Now'}</td><td class="small">${x.description || ''}</td></tr>`)))}
+      <h3>References</h3>${raw(table(['Name', 'How they know them', 'Phone', 'Email'], p.references.map(x => html`<tr><td>${x.name}</td><td>${x.relationship || ''}</td><td>${x.phone || ''}</td><td>${x.email || ''}</td></tr>`)))}`;
+  }
+
   async function accountDlg(id) {
     if (!can('users.manage')) { toast('You need the "users.manage" permission to open accounts.'); return; }
     let d;
@@ -1838,6 +1886,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       ${m ? raw(html`<div><dt>Verified</dt><dd>Email: ${m.email_verified_at ? 'yes' : 'no'}, phone: ${m.phone_verified_at ? 'yes' : 'no'}</dd></div>
       <div><dt>Heard about us</dt><dd>${HEARD_LABEL[m.heard_from] || 'Not asked'}${m.heard_from_other ? `: ${m.heard_from_other}` : ''}</dd></div>
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>
+      ${raw(profileBlock(a, m, d.profile))}
       <p>${a.role === 'caregiver' ? raw(html`<a href="${site(`/caregiver.html?id=${a.id}`)}" target="_blank" rel="noopener">Open public profile</a>`) : ''}</p>
       ${canEdit('users.manage') || canEdit('fraud.review') ? raw(html`<div class="ractions">${canEdit('users.manage') ? available.map(k => raw(html`<button type="button" class="btn ${k === 'restore' ? 'main' : 'line'} sm" data-action="${k}">${ACTIONS[k][0]}</button>`)) : ''}
         ${canEdit('fraud.review') ? raw('<button type="button" class="btn line sm" id="a-analyze">Recompute risk</button>') : ''}

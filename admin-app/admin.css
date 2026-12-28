@@ -396,3 +396,8 @@ td.lastip code{white-space:nowrap}
 /* Sortable column headings (Accounts) */
 .th-sort{color:inherit;text-decoration:none;white-space:nowrap}.th-sort:hover{color:#fff;text-decoration:underline}.th-sort.on{color:#fff}
 .ro table:has(td.pick) th:first-child{display:none}
+
+/* Account window: the member's profile */
+.acct-prof{display:flex;gap:18px;align-items:flex-start}.acct-prof .facts-list{flex:1}
+.acct-photo{width:96px;height:96px;border-radius:14px;object-fit:cover;border:1px solid var(--ad-line);flex:none}
+@media(max-width:600px){.acct-prof{flex-direction:column}}

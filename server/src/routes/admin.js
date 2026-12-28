@@ -366,8 +366,8 @@ r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
   if (!acc) throw notFound('Account not found.');
   const u = userDb(acc.role);
   const [member, sessions, ipHistory, alerts, notes, risk, actions, reports, events] = await Promise.all([
-    u.one(`SELECT first_name, last_name, email, phone, status, email_verified_at, phone_verified_at, preferred_contact, created_at,
-                  last_login_at, failed_logins, locked_until, heard_from, heard_from_other FROM users WHERE id=$1`, [acc.id]).catch(() => null),
+    u.one(`SELECT first_name, last_name, email, phone, status, email_verified_at, phone_verified_at, preferred_contact, best_time_to_contact,
+                  additional_contact, created_at, last_login_at, failed_logins, locked_until, heard_from, heard_from_other FROM users WHERE id=$1`, [acc.id]).catch(() => null),
     u.many('SELECT host(ip) AS ip, user_agent, created_at, last_seen_at FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at > now() ORDER BY last_seen_at DESC', [acc.id]).catch(() => []),
     A.many(
       `SELECT h.event, host(h.ip) AS ip, h.user_agent, h.created_at, i.is_vpn, i.is_proxy, i.is_tor, i.is_datacenter, i.country, i.region, i.city, i.provider,
@@ -385,8 +385,59 @@ r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
   const [jobs, applications] = acc.role === 'employer'
     ? [await em.many('SELECT id, title, status, created_at FROM jobs WHERE employer_id=$1 ORDER BY created_at DESC LIMIT 50', [acc.id]).catch(() => []), []]
     : [[], await em.many('SELECT a.id, a.status, a.created_at, j.title FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 ORDER BY a.created_at DESC LIMIT 50', [acc.id]).catch(() => [])];
+  const profile = member ? await memberProfile(acc.role, acc.id).catch(() => null) : null;
   await audit(req, 'admin.account_viewed', 'account', acc.id);
-  res.json({ account: acc, member, projectReachable: !!member, sessions, ipHistory, alerts, notes, riskHistory: risk, actions, reports, securityEvents: events, jobs, applications });
+  res.json({ account: acc, member, profile, projectReachable: !!member, sessions, ipHistory, alerts, notes, riskHistory: risk, actions, reports, securityEvents: events, jobs, applications });
+});
+
+/**
+ * Everything the member put in their profile, for Admins with the Accounts permission: photo, resume files and link,
+ * work history, references, skills, availability, pay, and their ZIP area (city, state and ZIP; the exact point is
+ * not shown). The member's files are opened through /accounts/:id/files/:fileId, and each opening is audited.
+ */
+async function memberProfile(role, id) {
+  const u = userDb(role);
+  const fileList = sql => u.many(sql, [id]).then(rows => rows.map(f => ({ id: f.id, kind: f.kind, name: f.original_name, mime: f.mime, size: f.size_bytes, createdAt: f.created_at })));
+  if (role === 'caregiver') {
+    const p = await u.one(
+      `SELECT p.*, l.zip, l.city, l.state FROM caregiver_profiles p LEFT JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1`, [id]);
+    if (!p) return { kind: 'caregiver', missing: true };
+    const [files, employment, references] = await Promise.all([
+      fileList("SELECT id, kind, original_name, mime, size_bytes, created_at FROM files WHERE owner_id=$1 AND kind IN ('photo','resume','document') ORDER BY created_at DESC"),
+      u.many('SELECT employer_name, role, start_date, end_date, description FROM caregiver_employment WHERE caregiver_id=$1 ORDER BY start_date DESC NULLS LAST', [id]),
+      u.many('SELECT name, relationship, phone, email FROM caregiver_references WHERE caregiver_id=$1 ORDER BY id', [id]).catch(() => []),
+    ]);
+    return {
+      kind: 'caregiver', photoFileId: p.photo_file_id, headline: p.headline, intro: p.intro, experienceYears: Number(p.experience_years) || 0,
+      experienceText: p.experience_text, careCategories: p.care_categories, jobCategories: p.job_categories || [], skills: p.skills,
+      certifications: p.certifications, education: p.education, languages: p.languages, availability: p.availability,
+      availableFrom: p.available_from, hoursPerWeek: p.hours_per_week, employmentTypes: p.employment_types, rateMin: p.rate_min, rateMax: p.rate_max,
+      hasTransportation: p.has_transportation, maxTravelMiles: p.max_travel_miles, isVisible: p.is_visible,
+      resumeUrl: p.resume_url, resumePublic: p.resume_public, location: p.zip ? { zip: p.zip, city: p.city, state: p.state } : null,
+      files, employment, references,
+    };
+  }
+  const p = await u.one(
+    `SELECT p.*, l.zip, l.city, l.state FROM employer_profiles p LEFT JOIN locations l ON l.id=p.location_id WHERE p.user_id=$1`, [id]);
+  if (!p) return { kind: 'employer', missing: true };
+  const files = await fileList('SELECT id, kind, original_name, mime, size_bytes, created_at FROM files WHERE owner_id=$1 ORDER BY created_at DESC');
+  return {
+    kind: 'employer', photoFileId: p.logo_file_id, orgName: p.org_name, contactPerson: p.contact_person, description: p.description,
+    phone: p.phone, email: p.email, website: p.website, orgType: p.org_type, verificationStatus: p.verification_status,
+    location: p.zip ? { zip: p.zip, city: p.city, state: p.state } : null, files,
+  };
+}
+
+/** A file of this member (photo, resume, document, logo or verification file), for Admins with the Accounts permission. */
+r.get('/accounts/:id/files/:fileId', requirePermission('users.manage'), async (req, res) => {
+  if (!UUID.test(req.params.id) || !UUID.test(req.params.fileId)) throw notFound();
+  const acc = await A.one('SELECT id, role FROM accounts WHERE id=$1', [req.params.id]);
+  if (!acc) throw notFound();
+  // Only a file this member owns: a file id from another member's account is not found here.
+  const f = await userDb(acc.role).one('SELECT * FROM files WHERE id=$1 AND owner_id=$2', [req.params.fileId, acc.id]).catch(() => null);
+  if (!f) throw notFound('File not found.');
+  await audit(req, 'admin.member_file_viewed', 'file', f.id, { account: acc.id, kind: f.kind });
+  await sendFile(res, f, acc.role === 'employer' ? 'employer' : 'jobseeker');
 });
 
 r.post('/accounts/:id/actions', requirePermission('users.manage'), async (req, res) => {
