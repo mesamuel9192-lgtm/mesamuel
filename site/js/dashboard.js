@@ -197,6 +197,12 @@
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
     window.SJTour?.maybeStart(user, nav);   // welcome guide for new accounts (js/tour.js)
+    // "Step-by-step guide" in the top Help menu: starts the guide here, or on arrival from another page (?guide=1).
+    window.SJStartGuide = () => window.SJTour?.start(user, nav);
+    if (new URLSearchParams(location.search).get('guide') === '1') {
+      history.replaceState(null, '', location.pathname + location.hash);
+      setTimeout(() => window.SJStartGuide(), 700);
+    }
     addEventListener('hashchange', route);
     route();
     refreshCounts();

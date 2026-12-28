@@ -82,12 +82,14 @@ function sendFeedback(body){
   return fetch('/api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
     .then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"Your feedback couldn't be sent. Please try again.");return r.json()});
 }
-function openFeedback(){
+// mode 'report': "Report a problem" from the Help menu (the same form, with a choice of problem).
+function openFeedback(mode){
   let d=$('#fb-dlg');
   if(!d){
     const stars=[1,2,3,4,5].map(n=>`<label class="fb-star"><input type="radio" name="rating" value="${n}"><span aria-hidden="true">★</span><span class="sr-only">${n} out of 5</span></label>`).join('');
     document.body.insertAdjacentHTML('beforeend',`<dialog id="fb-dlg" class="fb-dlg" aria-labelledby="fb-h"><form class="fb-form" novalidate>
 <h2 id="fb-h">Send us feedback</h2><p class="fb-sub">Tell us what works, what doesn't, or what you'd like to see. We read every message.</p>
+<div class="fb-report" hidden><label for="fb-what">What is wrong?</label><select id="fb-what" name="what" class="field"><option value="bug">Something on the site isn't working</option><option value="scam">A job, employer or profile looks fake or unsafe</option><option value="content">Wrong or out-of-date information</option><option value="other">Something else</option></select></div>
 <fieldset class="fb-rate"><legend>How is SkiledJob so far? <span class="fb-opt">(optional)</span></legend><div class="fb-stars">${stars}</div></fieldset>
 <label for="fb-msg">Your feedback</label><textarea id="fb-msg" name="message" rows="5" maxlength="4000"></textarea>
 <label for="fb-email">Email <span class="fb-opt">(optional, if you'd like an answer)</span></label><input id="fb-email" name="email" type="email" autocomplete="email" maxlength="254">
@@ -102,16 +104,43 @@ function openFeedback(){
       const msg=form.elements.message.value.trim();
       if(msg.length<3){err.textContent='Write a few words first.';err.hidden=false;form.elements.message.focus();return}
       const btn=$('button[type=submit]',form);btn.disabled=true;
-      sendFeedback({kind:'feedback',rating:Number(form.elements.rating.value)||null,message:msg,email:form.elements.email.value.trim()||null,website:form.elements.website.value,page:location.pathname})
+      const report=d.dataset.mode==='report',what=form.elements.what;
+      sendFeedback({kind:report?(what.value==='scam'?'safety':'other'):'feedback',rating:report?null:(Number(form.elements.rating.value)||null),
+        message:report?`[Report: ${what.selectedOptions[0].textContent}] ${msg}`:msg,email:form.elements.email.value.trim()||null,website:form.elements.website.value,page:location.pathname})
         .then(()=>{form.hidden=true;done.hidden=false;form.reset();$('button',done).focus()})
         .catch(x=>{err.textContent=x.message||"Your feedback couldn't be sent. Please try again.";err.hidden=false})
         .finally(()=>{btn.disabled=false});
     });
     d.addEventListener('close',()=>{form.hidden=false;done.hidden=true;err.hidden=true});
   }
+  const report=mode==='report';d.dataset.mode=report?'report':'';
+  $('#fb-h',d).textContent=report?'Report a problem':'Send us feedback';
+  $('.fb-sub',d).textContent=report?"Tell us what went wrong and where. If you're in danger, call 911 first.":"Tell us what works, what doesn't, or what you'd like to see. We read every message.";
+  $('.fb-report',d).hidden=!report;$('.fb-rate',d).hidden=report;
+  $('label[for=fb-msg]',d).textContent=report?'What happened?':'Your feedback';
+  $('.fb-form button[type=submit]',d).textContent=report?'Send report':'Send feedback';
+  $('.fb-done p',d).textContent=report?'Your report was sent to the SkiledJob team. Thank you for helping keep the site safe.':'Your feedback was sent to the SkiledJob team.';
   if(!d.open)d.showModal();$('#fb-msg').focus();
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-feedback]');if(t){e.preventDefault();openFeedback()}});
+// Top menu "Help" and "More": one open at a time; closed by a click elsewhere or Escape. On phones their links are
+// listed inside the menu (the ☰ button), so they stay open there.
+{
+  const menus=[...document.querySelectorAll('.top .nav-more')],narrow=matchMedia('(max-width:860px)');
+  const closeAll=except=>menus.forEach(m=>{if(m!==except&&!narrow.matches)m.open=false});
+  const fit=()=>menus.forEach(m=>{m.open=narrow.matches});
+  fit();narrow.addEventListener?.('change',fit);
+  menus.forEach(m=>m.addEventListener('toggle',()=>{if(m.open)closeAll(m)}));
+  document.addEventListener('click',e=>{if(!e.target.closest('.top .nav-more'))closeAll()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menus.some(m=>m.open&&!narrow.matches)){const o=menus.find(m=>m.open);closeAll();o?.querySelector('summary')?.focus()}});
+  document.addEventListener('click',e=>{
+    const r=e.target.closest('[data-report]');
+    if(r){e.preventDefault();closeAll();document.querySelector('.top')?.classList.remove('menu');openFeedback('report');return}
+    // "Step-by-step guide": on the dashboard it starts at once; elsewhere it opens the dashboard, which starts it.
+    const g=e.target.closest('[data-guide]');
+    if(g&&window.SJStartGuide){e.preventDefault();closeAll();document.querySelector('.top')?.classList.remove('menu');window.SJStartGuide()}
+  });
+}
 {const help=$('.site-foot a[href="/help"]');if(help&&!$('.site-foot [data-feedback]'))help.insertAdjacentHTML('afterend','<a href="#feedback" data-feedback>Send feedback</a>')}
 if(location.hash==='#feedback')openFeedback();
 
