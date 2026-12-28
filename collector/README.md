@@ -52,7 +52,27 @@ Settings come from the environment or an env file:
 - `WEBSITE_MIGRATION_DB_URL` (ZIP-code lookups)
 - `JOOBLE_API_KEY` (optional)
 - `USAJOBS_API_KEY` and `USAJOBS_EMAIL` (optional; USAJOBS asks for the email the key was issued to as the User-Agent)
+- `AGENT_DATA_API_KEY` (optional; the agent-data.dev key for Bandana jobs)
 - `APP_URL` (used in the User-Agent)
+
+### Collecting on your own computer first
+
+With `server/.env` pointing at the local databases (see "Local alternative" in the main README) and
+`AGENT_DATA_API_KEY` added to it:
+
+```bash
+cd collector
+python -m collector.main sources --env-file ../server/.env                        # find the source's number
+python -m collector.main run --source 54 --no-verify --env-file ../server/.env    # collect it into the local database
+cd ../server
+npm run push-local-jobs             # shows what would be added to the live site; changes nothing
+npm run push-local-jobs -- --yes    # adds those jobs to the live site
+```
+
+`push-local-jobs` sends Bandana jobs unless you name another source (`-- --source <identifier>`). It only adds jobs,
+skips ones the live site already has, and needs `EMPLOYER_MIGRATION_DB_URL` in `server/.env.production`.
+`npm run pull-live-jobs` goes the other way and replaces the local collected jobs, so push first.
+The daily Bandana call budget is counted in each database separately: use the key in one place only.
 
 ## Schedule
 

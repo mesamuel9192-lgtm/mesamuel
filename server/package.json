@@ -39,7 +39,8 @@
     "test": "node --test --test-concurrency=1 --test-reporter=spec tests/*.test.js",
     "vercel-env": "node scripts/vercel-env.js",
     "import-restaurants": "node scripts/import-restaurants.js",
-    "pull-live-jobs": "node scripts/pull-live-jobs.js"
+    "pull-live-jobs": "node scripts/pull-live-jobs.js",
+    "push-local-jobs": "node scripts/push-local-jobs.js"
   },
   "engines": {
     "node": ">=20"
