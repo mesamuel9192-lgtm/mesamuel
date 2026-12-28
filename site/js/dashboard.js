@@ -137,6 +137,7 @@
     nav.innerHTML = SECTIONS[user.role].map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
+    window.SJTour?.maybeStart(user, nav);   // welcome guide for new accounts (js/tour.js)
     addEventListener('hashchange', route);
     route();
     refreshCounts();

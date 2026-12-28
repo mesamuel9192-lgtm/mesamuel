@@ -38,6 +38,7 @@ export function meResponse(u, csrf) {
       emailVerified: !!u.email_verified_at, phoneVerified: !!u.phone_verified_at, verified: isVerified(u), phoneCodes: config.phoneCodes,
       preferredContact: u.preferred_contact, bestTimeToContact: u.best_time_to_contact,
       additionalContact: u.additional_contact, showEmail: u.show_email, showPhone: u.show_phone,
+      createdAt: u.created_at,
     },
     csrfToken: csrf,
   };

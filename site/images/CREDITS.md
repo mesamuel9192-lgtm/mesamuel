@@ -166,3 +166,7 @@ Short silent clips that play over the category photos on the home page while the
 | `drive-taxi.jpg` | https://www.pexels.com/photo/cheerful-taxi-driver-standing-near-car-5835012/ |
 | `drive-van.jpg` | https://www.pexels.com/photo/man-standing-inside-a-van-with-packages-6407438/ |
 | `drive-shuttle.jpg` | https://www.pexels.com/photo/bus-in-sequoia-national-park-8552652/ |
+
+## Home page ads (Dec 28, 2026)
+
+ad-*.webp are 720x540 crops of photos listed above: ad-join (cat-hotel), ad-hired (employer-deal), ad-employer (employer-owner), ad-references (seeker-meeting), ad-invite (about-careers), ad-feedback (help-contact), ad-safety (safety-report), ad-kitchen (cat-restaurant), ad-driving (drive-van), ad-care (cat-healthcare), ad-map (employer-kitchen).
