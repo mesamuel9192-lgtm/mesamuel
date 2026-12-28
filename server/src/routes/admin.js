@@ -1019,6 +1019,23 @@ const SETTING_SCHEMAS = {
   }),
 };
 
+// Messages from the company site's Contact page (Admin project, Super Admins only).
+r.get('/company-messages', async (req, res) => {
+  const status = ['new', 'read', 'replied', 'archived', 'all'].includes(req.query.status) ? req.query.status : 'new';
+  const rows = await A.many(
+    `SELECT id, created_at, full_name, email, country, citizenship, linkedin_url, time_zone, best_time, about, approach, status, handled_at
+       FROM company_messages WHERE ($1='all' OR status=$1) ORDER BY created_at DESC LIMIT 200`, [status]);
+  const counts = await A.many('SELECT status, count(*)::int AS n FROM company_messages GROUP BY status');
+  res.json({ results: rows, counts: Object.fromEntries(counts.map(c => [c.status, c.n])) });
+});
+r.post('/company-messages/:id', async (req, res) => {
+  const b = parse(z.object({ status: z.enum(['new', 'read', 'replied', 'archived']) }), req.body);
+  const row = await A.one('UPDATE company_messages SET status=$2, handled_by=$3, handled_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, req.admin.id]);
+  if (!row) throw notFound('Message not found.');
+  await audit(req, 'super.company_message_update', 'company_message', String(row.id), b);
+  res.json({ ok: true });
+});
+
 // The SkiledJob employer account: its open jobs appear on the company page ("Jobs at SkiledJob").
 // Chosen by email; only the account id and email are stored (Website project setting "company_jobs").
 r.get('/company-jobs', async (_req, res) => res.json({ value: (await getSetting('company_jobs')) || { employer_id: null, email: null } }));

@@ -376,3 +376,8 @@ td.lastip code{white-space:nowrap}
 .login-card a.g-btn,.login-card a.g-btn:hover{color:#1F1F1F!important}
 .adm-logo .mark.logo-road{height:36px;width:auto;aspect-ratio:365/120;border-radius:0;mask-image:none}
 .adm-logo .wm{color:#fff}.adm-logo .wm span{color:#F59E0B}
+/* Company messages: the sender's details */
+.cm-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 18px;margin:12px 0}
+.cm-facts dt{font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.65}
+.cm-facts dd{margin:2px 0 0}
+.item h4{margin:14px 0 4px;font-size:14px}

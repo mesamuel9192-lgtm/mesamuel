@@ -26,6 +26,7 @@ import alertRoutes from './routes/alerts.js';
 import analyticsRoutes from './routes/analytics.js';
 import homeRoutes from './routes/home.js';
 import feedbackRoutes from './routes/feedback.js';
+import companyRoutes from './routes/company.js';
 import { robots, sitemap } from './routes/seo.js';
 import ingestRoutes from './routes/ingest.js';
 import calendarFeedRoutes from './routes/calendarFeed.js';
@@ -69,6 +70,7 @@ export function createApp() {
   api.use(analyticsRoutes);
   api.use(homeRoutes);
   api.use(feedbackRoutes);
+  api.use(companyRoutes);
   api.use(calendarFeedRoutes);
   api.get('/job-ad-templates', jobAdTemplatesForEmployers);
   api.use((_req, _res, next) => next(new HttpError(404, 'Not found.')));
@@ -85,18 +87,32 @@ export function createApp() {
   }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'SkiledJob API' }));
 
   // ---------- Frontend ----------
-  // com.skiledjob.com shows the company page. Photos, styles and scripts load from the same address; any other page
-  // address there moves to the same page on the main site, so the company page is the only page on that address.
+  // The company site (com.skiledjob.com) is its own site with four pages: /, /about, /careers, /contact. Photos, styles
+  // and scripts load from the same address; any other page address there moves to the same page on the job board.
+  // On a developer's computer the company site is at /company/ (same pages); on the live job board /company... moves
+  // to the company site's address. The page files (company*.html) are never served under their own names.
+  const COMPANY_PAGES = { '': 'company.html', about: 'company-about.html', careers: 'company-careers.html', contact: 'company-contact.html' };
+  const sendCompany = (res, page) => res.set('Cache-Control', 'public, max-age=0, must-revalidate').sendFile(path.join(SITE_DIR, COMPANY_PAGES[page]));
+  const liveJobBoard = config.onVercel && config.isProd;
   app.use((req, res, next) => {
-    // The company site is its own site: on the live job board, /company moves to its address.
-    if (req.hostname !== config.companyHost) {
-      if (req.path === '/company' && config.onVercel && config.isProd) return res.redirect(301, `https://${config.companyHost}/`);
-      return next();
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (req.hostname === config.companyHost) {
+      if (req.path.startsWith('/api/') || /\.(?!html$)[a-z0-9]+$/i.test(req.path)) return next();
+      const page = req.path.replace(/^\/+|\/+$/g, '');
+      if (page in COMPANY_PAGES) return sendCompany(res, page);
+      return res.redirect(301, config.appUrl.replace(/\/$/, '') + req.originalUrl);
     }
-    if (req.path.startsWith('/api/') || /\.(?!html$)[a-z0-9]+$/i.test(req.path)) return next();
-    if (req.path === '/' || req.path === '/company') return res.set('Cache-Control', 'public, max-age=0, must-revalidate').sendFile(path.join(SITE_DIR, 'company.html'));
-    res.redirect(301, config.appUrl.replace(/\/$/, '') + req.originalUrl);
+    if (/^\/company(-[a-z]+)?(\.html)?$/i.test(req.path) && req.path !== '/company') return next(); // company-about etc.: not found here
+    const m = req.path.match(/^\/company(?:\/([a-z]*))?\/?$/i);
+    if (!m) return next();
+    const page = (m[1] || '').toLowerCase();
+    if (!(page in COMPANY_PAGES)) return next();
+    if (liveJobBoard) return res.redirect(301, `https://${config.companyHost}/${page}`);
+    if (req.path === '/company') return res.redirect(302, '/company/'); // relative links between the pages need the slash
+    return sendCompany(res, page);
   });
+  // The page files themselves are not pages of the job board.
+  app.use((req, res, next) => (/^\/company(-[a-z]+)?\.html$|^\/company-[a-z]+$/i.test(req.path) ? res.status(404).sendFile(path.join(SITE_DIR, 'index.html')) : next()));
   app.get('/robots.txt', robots);
   app.get('/sitemap.xml', sitemap);
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));

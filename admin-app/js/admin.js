@@ -40,7 +40,7 @@
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
-    ['admins', 'Administrators', 'super', 'Super Admin'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
+    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
@@ -314,6 +314,7 @@
     verifications: '<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     feedback: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+    'company-messages': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
     referrals: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
     jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
     collector: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9S14.5 18.5 12 21c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
@@ -1308,6 +1309,29 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       wire({
         ...openAccount,
         '[data-fb]': b => { const [id, s] = b.dataset.fb.split(':'); return act(b, async () => { await api.post(`/api/admin/feedback/${id}`, { status: s }); route(); }); },
+      });
+    },
+
+    // ---------- Messages from the company site's Contact page (com.skiledjob.com/contact): Super Admin ----------
+    async 'company-messages'(q) {
+      const status = ['new', 'read', 'replied', 'archived', 'all'].includes(q.get('status')) ? q.get('status') : 'new';
+      const { results, counts } = await api.get(`/api/admin/company-messages?status=${status}`);
+      const seg = [['new', 'New'], ['read', 'Read'], ['replied', 'Replied'], ['archived', 'Archived'], ['all', 'All']];
+      const BADGE = { new: 'submitted', read: 'under_review', replied: 'accepted', archived: 'rejected' };
+      const now = t => { try { return new Date().toLocaleTimeString('en-US', { timeZone: t, hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+      main.innerHTML = h2('Company messages') + html`<p class="muted">People who wrote to SkiledJob on the company site's Contact page. Reply from your own email. Only Super Admins see this page.</p>
+        <div class="seg" role="group" aria-label="Status">${seg.map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="#company-messages?status=${v}">${l}${v !== 'all' && counts[v] ? ` (${counts[v]})` : ''}</a>`))}</div>` +
+        (results.length ? html`<div class="cards-list">${results.map(m => raw(html`<article class="item"><div class="rhead"><h3>${m.full_name}</h3>${raw(badge(BADGE[m.status] || 'submitted', m.status))}</div>
+          <p class="meta">${dateTime(m.created_at)} · <a href="mailto:${m.email}">${m.email}</a> · <a href="${m.linkedin_url}" target="_blank" rel="noopener noreferrer">LinkedIn profile</a></p>
+          <dl class="cm-facts"><div><dt>Lives in</dt><dd>${m.country}</dd></div><div><dt>Citizenship</dt><dd>${m.citizenship}</dd></div>
+            <div><dt>Time zone</dt><dd>${m.time_zone}${now(m.time_zone) ? ` (now ${now(m.time_zone)})` : ''}</dd></div><div><dt>Best time to talk</dt><dd>${m.best_time || '—'}</dd></div></dl>
+          <h4>About them</h4><blockquote>${m.about}</blockquote>
+          <h4>How they would work with us</h4><blockquote>${m.approach}</blockquote>
+          <div class="ractions">${m.status === 'new' ? raw(html`<button type="button" class="btn line sm" data-cm="${m.id}:read">Mark read</button>`) : ''}
+          ${m.status !== 'replied' ? raw(html`<button type="button" class="btn main sm" data-cm="${m.id}:replied">Replied</button>`) : ''}
+          ${m.status !== 'archived' ? raw(html`<button type="button" class="btn line sm" data-cm="${m.id}:archived">Archive</button>`) : raw(html`<button type="button" class="btn line sm" data-cm="${m.id}:new">Mark new</button>`)}</div></article>`))}</div>` : empty('No messages here.'));
+      wire({
+        '[data-cm]': b => { const [id, s] = b.dataset.cm.split(':'); return act(b, async () => { await api.post(`/api/admin/company-messages/${id}`, { status: s }); route(); }); },
       });
     },
 
