@@ -2447,3 +2447,13 @@ section.promo{overflow-x:clip}
 @media(min-width:1100px){.jobcats .jc-grid{grid-auto-columns:calc((100% - 2 * max(16px,3vw) - 48px) / 4)}}
 @media(min-width:1600px){.jobcats .jc-grid{grid-auto-columns:calc((100% - 2 * max(16px,3vw) - 64px) / 5)}}
 @media(min-width:2200px){.jobcats .jc-grid{grid-auto-columns:calc((100% - 2 * max(16px,3vw) - 80px) / 6)}}
+/* Job types: the full window width on computers, lined up with the job categories slider above it. */
+@media(min-width:1001px){
+  .drive>.wrap{max-width:none;padding-inline:max(16px,3vw)}
+  .jt-body{grid-template-columns:minmax(240px,300px) 1fr;gap:32px}
+  .jt-main .drive-photos:has(> img:only-of-type){grid-template-columns:minmax(0,560px) minmax(0,1fr)}
+  .jt-main .drive-photos:has(> img:only-of-type) img{height:300px}
+  .jt-about{max-width:60ch}
+  .jt-main .drive-list{grid-template-columns:repeat(3,1fr)}
+}
+@media(min-width:1600px){.jt-main .drive-list{grid-template-columns:repeat(4,1fr)}}
