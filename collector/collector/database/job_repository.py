@@ -320,27 +320,30 @@ class JobRepository:
                 "experience_required": job.experience_required, "education_required": job.education_required,
                 "skilled_trade": job.skilled_trade}
 
-    def create(self, source_id: int, job: NormalizedJob, place: dict, *, held: bool) -> str:
+    def create(self, source_id: int, job: NormalizedJob, place: dict | None, *, held: bool) -> str:
+        # Without a place (no ZIP found for its city) a listing is always held: it gets a location when approved.
+        held = held or not place
         v = {**self._values(job), "source_id": source_id, "external_identifier": job.external_id,
              "status": "pending_approval" if held else "published",
+             "listed_city": None if place else (job.city or None), "listed_state": None if place else job.state,
              "note": ("Held for review: " + "; ".join(job.suspicious_reasons)) if held and job.suspicious_reasons else ("Held for review" if held else None)}
         with self.db.transaction():
             with self.db.cursor() as cur:
-                v["location_id"] = self._location(cur, place)
+                v["location_id"] = self._location(cur, place) if place else None
                 row = cur.execute(
                     """INSERT INTO jobs (title, description, care_category, skills, certifications, experience_years, employment_type,
                          pay_min, pay_max, pay_unit, schedule, status, location_id, published_at, source_type, application_type, source_id,
                          external_identifier, company_name, category, preferred_skills, experience_level, country, application_url,
                          original_job_url, posted_at, expires_at, last_seen_at, last_verified_at, verification_status, content_hash,
                          suspicious_reasons, moderation_note, is_remote, salary_currency, entry_level, experience_required,
-                         education_required, skilled_trade)
+                         education_required, skilled_trade, listed_city, listed_state)
                        VALUES (%(title)s, %(description)s, %(care_category)s, %(skills)s, %(certifications)s, %(experience_years)s, %(employment_type)s,
                          %(pay_min)s, %(pay_max)s, %(pay_unit)s, '{}', %(status)s::job_status, %(location_id)s,
                          CASE WHEN %(status)s = 'published' THEN now() END, 'aggregated', 'external', %(source_id)s,
                          %(external_identifier)s, %(company_name)s, %(category)s, %(preferred_skills)s, %(experience_level)s, %(country)s, %(application_url)s,
                          %(original_job_url)s, %(posted_at)s, %(expires_at)s, now(), now(), 'active', %(content_hash)s,
                          %(suspicious_reasons)s, %(note)s, %(is_remote)s, %(salary_currency)s, %(entry_level)s, %(experience_required)s,
-                         %(education_required)s, %(skilled_trade)s)
+                         %(education_required)s, %(skilled_trade)s, %(listed_city)s, %(listed_state)s)
                        RETURNING id""", v).fetchone()
                 cur.execute("INSERT INTO job_status_history (job_id, to_status, note) VALUES (%s, %s::job_status, 'collected')", (row["id"], v["status"]))
         return str(row["id"])

@@ -9,7 +9,13 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const MAX = 4 * 1024 * 1024;
   const TYPE = { full_time: 'Full-time', part_time: 'Part-time', occasional: 'Occasional', live_in: 'Live-in', temporary: 'Temporary' };
-  const WHERE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'On site' };
+  const WHERE = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'Onsite' };
+  const PHOTO_IN = 8 * 1024 * 1024; // the photo is made small in the browser before it is sent
+  const ICON = {
+    pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    pay: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  };
   const money = n => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: Number(n) % 1 ? 2 : 0 });
   const pay = p => {
     if (!p || (p.min == null && p.max == null)) return '';
@@ -40,12 +46,18 @@
 
   function render(j) {
     document.title = `${j.title} | Careers at SkiledJob`;
-    const bits = [j.location && j.workArrangement !== 'remote' ? `${j.location.city}, ${j.location.state}` : '', WHERE[j.workArrangement] || '', TYPE[j.employmentType] || '', pay(j.pay)].filter(Boolean);
+    const place = j.location ? `${j.location.city}, ${j.location.state}` : '';
+    const where = j.workArrangement === 'remote' ? '<b class="co-wa">Remote</b>'
+      : `<b class="co-wa">${esc(WHERE[j.workArrangement] || 'Onsite')}</b>${place ? ` (${esc(place)})` : ''}`;
+    const meta = [[ICON.pin, where], [ICON.clock, esc(TYPE[j.employmentType] || '')], [ICON.pay, esc(pay(j.pay))]].filter(([, t]) => t)
+      .map(([i, t]) => `<span>${i}${t}</span>`).join('');
     view.innerHTML = `<div class="wrap co-jv">
       <a class="co-back" href="careers#jobs">‹ All open jobs</a>
-      <header class="co-jv-head"><p class="ab-eyebrow">Jobs at SkiledJob</p><h2>${esc(j.title)}</h2><p class="co-jv-meta">${bits.map(esc).join(' · ')}</p>
-        <a class="btn main" href="#apply">Apply for this job</a></header>
+      <header class="co-jv-head"><h2>${esc(j.title)}</h2><p class="co-jv-meta">${meta}</p>
+        <a class="btn main co-jv-jump" href="#apply">Apply for this job</a></header>
+      <div class="co-jv-grid">
       <article class="co-jd">${describe(j.description)}</article>
+      <aside class="co-jv-side">
       <form class="co-form co-apply" id="apply" novalidate>
         <h2>Apply for this job</h2>
         <div class="co-auto" id="ap-autobox"><svg class="co-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><div><b>Autofill from resume</b><p>Drag &amp; drop or upload to autofill your application.</p></div>
@@ -57,6 +69,10 @@
         <div class="co-f"><label for="ap-file">Resume <span class="co-req" aria-hidden="true">*</span></label>
           <label class="co-drop" id="ap-drop"><input type="file" id="ap-file" accept="application/pdf,.pdf" class="co-drop-in"><svg class="co-cloud" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18"/><path d="M12 12v8M9 15l3-3 3 3"/></svg>
             <span class="co-drop-t" id="ap-drop-t">Drag and drop file or <span class="co-browse">browse computer</span></span><span class="co-hint">(PDF, 4 MB maximum)</span></label></div>
+        <div class="co-f"><label for="ap-photo">Photo <span class="co-opt">(optional)</span></label>
+          <div class="co-photo" id="ap-photobox"><span class="co-photo-pic" id="ap-photo-pic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <div><label class="co-auto-btn">Choose photo<input type="file" id="ap-photo" accept="image/jpeg,image/png,image/webp" hidden></label>
+              <button type="button" class="co-drop-x" id="ap-photo-x" hidden>Remove</button><span class="co-hint">JPG, PNG or WebP. A clear photo of your face.</span></div></div></div>
         <div class="co-f"><label for="ap-li">LinkedIn Profile URL</label><input id="ap-li" name="linkedinUrl" type="url" inputmode="url" placeholder="https://www.linkedin.com/in/your-profile" maxlength="300"></div>
         <div class="co-f"><label for="ap-phone">Phone Number</label><input id="ap-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"></div>
         <div class="co-f"><label for="ap-why">Why are you looking for a new opportunity? <span class="co-req" aria-hidden="true">*</span></label><textarea id="ap-why" name="whyNew" rows="4" maxlength="2000" required></textarea></div>
@@ -69,7 +85,9 @@
         <button class="co-send co-submit">Submit application</button>
         <p class="co-fine">We use your details only to consider you for this job. See our <a href="https://skiledjob.com/privacy">Privacy policy</a>.</p>
       </form>
-      <div class="co-done" id="ap-done" tabindex="-1" hidden><h2>Thank you for applying</h2><p>We received your application for <b>${esc(j.title)}</b>. Our team reads every application and will email you if there is a fit.</p><p><a class="btn line" href="careers#jobs">See other open jobs</a></p></div>
+      <div class="co-done" id="ap-done" tabindex="-1" hidden><h2>Thank you for applying</h2><p>We received your application for <b>${esc(j.title)}</b>. We sent a confirmation to <b id="ap-done-mail"></b>. Our team reads every application and will email you if there is a fit.</p><p><a class="btn line" href="careers#jobs">See other open jobs</a></p></div>
+      </aside>
+      </div>
     </div>`;
     wire(j);
   }
@@ -79,7 +97,36 @@
     const f = form.elements;
     const err = form.querySelector('.co-err');
     const fileIn = document.getElementById('ap-file'), drop = document.getElementById('ap-drop'), dropT = document.getElementById('ap-drop-t');
-    let resume = null;
+    let resume = null, photo = null;
+    // The photo: checked, then made small (at most 640 px, JPEG) in the browser so the form stays well under the upload limit.
+    const photoIn = document.getElementById('ap-photo'), photoPic = document.getElementById('ap-photo-pic'), photoX = document.getElementById('ap-photo-x');
+    const shrink = file => new Promise((ok, no) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(b => (b ? ok(b) : no(new Error('This photo could not be read.'))), 'image/jpeg', 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); no(new Error('This photo could not be read. Choose a JPG, PNG or WebP image.')); };
+      img.src = url;
+    });
+    photoIn.addEventListener('change', async () => {
+      const file = photoIn.files[0]; photoIn.value = '';
+      if (!file) return;
+      err.hidden = true;
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return showErr('Choose your photo as a JPG, PNG or WebP image.');
+      if (file.size > PHOTO_IN) return showErr('This photo is too large. Choose one under 8 MB.');
+      try { photo = await shrink(file); } catch (x) { return showErr(x.message); }
+      photoPic.innerHTML = `<img src="${URL.createObjectURL(photo)}" alt="">`;
+      photoX.hidden = false;
+    });
+    photoX.addEventListener('click', () => {
+      photo = null; photoX.hidden = true;
+      photoPic.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+    });
     const showErr = (msg, field) => {
       err.textContent = msg; err.hidden = false;
       form.querySelectorAll('[aria-invalid]').forEach(x => x.removeAttribute('aria-invalid'));
@@ -149,6 +196,7 @@
       for (const n of ['firstName', 'lastName', 'email', 'linkedinUrl', 'phone', 'whyNew', 'salaryExpectation', 'currentWork', 'heardFrom']) body.append(n, val(n));
       body.append('website', f.website.value);
       if (resume) body.append('resume', resume);
+      if (photo) body.append('photo', photo, 'photo.jpg');
       const btn = form.querySelector('.co-send');
       btn.disabled = true; btn.textContent = 'Sending…';
       try {
@@ -160,6 +208,7 @@
           throw new Error((typeof d.error === 'string' ? d.error : d.error?.message) || "Your application couldn't be sent. Please try again.");
         }
         form.hidden = true;
+        document.getElementById('ap-done-mail').textContent = val('email');
         const done = document.getElementById('ap-done');
         done.hidden = false; done.focus();
       } catch (x) {

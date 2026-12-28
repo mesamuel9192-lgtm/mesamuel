@@ -15,6 +15,9 @@ import { jobCard } from '../services/present.js';
 import { getSetting } from '../services/settings.js';
 import { OPEN_JOB, JOB_FROM } from '../services/jobs.js';
 import { pdfText, readResume } from '../services/resumeRead.js';
+import multer from 'multer';
+import { emailHtml } from '../services/emailHtml.js';
+import { lookupIp } from '../services/ipintel.js';
 
 const r = Router();
 const PER_IP_DAY = 3, PER_DAY = 200;
@@ -126,10 +129,24 @@ const applySchema = z.object({
   website: z.string().max(200).optional(),
 });
 const APPLY_PER_IP_DAY = 5, APPLY_PER_DAY = 300;
+// The apply form sends the resume and, if the applicant adds one, a photo (made small in the browser first).
+const applyUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.uploadMaxBytes, files: 2 } })
+  .fields([{ name: 'resume', maxCount: 1 }, { name: 'photo', maxCount: 1 }]);
+export const PHOTO_MAX = 1024 * 1024;
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** A checked photo ({ mime, buffer }) or null; the real file type is read from the bytes, not trusted from the browser. */
+export async function photoOrNull(file, max = PHOTO_MAX) {
+  if (!file) return null;
+  const type = await fileTypeFromBuffer(file.buffer);
+  if (!PHOTO_TYPES.includes(type?.mime)) throw new HttpError(400, 'Add your photo as a JPG, PNG or WebP image.', { fields: { photo: 'Add your photo as a JPG, PNG or WebP image.' } });
+  if (file.size > max) throw new HttpError(400, `The photo must be ${Math.round(max / 1024 / 1024)} MB or smaller.`, { fields: { photo: 'This photo is too large.' } });
+  return { mime: type.mime, buffer: file.buffer };
+}
 
-r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few minutes.'), upload.single('resume'), async (req, res) => {
+r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few minutes.'), applyUpload, async (req, res) => {
   const b = parse(applySchema, req.body);
-  const resume = await pdfOrNull(req.file);
+  const resume = await pdfOrNull(req.files?.resume?.[0]);
+  const photo = await photoOrNull(req.files?.photo?.[0]);
   if (b.website) return res.status(201).json({ ok: true });
   if (!resume) throw new HttpError(400, 'Add your resume (PDF).', { fields: { resume: 'Add your resume (PDF).' } });
   const job = await companyJob(b.jobId);
@@ -151,12 +168,21 @@ r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few 
         [job.id, job.title, b.firstName, b.lastName, b.email, b.phone || null, b.linkedinUrl || null, name, resume?.size ?? null,
           ip, String(req.get('user-agent') || '').slice(0, 300), b.whyNew, b.salaryExpectation, b.currentWork, b.heardFrom])).rows[0];
       if (resume) await c.query("INSERT INTO company_application_files (application_id, mime, data) VALUES ($1, 'application/pdf', $2)", [a.id, resume.buffer]);
+      if (photo) await c.query("INSERT INTO company_application_photos (application_id, mime, data, source) VALUES ($1, $2, $3, 'applicant')", [a.id, photo.mime, photo.buffer]);
       return a;
     });
   } catch (e) {
     if (e.code === '23505') throw new HttpError(409, 'You have already applied for this job with this email. We will be in touch.');
     throw e;
   }
+  // Look up the network (approximate place, VPN / proxy indicators) now, so Admin shows it without waiting. Indicators only.
+  lookupIp(ip).catch(() => null);
+  // The applicant gets a confirmation that we received the application.
+  const confirm = `Hi ${b.firstName},\n\nThank you for applying for ${job.title} at SkiledJob. We have received your application${resume ? ' and your resume' : ''}.\n\n`
+    + 'Our team reads every application. If your experience is a good match, we will email you about the next steps. If you do not hear from us, it means we chose other candidates for this role this time.\n\n'
+    + 'You do not need to do anything else. Please do not reply to this email.\n\nThe SkiledJob team';
+  await sendMail({ to: b.email, subject: `We received your application: ${job.title}`, text: confirm, html: emailHtml({ heading: 'Application received', text: confirm }) })
+    .catch(e => console.error('company application confirmation failed', e.message));
   const admins = await A.many("SELECT email FROM admin_users WHERE role='super_admin' AND status='active'").catch(() => []);
   const link = `${config.adminAppUrl.replace(/\/$/, '')}/#company-applications`;
   for (const a of admins) {

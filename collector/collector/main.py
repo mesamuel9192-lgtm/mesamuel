@@ -64,11 +64,11 @@ def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id,
         counts["skipped"] += 1         # remote-only or outside the US: this board is for local work
         return
     place = ctx.repo.place(job.city, job.state, job.zip)
-    if not place:
-        counts["skipped"] += 1
-        ctx.repo.log_error(run_id, source["id"], "geocode", f"No ZIP code found for {job.city}, {job.state}", job.external_id)
-        return
-    job.city, job.state, job.zip = place["city"], place["state"], place["zip"]
+    # A city that is not in the ZIP list (a neighbourhood, a township): the listing is kept, without a location and
+    # held for review, with the city and state as written. An admin picks the ZIP when approving it (then it is on the map).
+    no_zip = None if place else f"No ZIP code found for {job.city or 'an unnamed city'}, {job.state}"
+    if place:
+        job.city, job.state, job.zip = place["city"], place["state"], place["zip"]
     job.category = categorize.categorize(job.title, job.description, categories, (source.get("config") or {}).get("category"))
     job.care_category = categorize.care_category(job.title, job.description, job.category)
     # Special-Jobs-only sources (SmartRecruiters always; others with config "specialOnly"): keep US, onsite, non-IT
@@ -99,7 +99,9 @@ def process(ctx: Context, source: dict, raw, *, categories, cfg, counts, run_id,
         ctx.repo.record_duplicate(source["id"], job, d.job_id, d.rule, d.similarity)
         counts["duplicates"] += 1
     else:
-        held = screen.hold_for_review(job, moderation=cfg.get("moderation", "suspicious"), source_requires_review=source["requires_review"])
+        held = bool(no_zip) or screen.hold_for_review(job, moderation=cfg.get("moderation", "suspicious"), source_requires_review=source["requires_review"])
+        if no_zip:
+            job.suspicious_reasons = [no_zip + "; choose the ZIP code when you approve it", *job.suspicious_reasons]
         ctx.repo.create(source["id"], job, place, held=held)
         counts["created"] += 1
         if held:

@@ -292,6 +292,26 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM job_status_history WHERE job_id = ANY($1)", [held])).n >= 4, true);
     assert.equal((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'collector.listing_%_bulk'")).n, 2);
     assert.equal((await other.post('/api/admin/collector/jobs/moderate-many', { ids: held, action: 'approve' })).status, 403);
+
+    // A listing whose city had no ZIP: saved without a location; it goes live (and on the map) only with a ZIP.
+    const zipOf = (await db.employer.one("SELECT l.zip FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.external_identifier='dsp-1'")).zip;
+    const np = (await db.employer.one("UPDATE jobs SET status='pending_approval', location_id=NULL, listed_city='Flatiron', listed_state='NY' WHERE external_identifier='cg-1' RETURNING id")).id;
+    const listed = await a.get('/api/admin/collector/jobs?filter=held');
+    const row = listed.body.results.find(x => x.id === np);
+    assert.equal(row.needs_place, true);
+    assert.deepEqual([row.listed_city, row.listed_state], ['Flatiron', 'NY']);
+    assert.equal((await a.post('/api/admin/collector/jobs/moderate-many', { ids: [np], action: 'approve' })).body.skipped, 1, 'bulk approve skips it');
+    const noZip = await a.post(`/api/admin/collector/jobs/${np}/moderate`, { action: 'approve' });
+    assert.equal(noZip.status, 400);
+    assert.match(JSON.stringify(noZip.body), /Flatiron, NY/);
+    assert.equal((await a.post(`/api/admin/collector/jobs/${np}/moderate`, { action: 'approve', zip: '00000' })).status, 400, 'an unknown ZIP is refused');
+    assert.equal((await a.get('/api/admin/collector/zip-suggest?city=Flatiron&state=NY')).status, 200);
+    const placed = await a.post(`/api/admin/collector/jobs/${np}/moderate`, { action: 'approve', zip: zipOf });
+    assert.equal(placed.status, 200, JSON.stringify(placed.body));
+    const after = await db.employer.one('SELECT j.status, l.zip, l.public_lat FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.id=$1', [np]);
+    assert.equal(after.status, 'published');
+    assert.equal(after.zip, zipOf);
+    assert.ok(after.public_lat != null, 'it has a point on the map');
     await db.admin.query("DELETE FROM vpn_networks WHERE label IN ('cj','cj6')");
   });
 });

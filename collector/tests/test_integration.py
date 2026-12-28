@@ -190,6 +190,16 @@ class Collector(unittest.TestCase):
         r = self.collect(self.src, [raw(1, location_text="Remote"), raw(2, location_text="Toronto, ON"), raw(3, location_text="Nowhere Town, ZZ")])
         self.assertEqual((r["created"], r["skipped"]), (0, 3))
 
+    def test_city_without_zip_is_held_without_a_location(self):
+        r = self.collect(self.src, [raw(1, location_text="Flatiron, NY")])
+        self.assertEqual((r["created"], r["held"], r["errors"]), (1, 1, 0))
+        j = CTX.repo.db.execute("SELECT * FROM jobs WHERE source_id=%s AND external_identifier='1'", (self.src["id"],)).fetchone()
+        self.assertEqual(j["status"], "pending_approval")
+        self.assertIsNone(j["location_id"])
+        self.assertEqual((j["listed_city"], j["listed_state"]), ("Flatiron", "NY"))
+        self.assertTrue(any("No ZIP code found for Flatiron, NY" in x for x in j["suspicious_reasons"]))
+        self.assertEqual(CTX.repo.db.execute("SELECT count(*) AS n FROM collection_errors WHERE stage='geocode'").fetchone()["n"], 0)
+
     def test_suspicious_listings_are_held(self):
         r = self.collect(self.src, [raw(1, description_text="Earn $500 daily! Pay the processing fee with gift cards to start working today, no interview.")])
         self.assertEqual(r["held"], 1)

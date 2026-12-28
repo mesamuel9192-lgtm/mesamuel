@@ -401,3 +401,31 @@ td.lastip code{white-space:nowrap}
 .acct-prof{display:flex;gap:18px;align-items:flex-start}.acct-prof .facts-list{flex:1}
 .acct-photo{width:96px;height:96px;border-radius:14px;object-fit:cover;border:1px solid var(--ad-line);flex:none}
 @media(max-width:600px){.acct-prof{flex-direction:column}}
+
+/* Applications at SkiledJob: the list on the left, the chosen application on the right */
+.ca-split{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:18px;align-items:start;margin-top:14px}
+.ca-list{display:grid;gap:6px;position:sticky;top:12px;max-height:calc(100vh - 40px);overflow:auto;padding-right:2px}
+.ca-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:rgba(255,255,255,.02);color:inherit;text-decoration:none}
+.ca-row:hover{border-color:rgba(255,255,255,.2)}
+.ca-row.on{border-color:#2f6bff;background:rgba(47,107,255,.12)}
+.ca-row-t{display:grid;min-width:0}
+.ca-row-t b,.ca-row-t span,.ca-row-t small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ca-row-t span{font-size:13px;opacity:.8}.ca-row-t small{font-size:12px;opacity:.65}
+.ca-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;overflow:hidden;background:#24314f;color:#cfe0ff;font-weight:700;font-size:14px}
+.ca-av img{width:100%;height:100%;object-fit:cover}
+.ca-av.lg{width:96px;height:96px;font-size:30px}
+.ca-detail{margin:0;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px 22px;background:rgba(255,255,255,.02)}
+.ca-detail dd{overflow-wrap:anywhere}
+.ca-top{display:flex;gap:18px;align-items:flex-start}
+.ca-who{flex:1;min-width:0}
+.ca-who .meta{margin:2px 0 10px}
+.ca-photo-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ca-photo-act label.btn{cursor:pointer}
+.ca-flag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.ca-flag.yes{background:rgba(255,170,60,.16);color:#ffbe6b}.ca-flag.no{background:rgba(80,200,140,.14);color:#7ddbaa}.ca-flag.unk{background:rgba(255,255,255,.08);opacity:.8}
+.ca-note{font-size:12.5px;opacity:.7;margin:4px 0 0}
+@media(max-width:900px){.ca-split{grid-template-columns:1fr}.ca-list{position:static;max-height:none}}
+
+/* Imported listings without a ZIP (city not in the ZIP list): choose one when approving */
+.noplace{display:inline-block;margin-top:4px;font-size:12.5px;color:#ffbe6b}
+.zs-list{margin:8px 0 4px}.zs-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}

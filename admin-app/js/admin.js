@@ -897,11 +897,11 @@
             <span class="muted" id="bulk-n">0 selected</span>
             <button type="button" class="btn main sm" id="bulk-approve" disabled>Approve selected</button>
             <button type="button" class="btn line sm" id="bulk-reject" disabled>Reject selected</button></div>` +
-          table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
+          table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.needs_place ? raw(html`<br><span class="noplace">No ZIP yet: ${j.listed_city || 'city unknown'}, ${j.listed_state || ''}. Choose the ZIP when you approve it; then it is on the map.</span>`) : ''}${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
             <td>${j.source_name}<br><a href="${j.original_job_url || j.application_url}" target="_blank" rel="noopener noreferrer">Original listing ↗</a></td>
             <td>${raw(badge(j.status === 'published' ? 'accepted' : j.status === 'pending_approval' ? 'under_review' : 'rejected', STATUS[j.status] || j.status))}<br><small class="muted">${j.verification_status}${j.verification_note ? `: ${j.verification_note}` : ''}</small></td>
             <td><small>Seen ${j.last_seen_at ? date(j.last_seen_at) : '-'}<br>Checked ${j.last_verified_at ? date(j.last_verified_at) : '-'}</small></td>
-            <td>${raw([j.status === 'pending_approval' && html`<button type="button" class="btn main sm" data-mod="approve" data-id="${j.id}">Approve</button>`, j.status !== 'rejected' && html`<button type="button" class="btn line sm" data-mod="reject" data-id="${j.id}">Reject</button>`, j.status === 'published' && html`<button type="button" class="btn line sm" data-mod="expire" data-id="${j.id}">Close</button>`, ['rejected', 'expired'].includes(j.status) && html`<button type="button" class="btn line sm" data-mod="restore" data-id="${j.id}">Restore</button>`].filter(Boolean).join(' '))}</td></tr>`)) +
+            <td>${raw([j.status === 'pending_approval' && html`<button type="button" class="btn main sm" data-mod="approve" data-id="${j.id}" data-city="${j.needs_place ? j.listed_city || '' : ''}" data-state="${j.needs_place ? j.listed_state || '' : ''}" data-noplace="${j.needs_place ? '1' : ''}">${j.needs_place ? 'Choose ZIP and approve' : 'Approve'}</button>`, j.status !== 'rejected' && html`<button type="button" class="btn line sm" data-mod="reject" data-id="${j.id}">Reject</button>`, j.status === 'published' && html`<button type="button" class="btn line sm" data-mod="expire" data-id="${j.id}">Close</button>`, ['rejected', 'expired'].includes(j.status) && html`<button type="button" class="btn line sm" data-mod="restore" data-id="${j.id}" data-city="${j.needs_place ? j.listed_city || '' : ''}" data-state="${j.needs_place ? j.listed_state || '' : ''}" data-noplace="${j.needs_place ? '1' : ''}">Restore</button>`].filter(Boolean).join(' '))}</td></tr>`)) +
           pager(r.total, page, 100, 'collector', (() => { const n = new URLSearchParams(q); n.set('tab', 'listings'); return n; })());
         // When every row on this page has been approved or rejected, load the listings still waiting (they move up
         // into this page), or the last page that still has listings. Before, the table just stayed empty.
@@ -931,7 +931,7 @@
         const bulk = async (action, note) => {
           const ids = picks().map(x => x.value);
           const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { ids, action, ...(note ? { note } : {}) });
-          toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval)` : ''}.`);
+          toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval, or still needs a ZIP: approve those one at a time)` : ''}.`);
           // Update the ticked rows right away, like the one-at-a-time buttons (no need to reload the whole page).
           // A row leaves the list when it no longer matches the filter shown.
           const changed = new Set(r2.ids || []), label = action === 'approve' ? 'Approved and published' : 'Rejected';
@@ -949,9 +949,27 @@
         wire({ '[data-mod]': b => {
           const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };
           const waiting = ['held', 'suspicious'].includes(filter), row = b.closest('tr');
-          const run = note => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}) })
-            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count'), onEmpty: refill }); });
-          if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
+          const run = (note, zip) => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}), ...(zip ? { zip } : {}) })
+            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}${zip ? ` with ZIP ${zip}` : ''}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count'), onEmpty: refill }); });
+          if ((b.dataset.mod === 'approve' || b.dataset.mod === 'restore') && b.dataset.noplace) {
+            // No ZIP was found for the listing's city: choose one (suggestions from the same state), then it goes live on the map.
+            const { city, state } = b.dataset;
+            openDlg(html`<form novalidate><h2>Choose the ZIP code</h2><p class="sub">The listing says <b>${city || 'no city'}, ${state}</b>, which is not in our ZIP list (it may be a neighbourhood or a township). Choose the ZIP that fits; the listing is placed at that ZIP's centre on the map.</p>
+              <div id="zs-list" class="zs-list"><p class="muted">Looking for ZIP codes…</p></div>
+              <label class="lab" for="zs-zip">ZIP code</label><input class="field" id="zs-zip" name="zip" inputmode="numeric" maxlength="5" placeholder="5 digits" autocomplete="off">
+              <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">${b.dataset.mod === 'restore' ? 'Restore' : 'Approve'} and put on the map</button></div></form>`,
+            async f => {
+              const zip = f.elements.zip.value.trim();
+              if (!/^\d{5}$/.test(zip)) throw new ApiError(400, 'Enter a 5-digit ZIP code.', { zip: 'Enter a 5-digit ZIP code.' });
+              await run(undefined, zip);
+            });
+            api.get(`/api/admin/collector/zip-suggest?${new URLSearchParams({ city: city || '', state: state || '' })}`).then(z => {
+              const box = $('#zs-list'); if (!box) return;
+              box.innerHTML = z.results.length ? html`<p class="lab">Suggestions in ${state}</p><div class="zs-chips">${z.results.map(x => raw(html`<button type="button" class="btn line sm" data-zip="${x.zip}">${x.zip} · ${x.city}</button>`))}</div>`
+                : html`<p class="muted">No close match in ${state}. Look up the ZIP for ${city}, ${state} and type it below.</p>`;
+              $$('[data-zip]', box).forEach(c => c.addEventListener('click', () => { $('#zs-zip').value = c.dataset.zip; $$('[data-zip]', box).forEach(o => o.classList.toggle('main', o === c)); }));
+            }).catch(() => { const box = $('#zs-list'); if (box) box.innerHTML = ''; });
+          } else if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
           else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);
         } });
       } else if (tab === 'runs') {
@@ -1454,20 +1472,58 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const post = acct.employer_id
         ? '<button type="button" class="btn main sm" id="ca-post">Post a job at SkiledJob</button>'
         : '<a class="btn line sm" href="#settings">Link the company jobs account first</a>';
+      // A list on the left; the chosen application in full on the right (#company-applications?status=…&id=…).
+      const sel = results.find(a => String(a.id) === q.get('id')) || results[0];
+      const initials = a => `${a.first_name[0] || ''}${a.last_name[0] || ''}`.toUpperCase();
+      const avatar = (a, cls) => (a.has_photo
+        ? html`<span class="ca-av ${cls}"><img src="/api/admin/company-applications/${a.id}/photo?v=${encodeURIComponent(a.photo_at || '')}" alt=""></span>`
+        : html`<span class="ca-av ${cls}" aria-hidden="true">${initials(a)}</span>`);
+      const place = n => (!n ? '' : n.private ? 'Local network' : n.unavailable ? '' : [n.city, n.region, n.country].filter(Boolean).join(', '));
+      const flagged = n => !!(n && (n.vpn || n.proxy || n.tor || n.datacenter));
+      const yn = v => (v == null ? raw('<span class="ca-flag unk">Unknown</span>') : v ? raw('<span class="ca-flag yes">Yes</span>') : raw('<span class="ca-flag no">No</span>'));
+      const network = a => {
+        const n = a.network;
+        if (!n) return html`<p class="muted">No IP address was recorded for this application.</p>`;
+        if (n.private) return html`<p class="muted">Sent from a local or private network (${a.ip}), so there is nothing to look up. This happens when testing on your own computer.</p>`;
+        if (n.unavailable) return html`<p class="muted">IP ${a.ip}. The VPN / proxy check is not available right now${n.provider === 'none' ? ' (no IP intelligence provider is set on the server: IPINTEL_DRIVER)' : ''}.</p>`;
+        return html`<dl class="cm-facts ca-net"><div><dt>Applied from</dt><dd>${place(n) || 'Unknown'} <small class="muted">(approximate, from the IP)</small></dd></div>
+          <div><dt>IP address</dt><dd><code>${a.ip}</code></dd></div><div><dt>VPN</dt><dd>${yn(n.vpn)}</dd></div><div><dt>Proxy</dt><dd>${yn(n.proxy)}</dd></div>
+          <div><dt>Tor</dt><dd>${yn(n.tor)}</dd></div><div><dt>Data center / hosting</dt><dd>${yn(n.datacenter)}</dd></div></dl>
+          <p class="ca-note">Checked by ${n.provider}${n.checkedAt ? ` on ${dateTime(n.checkedAt)}` : ''}. These are indicators only: a VPN, proxy or shared network does not prove fraud.</p>`;
+      };
+      const detail = a => html`<section class="ca-detail item" aria-label="Application">
+        <div class="ca-top">${raw(avatar(a, 'lg'))}
+          <div class="ca-who"><div class="rhead"><h3>${a.first_name} ${a.last_name}</h3>${raw(badge(BADGE[a.status] || 'submitted', LABEL[a.status] || a.status))}</div>
+            <p class="meta">Applied for <b>${a.job_title}</b> · ${dateTime(a.created_at)}</p>
+            <div class="ca-photo-act"><label class="btn line sm">${a.has_photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-ca-photo="${a.id}" hidden></label>
+              ${a.has_photo ? raw(html`<button type="button" class="btn line sm" data-ca-unphoto="${a.id}">Remove photo</button> <small class="muted">${a.photo_source === 'admin' ? 'Uploaded by an admin' : 'Added by the applicant'}</small>`) : raw('<small class="muted">No photo yet</small>')}</div></div></div>
+        <h4>Contact and details</h4>
+        <dl class="cm-facts"><div><dt>Email</dt><dd><a href="mailto:${a.email}">${a.email}</a></dd></div><div><dt>Phone</dt><dd>${a.phone || '—'}</dd></div>
+          <div><dt>LinkedIn</dt><dd>${a.linkedin_url ? raw(html`<a href="${a.linkedin_url}" target="_blank" rel="noopener noreferrer">Profile</a>`) : '—'}</dd></div>
+          <div><dt>Resume</dt><dd>${a.has_resume ? raw(html`<a href="/api/admin/company-applications/${a.id}/resume" target="_blank" rel="noopener">${a.resume_name || 'resume.pdf'}</a> <small>${kb(a.resume_size)}</small>`) : 'Not attached'}</dd></div>
+          <div><dt>Salary expectation</dt><dd>${a.salary_expectation || '—'}</dd></div><div><dt>Heard about it from</dt><dd>${HEARD[a.heard_from] || '—'}</dd></div></dl>
+        <h4>Location and network</h4>${raw(network(a))}
+        ${a.why_new ? raw(html`<h4>Why they are looking for a new opportunity</h4><blockquote>${a.why_new}</blockquote>`) : ''}
+        ${a.current_work ? raw(html`<h4>Currently working on</h4><blockquote>${a.current_work}</blockquote>`) : ''}
+        <h4>Status</h4>
+        <div class="ractions">${seg.filter(([v]) => v !== 'all' && v !== a.status).map(([v, l]) => raw(html`<button type="button" class="btn ${v === 'interview' || v === 'hired' ? 'main' : 'line'} sm" data-ca="${a.id}:${v}">${v === 'new' ? 'Mark new' : l}</button>`))}</div></section>`;
       main.innerHTML = pageHead('Applications at SkiledJob', "People who applied for SkiledJob's own open jobs on the company site's Careers page. They apply there without a SkiledJob account. Only Super Admins see this page.", post) +
         html`<div class="seg" role="group" aria-label="Status">${seg.map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="#company-applications?status=${v}">${l}${v !== 'all' && counts[v] ? ` (${counts[v]})` : ''}</a>`))}</div>` +
-        (results.length ? html`<div class="cards-list">${results.map(a => raw(html`<article class="item"><div class="rhead"><h3>${a.first_name} ${a.last_name}</h3>${raw(badge(BADGE[a.status] || 'submitted', LABEL[a.status] || a.status))}</div>
-          <p class="meta">Applied for <b>${a.job_title}</b> · ${dateTime(a.created_at)}</p>
-          <dl class="cm-facts"><div><dt>Email</dt><dd><a href="mailto:${a.email}">${a.email}</a></dd></div><div><dt>Phone</dt><dd>${a.phone || '—'}</dd></div>
-            <div><dt>LinkedIn</dt><dd>${a.linkedin_url ? raw(html`<a href="${a.linkedin_url}" target="_blank" rel="noopener noreferrer">Profile</a>`) : '—'}</dd></div>
-            <div><dt>Resume</dt><dd>${a.has_resume ? raw(html`<a href="/api/admin/company-applications/${a.id}/resume" target="_blank" rel="noopener">${a.resume_name || 'resume.pdf'}</a> <small>${kb(a.resume_size)}</small>`) : 'Not attached'}</dd></div>
-            <div><dt>Salary expectation</dt><dd>${a.salary_expectation || '—'}</dd></div><div><dt>Heard about it from</dt><dd>${HEARD[a.heard_from] || '—'}</dd></div></dl>
-          ${a.why_new ? raw(html`<h4>Why they are looking for a new opportunity</h4><blockquote>${a.why_new}</blockquote>`) : ''}
-          ${a.current_work ? raw(html`<h4>Currently working on</h4><blockquote>${a.current_work}</blockquote>`) : ''}
-          <div class="ractions">${seg.filter(([v]) => v !== 'all' && v !== a.status).map(([v, l]) => raw(html`<button type="button" class="btn ${v === 'interview' || v === 'hired' ? 'main' : 'line'} sm" data-ca="${a.id}:${v}">${v === 'new' ? 'Mark new' : l}</button>`))}</div></article>`))}</div>` : empty('No applications here.'));
+        (results.length ? html`<div class="ca-split"><nav class="ca-list" aria-label="Applications">${results.map(a => raw(html`<a class="ca-row ${a === sel ? 'on' : ''}" href="#company-applications?status=${status}&id=${a.id}" ${a === sel ? raw('aria-current="true"') : ''}>
+            ${raw(avatar(a, ''))}<span class="ca-row-t"><b>${a.first_name} ${a.last_name}</b><span>${a.job_title}</span>
+            <small>${date(a.created_at)}${place(a.network) ? ` · ${place(a.network)}` : ''}${flagged(a.network) ? raw(' · <span class="ca-flag yes">VPN / proxy</span>') : ''}</small></span>
+            ${raw(badge(BADGE[a.status] || 'submitted', LABEL[a.status] || a.status))}</a>`))}</nav>${raw(detail(sel))}</div>` : empty('No applications here.'));
       wire({
         '[data-ca]': b => { const [id, s] = b.dataset.ca.split(':'); return act(b, async () => { await api.post(`/api/admin/company-applications/${id}`, { status: s }); route(); }); },
+        '[data-ca-unphoto]': b => act(b, async () => { await api.del(`/api/admin/company-applications/${b.dataset.caUnphoto}/photo`); toast('Photo removed.'); route(); }),
       });
+      $$('[data-ca-photo]', main).forEach(inp => inp.addEventListener('change', async () => {
+        const file = inp.files[0]; inp.value = '';
+        if (!file) return;
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { toast('Choose a JPG, PNG or WebP image.'); return; }
+        if (file.size > 2 * 1024 * 1024) { toast('The photo must be 2 MB or smaller.'); return; }
+        try { await api.upload(`/api/admin/company-applications/${inp.dataset.caPhoto}/photo`, file); toast('Photo saved.'); route(); } catch (e) { toast(e.message); }
+      }));
       $('#ca-post')?.addEventListener('click', async () => {
         const [cats, emp] = await Promise.all([api.get('/api/admin/job-categories').catch(() => ({ results: [] })), api.get(`/api/admin/jobs/employers?q=${encodeURIComponent(acct.email)}`)]);
         const me = (emp.results || []).find(e => e.id === acct.employer_id);

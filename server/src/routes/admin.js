@@ -9,7 +9,9 @@ import { generateSecret, generateURI, verify as verifyTotp } from 'otplib';
 import { db, userDb } from '../db.js';
 import { parse, notFound, forbidden, badRequest, conflict, unauthorized, paging, zEmail, zPassword, zReqText, zText } from '../lib/http.js';
 import { hashPassword, verifyPassword, dummyVerify, encrypt, decrypt } from '../lib/crypto.js';
-import { clientIp } from '../lib/ip.js';
+import { clientIp, isPrivateIp } from '../lib/ip.js';
+import { upload } from './files.js';
+import { photoOrNull } from './company.js';
 import { requestGeo } from '../lib/geo.js';
 import { config } from '../config.js';
 import {
@@ -1203,11 +1205,49 @@ r.get('/company-applications', async (req, res) => {
   const rows = await A.many(
     `SELECT a.id, a.created_at, a.job_id, a.job_title, a.first_name, a.last_name, a.email, a.phone, a.linkedin_url,
             a.resume_name, a.resume_size, a.status, a.handled_at, (f.application_id IS NOT NULL) AS has_resume,
-            a.why_new, a.salary_expectation, a.current_work, a.heard_from
+            a.why_new, a.salary_expectation, a.current_work, a.heard_from, host(a.ip) AS ip,
+            (ph.application_id IS NOT NULL) AS has_photo, ph.source AS photo_source, ph.updated_at AS photo_at
        FROM company_applications a LEFT JOIN company_application_files f ON f.application_id=a.id
+       LEFT JOIN company_application_photos ph ON ph.application_id=a.id
       WHERE ($1='all' OR a.status=$1) ORDER BY a.created_at DESC LIMIT 200`, [status]);
   const counts = await A.many('SELECT status, count(*)::int AS n FROM company_applications GROUP BY status');
-  res.json({ results: rows, counts: Object.fromEntries(counts.map(c => [c.status, c.n])) });
+  // The network each application came from: approximate place and VPN / proxy / Tor / data-center indicators from the
+  // IP intelligence provider (cached 7 days). Indicators only: a VPN or a shared network does not prove fraud.
+  const ips = [...new Set(rows.map(x => x.ip).filter(Boolean))];
+  const intel = new Map();
+  await Promise.all(ips.slice(0, 50).map(async ip => {
+    if (isPrivateIp(ip)) { intel.set(ip, { private: true }); return; }
+    const i = await lookupIp(ip).catch(() => null);
+    if (i) intel.set(ip, { country: i.country, region: i.region, city: i.city, vpn: i.is_vpn, proxy: i.is_proxy, tor: i.is_tor, datacenter: i.is_datacenter, provider: i.provider, checkedAt: i.fetched_at });
+  }));
+  res.json({
+    results: rows.map(x => ({ ...x, network: x.ip ? (intel.get(x.ip) || { unavailable: true, provider: config.ipintel.driver }) : null })),
+    counts: Object.fromEntries(counts.map(c => [c.status, c.n])),
+  });
+});
+// The applicant's photo (added by them, or uploaded here by a Super Admin).
+r.get('/company-applications/:id/photo', async (req, res) => {
+  const f = await A.one('SELECT mime, data FROM company_application_photos WHERE application_id=$1', [Number(req.params.id) || 0]);
+  if (!f) throw notFound('No photo for this application.');
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" });
+  res.send(f.data);
+});
+r.post('/company-applications/:id/photo', upload.single('file'), async (req, res) => {
+  const app = await A.one('SELECT id FROM company_applications WHERE id=$1', [Number(req.params.id) || 0]);
+  if (!app) throw notFound('Application not found.');
+  const photo = await photoOrNull(req.file, 2 * 1024 * 1024);
+  if (!photo) throw badRequest('Choose a photo.');
+  await A.query(`INSERT INTO company_application_photos (application_id, mime, data, source, uploaded_by, updated_at) VALUES ($1,$2,$3,'admin',$4, now())
+    ON CONFLICT (application_id) DO UPDATE SET mime=EXCLUDED.mime, data=EXCLUDED.data, source='admin', uploaded_by=EXCLUDED.uploaded_by, updated_at=now()`,
+  [app.id, photo.mime, photo.buffer, req.admin.id]);
+  await audit(req, 'super.company_application_photo', 'company_application', String(app.id), { action: 'upload' });
+  res.json({ ok: true });
+});
+r.delete('/company-applications/:id/photo', async (req, res) => {
+  const row = await A.one('DELETE FROM company_application_photos WHERE application_id=$1 RETURNING application_id', [Number(req.params.id) || 0]);
+  if (!row) throw notFound('No photo for this application.');
+  await audit(req, 'super.company_application_photo', 'company_application', String(row.application_id), { action: 'remove' });
+  res.json({ ok: true });
 });
 r.post('/company-applications/:id', async (req, res) => {
   const b = parse(z.object({ status: z.enum(APP_STATUS) }), req.body);

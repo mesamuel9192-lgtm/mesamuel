@@ -45,10 +45,13 @@ async function admin(email, role) {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return a;
 }
-const apply = (fields, file) => {
+// The start of a real JPEG is enough for the file-type check.
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]), Buffer.alloc(200, 1), Buffer.from([0xff, 0xd9])]);
+const apply = (fields, file, photo) => {
   const req = request(app).post('/api/company/careers/apply').set('Accept', 'application/json');
   for (const [k, v] of Object.entries(fields)) req.field(k, v);
   if (file) req.attach('resume', file.buf, { filename: file.name, contentType: file.type || 'application/pdf' });
+  if (photo) req.attach('photo', photo, { filename: 'me.jpg', contentType: 'image/jpeg' });
   return req;
 };
 
@@ -106,11 +109,20 @@ describe('careers: apply on the company site', { skip: dbOk ? false : 'test data
     assert.ok(noCv.body.fields.resume);
     assert.equal((await apply({ ...base, jobId: elsewhere.id }, cv)).status, 404, "can't apply to another employer's job here");
     assert.equal((await apply(base, { buf: Buffer.from('MZ not a pdf'), name: 'cv.pdf' })).status, 400);
+    const badPhoto = await apply(base, cv, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+    assert.equal(badPhoto.status, 400, 'the photo type is read from the bytes');
+    assert.ok(badPhoto.body.fields.photo);
 
     // A real application, with the resume. Super Admins get an email that does not carry the applicant's details.
     testOutbox.length = 0;
-    const ok = await apply(base, cv);
+    const ok = await apply(base, cv, JPEG);
     assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    // The applicant gets a confirmation email.
+    const conf = testOutbox.filter(m => m.to === 'Jordan.Avery@example.com' || m.to === 'jordan.avery@example.com');
+    assert.equal(conf.length, 1, JSON.stringify(testOutbox.map(m => m.to)));
+    assert.match(conf[0].subject, /received your application: Senior AI Engineer/);
+    assert.match(conf[0].text, /Hi Jordan/);
+    assert.match(conf[0].html || '', /Application received/);
     const mail = testOutbox.filter(m => m.to === 'super@example.com');
     assert.equal(mail.length, 1);
     assert.match(mail[0].subject, /Senior AI Engineer/);
@@ -138,6 +150,22 @@ describe('careers: apply on the company site', { skip: dbOk ? false : 'test data
     assert.equal(a.heard_from, 'linkedin');
     assert.match(a.why_new, /small team/);
     assert.match(a.current_work, /fintech/);
+    // Where it was sent from: a local address in tests, so there is nothing to look up.
+    assert.equal(a.ip, '127.0.0.1');
+    assert.deepEqual(a.network, { private: true });
+    // The photo the applicant added; a Super Admin can replace or remove it (recorded in the audit log).
+    assert.equal(a.has_photo, true);
+    assert.equal(a.photo_source, 'applicant');
+    assert.equal((await plain.get(`/api/admin/company-applications/${a.id}/photo`)).status, 403);
+    const ph = await sup.get(`/api/admin/company-applications/${a.id}/photo`);
+    assert.equal(ph.status, 200);
+    assert.equal(ph.headers['content-type'], 'image/jpeg');
+    const upPhoto = await sup.agent.post(`/api/admin/company-applications/${a.id}/photo`).set({ Accept: 'application/json', ...(sup.csrf ? { 'X-CSRF-Token': sup.csrf } : {}) }).attach('file', JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' });
+    assert.equal(upPhoto.status, 200, JSON.stringify(upPhoto.body));
+    assert.equal((await sup.get('/api/admin/company-applications')).body.results[0].photo_source, 'admin');
+    assert.equal((await sup.del(`/api/admin/company-applications/${a.id}/photo`)).status, 200);
+    assert.equal((await sup.get('/api/admin/company-applications')).body.results[0].has_photo, false);
+    assert.equal((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='super.company_application_photo'")).n, 2);
     assert.equal((await plain.get(`/api/admin/company-applications/${a.id}/resume`)).status, 403);
     const pdf = await sup.get(`/api/admin/company-applications/${a.id}/resume`).buffer(true).parse((res, cb) => { const c = []; res.on('data', x => c.push(x)); res.on('end', () => cb(null, Buffer.concat(c))); });
     assert.equal(pdf.status, 200);

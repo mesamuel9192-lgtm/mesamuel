@@ -16,6 +16,7 @@ import { runCareFeed, careFeedStatus } from '../services/careFeed.js';
 import { background } from '../lib/background.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { config } from '../config.js';
+import { createLocation } from '../services/geo.js';
 
 const r = Router();
 const em = db.employer;
@@ -271,11 +272,29 @@ r.get('/jobs', async (req, res) => {
   const rows = await em.many(
     `SELECT j.id, j.title, j.company_name, j.status, j.category, j.care_category, j.verification_status, j.verification_note, j.suspicious_reasons,
             j.application_url, j.original_job_url, j.posted_at, j.last_seen_at, j.last_verified_at, j.expires_at, j.moderation_note, j.created_at,
-            j.pay_min, j.pay_max, j.pay_unit, left(j.description, 3000) AS description, s.name AS source_name, l.city, l.state,
+            j.pay_min, j.pay_max, j.pay_unit, left(j.description, 3000) AS description, s.name AS source_name, l.city, l.state, l.zip,
+            j.listed_city, j.listed_state, (j.location_id IS NULL) AS needs_place,
             count(*) OVER ()::int AS total_count
        FROM jobs j JOIN job_sources s ON s.id=j.source_id LEFT JOIN locations l ON l.id=j.location_id
       WHERE ${where.join(' AND ')} ORDER BY j.created_at DESC LIMIT $1 OFFSET $2`, params);
   res.json({ filter, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => ({ ...x, description: htmlToText(x.description).slice(0, 600) })) });
+});
+
+/** ZIP codes that may fit a listing whose city is not in the ZIP list ("Flatiron, NY", "North Brunswick Township, NJ"):
+ *  same state, and a city name that starts with the listing's (or its first word), largest-sounding first. */
+r.get('/zip-suggest', async (req, res) => {
+  const state = String(req.query.state || '').toUpperCase();
+  if (!/^[A-Z]{2}$/.test(state)) return res.json({ results: [] });
+  const city = String(req.query.city || '').replace(/\b(township|twp|village|borough|city of|town of)\b/gi, ' ').replace(/[^A-Za-z .'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const words = city.split(' ').filter(w => w.length > 2);
+  const tries = [...new Set([city, words.slice(0, 2).join(' '), words[0] || ''].filter(Boolean))];
+  let rows = [];
+  for (const t of tries) {
+    rows = await db.website.many(
+      `SELECT zip, city, state FROM zip_codes WHERE state=$1 AND lower(city) LIKE lower($2)||'%' ORDER BY (lower(city)=lower($2)) DESC, city, zip LIMIT 12`, [state, t]);
+    if (rows.length) break;
+  }
+  res.json({ results: rows });
 });
 
 /** Approve or reject many listings at once (the ticked rows on Imported listings). Same rules as one at a time. */
@@ -294,7 +313,7 @@ r.post('/jobs/moderate-many', async (req, res) => {
               published_at = CASE WHEN $2::job_status = 'published' THEN coalesce(j.published_at, now()) ELSE j.published_at END,
               suspicious_reasons = CASE WHEN $2::job_status = 'published' THEN '{}' ELSE j.suspicious_reasons END
          FROM (SELECT id, status AS old FROM jobs WHERE id = ANY($1::uuid[]) AND source_type = 'aggregated'
-                 AND (CASE WHEN $2::job_status = 'published' THEN status = 'pending_approval' ELSE status <> 'rejected' END) FOR UPDATE) x
+                 AND (CASE WHEN $2::job_status = 'published' THEN status = 'pending_approval' AND location_id IS NOT NULL ELSE status <> 'rejected' END) FOR UPDATE) x
         WHERE j.id = x.id RETURNING j.id, x.old`, [ids, b.action === 'approve' ? 'published' : 'rejected', b.note || null])).rows;
     if (rows.length) {
       await c.query(
@@ -309,13 +328,21 @@ r.post('/jobs/moderate-many', async (req, res) => {
 });
 
 r.post('/jobs/:id/moderate', async (req, res) => {
-  const b = parse(z.object({ action: z.enum(['approve', 'reject', 'expire', 'restore']), note: zText(500).optional() }), req.body);
-  const j = await em.one("SELECT id, status, title, verification_status FROM jobs WHERE id=$1 AND source_type='aggregated'", [req.params.id]).catch(() => null);
+  const b = parse(z.object({ action: z.enum(['approve', 'reject', 'expire', 'restore']), note: zText(500).optional(),
+    zip: z.string().regex(/^\d{5}$/, 'Enter a 5-digit ZIP code.').optional() }), req.body);
+  const j = await em.one("SELECT id, status, title, verification_status, location_id, listed_city, listed_state FROM jobs WHERE id=$1 AND source_type='aggregated'", [req.params.id]).catch(() => null);
   if (!j) throw notFound('Listing not found.');
   if (b.action !== 'approve' && b.action !== 'restore' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
   const to = { approve: 'published', restore: 'published', reject: 'rejected', expire: 'expired' }[b.action];
   if (b.action === 'approve' && j.status !== 'pending_approval') throw badRequest('Only held listings can be approved.');
+  // A listing saved without a location (no ZIP found for its city) goes live only with a ZIP: then it is on the map.
+  const placeIt = !j.location_id && (b.action === 'approve' || b.action === 'restore');
+  if (placeIt && !b.zip) throw badRequest(`Choose the ZIP code for ${j.listed_city || 'this listing'}${j.listed_state ? `, ${j.listed_state}` : ''} so it can go on the map.`, { zip: 'Required.' });
   await em.tx(async c => {
+    if (placeIt) {
+      const loc = await createLocation(c, { zip: b.zip });
+      await c.query('UPDATE jobs SET location_id=$2 WHERE id=$1', [j.id, loc]);
+    }
     await c.query(
       `UPDATE jobs SET status=$2::job_status, moderation_note=$3, updated_at=now(),
           published_at = CASE WHEN $2::job_status='published' THEN coalesce(published_at, now()) ELSE published_at END,
@@ -324,7 +351,7 @@ r.post('/jobs/:id/moderate', async (req, res) => {
         WHERE id=$1`, [j.id, to, b.note || null, b.action === 'restore', b.action === 'approve']);
     await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || `admin: ${b.action}`]);
   });
-  await audit(req, `collector.listing_${b.action}`, 'job', j.id, { note: b.note, title: j.title });
+  await audit(req, `collector.listing_${b.action}`, 'job', j.id, { note: b.note, title: j.title, ...(placeIt ? { zip: b.zip, listedPlace: `${j.listed_city || ''}, ${j.listed_state || ''}` } : {}) });
   res.json({ ok: true, status: to });
 });
 
