@@ -368,3 +368,6 @@ td.lastip code{white-space:nowrap}
 .adm .leaflet-container.simple-map{background:#D8E3F0}
 .adm .leaflet-container{isolation:isolate;z-index:0}
 .adm .badge.warn{background:#4a3410;color:#ffd27a;margin-top:4px;display:inline-block}
+/* The SkilledJob logo picture (it contains the name, so the text name is hidden). */
+.adm-logo .mark.logo-full{height:46px;width:auto;aspect-ratio:151/50;border-radius:7px}
+.adm-logo:has(.logo-full) .wm{display:none}

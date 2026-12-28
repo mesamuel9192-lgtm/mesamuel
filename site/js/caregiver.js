@@ -58,7 +58,8 @@
           ${c.education ? raw(html`<h3>Education</h3><p>${c.education}</p>`) : ''}</section>
         <section class="card"><h2>Skills and certifications</h2><h3>Skills</h3>${list(c.skills)}<h3>Certifications</h3>${list(c.certifications)}<h3>Languages</h3>${list(c.languages)}</section>
         ${c.references ? raw(html`<section class="card"><h2>References</h2>${c.references.length ? raw(html`<ul class="history">${c.references.map(r => raw(html`<li><b>${r.name}</b>${r.relationship ? `, ${r.relationship}` : ''}<br>${[r.phone, r.email].filter(Boolean).join(' · ')}</li>`))}</ul>`) : raw('<p class="muted">No references added.</p>')}
-          ${c.documents?.length ? raw(html`<h3>Documents</h3><ul>${c.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a></li>`))}</ul>`) : ''}</section>`) : ''}
+          ${c.documents?.length ? raw(html`<h3>Documents</h3><ul>${c.documents.map(d => raw(html`<li><a href="${d.url}">${d.name}</a></li>`))}</ul>`) : ''}</section>`)
+          : c.referenceCount ? raw(html`<section class="card"><h2>References</h2><p><span class="ref-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>${c.referenceCount} ${c.referenceCount === 1 ? 'reference' : 'references'}</span></p><p class="muted">${c.name} added ${c.referenceCount === 1 ? 'a reference' : 'references'}. Their names and contact details are shared once ${c.name} applies to one of your jobs or you invite them to apply. SkiledJob does not check references, so please contact them yourself.</p></section>`) : ''}
         ${resumeCard(c)}
         <section class="card"><h2>Reviews</h2>${c.reviews.length ? raw(c.reviews.map(r => html`<blockquote class="review"><p>${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</p>${r.body ? raw(html`<p>${r.body}</p>`) : ''}<footer>${r.by}, ${date(r.createdAt)}</footer></blockquote>`).join('')) : raw('<p class="muted">No reviews yet.</p>')}</section>
       </div>

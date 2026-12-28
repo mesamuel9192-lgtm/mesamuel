@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { userDb } from '../db.js';
 import {
-  parse, unauthorized, forbidden, badRequest, HttpError, zEmail, zPhone, zPassword, zReqText, zText, zZip, CARE_CATEGORIES,
+  parse, unauthorized, forbidden, badRequest, HttpError, zEmail, zPhone, zPassword, zReqText, zText, zZip, zReferences, CARE_CATEGORIES,
 } from '../lib/http.js';
 import { hashPassword, verifyPassword, dummyVerify, sha256 } from '../lib/crypto.js';
 import { clientIp } from '../lib/ip.js';
@@ -75,6 +75,8 @@ const registerSchema = z.object({
   heardFromOther: zText(100).optional(),
   // A friend's referral code (Invite friends). Checked on the server when the account is created; a bad one is ignored.
   ref: z.string().max(20).optional().catch(undefined),
+  // Job seekers only, optional: people who agreed to vouch for them. Saved to the profile when the account is created.
+  references: zReferences.optional(),
   onboarding: z.object({
     careType: z.enum(CARE_CATEGORIES).optional(),
     // The kinds of jobs a job seeker is looking for, or an employer plans to post (at least one is required).
@@ -103,6 +105,7 @@ r.post('/register', authLimiter, async (req, res) => {
   const taken = await takenFields(b.email, b.phone);
   if (taken) throw taken;
   const { password, ...data } = b;
+  if (b.role !== 'caregiver') delete data.references;   // employers have no references
   const { token, pending } = await startSignup(b.role, { email: b.email, phone: b.phone, passwordHash: await hashPassword(password), data, ip });
   res.cookie(SIGNUP_COOKIE, token, signupCookieOpts);
   res.status(202).json({ pending: pendingOut({ ...pending, role: b.role }) });
@@ -154,6 +157,10 @@ r.post('/register/verify', authLimiter, async (req, res) => {
     if (b.role === 'caregiver') {
       await c.query('INSERT INTO caregiver_profiles (user_id, care_categories, job_categories, location_id) VALUES ($1,$2,$3,$4)',
         [id, careTypes, jobCategories, locationId]);
+      for (const x of b.references || []) {
+        await c.query('INSERT INTO caregiver_references (caregiver_id, name, relationship, phone, email) VALUES ($1,$2,$3,$4,$5)',
+          [id, x.name, x.relationship || null, x.phone || null, x.email || null]);
+      }
     } else {
       await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, phone, location_id, org_type, care_categories, job_categories) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
         [id, `${b.firstName} ${b.lastName}`, b.email, b.phone, locationId, b.onboarding?.orgType || 'family', careTypes, jobCategories]);

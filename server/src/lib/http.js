@@ -55,6 +55,13 @@ export const zPhone = z.string().trim().transform((v, ctx) => {
   return e164;
 });
 export const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.');
+/** A job seeker's references: people who agreed to vouch for them. Private: only employers the job seeker applied to or
+ *  was invited by see the details; everyone else sees only how many there are. */
+export const zReferences = z.array(z.object({
+  name: zText(120).min(1, 'Enter a name.'),
+  relationship: zText(120).nullable().optional(),
+  phone: zPhone.nullable().optional(), email: zEmail.nullable().optional(),
+})).max(10, 'Add up to 10 references.');
 export const zTags = (max = 30) => z.array(zReqText(60)).max(max).transform(a => [...new Set(a.map(s => s.trim()))]);
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

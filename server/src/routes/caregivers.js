@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
 import {
-  parse, notFound, zText, zZip, zDate, zTags, zAvailability, zResumeUrl, zEmail, zPhone, paging,
+  parse, notFound, zText, zZip, zDate, zTags, zAvailability, zResumeUrl, zReferences, paging,
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
 import { requireRole, membersOnly } from '../middleware/auth.js';
@@ -88,11 +88,7 @@ const profileSchema = z.object({
     startDate: zDate.nullable().optional(), endDate: zDate.nullable().optional(),
     description: zText(1000).nullable().optional(),
   })).max(20).optional(),
-  references: z.array(z.object({
-    name: zText(120).min(1, 'Enter a name.'),
-    relationship: zText(120).nullable().optional(),
-    phone: zPhone.nullable().optional(), email: zEmail.nullable().optional(),
-  })).max(10).optional(),
+  references: zReferences.optional(),
 }).refine(b => b.rateMin == null || b.rateMax == null || b.rateMax >= b.rateMin, { message: 'The maximum rate must be at least the minimum.', path: ['rateMax'] });
 
 r.put('/caregiver/profile', caregiverOnly, async (req, res) => {
@@ -161,6 +157,8 @@ function sortCards(cards, sort) {
     distance: (a, b) => a.distanceMiles - b.distanceMiles,
     experience: (a, b) => b.experienceYears - a.experienceYears,
     rate: (a, b) => (a.rate.min ?? 1e9) - (b.rate.min ?? 1e9),
+    // People with references first (most first), then nearest.
+    references: (a, b) => b.referenceCount - a.referenceCount || a.distanceMiles - b.distanceMiles,
     match: (a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || a.distanceMiles - b.distanceMiles,
   }[sort];
   return by ? cards.sort(by) : cards;

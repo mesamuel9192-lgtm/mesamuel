@@ -884,7 +884,7 @@
           ${raw(check('resumePublic', 'true', 'Make my resume public: every signed-in employer can see it', p.resumePublic))}
           <p class="hint">When this is off, only employers you apply to or who invite you can see your resume. Your references and other documents always stay private to them.</p></fieldset>
         <fieldset class="group"><legend>Employment history</legend><div id="emp-rows"></div><button type="button" class="btn line sm" id="add-emp">Add a job</button></fieldset>
-        <fieldset class="group"><legend>References</legend><p class="hint">Only shown to employers you apply to or who invite you.</p><div id="ref-rows"></div><button type="button" class="btn line sm" id="add-ref">Add a reference</button></fieldset>
+        <fieldset class="group"><legend>References</legend><p class="hint">Employers can find job seekers with references more easily: they can search for them, and your profile shows how many you have. The names and contact details are only shown to employers you apply to or who invite you. Add only people who agreed to be contacted.</p><div id="ref-rows"></div><button type="button" class="btn line sm" id="add-ref">Add a reference</button></fieldset>
         ${raw(check('isVisible', 'true', 'Show my profile in caregiver search', p.isVisible))}
         <div class="sticky-save"><button class="btn main">Save profile</button></div>
       </form>
@@ -1204,7 +1204,7 @@
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta">${c.experienceYears} yrs experience${c.distanceMiles != null ? ` · about ${miles(c.distanceMiles)}` : ''}${c.location ? ` · ${c.location.city}` : ''}</p>
     ${c.availability ? raw(html`<p class="meta">${shortSchedule(c.availability)}${c.availability.tz ? ` (${c.availability.tz.split('/').pop().replace(/_/g, ' ')} time)` : ''}</p>`) : raw('<p class="meta muted">Availability private</p>')}
-    <p class="tile-price"><b>${rate(c.rate)}</b></p>${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
+    <p class="tile-price"><b>${rate(c.rate)}</b>${c.referenceCount ? raw(html`<span class="ref-badge" title="References are shared once this person applies to your job or you invite them"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>${c.referenceCount} ${c.referenceCount === 1 ? 'reference' : 'references'}</span>`) : ''}</p>${raw(matchWhy(c.match))}<div class="ractions">${raw(extra)}</div></div></article>`;
   const splitView = (tiles, label) => `<div class="rec-split"><div class="rec-list">${tiles}</div><div class="rec-mapcol"><div class="map rec-map" id="dmap" role="region" aria-label="${esc(label)}"></div></div></div>`;
   const pinClick = p => {
     $$('.hl', main).forEach(t => t.classList.remove('hl'));

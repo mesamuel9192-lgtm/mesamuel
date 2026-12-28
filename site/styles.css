@@ -2224,3 +2224,40 @@ body.home-video .top:not(.solid):not(.menu) .burger{background:rgba(255,255,255,
 .jobcats .wrap>.jc-play{display:flex}
 .jobcats .wrap>.jc-play[hidden]{display:none}
 @media(max-width:767px){.jc-play{display:none!important}}
+/* Safety page: the emergency box (call 911, then report the account). Red #B42318 on the pale red passes AA. */
+.sos{margin:0 0 32px;padding:22px 24px;border:2px solid #B42318;border-left-width:8px;border-radius:14px;background:#FEF3F2;color:var(--ink)}
+.sos-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.sos-ico{flex:none;width:30px;height:30px;fill:#B42318}
+.sos h2{margin:0;font-size:clamp(20px,2.4vw,26px);color:#B42318}
+.sos-steps{margin:0;padding-left:22px;display:grid;gap:10px}
+.sos-steps li{padding-left:4px;line-height:1.55}
+.sos-steps li::marker{font-weight:800;color:#B42318}
+.sos-steps b{color:#7A271A}
+.sos a{color:#B42318;font-weight:700;text-decoration:underline}
+.sos-note{margin:14px 0 0;padding-top:12px;border-top:1px solid #FECDCA;font-size:15px;color:#55160C}
+.doc section.sos{padding-bottom:22px;margin-bottom:36px;border-bottom:2px solid #B42318}
+.doc .sos a,.doc .sos a:visited{color:#B42318}
+/* "N references" badge on job seeker cards and profiles (employers). */
+.ref-badge{display:inline-flex;align-items:center;gap:4px;margin-right:8px;padding:3px 10px 3px 7px;border-radius:999px;background:#FDF3E1;color:#7A4A00;font-size:13px;font-weight:700;line-height:1.3;vertical-align:middle}
+.ref-badge svg{width:14px;height:14px;fill:currentColor}
+.tile-price .ref-badge{margin:0 0 0 8px}
+/* Sign-up: optional references */
+.refs-set{border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px;margin:18px 0}
+.refs-set legend{font-weight:700;padding:0 6px}
+.refs-set .ref-no{margin:0 0 6px;font-weight:700;font-size:14px;color:var(--navy)}
+.refs-set .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.refs-set .grid2{grid-template-columns:1fr}}
+.refs-set .rm{min-height:44px}
+.refs-set #ref-add[hidden]{display:none}
+.login fieldset.refs-set{border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px;margin:22px 0 6px}
+.refs-set .ref-opt{font-weight:400;color:var(--muted)}
+.refs-set .repeat{background:#fff}
+/* The first screen always fills the browser window, so zooming in or out changes only the text size, never the
+   background (it stays full-screen behind the content). svh = the visible height on phones with moving toolbars. */
+.hero2-video{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+.hero2-video>.hero2-in{width:100%}
+/* Logo: the owner's SkilledJob picture (road, sun and name). It already contains the name, so the text beside it is
+   hidden; the link keeps its "SkiledJob home" label for screen readers. */
+.logo .mark.logo-full{height:50px;width:auto;aspect-ratio:151/50;border-radius:8px;display:block;box-shadow:0 1px 2px rgba(11,42,111,.25)}
+.logo:has(.logo-full) .logo-txt,.logo:has(.logo-full)>.wm{display:none}
+@media(max-width:767px){.logo .mark.logo-full{height:42px}}

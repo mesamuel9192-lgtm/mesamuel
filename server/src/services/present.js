@@ -3,7 +3,7 @@ import { companyDomain } from './companyLogo.js';
 import { htmlToText } from '../lib/text.js';
 /**
  * Turn database rows into what the API returns.
- * Public shapes never include email addresses, phone numbers, references, precise
+ * Public shapes never include email addresses, phone numbers, references (only how many there are), precise
  * coordinates or street-level location. Only these functions build public responses,
  * so there is a single place to check what is exposed.
  */
@@ -17,7 +17,8 @@ export const CAREGIVER_CARD_SQL = `
   p.photo_file_id, p.headline, p.care_categories, p.skills, p.certifications, p.languages,
   p.experience_years, p.rate_min, p.rate_max, p.has_transportation, p.max_travel_miles,
   p.availability, p.available_from, p.hours_per_week, p.share_availability, p.employment_types,
-  l.city, l.state, l.zip, l.public_lat, l.public_lng`;  // Job Seeker project. Ratings come from the Employer project (attachRatings).
+  l.city, l.state, l.zip, l.public_lat, l.public_lng,
+  (SELECT count(*)::int FROM caregiver_references cr WHERE cr.caregiver_id=u.id) AS reference_count`;  // Job Seeker project. Ratings come from the Employer project (attachRatings).
 
 export function caregiverCard(r) {
   return {
@@ -44,6 +45,8 @@ export function caregiverCard(r) {
     // account: verified by the site's current rule (email, and phone too once phone codes are on).
     verified: { email: !!r.email_verified_at, phone: !!r.phone_verified_at, account: !!r.email_verified_at && (!!r.phone_verified_at || !config.phoneCodes) },
     rating: r.review_count ? { average: r.rating, count: r.review_count } : null,
+    // How many references the job seeker added. Never who they are: those go only to employers they applied to or were invited by.
+    referenceCount: r.reference_count || 0,
   };
 }
 

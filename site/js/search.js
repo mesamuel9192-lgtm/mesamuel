@@ -63,7 +63,7 @@
     if (jc) { jc.classList.remove('only-jobs'); jc.querySelector('label').textContent = 'Industry they want'; }
   }
   $$(type === 'jobs' ? '.only-caregivers' : '.only-jobs', form).forEach(el => el.remove());
-  const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
+  const sorts = type === 'jobs' ? [['', 'Best match / nearest'], ['distance', 'Nearest'], ['newest', 'Newest'], ['pay', 'Highest pay']] : [['distance', 'Nearest'], ['references', 'Has references first'], ['experience', 'Most experience'], ['rate', 'Lowest rate']];
   $('#s-sort').innerHTML = sorts.map(([v, l]) => html`<option value="${v}">${l}</option>`).join('');
 
   // Job categories are configurable by admins: fill the filter from the server, then restore the URL's choice.
@@ -164,7 +164,7 @@
     <p class="meta">${c.headline || (c.careCategories || []).map(x => CATEGORY[x]).join(', ')}</p>
     <p class="meta"><b>${rate(c.rate)}</b> · ${c.experienceYears} yrs exp · ${c.location ? `${c.location.city}, ${c.location.state}` : ''} · ${miles(c.distanceMiles)}</p>
     ${c.availableFrom || c.availability ? raw(html`<p class="meta">Available: ${availabilityText(c.availability)}${c.availableFrom ? ` · Can start ${date(c.availableFrom)}` : ''}</p>`) : ''}
-    <p class="meta">${c.verified.account ? raw(html`<span class="tick">Email verified</span>`) : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
+    <p class="meta">${c.referenceCount ? raw(html`<span class="ref-badge" title="References are shared once this person applies to your job or you invite them"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>${c.referenceCount} ${c.referenceCount === 1 ? 'reference' : 'references'}</span>`) : ''}${c.verified.account ? raw(html`<span class="tick">Email verified</span>`) : ''}${c.rating ? ` · ★ ${c.rating.average} (${c.rating.count})` : ''}</p>
     <div class="ractions"><a class="btn main sm" href="/caregiver?id=${c.id}">View profile</a><button type="button" class="linkish show-on-map">Show on map</button></div></div></article>`;
 
   async function run({ push = true } = {}) {

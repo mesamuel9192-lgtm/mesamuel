@@ -48,14 +48,42 @@
         .map(([k, l]) => raw(chip('careTypes', k, l, pre === k)))}</div>
         <p class="jt-head">Special Jobs</p><div class="jt-group">${results.map(c => raw(chip('jobCategories', c.slug, c.name, (pre === 'dishwashing' && c.slug === 'restaurant-food-service') || params.get('cat') === c.slug)))}</div>`;
     });
+    // References (job seekers only, optional): up to 5 here, more later in the profile.
+    const refBox = $('#refs'), refList = $('#ref-list'), refAdd = $('#ref-add');
+    let refN = 0;
+    const addRef = () => {
+      const n = ++refN;
+      refList.insertAdjacentHTML('beforeend', html`<div class="repeat ref-row"><p class="ref-no">Reference ${refList.children.length + 1}</p>
+        <div class="grid2"><div><label for="r-name-${n}">Name</label><input class="field" id="r-name-${n}" name="r_name" maxlength="120" autocomplete="off"></div>
+        <div><label for="r-rel-${n}">How they know you</label><input class="field" id="r-rel-${n}" name="r_rel" maxlength="120" placeholder="For example, former manager" autocomplete="off"></div></div>
+        <div class="grid2"><div><label for="r-phone-${n}">Phone</label><input class="field" id="r-phone-${n}" name="r_phone" type="tel" autocomplete="off"></div>
+        <div><label for="r-email-${n}">Email</label><input class="field" id="r-email-${n}" name="r_email" type="email" autocomplete="off"></div></div>
+        <button type="button" class="linkish rm">Remove this reference</button></div>`);
+      const row = refList.lastElementChild;
+      $('.rm', row).addEventListener('click', () => {
+        row.remove();
+        [...refList.children].forEach((r, i) => { $('.ref-no', r).textContent = `Reference ${i + 1}`; });
+        refAdd.hidden = false;
+        if (!refList.children.length) addRef();
+      });
+      refAdd.hidden = refList.children.length >= 5;
+    };
+    if (role === 'caregiver' && refBox) { refBox.hidden = false; addRef(); refAdd.addEventListener('click', () => { addRef(); $('input', refList.lastElementChild).focus(); }); }
+    const references = () => role !== 'caregiver' ? undefined : [...refList.children].map(r => ({
+      name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null,
+      phone: $('[name=r_phone]', r).value.trim() || null, email: $('[name=r_email]', r).value.trim() || null,
+    })).filter(x => x.name || x.relationship || x.phone || x.email);
     onSubmit(signup, async f => {
       const v = Object.fromEntries(new FormData(f));
+      const refs = references();
+      if (refs?.some(x => !x.name)) throw new ApiError(400, 'Enter a name for each reference, or remove the empty one.');
       const res = await api.post('/api/auth/register', {
         // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: v.password,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
         heardFrom: v.heardFrom || undefined, heardFromOther: v.heardFrom === 'other' ? (v.heardFromOther || undefined) : undefined,
         ref: role === 'caregiver' ? (CJB.refCode() || undefined) : undefined,
+        references: refs?.length ? refs : undefined,
         onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
           careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),
           jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },
