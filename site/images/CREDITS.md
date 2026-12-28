@@ -134,7 +134,7 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 
 ## Home page background video (`site/media/hero-*`)
 
-`hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a 10-second loop cut from [Foggy Forest During Early Sunrise](https://www.pexels.com/video/foggy-forest-during-early-sunrise-5487156/) on Pexels (Pexels License: free for commercial use, changes allowed, credit not required). Mirrored left to right, shortened and compressed for the web.
+`hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a 12-second loop made from two street pictures supplied by the site owner (a town main street and a wide city avenue at sunrise), each slowly zooming and fading into the other.
 
 ## Category card videos (`site/media/cat/`)
 
