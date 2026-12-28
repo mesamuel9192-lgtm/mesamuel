@@ -118,6 +118,10 @@ const applySchema = z.object({
   email: zEmail,
   phone: z.string().trim().max(40).regex(/^$|^\+?[\d\s().-]{7,25}$/, 'Enter a phone number, like +1 555 123 4567.').optional(),
   linkedinUrl: z.union([z.literal(''), linkedin]).optional(),
+  whyNew: zText(2000).min(10, 'Tell us why you are looking for a new opportunity (at least 10 characters).'),
+  salaryExpectation: zText(120).min(1, 'Enter your salary expectation.'),
+  currentWork: zText(1000).min(2, 'Tell us whether you are currently working, and on what.'),
+  heardFrom: z.enum(['linkedin', 'skiledjob', 'search', 'referral', 'social', 'other'], { message: 'Choose how you learned about this opportunity.' }),
   // Left empty by people; bots that fill every field are quietly ignored.
   website: z.string().max(200).optional(),
 });
@@ -127,6 +131,7 @@ r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few 
   const b = parse(applySchema, req.body);
   const resume = await pdfOrNull(req.file);
   if (b.website) return res.status(201).json({ ok: true });
+  if (!resume) throw new HttpError(400, 'Add your resume (PDF).', { fields: { resume: 'Add your resume (PDF).' } });
   const job = await companyJob(b.jobId);
   if (!job) throw new HttpError(404, 'This job is no longer open.');
   const ip = clientIp(req);
@@ -140,10 +145,11 @@ r.post('/company/careers/apply', ipLimit(10, 'Too many tries. Please wait a few 
   try {
     row = await A.tx(async c => {
       const a = (await c.query(
-        `INSERT INTO company_applications (job_id, job_title, first_name, last_name, email, phone, linkedin_url, resume_name, resume_size, ip, user_agent)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        `INSERT INTO company_applications (job_id, job_title, first_name, last_name, email, phone, linkedin_url, resume_name, resume_size, ip, user_agent,
+           why_new, salary_expectation, current_work, heard_from)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [job.id, job.title, b.firstName, b.lastName, b.email, b.phone || null, b.linkedinUrl || null, name, resume?.size ?? null,
-          ip, String(req.get('user-agent') || '').slice(0, 300)])).rows[0];
+          ip, String(req.get('user-agent') || '').slice(0, 300), b.whyNew, b.salaryExpectation, b.currentWork, b.heardFrom])).rows[0];
       if (resume) await c.query("INSERT INTO company_application_files (application_id, mime, data) VALUES ($1, 'application/pdf', $2)", [a.id, resume.buffer]);
       return a;
     });

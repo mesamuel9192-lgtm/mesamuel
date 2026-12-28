@@ -2646,6 +2646,34 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 .co-drop-t{position:relative;z-index:1}
 .co-drop-x{border:0;background:none;color:var(--blue);font:inherit;font-weight:600;cursor:pointer;padding:0 4px;text-decoration:underline}
 @media(max-width:560px){.co-auto{flex-direction:column;align-items:flex-start}}
+/* The application form, in the plain style of a hiring page: flat white card, dashed boxes, green button. */
+.co-site .co-apply{width:100%;max-width:none;margin:0;box-sizing:border-box;border:1px solid #E3E6EA;border-radius:10px;box-shadow:none;gap:18px;padding:clamp(18px,3vw,28px)}
+.co-site .co-apply h2{font-family:var(--body);font-size:20px;font-weight:600;color:#1F2328;letter-spacing:0}
+.co-apply .co-auto{background:#fff;border:1px dashed #CFD4DA;border-radius:8px;padding:16px 18px;gap:14px;justify-content:flex-start}
+.co-apply .co-auto>div{flex:1}
+.co-apply .co-auto.over{border-color:#3A9E7E;background:#F3FAF7}
+.co-apply .co-auto b{font-size:16px;font-weight:600;color:#1F2328}
+.co-apply .co-auto p{color:#6B7280;font-size:14px}
+.co-bolt{width:22px;height:22px;flex:none;fill:none;stroke:#3A9E7E;stroke-width:2;stroke-linejoin:round}
+.co-apply .co-auto-btn{flex:none;cursor:pointer;background:#fff;border:1px solid #CFD4DA;border-radius:6px;padding:8px 14px;font-weight:500;font-size:14.5px;color:#1F2328}
+.co-apply .co-auto-btn:hover{border-color:#9AA3AE}
+.co-apply .co-f label{font-weight:500;color:#2B2F36;justify-content:flex-start;gap:4px}
+.co-apply .co-req{color:inherit;margin-right:0}
+.co-apply .co-f input,.co-apply .co-f select,.co-apply .co-f textarea{border-color:#D6DAE0;border-radius:6px;padding:11px 12px}
+.co-apply .co-f textarea{min-height:96px}
+.co-apply .co-f input:focus,.co-apply .co-f select:focus,.co-apply .co-f textarea:focus{border-color:#3A9E7E;box-shadow:0 0 0 3px rgba(58,158,126,.18)}
+.co-apply .co-f .co-drop{background:#fff;border:1px dashed #CFD4DA;border-radius:8px;padding:22px 16px;color:#6B7280;gap:2px}
+.co-apply .co-f .co-drop:hover,.co-apply .co-f .co-drop.over{border-color:#3A9E7E;background:#F3FAF7}
+.co-apply .co-f .co-drop.has{border-style:solid;border-color:#9FD3C1}
+.co-apply .co-f .co-drop[aria-invalid=true]{border-color:#c62828}
+.co-cloud{width:20px;height:20px;fill:none;stroke:#1F2328;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;position:relative;z-index:1}
+.co-browse{color:#3A9E7E}
+.co-apply .co-drop .co-hint{color:#6B7280;font-size:14px}
+.co-apply .co-drop-t b{color:#1F2328}
+.co-apply .co-drop-x{color:#3A9E7E}
+.co-submit{width:100%;border:0;border-radius:6px;background:#3A9E7E;color:#fff;font:inherit;font-weight:600;font-size:15px;padding:12px 16px;cursor:pointer;transition:background .15s}
+.co-submit:hover{background:#2F8A6C}.co-submit:disabled{opacity:.7;cursor:default}
+.co-submit:focus-visible{outline:2px solid #2F8A6C;outline-offset:2px}
 
 /* Sign-up: the Terms of use and Privacy policy checkbox */
 .terms-agree{margin:6px 0 14px}.terms-agree .check{font-weight:500;line-height:1.5}

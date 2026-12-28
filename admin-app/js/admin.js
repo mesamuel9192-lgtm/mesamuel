@@ -1450,6 +1450,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const LABEL = Object.fromEntries(seg);
       const BADGE = { new: 'submitted', reviewing: 'under_review', interview: 'under_review', hired: 'accepted', rejected: 'rejected', archived: 'rejected' };
       const kb = n => (n ? `${Math.max(1, Math.round(n / 1024))} KB` : '');
+      const HEARD = { linkedin: 'LinkedIn', skiledjob: 'SkiledJob job board', search: 'Search engine', referral: 'A friend or someone at SkiledJob', social: 'Social media', other: 'Other' };
       const post = acct.employer_id
         ? '<button type="button" class="btn main sm" id="ca-post">Post a job at SkiledJob</button>'
         : '<a class="btn line sm" href="#settings">Link the company jobs account first</a>';
@@ -1459,7 +1460,10 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <p class="meta">Applied for <b>${a.job_title}</b> · ${dateTime(a.created_at)}</p>
           <dl class="cm-facts"><div><dt>Email</dt><dd><a href="mailto:${a.email}">${a.email}</a></dd></div><div><dt>Phone</dt><dd>${a.phone || '—'}</dd></div>
             <div><dt>LinkedIn</dt><dd>${a.linkedin_url ? raw(html`<a href="${a.linkedin_url}" target="_blank" rel="noopener noreferrer">Profile</a>`) : '—'}</dd></div>
-            <div><dt>Resume</dt><dd>${a.has_resume ? raw(html`<a href="/api/admin/company-applications/${a.id}/resume" target="_blank" rel="noopener">${a.resume_name || 'resume.pdf'}</a> <small>${kb(a.resume_size)}</small>`) : 'Not attached'}</dd></div></dl>
+            <div><dt>Resume</dt><dd>${a.has_resume ? raw(html`<a href="/api/admin/company-applications/${a.id}/resume" target="_blank" rel="noopener">${a.resume_name || 'resume.pdf'}</a> <small>${kb(a.resume_size)}</small>`) : 'Not attached'}</dd></div>
+            <div><dt>Salary expectation</dt><dd>${a.salary_expectation || '—'}</dd></div><div><dt>Heard about it from</dt><dd>${HEARD[a.heard_from] || '—'}</dd></div></dl>
+          ${a.why_new ? raw(html`<h4>Why they are looking for a new opportunity</h4><blockquote>${a.why_new}</blockquote>`) : ''}
+          ${a.current_work ? raw(html`<h4>Currently working on</h4><blockquote>${a.current_work}</blockquote>`) : ''}
           <div class="ractions">${seg.filter(([v]) => v !== 'all' && v !== a.status).map(([v, l]) => raw(html`<button type="button" class="btn ${v === 'interview' || v === 'hired' ? 'main' : 'line'} sm" data-ca="${a.id}:${v}">${v === 'new' ? 'Mark new' : l}</button>`))}</div></article>`))}</div>` : empty('No applications here.'));
       wire({
         '[data-ca]': b => { const [id, s] = b.dataset.ca.split(':'); return act(b, async () => { await api.post(`/api/admin/company-applications/${id}`, { status: s }); route(); }); },

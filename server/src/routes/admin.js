@@ -1202,7 +1202,8 @@ r.get('/company-applications', async (req, res) => {
   const status = [...APP_STATUS, 'all'].includes(req.query.status) ? req.query.status : 'new';
   const rows = await A.many(
     `SELECT a.id, a.created_at, a.job_id, a.job_title, a.first_name, a.last_name, a.email, a.phone, a.linkedin_url,
-            a.resume_name, a.resume_size, a.status, a.handled_at, (f.application_id IS NOT NULL) AS has_resume
+            a.resume_name, a.resume_size, a.status, a.handled_at, (f.application_id IS NOT NULL) AS has_resume,
+            a.why_new, a.salary_expectation, a.current_work, a.heard_from
        FROM company_applications a LEFT JOIN company_application_files f ON f.application_id=a.id
       WHERE ($1='all' OR a.status=$1) ORDER BY a.created_at DESC LIMIT 200`, [status]);
   const counts = await A.many('SELECT status, count(*)::int AS n FROM company_applications GROUP BY status');

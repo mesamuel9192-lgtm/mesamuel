@@ -92,16 +92,24 @@ describe('careers: apply on the company site', { skip: dbOk ? false : 'test data
     assert.equal((await db.admin.one('SELECT count(*)::int AS n FROM company_applications')).n, 0);
 
     // Checks on the fields.
-    const base = { jobId: job.id, firstName: 'Jordan', lastName: 'Avery', email: 'Jordan.Avery@example.com', phone: '+1 (415) 555-0199', linkedinUrl: 'https://www.linkedin.com/in/jordan-avery' };
+    const base = { jobId: job.id, firstName: 'Jordan', lastName: 'Avery', email: 'Jordan.Avery@example.com', phone: '+1 (415) 555-0199', linkedinUrl: 'https://www.linkedin.com/in/jordan-avery',
+      whyNew: 'I want to build AI data platforms on a small team.', salaryExpectation: '$175,000 a year', currentWork: 'Yes, LLM pipelines at a fintech.', heardFrom: 'linkedin' };
+    const cv = { buf: RESUME, name: 'Jordan Avery CV.pdf' };
     const bad = await apply({ ...base, linkedinUrl: 'https://example.com/me', email: 'nope' });
     assert.equal(bad.status, 400);
     assert.ok(bad.body.fields.linkedinUrl && bad.body.fields.email, JSON.stringify(bad.body));
-    assert.equal((await apply({ ...base, jobId: elsewhere.id })).status, 404, "can't apply to another employer's job here");
+    const noAnswers = await apply({ ...base, whyNew: '', salaryExpectation: '', currentWork: '', heardFrom: 'tv' }, cv);
+    assert.equal(noAnswers.status, 400);
+    assert.ok(['whyNew', 'salaryExpectation', 'currentWork', 'heardFrom'].every(k => noAnswers.body.fields[k]), JSON.stringify(noAnswers.body));
+    const noCv = await apply(base);
+    assert.equal(noCv.status, 400, 'the resume is required');
+    assert.ok(noCv.body.fields.resume);
+    assert.equal((await apply({ ...base, jobId: elsewhere.id }, cv)).status, 404, "can't apply to another employer's job here");
     assert.equal((await apply(base, { buf: Buffer.from('MZ not a pdf'), name: 'cv.pdf' })).status, 400);
 
     // A real application, with the resume. Super Admins get an email that does not carry the applicant's details.
     testOutbox.length = 0;
-    const ok = await apply(base, { buf: RESUME, name: 'Jordan Avery CV.pdf' });
+    const ok = await apply(base, cv);
     assert.equal(ok.status, 201, JSON.stringify(ok.body));
     const mail = testOutbox.filter(m => m.to === 'super@example.com');
     assert.equal(mail.length, 1);
@@ -110,7 +118,7 @@ describe('careers: apply on the company site', { skip: dbOk ? false : 'test data
     assert.equal(testOutbox.filter(m => m.to === 'plain@example.com').length, 0);
 
     // Once per job and email; bots that fill the hidden field are ignored without saving.
-    const again = await apply({ ...base, email: 'jordan.avery@EXAMPLE.com' });
+    const again = await apply({ ...base, email: 'jordan.avery@EXAMPLE.com' }, cv);
     assert.equal(again.status, 409);
     assert.equal((await apply({ ...base, email: 'bot@example.com', website: 'http://spam.example' })).status, 201);
     assert.equal((await db.admin.one('SELECT count(*)::int AS n FROM company_applications')).n, 1);
@@ -126,6 +134,10 @@ describe('careers: apply on the company site', { skip: dbOk ? false : 'test data
     assert.equal(a.has_resume, true);
     assert.equal(a.resume_name, 'Jordan Avery CV.pdf');
     assert.equal(a.phone, '+1 (415) 555-0199');
+    assert.equal(a.salary_expectation, '$175,000 a year');
+    assert.equal(a.heard_from, 'linkedin');
+    assert.match(a.why_new, /small team/);
+    assert.match(a.current_work, /fintech/);
     assert.equal((await plain.get(`/api/admin/company-applications/${a.id}/resume`)).status, 403);
     const pdf = await sup.get(`/api/admin/company-applications/${a.id}/resume`).buffer(true).parse((res, cb) => { const c = []; res.on('data', x => c.push(x)); res.on('end', () => cb(null, Buffer.concat(c))); });
     assert.equal(pdf.status, 200);
