@@ -72,6 +72,7 @@ Finally:
 
 ```bash
 npm run zips                    # loads US ZIP codes into the Website project (GeoNames, CC BY 4.0)
+npm run places                  # loads US cities, towns and neighbourhoods: default ZIP for listings (GeoNames, CC BY 4.0)
 npm run create-super-admin -- --email you@example.com --first Ana --last Lee --network 127.0.0.1/32
 npm run seed                    # optional: sample data around Chicago (development only)
 ```
