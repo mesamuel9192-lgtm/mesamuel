@@ -2688,3 +2688,7 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 
 /* Job types on phones: a short photo, then the description. */
 @media(max-width:767px){#drive-types .jt-main .drive-photos img{height:auto!important;aspect-ratio:16/9!important;max-height:200px;margin-bottom:12px}}
+
+/* Job categories: a taller dark video background, with more room above and below the cards. */
+.jobcats.has-video{padding-top:clamp(56px,5vw,88px);padding-bottom:clamp(88px,9vw,150px)}
+@media(max-width:720px){.jobcats.has-video{padding-top:44px;padding-bottom:64px}}

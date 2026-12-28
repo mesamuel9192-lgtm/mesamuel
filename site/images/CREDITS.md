@@ -193,7 +193,9 @@ Short silent clips that play over the category photos on the home page while the
 
 ## Home page ads (Dec 28, 2026)
 
-ad-*.webp are 720x540 crops of photos listed above: ad-join (cat-hotel), ad-hired (employer-deal), ad-employer (employer-owner), ad-references (seeker-meeting), ad-invite (about-careers), ad-feedback (help-contact), ad-safety (safety-report), ad-kitchen (cat-restaurant), ad-driving (drive-van), ad-care (cat-healthcare), ad-map (employer-kitchen).
+ad-next-job.webp is its own photo, used nowhere else: [smiling job interview](https://www.shopify.com/stock-photos/photos/smiling-job-interview) (Burst, free commercial use).
+
+The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer-deal), ad-employer (employer-owner), ad-references (seeker-meeting), ad-invite (about-careers), ad-feedback (help-contact), ad-safety (safety-report), ad-kitchen (cat-restaurant), ad-driving (drive-van), ad-care (cat-healthcare), ad-map (employer-kitchen).
 
 ## Job categories background video (site/media/jc-bg-720.mp4, jc-bg-720.webm, jc-bg-poster.webp)
 
