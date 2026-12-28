@@ -136,6 +136,35 @@ describe('ghost accounts', { skip }, () => {
     assert.ok((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'super.ghost_%'")).n >= 4);
   });
 
+  test('to an invited member the ghost seems close by: the job is placed a few miles from them, never at their ZIP', async () => {
+    const far = await sup.post(`/api/admin/ghosts/${ghostId}/jobs`, { ...JOB, title: 'Live-in companion', zip: '90210' });
+    assert.equal(far.status, 201);
+    const m = await sup.get(`/api/admin/ghosts/${ghostId}/member?email=someone@example.com`);
+    assert.equal(m.body.member.zip, '60614');
+    assert.ok(m.body.member.near && m.body.member.near.zip !== '60614', 'a nearby ZIP is suggested for posting');
+    const inv = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: m.body.member.id, jobId: far.body.job.id });
+    assert.equal(inv.status, 201, JSON.stringify(inv.body));
+    const p = inv.body.placed;
+    assert.ok(p, 'a copy was placed near them');
+    assert.notEqual(p.zip, '60614', 'never their own ZIP');
+    assert.ok(p.miles >= 1 && p.miles <= 8, `placed ${p.miles} miles away`);
+    assert.notEqual(inv.body.invitation.jobId, far.body.job.id);
+    const seen = await other.get(`/api/jobs/${inv.body.invitation.jobId}`);
+    assert.equal(seen.status, 200);
+    assert.ok(seen.body.job.distanceMiles <= 8, 'the job page says it is close');
+    assert.equal((await other.get(`/api/jobs/${far.body.job.id}`)).status, 404, 'the far original stays unseen');
+    const emp = await other.get(`/api/jobs/${inv.body.invitation.jobId}/employer`);
+    assert.equal(emp.status, 200, JSON.stringify(emp.body));
+    assert.equal(emp.body.employer.area.zip, p.zip, "the employer's area is the job's area, not the ghost's own ZIP");
+    assert.deepEqual(emp.body.openings.map(o => o.id), [inv.body.invitation.jobId], 'only the jobs they were invited to');
+    assert.equal(emp.body.contact.email, null);
+    assert.ok(!JSON.stringify(emp.body).includes('.invalid'));
+    // Already close (1-8 miles): no copy is made.
+    const again = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: m.body.member.id, jobId });
+    assert.equal(again.status, 201);
+    assert.equal(again.body.placed, null);
+  });
+
   test('the public home page counts do not include ghost jobs', async () => {
     const home = await client().get('/api/home');
     assert.ok(!JSON.stringify(home.body).includes(jobId));

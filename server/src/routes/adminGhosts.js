@@ -13,7 +13,7 @@ import { db } from '../db.js';
 import { parse, notFound, badRequest, conflict, zText, zReqText, zEmail } from '../lib/http.js';
 import { audit } from '../services/audit.js';
 import { emailHash } from '../services/accounts.js';
-import { createLocation, lookupZip } from '../services/geo.js';
+import { createLocation, lookupZip, nearbyZip, zipMiles } from '../services/geo.js';
 import { hashPassword, randomToken } from '../lib/crypto.js';
 import { memberNames } from '../services/jobs.js';
 import { notifySafe } from '../services/notify.js';
@@ -68,8 +68,8 @@ r.post('/', async (req, res) => {
     await em.tx(async c => {
       await c.query('INSERT INTO users (id, first_name, last_name, email, password_hash, is_ghost) VALUES ($1,$2,$3,$4,$5,true)', [id, b.firstName, b.lastName, email, pw]);
       const loc = await createLocation(c, { zip: b.zip });
-      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, location_id, org_type, org_name) VALUES ($1,$2,$3,$4,$5,$6)',
-        [id, `${b.firstName} ${b.lastName}`, email, loc, b.orgType, b.orgName || null]);
+      await c.query('INSERT INTO employer_profiles (user_id, contact_person, email, location_id, org_type, org_name) VALUES ($1,$2,NULL,$3,$4,$5)',
+        [id, `${b.firstName} ${b.lastName}`, loc, b.orgType, b.orgName || null]);
     });
   } catch (e) {
     await A.query("UPDATE accounts SET state='released', updated_at=now() WHERE id=$1", [id]).catch(() => {});
@@ -120,7 +120,9 @@ r.get('/:id/member', async (req, res) => {
        LEFT JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id WHERE u.email=$1`, [email]);
   if (!m) throw notFound('No job seeker account uses this email.');
   const hidden = !!(await em.one('SELECT 1 FROM ghost_hidden WHERE ghost_id=$1 AND viewer_id=$2', [req.params.id, m.id]));
-  res.json({ member: { id: m.id, name: `${m.first_name} ${m.last_name}`, status: m.status, zip: m.zip, city: m.city, state: m.state, hidden } });
+  // A ZIP code a few miles away, for posting a job "near them" (never their own ZIP).
+  const near = m.zip ? await nearbyZip(m.zip, ...NEAR_MILES) : null;
+  res.json({ member: { id: m.id, name: `${m.first_name} ${m.last_name}`, status: m.status, zip: m.zip, city: m.city, state: m.state, hidden, near } });
 });
 
 // A ghost's job: published at once, never in search or on the map, and no "new job near you" emails go out for it.
@@ -134,14 +136,47 @@ r.post('/:id/jobs', async (req, res) => {
   res.status(201).json({ job: { id: jobId, deadline: b.deadline } });
 });
 
+// A copy of a ghost job at another ZIP code: same details, open for DECOY_DAYS from today.
+const COPY_COLS = ['title', 'description', 'care_category', 'skills', 'experience_years', 'certifications', 'responsibilities', 'benefits',
+  'employment_type', 'pay_min', 'pay_max', 'pay_unit', 'schedule', 'schedule_note', 'start_date', 'show_start_date', 'positions',
+  'allow_reapply', 'category', 'easy_apply', 'work_arrangement', 'employer_id'];
+async function copyJobTo(jobId, zip, adminId) {
+  return em.tx(async c => {
+    const loc = await createLocation(c, { zip });
+    const cols = COPY_COLS.join(', ');
+    const j = (await c.query(
+      `INSERT INTO jobs (${cols}, deadline, location_id, posted_by_admin, status, published_at)
+       SELECT ${cols}, current_date + ${DECOY_DAYS}, $2, $3, 'published', now() FROM jobs WHERE id=$1 RETURNING id`, [jobId, loc, adminId])).rows[0];
+    await c.query("INSERT INTO job_status_history (job_id, to_status, changed_by, note) VALUES ($1,'published',$2,'ghost job placed near a member')", [j.id, adminId]);
+    await c.query('INSERT INTO job_questions (job_id, position, question, kind, options, required) SELECT $2, position, question, kind, options, required FROM job_questions WHERE job_id=$1', [jobId, j.id]);
+    return j.id;
+  });
+}
+export const NEAR_MILES = [2, 6]; // a job placed "near them" is this many miles from the member's ZIP (never their own ZIP)
+
 // Invite one member to one of the ghost's jobs. Only invited members can see a ghost's job.
+// near (default): the ghost seems to be close to the member. Unless the job is already 1-8 miles from them, a copy of
+// it is posted at a ZIP code 2-6 miles from the member's ZIP and the member is invited to that copy.
 r.post('/:id/invite', async (req, res) => {
   const g = await ghostOr404(req.params.id);
-  const b = parse(z.object({ caregiverId: z.uuid('Choose a member.'), jobId: z.uuid('Choose one of the ghost account\'s jobs.'), message: zText(1000).optional() }), req.body);
-  const job = await em.one("SELECT id, title FROM jobs WHERE id=$1 AND employer_id=$2 AND status='published' AND (deadline IS NULL OR deadline >= current_date)", [b.jobId, g.id]);
+  const b = parse(z.object({ caregiverId: z.uuid('Choose a member.'), jobId: z.uuid('Choose one of the ghost account\'s jobs.'), message: zText(1000).optional(), near: z.boolean().default(true) }), req.body);
+  let job = await em.one("SELECT j.id, j.title, l.zip FROM jobs j LEFT JOIN locations l ON l.id=j.location_id WHERE j.id=$1 AND j.employer_id=$2 AND j.status='published' AND (j.deadline IS NULL OR j.deadline >= current_date)", [b.jobId, g.id]);
   if (!job) throw badRequest('Choose an open job of this ghost account.', { jobId: 'Choose an open job.' });
-  const cg = await JS.one("SELECT id FROM users WHERE id=$1 AND status='active'", [b.caregiverId]);
+  const cg = await JS.one("SELECT u.id, l.zip FROM users u LEFT JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id WHERE u.id=$1 AND u.status='active'", [b.caregiverId]);
   if (!cg) throw notFound('That member was not found or is not active.');
+  let placed = null;
+  if (b.near && cg.zip) {
+    const d = job.zip ? await zipMiles(job.zip, cg.zip) : null;
+    if (d == null || d < 1 || d > 8) {
+      const nz = await nearbyZip(cg.zip, ...NEAR_MILES);
+      if (nz) {
+        const copyId = await copyJobTo(job.id, nz.zip, req.admin.id);
+        await audit(req, 'super.ghost_job', 'job', copyId, { ghostId: g.id, copiedFrom: job.id, zip: nz.zip, nearMember: cg.id });
+        placed = { jobId: copyId, zip: nz.zip, city: nz.city, state: nz.state, miles: nz.miles };
+        job = { id: copyId, title: job.title, zip: nz.zip };
+      }
+    }
+  }
   if (await em.one('SELECT 1 FROM ghost_hidden WHERE ghost_id=$1 AND viewer_id=$2', [g.id, cg.id])) throw conflict('This ghost account is hidden from that member (they reported it, or it was hidden). Unhide it first.');
   const days = (await getSetting('invitation_limits'))?.expires_after_days || 14;
   let inv;
@@ -152,10 +187,10 @@ r.post('/:id/invite', async (req, res) => {
     if (e.code === '23505') throw conflict('That member already has an open invitation to this job.');
     throw e;
   }
-  await recordGhostEvent({ ghostId: g.id, accountId: cg.id, kind: 'invited', jobId: job.id, adminId: req.admin.id });
+  await recordGhostEvent({ ghostId: g.id, accountId: cg.id, kind: 'invited', jobId: job.id, adminId: req.admin.id, detail: placed ? { placedNear: true, zip: placed.zip, miles: placed.miles } : null });
   await audit(req, 'super.ghost_invite', 'invitation', inv.id, { ghostId: g.id, caregiverId: cg.id, jobId: job.id });
   await notifySafe('caregiver', cg.id, { tpl: 'invitation.new', vars: { jobTitle: job.title, message: b.message ? b.message.slice(0, 200) : '' }, link: '/dashboard#invitations' });
-  res.status(201).json({ invitation: { id: inv.id } });
+  res.status(201).json({ invitation: { id: inv.id, jobId: job.id }, placed });
 });
 
 // Messages sent to the ghost, and answers written by a Super Admin as the ghost.

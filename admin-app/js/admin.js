@@ -1091,7 +1091,7 @@
         <td>${raw(badge(open.includes(j) ? 'published' : 'expired', open.includes(j) ? 'Open' : 'Closed'))}</td><td>${j.deadline ? date(j.deadline) : ''}</td><td class="num">${j.invitations}</td><td class="num">${j.applications}</td>
         <td>${open.includes(j) ? raw(html`<button type="button" class="btn line sm" data-g-close="${j.id}">Close now</button>`) : ''}</td></tr>`)) + '</section>' +
       `<section class="panel">${panelHead('reports', 'What members did', 'Applying or writing to a ghost job is a sign to review, not proof of fraud. A member who reports the ghost account is marked safe and stops seeing it.')}` +
-      table(['When', 'Member', 'What', 'Job', 'Account'], d.events.map(e => html`<tr><td>${dateTime(e.created_at)}</td><td>${member(e.member)}</td><td>${GHOST_KIND[e.kind] || e.kind}${e.detail?.reason ? ` (${e.detail.reason})` : ''}</td><td>${e.jobTitle || ''}</td>
+      table(['When', 'Member', 'What', 'Job', 'Account'], d.events.map(e => html`<tr><td>${dateTime(e.created_at)}</td><td>${member(e.member)}</td><td>${GHOST_KIND[e.kind] || e.kind}${e.detail?.reason ? ` (${e.detail.reason})` : ''}${e.detail?.placedNear ? ` (job placed ${e.detail.miles} miles from them)` : ''}</td><td>${e.jobTitle || ''}</td>
         <td>${e.trust_status === 'safe' ? raw('<span class="badge s-accepted">Safe</span> ') : ''}${e.account_status && e.account_status !== 'active' ? raw(badge(e.account_status === 'banned' ? 'rejected' : 'under_review', e.account_status)) : ''}</td></tr>`)) + '</section>' +
       `<section class="panel">${panelHead('company-messages', 'Messages to this ghost account', 'Answer as the ghost account. Members get the usual new-message notice.')}` +
       (d.conversations.length ? html`<div class="g-convs">${d.conversations.map(c => raw(html`<a class="g-conv ${conv && conv.id === c.id ? 'on' : ''}" href="#ghosts?id=${g.id}&c=${c.id}"><b>${c.other.name}</b>${c.unread ? raw(html` <span class="badge s-submitted">${c.unread} new</span>`) : ''}<small class="muted">${c.lastMessage || ''}</small></a>`))}</div><div id="g-thread"></div>` : empty('No messages yet.')) + '</section>' +
@@ -1102,11 +1102,12 @@
     $('#g-post').addEventListener('click', async () => { const cats = await api.get('/api/admin/job-categories').then(r => r.results || []).catch(() => []); postJobDlg(cats, preset); });
     const invite = m => openDlg(html`<form novalidate><h2>Invite ${m.name}</h2>
       <p class="sub">They get the usual invitation notice and can then see the job. Nobody else can.</p>
+      ${m.zip ? raw(html`<label class="check"><input type="checkbox" name="near" checked> Place the job near them</label><p class="hint">A copy of the job is posted at a ZIP code 2 to 6 miles from theirs (${m.zip}), so the employer seems close by. Their own ZIP code is never used.</p>`) : raw('<p class="hint">They have no ZIP code on their profile, so the job keeps its own place.</p>')}
       <div class="fieldwrap"><label class="lab" for="gi-job">Job</label><select class="field" id="gi-job" name="jobId">${raw(open.map(j => html`<option value="${j.id}">${j.title} · ${j.zip || ''}</option>`).join(''))}</select></div>
       <div class="fieldwrap"><label class="lab" for="gi-msg">Message (optional)</label><textarea class="field" id="gi-msg" name="message" rows="3" maxlength="1000"></textarea></div>
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send invitation</button></div></form>`, async f => {
-      await api.post(`/api/admin/ghosts/${g.id}/invite`, { caregiverId: m.id, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined });
-      toast('Invitation sent.'); route();
+      const r = await api.post(`/api/admin/ghosts/${g.id}/invite`, { caregiverId: m.id, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined, near: !!f.elements.near?.checked });
+      toast(r.placed ? `Invitation sent. The job was placed in ${r.placed.city}, ${r.placed.state} ${r.placed.zip}, ${r.placed.miles} miles from them.` : 'Invitation sent.'); route();
     });
     CJB.onSubmit($('#gm-f'), async f => {
       const r = await api.get(`/api/admin/ghosts/${g.id}/member?email=${encodeURIComponent(f.elements.email.value.trim())}`);
@@ -1114,11 +1115,11 @@
       $('#gm-out').innerHTML = html`<div class="item"><div class="rhead"><h3>${m.name}</h3>${raw(badge(m.status === 'active' ? 'accepted' : 'rejected', m.status))}</div>
         <p class="meta">${m.zip ? `${m.city}, ${m.state} ${m.zip}` : 'No ZIP code on the profile'}${m.hidden ? ' · this ghost account is hidden from them' : ''}</p>
         <div class="ractions"><button type="button" class="btn line sm" id="gm-acct">Open account</button>
-        ${m.zip ? raw('<button type="button" class="btn line sm" id="gm-post">Post a job near them</button>') : ''}
+        ${m.zip ? raw(html`<button type="button" class="btn line sm" id="gm-post" title="${m.near ? `ZIP ${m.near.zip}, ${m.near.city}: ${m.near.miles} miles from them` : ''}">Post a job near them</button>`) : ''}
         ${!m.hidden && m.status === 'active' ? raw(html`<button type="button" class="btn main sm" id="gm-inv" ${open.length ? '' : raw('disabled title="Post a ghost job first"')}>Invite to a job</button>`) : ''}
         ${!m.hidden ? raw('<button type="button" class="btn line sm" id="gm-hide">Hide from them</button>') : ''}</div></div>`;
       $('#gm-acct').onclick = () => accountDlg(m.id);
-      if ($('#gm-post')) $('#gm-post').onclick = async () => { const cats = await api.get('/api/admin/job-categories').then(x => x.results || []).catch(() => []); postJobDlg(cats, { ...preset, zip: m.zip }); };
+      if ($('#gm-post')) $('#gm-post').onclick = async () => { const cats = await api.get('/api/admin/job-categories').then(x => x.results || []).catch(() => []); postJobDlg(cats, { ...preset, zip: m.near?.zip || m.zip }); };
       if ($('#gm-inv')) $('#gm-inv').onclick = () => invite(m);
       if ($('#gm-hide')) $('#gm-hide').onclick = e => act(e.currentTarget, async () => { await api.post(`/api/admin/ghosts/${g.id}/hide`, { caregiverId: m.id }); toast('Hidden from them.'); route(); });
     });

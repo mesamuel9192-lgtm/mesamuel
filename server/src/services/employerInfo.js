@@ -23,15 +23,24 @@ export async function employerInfo(jobRow, viewer) {
   const p = await em().one(
     `SELECT u.first_name, u.last_name, p.org_name, p.org_type, p.description, p.website, p.logo_file_id, p.verification_status,
             p.contact_person, p.phone, p.email, p.street_address, p.hiring_hours, p.show_phone, p.show_email, p.show_address,
-            l.city, l.state, l.zip
+            l.city, l.state, l.zip, u.is_ghost
        FROM users u JOIN employer_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
       WHERE u.id=$1`, [employerId]);
+  const ghostView = p.is_ghost && viewer?.id !== employerId;
+  if (ghostView) Object.assign(p, { city: jobRow.city, state: jobRow.state, zip: jobRow.zip, street_address: null, email: null, phone: null });
 
   // Open positions: every open job of this employer, with how many people are still needed.
-  const jobs = await em().many(
-    `SELECT ${JOB_CARD_SQL},
-            (SELECT count(*)::int FROM applications a WHERE a.job_id=j.id AND a.status='accepted') AS hired
-       ${JOB_FROM} WHERE j.employer_id=$1 AND ${OPEN_JOB} ORDER BY (j.id=$2) DESC, j.published_at DESC`, [employerId, jobRow.id]);
+  const jobs = ghostView
+    ? await em().many(
+      `SELECT ${JOB_CARD_SQL},
+              (SELECT count(*)::int FROM applications a WHERE a.job_id=j.id AND a.status='accepted') AS hired
+         ${JOB_FROM} WHERE j.employer_id=$1 AND j.status='published' AND (j.deadline IS NULL OR j.deadline >= current_date)
+          AND (j.id=$2 OR j.id IN (SELECT job_id FROM invitations WHERE caregiver_id=$3 UNION SELECT job_id FROM applications WHERE caregiver_id=$3))
+        ORDER BY (j.id=$2) DESC, j.published_at DESC`, [employerId, jobRow.id, viewer?.id || null])
+    : await em().many(
+      `SELECT ${JOB_CARD_SQL},
+              (SELECT count(*)::int FROM applications a WHERE a.job_id=j.id AND a.status='accepted') AS hired
+         ${JOB_FROM} WHERE j.employer_id=$1 AND ${OPEN_JOB} ORDER BY (j.id=$2) DESC, j.published_at DESC`, [employerId, jobRow.id]);
   const openings = jobs.map(j => ({ ...jobCard(j), hired: j.hired, openPositions: Math.max(0, j.positions - j.hired) }));
 
   const isSelf = viewer?.id === employerId;

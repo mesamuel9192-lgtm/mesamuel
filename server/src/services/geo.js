@@ -16,6 +16,34 @@ export async function lookupZip(zip) {
  * never be worked out from it. An exact point must lie within MAX_PIN_MILES of the ZIP centre.
  */
 export const MAX_PIN_MILES = 50;
+
+/**
+ * A ZIP code a few miles from another one (used to place a ghost account's job near a member it checks, never at the
+ * member's own ZIP). One of the ZIPs between minMi and maxMi away, else the nearest other ZIP within 15 miles, else
+ * the same ZIP.
+ */
+export async function nearbyZip(zip, minMi = 2, maxMi = 6) {
+  const o = await lookupZip(zip);
+  if (!o) return null;
+  const rows = await db.website.many(
+    `SELECT zip, city, state, d FROM (
+       SELECT zip, city, state, 7917.6 * asin(sqrt(power(sin(radians(lat::float8 - $1::float8) / 2), 2)
+              + cos(radians($1::float8)) * cos(radians(lat::float8)) * power(sin(radians(lng::float8 - $2::float8) / 2), 2))) AS d
+         FROM zip_codes WHERE zip <> $3 AND lat BETWEEN $1::float8 - 0.3 AND $1::float8 + 0.3 AND lng BETWEEN $2::float8 - 0.4 AND $2::float8 + 0.4) x
+      WHERE d <= 15 ORDER BY d`, [o.lat, o.lng, zip]);
+  const band = rows.filter(r => r.d >= minMi && r.d <= maxMi);
+  const pick = band.length ? band[Math.floor(Math.random() * band.length)] : rows[0];
+  return pick ? { zip: pick.zip, city: pick.city, state: pick.state, miles: Math.round(pick.d * 10) / 10 } : { zip, city: o.city, state: o.state, miles: 0 };
+}
+
+/** Miles between the centres of two ZIP codes (null when one is unknown). */
+export async function zipMiles(a, b) {
+  if (a === b) return 0;
+  const [x, y] = await Promise.all([lookupZip(a), lookupZip(b)]);
+  if (!x || !y) return null;
+  const r = Math.PI / 180, h = Math.sin((y.lat - x.lat) * r / 2) ** 2 + Math.cos(x.lat * r) * Math.cos(y.lat * r) * Math.sin((y.lng - x.lng) * r / 2) ** 2;
+  return 7917.6 * Math.asin(Math.sqrt(h));
+}
 const milesApart = (a, b) => {
   const r = x => (x * Math.PI) / 180, R = 3958.8;
   const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
