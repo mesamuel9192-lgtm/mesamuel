@@ -134,7 +134,7 @@ cat-restaurant.jpg, cat-cleaning.jpg, cat-warehouse.jpg, cat-retail.jpg, cat-out
 
 ## Home page background video (`site/media/hero-*`)
 
-`hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a slow slideshow. It opens on [a path through a misty forest with fallen autumn leaves](https://unsplash.com/photos/a-path-through-a-misty-forest-with-fallen-autumn-leaves-PFEohx74zwE) (Unsplash, Unsplash License: free commercial use, changes allowed), followed by five road pictures supplied by the site owner (a misty forest road, a sunset mountain bend, winding mountain switchbacks, a tunnel exit and a rock tunnel facing the sunrise). The text printed on the tunnel-exit picture was cropped off.
+`hero-1280.*`, `hero-720.*` and `hero-poster.webp` are a 10-second loop cut from [Foggy Forest During Early Sunrise](https://www.pexels.com/video/foggy-forest-during-early-sunrise-5487156/) on Pexels (Pexels License: free for commercial use, changes allowed, credit not required). Mirrored left to right, shortened and compressed for the web.
 
 ## Category card videos (`site/media/cat/`)
 
