@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --prefix server --omit=dev",
-  "buildCommand": "mkdir -p vercel-static && cp -r site/media site/images site/fonts site/js vercel-static/ && cp site/styles.css site/clock.css site/script.js vercel-static/ && ((npx -y esbuild@0.25.0 site/styles.css site/js/api.js --minify --outdir=.min && cp .min/styles.css vercel-static/styles.css && cp .min/js/api.js vercel-static/js/api.js) || echo minify skipped, files served as they are) && echo ok > vercel-static/build-ok.txt",
+  "buildCommand": "sh scripts/vercel-build.sh",
   "outputDirectory": "vercel-static",
   "functions": {
     "api/index.js": {
