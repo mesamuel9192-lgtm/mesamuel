@@ -13,7 +13,7 @@
     'childcare-education': 'cat-education.webp', 'agriculture-outdoor': 'cat-outdoor.webp', 'personal-community-services': 'cat-personal.webp',
     'manufacturing-production': 'cat-manufacturing.webp', 'security-building-services': 'cat-security.webp', 'office-administrative': 'cat-office.webp',
     'automotive-car-services': 'cat-automotive.webp', 'waste-recycling': 'cat-waste.webp',
-    'beauty-personal-care': 'cat-beauty.webp', 'professional-business-services': 'cat-professional.webp',
+    'professional-business-services': 'cat-professional.webp',
   };
   const DRIVE = ['drive-taxi.webp', 'drive-van.webp', 'drive-shuttle.webp'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
@@ -24,7 +24,7 @@
     'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4',
     'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
     'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4', 'automotive-car-services': 'cat-automotive.mp4',
-    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4',
+    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4', 'professional-business-services': 'cat-professional.mp4',
   };
   const ICON = {
     'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
@@ -32,7 +32,6 @@
     'office-administrative': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
     'automotive-car-services': '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
-    'beauty-personal-care': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
     'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
     other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
   };
@@ -146,7 +145,7 @@
       document.addEventListener('visibilitychange', bg);
       reduce.addEventListener?.('change', bg);
     }
-    // Phones: 6 categories, then "See all 18 categories".
+    // Phones: 6 categories, then "See all 17 categories".
     const more = $('#jc-more');
     if (more && total > 6) {
       more.textContent = `See all ${total} categories`;
@@ -226,7 +225,6 @@
     'agriculture-outdoor': '<path d="M12 21v-8M12 13c-4 0-7-3-7-8 5 0 7 3 7 8zM12 13c4 0 7-3 7-8-5 0-7 3-7 8z"/>',
     'personal-community-services': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
-    'beauty-personal-care': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
     'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
   };
 

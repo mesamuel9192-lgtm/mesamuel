@@ -1305,7 +1305,7 @@
     'retail-grocery': 'images/cat-retail.jpg', 'hotel-hospitality': 'images/cat-hotel.jpg', 'general-labor-construction': 'images/cat-construction.jpg',
     'healthcare-support': 'images/cat-healthcare.jpg', 'childcare-education': 'images/cat-education.jpg', 'agriculture-outdoor': 'images/cat-outdoor.jpg', 'manufacturing-production': 'images/cat-manufacturing.jpg', 'security-building-services': 'images/cat-security.jpg', 'office-administrative': 'images/cat-office.jpg', 'automotive-car-services': 'images/cat-automotive.jpg', 'waste-recycling': 'images/cat-waste.jpg?v=2',
     'transportation-delivery': 'images/drive-van.jpg', 'personal-community-services': 'images/cat-personal.jpg',
-    'beauty-personal-care': 'images/cat-beauty.jpg', 'professional-business-services': 'images/cat-professional.jpg',
+    'professional-business-services': 'images/cat-professional.jpg',
   };
   const coverFor = j => j.imageUrl || COVER[j.careCategory] || CAT_COVER[j.category?.slug] || 'media/hero-poster.webp?v=6';
   const jobTile = (j, extra = '') => html`<article class="tile" id="r-${j.id}" data-id="${j.id}">

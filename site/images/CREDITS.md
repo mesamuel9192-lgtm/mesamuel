@@ -179,6 +179,6 @@ ad-*.webp are 720x540 crops of photos listed above: ad-join (cat-hotel), ad-hire
 
 ## New category photos (Dec 28, 2026)
 
-- cat-beauty.webp / cat-beauty.jpg: "Woman Getting a New Haircut", Pexels photo 7755223, https://www.pexels.com/photo/woman-getting-a-new-haircut-7755223/
 - cat-professional.webp / cat-professional.jpg: "People Working at the Office", Pexels photo 8547344, https://www.pexels.com/photo/people-working-at-the-office-8547344/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
+- media/cat/cat-professional.mp4 (hover clip for Professional & Business Services): Pexels video 8033300, https://www.pexels.com/video/colleagues-having-a-discussion-at-the-office-8033300/ (Pexels License). First 14 seconds, 640x338, no sound.
