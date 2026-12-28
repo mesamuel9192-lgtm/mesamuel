@@ -35,6 +35,7 @@ import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
 import referralAdminRoutes from './adminReferrals.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
+import { setApplicationStatus, STATUS_LABEL } from './applications.js';
 import { checkJobCategories } from '../services/jobTypes.js';
 import { TEMPLATES, TEMPLATE_SETTING, loadTemplates, fill, placeholders, render } from '../services/templates.js';
 import { sendMail } from '../services/mailer.js';
@@ -663,6 +664,82 @@ r.get('/jobs', requirePermission('jobs.moderate'), async (req, res) => {
   const counts = await A.many("SELECT target_id, count(*)::int AS n FROM reports WHERE target_type='job' AND target_id = ANY($1) AND status IN ('open','reviewing') GROUP BY target_id", [rows.map(x => String(x.id))]).catch(() => []);
   const byJob = new Map(counts.map(c => [c.target_id, c.n]));
   res.json({ results: rows.map(x => ({ ...x, description: htmlToText(x.description), open_reports: byJob.get(String(x.id)) || 0 })) });
+});
+
+// ---------- Applications: every application to jobs employers posted on SkiledJob (Employer project) ----------
+// Applicant names and emails come from the Job Seeker project, joined here by the stable user id.
+const ADMIN_APP_STATUSES = ['submitted', 'under_review', 'shortlisted', 'accepted', 'rejected'];
+r.get('/applications', requirePermission('applications.manage'), async (req, res) => {
+  const { pageSize, offset } = paging(req.query, 100);
+  const status = [...ADMIN_APP_STATUSES, 'interview', 'withdrawn', 'all'].includes(req.query.status) ? req.query.status : 'all';
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const params = [status];
+  // "interview": an interview asked for or set.
+  let where = "j.source_type='employer' AND ($1='all' OR a.status::text=$1 OR ($1='interview' AND a.status IN ('interview_requested','interview_scheduled')))";
+  if (q) {
+    const people = await db.jobseeker.many(
+      "SELECT id FROM users WHERE email ILIKE $1 OR (first_name || ' ' || last_name) ILIKE $1 LIMIT 500", [`%${q}%`]);
+    params.push(`%${q}%`, people.map(p => p.id));
+    where += ` AND (j.title ILIKE $2 OR ep.org_name ILIKE $2 OR eu.email ILIKE $2 OR (eu.first_name || ' ' || eu.last_name) ILIKE $2 OR a.caregiver_id = ANY($3::uuid[]))`;
+  }
+  const from = `FROM applications a JOIN jobs j ON j.id=a.job_id JOIN users eu ON eu.id=j.employer_id LEFT JOIN employer_profiles ep ON ep.user_id=eu.id WHERE ${where}`;
+  const [rows, total, counts] = await Promise.all([
+    em.many(`SELECT a.id, a.status, a.created_at, a.updated_at, a.match_score, a.caregiver_id,
+                    (a.resume_file_id IS NOT NULL OR a.resume_link IS NOT NULL) AS has_resume,
+                    j.id AS job_id, j.title AS job_title, eu.id AS employer_id, eu.email AS employer_email,
+                    coalesce(ep.org_name, eu.first_name || ' ' || eu.last_name) AS employer_name
+               ${from} ORDER BY a.created_at DESC LIMIT ${pageSize} OFFSET ${offset}`, params),
+    em.one(`SELECT count(*)::int AS n ${from}`, params),
+    em.many("SELECT a.status::text AS status, count(*)::int AS n FROM applications a JOIN jobs j ON j.id=a.job_id WHERE j.source_type='employer' GROUP BY 1"),
+  ]);
+  const ids = [...new Set(rows.map(x => x.caregiver_id))];
+  const people = ids.length ? await db.jobseeker.many('SELECT id, first_name, last_name, email, status FROM users WHERE id = ANY($1)', [ids]) : [];
+  const byId = new Map(people.map(p => [p.id, p]));
+  res.json({
+    total: total.n, pageSize, counts: Object.fromEntries(counts.map(c => [c.status, c.n])),
+    results: rows.map(x => {
+      const p = byId.get(x.caregiver_id);
+      return {
+        id: x.id, status: x.status, appliedAt: x.created_at, updatedAt: x.updated_at, matchScore: x.match_score, hasResume: x.has_resume,
+        job: { id: x.job_id, title: x.job_title },
+        employer: { id: x.employer_id, name: x.employer_name, email: x.employer_email },
+        applicant: p ? { id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, status: p.status } : { id: x.caregiver_id, name: 'Deleted account', email: null, status: 'deleted' },
+      };
+    }),
+  });
+});
+
+r.get('/applications/:id/history', requirePermission('applications.manage'), async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Application not found.');
+  const rows = await em.many('SELECT from_status, to_status, changed_by, note, created_at FROM application_status_history WHERE application_id=$1 ORDER BY created_at', [req.params.id]);
+  const staff = await A.many('SELECT id, first_name, last_name FROM admin_users WHERE id = ANY($1)', [rows.map(r => r.changed_by).filter(Boolean)]);
+  const names = await memberNames(rows.map(r => r.changed_by));
+  const who = id => {
+    const s = staff.find(x => x.id === id);
+    if (s) return `${s.first_name} ${s.last_name} (admin)`;
+    const m = names.get(id);
+    return m ? `${m.orgName || displayName(m.first, m.last)} (${m.role === 'employer' ? 'employer' : 'applicant'})` : '—';
+  };
+  res.json({ results: rows.map(r => ({ from: r.from_status, to: r.to_status, by: who(r.changed_by), note: r.note, at: r.created_at })) });
+});
+
+r.post('/applications/:id/status', requirePermission('applications.manage'), async (req, res) => {
+  const b = parse(z.object({ status: z.enum(ADMIN_APP_STATUSES, { message: 'Choose a status.' }), note: zReqText(500, 'Add a reason. It is kept in the history and the audit log.') }), req.body);
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Application not found.');
+  const app = await em.one("SELECT a.*, j.title, j.employer_id FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.id=$1 AND j.source_type='employer'", [req.params.id]);
+  if (!app) throw notFound('Application not found.');
+  if (app.status === 'withdrawn') throw badRequest('The applicant withdrew this application, so its status cannot be changed.');
+  if (app.status === b.status) return res.json({ application: { id: app.id, status: app.status } });
+  await em.tx(async c => {
+    await setApplicationStatus(c, app, b.status, req.admin.id, b.note);
+    if (b.status === 'rejected') await c.query("UPDATE interviews SET status='cancelled', updated_at=now() WHERE application_id=$1 AND status IN ('requested','scheduled','reschedule_requested')", [app.id]);
+  });
+  await audit(req, 'admin.application_status', 'application', app.id, { from: app.status, to: b.status, note: b.note, jobId: app.job_id });
+  // The applicant hears about it the same way as when the employer changes it; going back to "New" sends nothing.
+  if (STATUS_LABEL[b.status]) {
+    await notifySafe('caregiver', app.caregiver_id, { tpl: 'application.status', vars: { jobTitle: app.title, status: STATUS_LABEL[b.status] }, link: '/dashboard#applications', email: ['accepted', 'rejected', 'shortlisted'].includes(b.status) });
+  }
+  res.json({ application: { id: app.id, status: b.status } });
 });
 
 r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res) => {

@@ -193,7 +193,7 @@ export function requireAdmin(req, _res, next) {
 
 export const requireSuperAdmin = (req, _res, next) => (req.admin?.role === 'super_admin' ? next() : next(forbidden('Only a Super Admin can do this.')));
 
-export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage', 'analytics.view', 'collector.manage', 'templates.manage', 'referrals.manage'];
+export const ADMIN_PERMISSIONS = ['users.manage', 'applications.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'audit.view', 'employers.verify', 'webjobs.manage', 'analytics.view', 'collector.manage', 'templates.manage', 'referrals.manage'];
 
 /**
  * What each permission covers, for the Super Admin's permission form. view: what "View only" allows; edit: what
@@ -203,6 +203,7 @@ export const ADMIN_PERMISSIONS = ['users.manage', 'fraud.review', 'jobs.moderate
 export const PERMISSION_INFO = [
   { key: 'users.manage', label: 'Accounts', view: 'Search accounts and open their details', edit: 'Block, suspend, unblock, add notes and delete accounts' },
   { key: 'fraud.review', label: 'Fraud monitoring', view: 'See fraud alerts, risk scores and blocked emails', edit: 'Resolve alerts, release blocked emails, recompute risk and check IP addresses' },
+  { key: 'applications.manage', label: 'Applications', view: 'See every application to employer jobs and its history', edit: 'Change an application\'s status (new, reviewing, shortlisted, hired, not selected)' },
   { key: 'jobs.moderate', label: 'Job moderation', view: 'See jobs waiting for review', edit: 'Approve, reject and take down jobs, and post jobs' },
   { key: 'reports.review', label: 'Reports and feedback', view: 'Read reports and feedback', edit: 'Resolve or dismiss reports and mark feedback as read or done' },
   { key: 'employers.verify', label: 'Employer verification', view: 'See verification requests', edit: 'Approve or reject employer verification' },

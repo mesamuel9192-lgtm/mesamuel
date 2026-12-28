@@ -387,7 +387,7 @@ td.lastip code{white-space:nowrap}
 .ro [data-mod],.ro [data-ver],.ro [data-unblock],.ro [data-rw],.ro [data-run],.ro [data-rev],.ro [data-rep],.ro [data-fb],.ro [data-cm],
 .ro [data-cat],.ro [data-alert],.ro [data-co-on],.ro [data-co-del],.ro [data-edit],.ro [data-del],.ro [data-quick],.ro [data-test],
 .ro [data-reset],.ro [data-var],.ro [data-check],.ro #loc-check,.ro #bulk-bar,.ro td.pick,.ro #c-add,.ro #co-add,.ro #cat-add,
-.ro #cj-fetch,.ro #aj-post,.ro #jaf,.ro form:not(.filters-row) button{display:none!important}
+.ro [data-ap-set],.ro #cj-fetch,.ro #aj-post,.ro #jaf,.ro form:not(.filters-row) button{display:none!important}
 /* Permission levels in Add administrator / Permissions */
 .perm-list{display:grid;gap:8px}
 .perm-row{display:grid;grid-template-columns:1fr 190px;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--ad-line);border-radius:10px}

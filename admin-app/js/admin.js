@@ -37,7 +37,7 @@
   const SECTIONS = [
     ['overview', 'Dashboard', null, 'Home'], ['traffic', 'Site traffic', 'analytics.view'], ['locations', 'Location map', ['analytics.view', 'fraud.review', 'users.manage']],
     ['accounts', 'Accounts', 'users.manage', 'People'], ['fraud', 'Fraud monitoring', 'fraud.review'], ['verifications', 'Employer verification', 'employers.verify'], ['reports', 'Reports', 'reports.review'], ['feedback', 'Feedback', 'reports.review'], ['referrals', 'Referrals', 'referrals.manage'],
-    ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['collector', 'Job collection', 'collector.manage'],
+    ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['applications', 'Applications', 'applications.manage'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
     ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
@@ -49,7 +49,7 @@
   // "View and change" for a permission (the server checks it again on every change). Older sessions without levels: change.
   const canEdit = p => admin.role === 'super_admin' || (admin.permissions.includes(p) && (admin.access?.[p] ?? 'edit') === 'edit');
   // Permissions that have something to change. audit.view and analytics.view are only ever looked at.
-  const CHANGEABLE = new Set(['users.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'employers.verify', 'collector.manage', 'templates.manage', 'referrals.manage']);
+  const CHANGEABLE = new Set(['users.manage', 'applications.manage', 'fraud.review', 'jobs.moderate', 'reports.review', 'employers.verify', 'collector.manage', 'templates.manage', 'referrals.manage']);
   /** A page this admin may only look at: action buttons are hidden and forms locked, with a note saying why. */
   function markViewOnly(entry) {
     const p = entry[2];
@@ -340,6 +340,7 @@
     dashboard: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
     account: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 11-7.4"/><circle cx="18" cy="17" r="2.5"/><path d="M18 13v1.5M18 19.5V21M14 17h1.5M20.5 17H22"/>',
     traffic: '<path d="M3 20h18M6 16V11M11 16V6M16 16v-4M21 16V8"/>',
+    applications: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
     alljobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18"/>',
     locations: '<path d="M12 21s7-6.4 7-11.5a7 7 0 1 0-14 0C5 14.6 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5.5 5.5 0 0 1 3.5 6"/>',
@@ -1390,6 +1391,55 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       wire({
         '[data-cm]': b => { const [id, s] = b.dataset.cm.split(':'); return act(b, async () => { await api.post(`/api/admin/company-messages/${id}`, { status: s }); route(); }); },
       });
+    },
+
+    // ---------- Applications to jobs employers posted on SkiledJob: permission applications.manage ----------
+    async applications(q) {
+      const status = ['submitted', 'under_review', 'shortlisted', 'interview', 'accepted', 'rejected', 'withdrawn', 'all'].includes(q.get('status')) ? q.get('status') : 'all';
+      const page = Math.max(1, Number(q.get('page')) || 1);
+      const p = new URLSearchParams({ status, page, pageSize: 50 });
+      if (q.get('q')) p.set('q', q.get('q'));
+      const r = await api.get(`/api/admin/applications?${p}`);
+      const LABEL = { submitted: 'New', under_review: 'Reviewing', shortlisted: 'Shortlisted', interview_requested: 'Interview asked', interview_scheduled: 'Interview set', accepted: 'Hired', rejected: 'Not selected', withdrawn: 'Withdrawn' };
+      const SETTABLE = ['submitted', 'under_review', 'shortlisted', 'accepted', 'rejected'];
+      const seg = [['all', 'All'], ['submitted', 'New'], ['under_review', 'Reviewing'], ['shortlisted', 'Shortlisted'], ['interview', 'Interview'], ['accepted', 'Hired'], ['rejected', 'Not selected'], ['withdrawn', 'Withdrawn']];
+      const all = Object.values(r.counts).reduce((a, b) => a + b, 0);
+      const link = s => { const n = new URLSearchParams(); if (s !== 'all') n.set('status', s); if (q.get('q')) n.set('q', q.get('q')); return '#applications' + (String(n) ? '?' + n : ''); };
+      const edit = canEdit('applications.manage');
+      main.innerHTML = pageHead('Applications', "Every application to jobs employers posted on SkiledJob. Change a status when an employer can't, or to fix a mistake: the applicant is told, as when the employer changes it, and the change is kept in the history and the audit log.") +
+        html`<div class="seg" role="group" aria-label="Status">${seg.map(([v, l]) => raw(html`<a class="${v === status ? 'on' : ''}" href="${link(v)}">${l} (${v === 'all' ? all : v === 'interview' ? (r.counts.interview_requested || 0) + (r.counts.interview_scheduled || 0) : (r.counts[v] || 0)})</a>`))}</div>
+        <form class="filters-row" id="ap-f" role="search"><input class="field" name="q" style="min-width:min(100%,380px)" value="${q.get('q') || ''}" placeholder="Search applicant, email, job title or employer" aria-label="Search applications"><button class="btn line sm">Search</button></form>` +
+        (r.results.length ? table(['Applicant', 'Job', 'Employer', 'Applied', 'Status', ''], r.results.map(a => html`<tr>
+          <td>${a.applicant.email ? raw(html`<button type="button" class="linkish" data-acct="${a.applicant.id}">${a.applicant.name}</button><br><small class="muted">${a.applicant.email}</small>`) : a.applicant.name}</td>
+          <td><a href="${site(`/job.html?id=${a.job.id}`)}" target="_blank" rel="noopener">${a.job.title}</a>${a.hasResume ? raw(' <small class="muted">· resume</small>') : ''}</td>
+          <td><button type="button" class="linkish" data-acct="${a.employer.id}">${a.employer.name}</button></td>
+          <td>${dateTime(a.appliedAt)}</td>
+          <td>${raw(badge(a.status, LABEL[a.status] || a.status))}</td>
+          <td class="nowrap">${edit && a.status !== 'withdrawn' ? raw(html`<select class="field sm" data-ap-set="${a.id}" aria-label="Change status of ${a.applicant.name}'s application"><option value="">Change status…</option>${raw(SETTABLE.filter(s => s !== a.status).map(s => html`<option value="${s}">${LABEL[s]}</option>`).join(''))}</select> `) : ''}<button type="button" class="btn line sm" data-ap-hist="${a.id}">History</button></td></tr>`))
+          + pager(r.total, page, 50, 'applications', q) : empty('No applications here.'));
+      $('#ap-f').addEventListener('submit', e => {
+        e.preventDefault();
+        const n = new URLSearchParams(); if (status !== 'all') n.set('status', status);
+        const v = e.target.elements.q.value.trim(); if (v) n.set('q', v);
+        location.hash = 'applications' + (String(n) ? '?' + n : '');
+      });
+      wire(openAccount);
+      $$('[data-ap-set]', main).forEach(sel => sel.addEventListener('change', () => {
+        const to = sel.value; if (!to) return;
+        const a = r.results.find(x => x.id === sel.dataset.apSet);
+        sel.value = '';
+        reasonDlg(`Set to "${LABEL[to]}"`, 'Reason (kept in the history and the audit log)', async why => {
+          await api.post(`/api/admin/applications/${a.id}/status`, { status: to, note: why });
+          toast('Status changed.'); route();
+        }, true, `${a.applicant.name}'s application for ${a.job.title} (${a.employer.name}) is now "${LABEL[a.status]}". ${to === 'rejected' ? 'Any planned interview is cancelled. ' : ''}${to === 'submitted' ? 'The applicant is not notified when it goes back to New.' : 'The applicant is notified.'}`);
+      }));
+      $$('[data-ap-hist]', main).forEach(b => b.addEventListener('click', () => act(b, async () => {
+        const a = r.results.find(x => x.id === b.dataset.apHist);
+        const h = await api.get(`/api/admin/applications/${a.id}/history`);
+        openDlg(html`<form><h2>History</h2><p class="sub">${a.applicant.name} · ${a.job.title} · ${a.employer.name}</p>
+          ${raw(table(['When', 'Change', 'By', 'Note'], h.results.map(x => html`<tr><td>${dateTime(x.at)}</td><td>${x.from ? `${LABEL[x.from] || x.from} → ` : ''}${LABEL[x.to] || x.to}</td><td>${x.by}</td><td>${x.note || ''}</td></tr>`)) || empty('Applied; no changes yet.'))}
+          <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button></div></form>`, () => {});
+      })));
     },
 
     // ---------- Applications for SkiledJob's own jobs (com.skiledjob.com/careers): Super Admin ----------

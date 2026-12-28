@@ -258,7 +258,7 @@ r.delete('/employer/applications/:id/notes/:noteId', employerOnly, async (req, r
   res.json({ ok: true });
 });
 
-const STATUS_LABEL = { under_review: 'is being reviewed', shortlisted: 'was shortlisted', accepted: "was accepted: you're hired", rejected: "wasn't selected" };
+export const STATUS_LABEL = { under_review: 'is being reviewed', shortlisted: 'was shortlisted', accepted: "was accepted: you're hired", rejected: "wasn't selected" };
 
 r.post('/employer/applications/:id/status', employerOnly, async (req, res) => {
   const b = parse(z.object({ status: z.enum(['under_review', 'shortlisted', 'accepted', 'rejected']), note: zText(500).optional() }), req.body);
