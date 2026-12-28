@@ -95,7 +95,7 @@ export async function register(c, body) {
   if (start.status !== 202) return start;
   const mail = testOutbox.filter(m => m.to === body.email).at(-1);
   const sms = testSms.filter(x => x.to === start.body.pending.phone).at(-1);
-  const e = c.remember(await c.post('/api/auth/register/verify', { kind: 'email', code: lastCode(mail.text) }));
+  const e = c.remember(await c.post('/api/auth/register/verify', { kind: 'email', code: lastCode(mail) }));
   if (e.status !== 200 || !start.body.pending.phoneRequired) return e;
   return c.remember(await c.post('/api/auth/register/verify', { kind: 'phone', code: sms.code }));
 }
@@ -123,7 +123,8 @@ export function member(role = 'employer') {
   return { get: async url => (await ready()).get(url) };
 }
 
-export const lastCode = text => text.match(/\b(\d{6})\b/)[1];
+// A code from an email: the QR code's number (verification emails never write it), else the 6 digits in the text.
+export const lastCode = m => (typeof m === "string" ? m : m.qrCode || m.text).match(/\b(\d{6})\b/)[1];
 
 export async function caregiverWithProfile(profile = {}, opts = {}) {
   const c = await signUp('caregiver', opts);

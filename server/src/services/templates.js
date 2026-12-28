@@ -5,7 +5,8 @@
 // Text uses {{name}} placeholders. Only the placeholders listed for a template can be used, and a few are
 // required (a verification email without {{code}} would be useless), which the admin route checks on save.
 import { getSetting } from './settings.js';
-import { emailHtml } from './emailHtml.js';
+import QRCode from 'qrcode';
+import { emailHtml, QR_CID } from './emailHtml.js';
 
 export const TEMPLATE_SETTING = 'message_templates';
 
@@ -16,7 +17,10 @@ export const TEMPLATES = {
     kind: 'email', group: 'Account emails', label: 'Email verification code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
     subject: 'Your SkiledJob verification code', heading: 'Verify your email',
-    text: "Hi {{firstName}},\n\nEnter this code on SkiledJob to confirm your email address:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask for this, you can ignore this email.",
+    // qr: the code is never written in this email. It is in a QR code image (just the 6 digits): the new member scans
+    // it with their phone's camera and types the number on SkiledJob. {{code}} marks where the QR code goes.
+    qr: true,
+    text: "Hi {{firstName}},\n\nTo confirm your email address, scan this QR code with your phone's camera. It shows a 6-digit code: enter that code on SkiledJob.\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask for this, you can ignore this email.",
   },
   'email.password_reset': {
     kind: 'email', group: 'Account emails', label: 'Password reset code',
@@ -195,10 +199,35 @@ export async function loadTemplates() {
 }
 
 /** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text, html }. */
-export async function render(key, vars) {
+// Where the QR code goes in an email whose code is sent as a QR code only (see 'email.verify').
+const QR_MARK = '\u2063QR\u2063';
+const QR_TEXT = "(The QR code is an image in this email. If you can't see it, turn on images or open the email in another mail app.)";
+
+/**
+ * A QR-code email: the code is drawn in a QR image (the 6 digits only, nothing else) and is never written in the
+ * subject or text, even when an admin's wording puts {{code}} there. The HTML shows the image (an inline attachment,
+ * or a data: URL for a preview in the browser); the plain text says to scan it.
+ */
+async function renderQr(t, key, vars, { preview = false } = {}) {
+  const code = String(vars.code);
+  const v = { ...vars, code: QR_MARK };
+  const subject = fill(t.subject, v).replaceAll(QR_MARK, '').replace(/[\s:,.-]+$/, '').trim() || TEMPLATES[key].subject;
+  const marked = fill(t.text, v).replace(/\n{3,}/g, '\n\n').trim();
+  // A paragraph that is only the code becomes the scan line (text) or the image (HTML); the code inside a sentence
+  // becomes "the code in the QR code".
+  const text = marked.split(/\n{2,}/).map(p => (p.trim() === QR_MARK ? QR_TEXT : p.replaceAll(QR_MARK, 'the code in the QR code'))).join('\n\n');
+  if (!marked.split(/\n{2,}/).some(p => p.trim() === QR_MARK)) throw new Error(`${key}: the QR code needs {{code}} on a line of its own`);
+  const png = await QRCode.toBuffer(code, { type: 'png', width: 240, margin: 2, errorCorrectionLevel: 'M' });
+  const src = preview ? `data:image/png;base64,${png.toString('base64')}` : `cid:${QR_CID}`;
+  const html = emailHtml({ heading: fill(TEMPLATES[key].heading || t.subject, vars).trim() || subject, text: marked, code: QR_MARK, qrSrc: src });
+  return { subject, text, html, attachments: [{ filename: 'verification-code.png', content: png, contentType: 'image/png', cid: QR_CID }], qrCode: code };
+}
+
+export async function render(key, vars, opts = {}) {
   const { templates } = await loadTemplates();
   const t = templates[key];
   if (!t) throw new Error(`Unknown template ${key}`);
+  if (t.kind === 'email' && TEMPLATES[key].qr && vars?.code) return renderQr(t, key, vars, opts);
   if (t.kind === 'email') {
     const text = fill(t.text, vars).replace(/\n{3,}/g, '\n\n').trim(), subject = fill(t.subject, vars).trim();
     // The HTML version goes out with the text (see emailHtml.js); its heading is fixed per email, the words are the admin's.

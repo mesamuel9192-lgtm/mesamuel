@@ -84,7 +84,7 @@ describe('registration and verification', { skip }, () => {
     const wrong = await c.post('/api/auth/register/verify', { kind: 'email', code: '000000' });
     assert.equal(wrong.status, 400);
     assert.match(wrong.body.fields.code, /4 tries left/);
-    const emailCode = lastCode(testOutbox.filter(m => m.to === 'eve@example.com').at(-1).text);
+    const emailCode = lastCode(testOutbox.filter(m => m.to === 'eve@example.com').at(-1));
     const half = await c.post('/api/auth/register/verify', { kind: 'email', code: emailCode });
     assert.equal(half.status, 200);
     assert.equal(half.body.pending.emailVerified, true);
@@ -105,7 +105,7 @@ describe('registration and verification', { skip }, () => {
     const cancelled = await d.post('/api/auth/register/verify', { kind: 'phone', code: '111111' });
     assert.equal(cancelled.status, 400);
     assert.equal(cancelled.body.cancelled, true);
-    const late = await d.post('/api/auth/register/verify', { kind: 'email', code: lastCode(testOutbox.filter(m => m.to === 'dan@example.com').at(-1).text) });
+    const late = await d.post('/api/auth/register/verify', { kind: 'email', code: lastCode(testOutbox.filter(m => m.to === 'dan@example.com').at(-1)) });
     assert.equal(late.status, 410);
     assert.equal(await db.employer.one("SELECT 1 FROM users WHERE email='dan@example.com'"), null);
   });
@@ -147,7 +147,7 @@ describe('registration and verification', { skip }, () => {
     const anon = client();
     assert.equal((await anon.post('/api/auth/password/forgot', { email: 'reset@example.com' })).status, 200);
     assert.equal((await anon.post('/api/auth/password/forgot', { email: 'nobody@example.com' })).status, 200, 'same answer for unknown emails');
-    const code = lastCode(testOutbox.filter(m => m.to === 'reset@example.com').at(-1).text);
+    const code = lastCode(testOutbox.filter(m => m.to === 'reset@example.com').at(-1));
     assert.equal((await anon.post('/api/auth/password/reset', { email: 'reset@example.com', code, password: 'NewPassword456' })).status, 200);
     assert.equal((await c.get('/api/caregiver/profile')).status, 401, 'old session revoked');
     assert.equal((await client().post('/api/auth/login', { email: 'reset@example.com', password: 'NewPassword456' })).status, 200);

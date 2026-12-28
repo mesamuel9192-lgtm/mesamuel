@@ -23,7 +23,7 @@ describe('email first, phone check later', { skip }, () => {
     assert.equal(start.body.pending.phoneRequired, false);
     assert.equal(testSms.length, sentSms, 'no text message is sent');
     assert.equal(await db.jobseeker.one("SELECT 1 FROM users WHERE email='emailfirst@example.com'"), null, 'no account before the code');
-    const code = lastCode(testOutbox.filter(m => m.to === 'emailfirst@example.com').at(-1).text);
+    const code = lastCode(testOutbox.filter(m => m.to === 'emailfirst@example.com').at(-1));
     const done = c.remember(await c.post('/api/auth/register/verify', { kind: 'email', code }));
     assert.equal(done.status, 201, JSON.stringify(done.body));
     assert.equal(done.body.user.emailVerified, true);

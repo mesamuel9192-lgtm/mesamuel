@@ -919,6 +919,10 @@ function checkTemplate(key, t) {
   for (const need of def.required || []) {
     if (!fields.some(f => placeholders(t[f] ?? def[f]).includes(need))) errors[fields[1]] = `Keep {{${need}}} in the text: without it this email is useless.`;
   }
+  // A QR-code email (the verification code): the QR code goes where {{code}} stands alone between blank lines.
+  if (def.qr && !/(^|\n\s*\n)[ \t]*\{\{\s*code\s*\}\}[ \t]*(\n\s*\n|\s*$)/.test(String(t.text ?? def.text))) {
+    errors.text = 'Put {{code}} on a line of its own, with a blank line before and after: the QR code is shown there. The code itself is never written in this email.';
+  }
   if (Object.keys(errors).length) throw badRequest('Check the template.', errors);
 }
 const tplOut = t => ({
@@ -981,7 +985,7 @@ r.post('/templates/:key/test', tplPerm, async (req, res) => {
   const mail = def.kind === 'email' ? await render(key, def.vars)
     : await render('email.notification', { firstName: 'Maria', title: fill(t.title, def.vars), body: fill(t.body, def.vars), link: `${config.appUrl}/dashboard#notifications` });
   subject = mail.subject; text = mail.text;
-  await sendMail({ to: me.email, subject: `[Test] ${subject}`.slice(0, 250), text, html: mail.html });
+  await sendMail({ to: me.email, subject: `[Test] ${subject}`.slice(0, 250), text, html: mail.html, attachments: mail.attachments });
   await audit(req, 'template.test_send', 'template', key, {});
   res.json({ ok: true, to: me.email, delivered: config.mail.driver === 'smtp' });
 });
