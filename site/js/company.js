@@ -51,10 +51,10 @@
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         const a = pts[i], b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < max) { ctx.strokeStyle = `rgba(110,170,255,${(1 - d / max) * .35})`; ctx.lineWidth = dpr * .8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+        if (d < max) { ctx.strokeStyle = `rgba(30,91,216,${(1 - d / max) * .28})`; ctx.lineWidth = dpr * .8; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       }
     }
-    ctx.fillStyle = 'rgba(150,220,255,.85)';
+    ctx.fillStyle = 'rgba(30,91,216,.55)';
     for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 1.6 * dpr, 0, Math.PI * 2); ctx.fill(); }
     raf = requestAnimationFrame(draw);
   };
