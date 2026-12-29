@@ -981,7 +981,7 @@
         const last = cf.lastRun, ok = cf.lastSuccessfulRun;
         const status = cf.running ? '<span class="pill amber">Fetching now...</span>' : last ? badge(last.status === 'success' ? 'accepted' : last.status === 'failed' ? 'rejected' : 'under_review', last.status) : '';
         return html`<section class="panel" id="carejobs">${raw(panelHead('collector', 'Care jobs feed (CareJobs.Now)', 'Caregiver, Home Health Aide, CNA, Personal Care Assistant, Direct Support Professional, Nursing Assistant, Housekeeper and Companion Caregiver jobs from the free CareJobs.Now XML feed. Read automatically once a day; listings no longer in the feed are closed.',
-            html`<button type="button" class="btn main sm" id="cj-fetch" ${cf.running || !cf.enabled ? raw('disabled') : ''}>${cf.running ? 'Fetching...' : 'Fetch Care Jobs Now'}</button>`))}
+            html`<button type="button" class="btn main sm" id="cj-fetch" title="Starts a collection run of every job source now, and fetches this care jobs feed" ${cf.running ? raw('disabled') : ''}>${cf.running ? 'Fetching...' : 'Fetch Jobs Now'}</button>`))}
           <div class="kpis">${raw(kpi('Last successful fetch', cf.lastSuccessAt ? dateTime(cf.lastSuccessAt) : 'Not yet', cf.feedBuiltAt ? `Feed file built ${dateTime(cf.feedBuiltAt)}` : 'Feed rebuilt each morning (US time)', 'clock'))}
             ${raw(kpi('Imported in that fetch', ok ? num(ok.created + ok.updated) : '0', ok ? `${num(ok.created)} new, ${num(ok.updated)} updated, ${num(ok.unchanged)} unchanged, ${num(ok.closed)} closed` : 'No successful fetch yet', 'collector'))}
             ${raw(kpi('Open care jobs', num(cf.openJobs), 'Shown in Care Jobs on the site', 'jobs'))}</div>
@@ -1234,7 +1234,8 @@
           }),
         '[data-run]': b => act(b, async () => { await api.post(`/api/admin/collector/sources/${b.dataset.run}/run`); toast(b.dataset.feed ? 'Fetching care jobs now. The result shows on the Overview tab.' : 'This source runs first at the next collector run.'); }),
       });
-      // "Fetch Care Jobs Now": starts the fetch, then refreshes the panel every 5 seconds until it ends.
+      // "Fetch Jobs Now": starts a collection run of every job source right away (GitHub Actions, the same as
+      // "Collect all jobs now") and fetches the CareJobs.Now feed; then refreshes the care panel every 5 seconds.
       const fetchBtn = $('#cj-fetch');
       const poll = async () => {
         if (!$('#carejobs')) return;   // left the page
@@ -1246,7 +1247,21 @@
         else if (cf.lastRun) toast(cf.lastRun.status === 'success' ? `Care jobs fetched: ${num(cf.lastRun.created)} new, ${num(cf.lastRun.updated)} updated, ${num(cf.lastRun.closed)} closed.` : `Fetch ended: ${cf.lastRun.status}.`);
       };
       async function start(e) {
-        await act(e.currentTarget, async () => { await api.post('/api/admin/collector/carejobs/fetch'); toast('Fetching care jobs. This takes a few minutes; you can stay on this page.'); setTimeout(poll, 3000); });
+        await act(e.currentTarget, async () => {
+          const [all, care] = await Promise.allSettled([
+            api.post('/api/admin/collector/start-run'),
+            api.post('/api/admin/collector/carejobs/fetch'),
+          ]);
+          const why = r => (r.reason && (r.reason.message || r.reason.error)) || 'it could not start';
+          const parts = [
+            all.status === 'fulfilled' ? 'Collection run of every job source started: new listings appear within about 15 to 35 minutes.' : `Every-source run not started: ${why(all)}`,
+            care.status === 'fulfilled' ? 'Care jobs feed: fetching now.' : `Care jobs feed: ${why(care)}`,
+          ];
+          if (all.status === 'rejected' && care.status === 'rejected') throw new Error(parts.join(' '));
+          toast(parts.join(' '));
+          if (care.status === 'fulfilled') setTimeout(poll, 3000);
+          if (all.status === 'fulfilled') setTimeout(() => $('#cr-status') && route(), 4000);
+        });
       }
       if (fetchBtn) fetchBtn.addEventListener('click', start);
       if ($('#carejobs') && $('#cj-fetch')?.disabled && $('#carejobs .pill.amber')) setTimeout(poll, 5000);
