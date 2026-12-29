@@ -2973,3 +2973,17 @@ body.co-site::before,.co-net{display:none}
 @media (max-width:720px){
   .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
+/* Company home: see-through header over the photo, and the photo fills the whole screen */
+.co-home .co-top{background:transparent;border-bottom:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.co-home .co-top .co-wm,.co-home .co-top .co-wm span{color:#fff}
+.co-home .co-top .co-wm span{color:#9DD3FF}
+.co-home .co-top .co-logo-sub{color:#D7E3F7}
+.co-home .co-top .co-nav a,.co-home .co-top .co-signin{color:#fff!important;text-shadow:0 1px 8px rgba(0,0,0,.35)}
+.co-home .co-top .co-nav a:hover,.co-home .co-top .co-nav a:focus-visible{background:rgba(255,255,255,.16);color:#fff}
+.co-home .co-top .co-visit{background:#fff;color:var(--navy)}
+.co-home .co-top .co-visit:hover{background:#DCE7FB;color:var(--navy)}
+.co-site.co-home .co-home-hero{--co-pic-w:max(100vw, calc(100svh * 16 / 9));min-height:100vh;min-height:100svh;
+  background:linear-gradient(180deg,rgba(8,26,70,.55) 0%,rgba(8,26,70,0) 22%),linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+@media (max-width:720px){
+  .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+}
