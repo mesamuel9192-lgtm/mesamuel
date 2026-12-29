@@ -1,3 +1,11 @@
+// The logo loader shown while a company page opens: hidden once the page has loaded (CSS hides it after 6 s anyway).
+(() => {
+  const boot = document.querySelector('.sj-boot');
+  if (!boot) return;
+  const hide = () => { boot.classList.add('done'); setTimeout(() => boot.remove(), 400); };
+  if (document.readyState === 'complete') hide(); else window.addEventListener('load', hide, { once: true });
+})();
+
 // Company page: "Jobs at SkiledJob", the open jobs of the company's own employer account (chosen in Admin → Settings).
 (() => {
   const box = document.getElementById('co-jobs');

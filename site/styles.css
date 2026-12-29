@@ -2564,7 +2564,7 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 .co-site b,.co-site strong{color:var(--ink)}
 .co-site .kicker,.co-site .ab-eyebrow{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--blue);letter-spacing:.14em;text-transform:uppercase;font-size:12.5px;font-weight:600}
 .co-site .kicker::before,.co-site .ab-eyebrow::before{content:"// ";color:var(--gold)}
-.co-site a:not(.btn):not(.co-job):not(.co-link):not(.co-logo){color:var(--blue)}
+.co-site a:not(.btn):not(.co-job):not(.co-link):not(.co-logo):not(.co-signin){color:var(--blue)}
 .co-site .ab-val,.co-site .ab-card{background:#fff;border:1px solid var(--co-line);box-shadow:var(--lift)}
 .co-site .ab-val:hover{border-color:rgba(30,91,216,.45);box-shadow:0 0 0 1px rgba(30,91,216,.12),0 18px 40px rgba(11,42,111,.12)}
 .co-site .ab-ico{background:#EAF0FC;color:var(--blue);border:1px solid #D3DEF7}
@@ -2718,3 +2718,38 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 /* Job categories: a taller dark video background, with more room above and below the cards. */
 .jobcats.has-video{padding-top:clamp(56px,5vw,88px);padding-bottom:clamp(88px,9vw,150px)}
 @media(max-width:720px){.jobcats.has-video{padding-top:44px;padding-bottom:64px}}
+
+/* ---------- Logo loader: the SJ mark inside a turning ring, "LOADING..." below (every p.loading, and the company
+   pages while they open). Slower, without the dots, when the visitor asks for less motion. ---------- */
+p.loading{display:grid;justify-items:center;align-content:center;grid-template-rows:96px auto;row-gap:22px;padding:48px 0;margin:0;color:var(--navy,#0B1A3F);font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.42em;text-transform:uppercase;text-indent:.42em}
+p.loading::before{content:"";grid-area:1/1;width:96px;height:96px;border-radius:50%;
+  background:conic-gradient(from 0deg,#2453D6 0 70deg,transparent 70deg 92deg,#9DB3EC 92deg 160deg,transparent 160deg 182deg,#F06A1D 182deg 250deg,transparent 250deg 272deg,#F3CDB4 272deg 340deg,transparent 340deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+  animation:sj-spin 1.3s linear infinite}
+p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46px;background:url(/images/logo-road-mark.webp?v=3) center/contain no-repeat;animation:sj-breathe 1.6s ease-in-out infinite}
+@keyframes sj-spin{to{transform:rotate(360deg)}}
+@keyframes sj-breathe{50%{transform:scale(.92);opacity:.85}}
+@media (prefers-reduced-motion:reduce){p.loading::before{animation-duration:4s}p.loading::after{animation:none}}
+.sj-boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--cream,#F7F4EC);transition:opacity .35s ease,visibility .35s;
+  animation:sj-boot-out .35s 6s forwards}             /* without JavaScript it still goes away */
+.sj-boot.done{opacity:0;visibility:hidden}
+@keyframes sj-boot-out{to{opacity:0;visibility:hidden}}
+/* Company site: members sign in with their SkiledJob account (no join or sign-up button). */
+.co-top .co-signin{flex:none;margin-left:auto;color:#fff;font-weight:700;padding:10px 6px}
+.co-signin:hover{text-decoration:underline}
+.co-signin+.co-visit{margin-left:0}
+@media(max-width:900px){.co-signin{margin-left:auto}.co-signin+.co-visit{margin-left:0}}
+/* Company home: the animated road (original artwork, no photo). */
+.co-site .co-hero-art.is-anim{padding:0;background:#070f27}
+.co-road{width:100%;height:100%;display:block}
+.co-road .cr-lane{animation:cr-lane 1.6s linear infinite}
+@keyframes cr-lane{to{stroke-dashoffset:-44}}
+.co-road .cr-sun{transform-origin:880px 196px;animation:cr-sun 4s ease-in-out infinite}
+@keyframes cr-sun{50%{transform:scale(1.06);opacity:.9}}
+.co-road .cr-stars{animation:cr-twinkle 5s ease-in-out infinite}
+@keyframes cr-twinkle{50%{opacity:.45}}
+.co-road .cr-pin>*{transform-box:fill-box}
+.co-road .cr-pin{animation:cr-pin 8s var(--d) ease-out infinite both}
+@keyframes cr-pin{0%{opacity:0;translate:0 -18px}8%,82%{opacity:1;translate:0 0}92%,100%{opacity:0;translate:0 0}}
+@media (prefers-reduced-motion:reduce){.co-road .cr-lane,.co-road .cr-sun,.co-road .cr-stars,.co-road .cr-pin{animation:none}.co-road .cr-cars{display:none}}
+@media(max-width:560px){.co-top-in{column-gap:10px}.co-top .co-signin{font-size:14px;padding:6px 2px}.co-visit{padding:7px 12px;font-size:13px}.co-logo img{height:30px;width:auto}.co-wm{font-size:19px}.co-logo-sub{font-size:10px}}

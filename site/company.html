@@ -15,19 +15,56 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=1799880044">
+<link rel="stylesheet" href="/styles.css?v=1799880046">
 </head>
 <body class="co-site">
+<div class="sj-boot" aria-hidden="true"><p class="loading">Loading...</p></div>
 <header class="co-top"><div class="co-top-in">
  <a class="co-logo" href="./" aria-label="SkiledJob company home"><img src="/images/logo-road-mark.webp?v=3" alt="" width="146" height="48"><span class="co-logo-txt"><span class="co-wm">Skiled<span>Job</span></span><span class="co-logo-sub">Company</span></span></a>
  <nav class="co-nav" aria-label="Company"><a href="about">About us</a><a href="careers">Careers</a><a href="contact">Contact</a></nav>
+ <a class="co-signin" href="https://skiledjob.com/login">Sign in</a>
  <a class="btn co-visit" href="https://skiledjob.com/">Visit SkiledJob</a>
 </div></header><main class="about">
 <section class="ab-hero"><div class="wrap ab-hero-in">
  <div class="ab-hero-text"><p class="kicker">Our company</p><h1>We build SkiledJob</h1>
- <p class="lede">SkiledJob is a free job board for local, onsite work in the United States. We help people find jobs they can get to, and help employers and families reach them.</p>
+ <p class="lede">SkiledJob is a free job board for local work in the United States. We help people find jobs they can get to, and help employers and families reach them.</p>
  <div class="ab-actions"><a class="btn sun" href="about">About us</a><a class="btn ab-ghost" href="careers">Careers</a></div></div>
- <div class="co-hero-art"><img src="/images/company-path.webp" alt="A road leading to a sunrise, the SkiledJob symbol" width="1100" height="550" decoding="async" fetchpriority="high"></div>
+ <div class="co-hero-art is-anim" role="img" aria-label="A road leading to a sunrise, with job pins lighting up along the way: care, kitchen, trades and delivery work near you"><svg class="co-road" viewBox="0 0 1100 733" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+  <defs>
+   <radialGradient id="cr-sky" cx="78%" cy="22%" r="85%"><stop offset="0" stop-color="#27407e"/><stop offset=".45" stop-color="#11204a"/><stop offset="1" stop-color="#070f27"/></radialGradient>
+   <radialGradient id="cr-sun" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff6d8"/><stop offset=".25" stop-color="#ffc24a"/><stop offset=".6" stop-color="rgba(245,140,35,.35)"/><stop offset="1" stop-color="rgba(245,140,35,0)"/></radialGradient>
+   <linearGradient id="cr-road" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1340c9"/><stop offset=".6" stop-color="#1d7cf2"/><stop offset="1" stop-color="#5fd6ff"/></linearGradient>
+   <linearGradient id="cr-edge" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="rgba(120,190,255,.0)"/><stop offset=".5" stop-color="rgba(120,190,255,.55)"/><stop offset="1" stop-color="rgba(220,245,255,.9)"/></linearGradient>
+   <filter id="cr-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8"/></filter>
+   <path id="cr-path" d="M40 760 C 330 720, 250 470, 540 430 S 840 300, 880 196"/>
+  </defs>
+  <rect width="1100" height="733" fill="url(#cr-sky)"/>
+  <g class="cr-stars" fill="#cfe0ff">
+   <circle cx="120" cy="90" r="1.6"/><circle cx="260" cy="160" r="1.2"/><circle cx="420" cy="70" r="1.8"/><circle cx="560" cy="140" r="1.1"/>
+   <circle cx="700" cy="60" r="1.4"/><circle cx="1010" cy="110" r="1.6"/><circle cx="980" cy="300" r="1.2"/><circle cx="180" cy="300" r="1.3"/>
+   <circle cx="340" cy="250" r="1"/><circle cx="1050" cy="420" r="1.3"/><circle cx="640" cy="230" r="1"/>
+  </g>
+  <path d="M0 560 Q 300 470 560 500 T 1100 430 V733 H0Z" fill="#0a1636" opacity=".85"/>
+  <path d="M0 640 Q 360 560 700 610 T 1100 560 V733 H0Z" fill="#081230"/>
+  <g class="cr-sun"><circle cx="880" cy="196" r="150" fill="url(#cr-sun)"/>
+   <path d="M880 120 L888 188 L956 196 L888 204 L880 272 L872 204 L804 196 L872 188Z" fill="#fff4cf"/>
+   <path d="M700 196 H1060" stroke="#ffd27a" stroke-width="2" stroke-linecap="round" opacity=".8"/></g>
+  <use href="#cr-path" stroke="#2a8dff" stroke-width="70" fill="none" opacity=".35" filter="url(#cr-glow)"/>
+  <use href="#cr-path" stroke="url(#cr-road)" stroke-width="54" stroke-linecap="round" fill="none"/>
+  <use href="#cr-path" stroke="url(#cr-edge)" stroke-width="58" stroke-linecap="round" fill="none" opacity=".35"/>
+  <use class="cr-lane" href="#cr-path" stroke="#e9f7ff" stroke-width="3" stroke-dasharray="18 26" fill="none" opacity=".75"/>
+  <g class="cr-cars">
+   <circle r="5" fill="#fff"><animateMotion dur="7s" repeatCount="indefinite" rotate="auto"><mpath href="#cr-path"/></animateMotion></circle>
+   <circle r="4" fill="#ffd27a"><animateMotion dur="7s" begin="-2.4s" repeatCount="indefinite"><mpath href="#cr-path"/></animateMotion></circle>
+   <circle r="4" fill="#bfe8ff"><animateMotion dur="7s" begin="-4.7s" repeatCount="indefinite"><mpath href="#cr-path"/></animateMotion></circle>
+  </g>
+  <g class="cr-pins">
+   <g class="cr-pin" style="--d:0s" transform="translate(236 610)"><path d="M0 0c-22-24-34-40-34-56a34 34 0 0 1 68 0c0 16-12 32-34 56z" fill="#fff"/><circle cy="-56" r="25" fill="#F06A1D"/><path d="M0-44c-9-7-15-12-15-19a7.5 7.5 0 0 1 15-3 7.5 7.5 0 0 1 15 3c0 7-6 12-15 19z" fill="#fff"/></g>
+   <g class="cr-pin" style="--d:.7s" transform="translate(452 456)"><path d="M0 0c-22-24-34-40-34-56a34 34 0 0 1 68 0c0 16-12 32-34 56z" fill="#fff"/><circle cy="-56" r="25" fill="#2453D6"/><path d="M-11-50h22v6h-22zM-13-58a7 7 0 0 1 6-10 9 9 0 0 1 14 0 7 7 0 0 1 6 10z" fill="#fff"/></g>
+   <g class="cr-pin" style="--d:1.4s" transform="translate(664 378)"><path d="M0 0c-22-24-34-40-34-56a34 34 0 0 1 68 0c0 16-12 32-34 56z" fill="#fff"/><circle cy="-56" r="25" fill="#0E9F6E"/><path d="M-12-46l14-14a7 7 0 0 1 9-9l-5 5 3 3 5-5a7 7 0 0 1-9 9l-14 14z" fill="#fff"/></g>
+   <g class="cr-pin" style="--d:2.1s" transform="translate(812 282)"><path d="M0 0c-22-24-34-40-34-56a34 34 0 0 1 68 0c0 16-12 32-34 56z" fill="#fff"/><circle cy="-56" r="25" fill="#7C3AED"/><path d="M-14-64h16v14h-16zM2-60h7l5 5v5H2z" fill="#fff"/><circle cx="-8" cy="-48" r="3" fill="#7C3AED" stroke="#fff" stroke-width="2"/><circle cx="8" cy="-48" r="3" fill="#7C3AED" stroke="#fff" stroke-width="2"/></g>
+  </g>
+ </svg></div>
 </div></section>
 
 <section class="ab-sec" id="facts"><div class="wrap ab-split">
@@ -36,7 +73,7 @@
   <div><dt>Name</dt><dd>SkiledJob</dd></div>
   <div><dt>What we make</dt><dd>An online job board at <a href="https://skiledjob.com/">skiledjob.com</a></dd></div>
   <div><dt>Who it is for</dt><dd>Job seekers, employers and families in the United States</dd></div>
-  <div><dt>Jobs we list</dt><dd>Onsite jobs in 17 categories, and caregiving jobs posted by families</dd></div>
+  <div><dt>Jobs we list</dt><dd>Local jobs in 17 categories, and caregiving jobs posted by families</dd></div>
   <div><dt>Price</dt><dd>Free for everyone. There are no paid plans today.</dd></div>
   <div><dt>Our motto</dt><dd>&ldquo;Don&rsquo;t fear the road you cannot see&rdquo;</dd></div>
   <div><dt>Contact</dt><dd>Our <a href="contact">Contact page</a></dd></div>
@@ -67,6 +104,6 @@
  <p class="co-copy">&copy; <span id="co-year">2026</span> SkiledJob</p>
 </div></footer>
 <script src="/js/motion.js?v=5"></script>
-<script src="/js/company.js?v=6"></script>
+<script src="/js/company.js?v=7"></script>
 </body>
 </html>
