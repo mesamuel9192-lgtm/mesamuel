@@ -1305,8 +1305,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div class="fieldwrap"><label class="lab" for="sd-kind">Type</label><select class="field" id="sd-kind" name="kind">${raw(d.kinds.map(k => html`<option value="${k}" ${k === x?.kind ? raw('selected') : ''}>${KIND_OPTION[k] || k}</option>`).join(''))}</select></div></div>
       <div class="fieldwrap"><label class="lab" for="sd-id">Board name, feed URL or API name</label><input class="field" id="sd-id" name="identifier" maxlength="500" value="${x?.identifier || ''}" placeholder="acme  ·  AcmeFoods, OtherCo  ·  https://example.com/jobs.rss  ·  ${d.authorizedApis.join(', ')}"></div>
       <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-cat">Default category (optional)</label><select class="field" id="sd-cat" name="category"><option value="">Decide from each listing</option>${raw(d.categories.map(k => html`<option value="${k.slug}" ${k.slug === c.category ? raw('selected') : ''}>${k.name}</option>`).join(''))}</select></div>
-      <div class="fieldwrap"><label class="lab" for="sd-int">Collect every (hours)</label><input class="field" id="sd-int" name="intervalHours" type="number" min="1" max="720" value="${x?.interval_hours || 24}"></div></div>
-      <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-kw">Search keywords (search APIs)</label><input class="field" id="sd-kw" name="keywords" value="${(c.keywords || []).join(', ')}"></div>
+      <div class="fieldwrap" data-not-ext><label class="lab" for="sd-int">Collect every (hours)</label><input class="field" id="sd-int" name="intervalHours" type="number" min="1" max="720" value="${x?.interval_hours || 24}"></div></div>
+      <p class="note" id="sd-ext-note" ${x?.kind === 'extension' ? '' : raw('hidden')}><b>Browser extension:</b> jobs arrive when the extension sends them, so there is no schedule, search words or ZIP codes to set here. Switch the source on, say why collecting is permitted, save, then press Connect the extension.</p>
+      <div class="grid2" data-not-ext><div class="fieldwrap"><label class="lab" for="sd-kw">Search keywords (search APIs)</label><input class="field" id="sd-kw" name="keywords" value="${(c.keywords || []).join(', ')}"></div>
       <div class="fieldwrap"><label class="lab" for="sd-zips">ZIP codes to search around (search APIs)</label><input class="field" id="sd-zips" name="zips" value="${(c.zips || []).join(', ')}"></div></div>
       <div class="fieldwrap"><label class="lab" for="sd-terms">Why collecting from this source is permitted</label><textarea class="field" id="sd-terms" name="termsNote" rows="2" maxlength="1000" placeholder="Public job board API; or licence / written permission">${x?.terms_note || ''}</textarea></div>
       <label class="check"><input type="checkbox" name="enabled" ${!x || x.enabled ? raw('checked') : ''}> Collect from this source</label>
@@ -1315,9 +1316,12 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const list = v => v.split(',').map(s => s.trim()).filter(Boolean);
       const config = { ...c };
       for (const k of ['category', 'keywords', 'zips']) delete config[k];
+      // A browser extension has no schedule, search words or ZIP codes: the hidden fields never block Save.
+      const ext = f.elements.kind.value === 'extension';
       if (f.elements.category.value) config.category = f.elements.category.value;
-      if (list(f.elements.keywords.value).length) config.keywords = list(f.elements.keywords.value);
-      if (list(f.elements.zips.value).length) config.zips = list(f.elements.zips.value);
+      if (!ext && list(f.elements.keywords.value).length) config.keywords = list(f.elements.keywords.value);
+      if (!ext && list(f.elements.zips.value).length) config.zips = list(f.elements.zips.value);
+      if (ext) f.elements.intervalHours.value = x?.interval_hours >= 1 && x.interval_hours <= 720 ? x.interval_hours : 24;
       const body = { name: f.elements.name.value.trim(), kind: f.elements.kind.value, identifier: f.elements.identifier.value.trim(), config, termsNote: f.elements.termsNote.value.trim() || null, enabled: f.elements.enabled.checked, requiresReview: f.elements.requiresReview.checked, intervalHours: Number(f.elements.intervalHours.value) || 24 };
       if (x) await api.put(`/api/admin/collector/sources/${x.id}`, body);
       else {
@@ -1327,7 +1331,14 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       toast('Source saved.'); route();
     });
     const kindSel = $('#sd-kind'), note = $('#sd-sr-note');
-    kindSel?.addEventListener('change', () => { note.hidden = kindSel.value !== 'smartrecruiters'; });
+    const showKind = () => {
+      const ext = kindSel.value === 'extension';
+      note.hidden = kindSel.value !== 'smartrecruiters';
+      $('#sd-ext-note').hidden = !ext;
+      $$('[data-not-ext]', dlg).forEach(el => (el.hidden = ext));
+    };
+    kindSel?.addEventListener('change', showKind);
+    if (kindSel) showKind();
   }
 
 

@@ -439,3 +439,6 @@ td.lastip code{white-space:nowrap}
 .g-msg.mine{align-self:flex-end;background:var(--primary-soft)}
 .g-msg p{margin:0 0 4px;white-space:pre-wrap}
 .ok-note{border-left:3px solid #22c55e}
+
+/* Fields a dialog hides (for example the schedule and search fields for a browser extension source) */
+#dlg [hidden]{display:none!important}
