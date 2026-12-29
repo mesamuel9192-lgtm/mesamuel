@@ -26,6 +26,7 @@ import { sendFile } from './files.js';
 import { FACTORS } from '../services/matching.js';
 import { displayName } from '../services/present.js';
 import { memberNames, notifyMatchingCaregivers } from '../services/jobs.js';
+import { forgetShowcase } from './feedback.js';
 import { ACCOUNT_ACTIONS, performAccountAction, deleteMemberAccount } from '../services/accounts.js';
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
@@ -855,14 +856,15 @@ r.get('/reports', requirePermission('reports.review'), async (req, res) => {
 r.get('/feedback', requirePermission('reports.review'), async (req, res) => {
   const status = ['new', 'read', 'done', 'all'].includes(req.query.status) ? req.query.status : 'new';
   const rows = await web.many(
-    `SELECT id, created_at, kind, rating, name, email, message, page, user_id, role, status, handled_at
+    `SELECT id, created_at, kind, rating, name, email, message, page, user_id, role, status, handled_at, may_publish, showcase_at, showcase_name
        FROM feedback WHERE ($1='all' OR status=$1) ORDER BY created_at DESC LIMIT 200`, [status]);
   const counts = await web.many('SELECT status, count(*)::int AS n FROM feedback GROUP BY status');
   const names = await memberNames(rows.map(x => x.user_id));
   res.json({
     counts: Object.fromEntries(counts.map(c => [c.status, c.n])),
     results: rows.map(x => ({ id: x.id, createdAt: x.created_at, kind: x.kind, rating: x.rating, name: x.name, email: x.email, message: x.message,
-      page: x.page, member: x.user_id ? { id: x.user_id, role: x.role, name: nameOf(names.get(x.user_id)) } : null, status: x.status, handledAt: x.handled_at })),
+      page: x.page, member: x.user_id ? { id: x.user_id, role: x.role, name: nameOf(names.get(x.user_id)) } : null, status: x.status, handledAt: x.handled_at,
+      mayPublish: x.kind === 'feedback' && x.may_publish, showcase: x.showcase_at ? { at: x.showcase_at, name: x.showcase_name } : null })),
   });
 });
 
@@ -871,6 +873,20 @@ r.post('/feedback/:id', requirePermission('reports.review'), async (req, res) =>
   const row = await web.one('UPDATE feedback SET status=$2, handled_by=$3, handled_at=now() WHERE id=$1 RETURNING id', [Number(req.params.id) || 0, b.status, req.admin.id]);
   if (!row) throw notFound('Message not found.');
   await audit(req, 'admin.feedback_update', 'feedback', String(row.id), b);
+  res.json({ ok: true });
+});
+
+// Show a message on the home page ("What people say"), or take it off. Only feedback whose sender agreed to it.
+r.post('/feedback/:id/showcase', requirePermission('reports.review'), async (req, res) => {
+  const b = parse(z.object({ show: z.boolean(), name: z.string().trim().max(40).optional().nullable() }), req.body);
+  const id = Number(req.params.id) || 0;
+  const f = await web.one('SELECT id, kind, may_publish FROM feedback WHERE id=$1', [id]);
+  if (!f) throw notFound('Message not found.');
+  if (b.show && !(f.kind === 'feedback' && f.may_publish)) throw badRequest("This person didn't agree to their feedback being shown on the site.");
+  await web.query(b.show ? 'UPDATE feedback SET showcase_at=now(), showcase_name=$2, showcase_by=$3 WHERE id=$1' : 'UPDATE feedback SET showcase_at=NULL, showcase_name=NULL, showcase_by=NULL WHERE id=$1',
+    b.show ? [id, b.name || null, req.admin.id] : [id]);
+  forgetShowcase();
+  await audit(req, b.show ? 'admin.feedback_showcase' : 'admin.feedback_unshowcase', 'feedback', String(id), b.show ? { name: b.name || null } : {});
   res.json({ ok: true });
 });
 

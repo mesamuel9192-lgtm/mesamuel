@@ -154,7 +154,7 @@ One photo per kind of work in the home page's Job types section, used nowhere el
 | `jt-automotive-car-services.webp` | [hands on motorcycle](https://www.shopify.com/stock-photos/photos/hands-on-motorcycle) | Burst (free commercial use) |
 | `jt-agriculture-outdoor.webp` | [green watering can pours water in garden](https://www.shopify.com/stock-photos/photos/green-watering-can-pours-water-in-garden) | Burst (free commercial use) |
 | `jt-personal-community-services.webp` | [male stylist cutting hair at salon](https://www.shopify.com/stock-photos/photos/male-stylist-cutting-hair-at-salon) | Burst (free commercial use) |
-| `jt-waste-recycling.webp` | [recycling bin](https://www.shopify.com/stock-photos/photos/recycling-bin) | Burst (free commercial use) |
+| `jt-waste-recycling-bottles.webp` | [plastic bottles on blue](https://www.shopify.com/stock-photos/photos/plastic-bottles-on-blue) | Burst (free commercial use) |
 
 ## Home page background video (`site/media/hero-*`)
 

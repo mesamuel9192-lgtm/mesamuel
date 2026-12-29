@@ -1810,11 +1810,20 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         (results.length ? html`<div class="cards-list">${results.map(f => raw(html`<article class="item"><div class="rhead"><h3>${KIND[f.kind] || f.kind}${f.rating ? ` · ${'★'.repeat(f.rating)}${'☆'.repeat(5 - f.rating)}` : ''}</h3>${raw(badge(f.status === 'new' ? 'submitted' : f.status === 'read' ? 'under_review' : 'accepted', f.status))}</div>
           <p class="meta">${dateTime(f.createdAt)} · ${f.member ? `${f.member.name} (${f.member.role === 'employer' ? 'employer' : 'job seeker'})` : (f.name || 'Visitor')}${f.email ? raw(html` · <a href="mailto:${f.email}">${f.email}</a>`) : ''}${f.page ? ` · from ${f.page}` : ''}</p>
           <blockquote>${f.message}</blockquote>
-          <div class="ractions">${f.member && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${f.member.id}">Open account</button>`) : ''}
+          ${f.showcase ? raw(html`<p class="fb-show on">On the home page${f.showcase.name ? ` as "${f.showcase.name}"` : ''} since ${date(f.showcase.at)}</p>`) : f.mayPublish ? raw(html`<p class="fb-show">Agreed to be shown on the site</p>`) : ''}
+          <div class="ractions">${f.showcase ? raw(html`<button type="button" class="btn line sm" data-fbshow="${f.id}:off">Take off the home page</button>`) : f.mayPublish ? raw(html`<button type="button" class="btn main sm" data-fbshow="${f.id}:on" data-fbname="${(f.member?.name || f.name || '').trim().split(/\s+/)[0] || ''}">Show on home page</button>`) : ''}
+          ${f.member && can('users.manage') ? raw(html`<button type="button" class="btn line sm" data-acct="${f.member.id}">Open account</button>`) : ''}
           ${f.status !== 'read' ? raw(html`<button type="button" class="btn line sm" data-fb="${f.id}:read">Mark read</button>`) : ''}${f.status !== 'done' ? raw(html`<button type="button" class="btn main sm" data-fb="${f.id}:done">Done</button>`) : raw(html`<button type="button" class="btn line sm" data-fb="${f.id}:new">Mark new</button>`)}</div></article>`))}</div>` : empty('No messages here.'));
       wire({
         ...openAccount,
         '[data-fb]': b => { const [id, s] = b.dataset.fb.split(':'); return act(b, async () => { await api.post(`/api/admin/feedback/${id}`, { status: s }); route(); }); },
+        // Home page "What people say": only the words, the stars and the name typed here (a first name, or empty).
+        '[data-fbshow]': b => { const [id, how] = b.dataset.fbshow.split(':');
+          if (how === 'off') return act(b, async () => { await api.post(`/api/admin/feedback/${id}/showcase`, { show: false }); toast('Taken off the home page.'); route(); });
+          openDlg(html`<form novalidate><h2>Show on the home page</h2><p class="sub">The message and its stars appear in "What people say" on the home page, with the name below and "Job seeker", "Employer" or "Visitor". Never an email or a full name.</p>
+            <div class="fieldwrap"><label class="lab" for="fbs-n">Name to show (a first name, or leave empty)</label><input class="field" id="fbs-n" name="name" maxlength="40" value="${b.dataset.fbname}"></div>
+            <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Show it</button></div></form>`, async f => {
+            await api.post(`/api/admin/feedback/${id}/showcase`, { show: true, name: f.elements.name.value.trim() || null }); toast('Shown on the home page.'); route(); }); },
       });
     },
 

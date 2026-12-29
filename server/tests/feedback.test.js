@@ -61,4 +61,32 @@ describe('feedback', { skip }, () => {
     const log = await db.admin.one("SELECT action FROM audit_logs WHERE action='admin.feedback_update' ORDER BY id DESC LIMIT 1").catch(() => null);
     assert.ok(log, 'the change is in the audit log');
   });
+
+  test('home page "What people say": only feedback the sender agreed to show, chosen by an admin, without contact details', async () => {
+    await db.website.query('DELETE FROM feedback');
+    const { forgetShowcase } = await import('../src/routes/feedback.js');
+    const c = client();
+    assert.equal((await c.post('/api/feedback', { message: 'Found a job in two days!', rating: 5, email: 'private@example.com', mayPublish: true })).status, 201);
+    assert.equal((await c.post('/api/feedback', { message: 'Please keep this private', rating: 4 })).status, 201);
+    assert.equal((await c.post('/api/feedback', { kind: 'safety', message: 'Report about a job', mayPublish: true })).status, 201);
+    const rows = await db.website.many('SELECT id, message, may_publish FROM feedback ORDER BY id');
+    assert.deepEqual(rows.map(r => r.may_publish), [true, false, false], 'only feedback can be agreed to, and only when ticked');
+    forgetShowcase();
+    assert.deepEqual((await client().get('/api/feedback/showcase')).body.results, [], 'nothing shown before an admin chooses');
+
+    const a = await signInAdmin('showcase@example.com', ['reports.review']);
+    const list = (await a.get('/api/admin/feedback?status=all')).body.results;
+    assert.equal(list.find(f => f.id === rows[0].id).mayPublish, true);
+    assert.equal((await a.post(`/api/admin/feedback/${rows[1].id}/showcase`, { show: true, name: 'Sam' })).status, 400, 'not without the sender agreeing');
+    assert.equal((await a.post(`/api/admin/feedback/${rows[2].id}/showcase`, { show: true })).status, 400, 'never a report');
+    assert.equal((await a.post(`/api/admin/feedback/${rows[0].id}/showcase`, { show: true, name: 'Maria' })).status, 200);
+    const shown = (await client().get('/api/feedback/showcase')).body.results;
+    assert.equal(shown.length, 1);
+    assert.deepEqual(Object.keys(shown[0]).sort(), ['message', 'month', 'name', 'rating', 'who']);
+    assert.deepEqual({ ...shown[0], month: undefined }, { message: 'Found a job in two days!', rating: 5, name: 'Maria', who: 'Visitor', month: undefined });
+    assert.ok(!JSON.stringify(shown).includes('private@example.com'));
+    assert.ok(await db.admin.one("SELECT 1 FROM audit_logs WHERE action='admin.feedback_showcase'").catch(() => null), 'recorded');
+    assert.equal((await a.post(`/api/admin/feedback/${rows[0].id}/showcase`, { show: false })).status, 200);
+    assert.deepEqual((await client().get('/api/feedback/showcase')).body.results, []);
+  });
 });

@@ -185,7 +185,7 @@
   const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
   // No pause button: the ads stop moving while the pointer or keyboard focus is on them, and never move for people
   // whose device asks for less motion.
-  const box = stage.closest('.promo');
+  const box = stage.closest('.promo-main') || stage.closest('.promo');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
   const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
@@ -230,4 +230,34 @@
       setTimeout(() => { moving = false; lastY = scrollY; }, 700);
     }, 90);
   }, { passive: true });
+})();
+
+// "What people say" phone next to the ads: feedback an admin chose from people who agreed to it being shown
+// (GET /api/feedback/showcase). Nothing is made up: with none chosen yet the phone says so and offers the form.
+(() => {
+  const list = document.getElementById('fb-phone-list'); if (!list) return;
+  const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const month = m => { const [y, mo] = String(m).split('-').map(Number); return y ? new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''; };
+  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
+  fetch('/api/feedback/showcase', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : { results: [] })).then(({ results = [] }) => {
+    if (!results.length) return empty();
+    list.innerHTML = results.map(f => `<figure class="fb-msg"><div class="fb-msg-top"><span class="fb-msg-av" aria-hidden="true">${esc((f.name || f.who).charAt(0).toUpperCase())}</span>
+      <figcaption><strong>${esc(f.name || f.who)}</strong>${f.name ? `<span> · ${esc(f.who)}</span>` : ''}</figcaption></div>
+      ${f.rating ? `<div class="fb-msg-stars" aria-label="${f.rating} out of 5 stars">${'★'.repeat(f.rating)}<span>${'★'.repeat(5 - f.rating)}</span></div>` : ''}
+      <blockquote>${esc(f.message)}</blockquote><div class="fb-msg-when">${esc(month(f.month))}</div></figure>`).join('');
+    // Moves to the next message every 5 s, like a feed; waits while the pointer or focus is on it, and never moves
+    // for people who ask for less motion (they can scroll it).
+    if (results.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let over = false, at = 0;
+    const phone = list.closest('.fb-phone');
+    phone.addEventListener('pointerenter', () => { over = true; }); phone.addEventListener('pointerleave', () => { over = false; });
+    phone.addEventListener('focusin', () => { over = true; }); phone.addEventListener('focusout', e => { if (!phone.contains(e.relatedTarget)) over = false; });
+    let seen = false; new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(phone);
+    setInterval(() => {
+      if (over || !seen || document.hidden) return;
+      const items = list.querySelectorAll('.fb-msg');
+      at = list.scrollTop + list.clientHeight >= list.scrollHeight - 4 ? 0 : Math.min(at + 1, items.length - 1);
+      list.scrollTo({ top: Math.max(0, items[at].offsetTop - 8), behavior: 'smooth' });
+    }, 5000);
+  }).catch(empty);
 })();

@@ -482,3 +482,7 @@ td.lastip code{white-space:nowrap}
 .row-total td{border-top:2px solid var(--line,#2a3550)}
 .day-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px 24px}
 .day-cell h3{margin:0 0 6px;font-size:15px;font-weight:700}
+
+/* Feedback: shown on the home page / agreed to be shown */
+.fb-show{margin:8px 0 0;font-size:13px;color:var(--muted,#9aa4b8)}
+.fb-show.on{color:#5fd39a;font-weight:600}

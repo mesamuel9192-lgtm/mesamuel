@@ -93,6 +93,7 @@ function openFeedback(mode){
 <fieldset class="fb-rate"><legend>How is SkiledJob so far? <span class="fb-opt">(optional)</span></legend><div class="fb-stars">${stars}</div></fieldset>
 <label for="fb-msg">Your feedback</label><textarea id="fb-msg" name="message" rows="5" maxlength="4000"></textarea>
 <label for="fb-email">Email <span class="fb-opt">(optional, if you'd like an answer)</span></label><input id="fb-email" name="email" type="email" autocomplete="email" maxlength="254">
+<label class="fb-consent"><input type="checkbox" name="mayPublish"><span>SkiledJob may show my feedback on the site. <span class="fb-opt">Only your words and stars, with your first name at most. Never your email.</span></span></label>
 <input class="fb-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 <p class="fb-err" role="alert" hidden></p>
 <div class="fb-actions"><button type="button" class="btn line" data-fb-close>Cancel</button><button type="submit" class="btn main">Send feedback</button></div></form>
@@ -106,7 +107,7 @@ function openFeedback(mode){
       const btn=$('button[type=submit]',form);btn.disabled=true;
       const report=d.dataset.mode==='report',what=form.elements.what;
       sendFeedback({kind:report?(what.value==='scam'?'safety':'other'):'feedback',rating:report?null:(Number(form.elements.rating.value)||null),
-        message:report?`[Report: ${what.selectedOptions[0].textContent}] ${msg}`:msg,email:form.elements.email.value.trim()||null,website:form.elements.website.value,page:location.pathname})
+        message:report?`[Report: ${what.selectedOptions[0].textContent}] ${msg}`:msg,email:form.elements.email.value.trim()||null,mayPublish:!report&&form.elements.mayPublish.checked,website:form.elements.website.value,page:location.pathname})
         .then(()=>{form.hidden=true;done.hidden=false;form.reset();$('button',done).focus()})
         .catch(x=>{err.textContent=x.message||"Your feedback couldn't be sent. Please try again.";err.hidden=false})
         .finally(()=>{btn.disabled=false});
@@ -116,7 +117,7 @@ function openFeedback(mode){
   const report=mode==='report';d.dataset.mode=report?'report':'';
   $('#fb-h',d).textContent=report?'Report a problem':'Send us feedback';
   $('.fb-sub',d).textContent=report?"Tell us what went wrong and where. If you're in danger, call 911 first.":"Tell us what works, what doesn't, or what you'd like to see. We read every message.";
-  $('.fb-report',d).hidden=!report;$('.fb-rate',d).hidden=report;
+  $('.fb-report',d).hidden=!report;$('.fb-rate',d).hidden=report;$('.fb-consent',d).hidden=report;
   $('label[for=fb-msg]',d).textContent=report?'What happened?':'Your feedback';
   $('.fb-form button[type=submit]',d).textContent=report?'Send report':'Send feedback';
   $('.fb-done p',d).textContent=report?'Your report was sent to the SkiledJob team. Thank you for helping keep the site safe.':'Your feedback was sent to the SkiledJob team.';
