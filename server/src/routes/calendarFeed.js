@@ -12,6 +12,8 @@ import { db, userDb } from '../db.js';
 import { config } from '../config.js';
 import { requireRole } from '../middleware/auth.js';
 import { audit } from '../services/audit.js';
+import { badRequest } from '../lib/http.js';
+import { CalendarError, tryAddress, memberEvents, sealAddress, addressHint, forget } from '../services/externalCalendar.js';
 
 const r = Router();
 const em = db.employer;
@@ -38,6 +40,44 @@ r.post('/calendar/feed', members, async (req, res) => {
 r.delete('/calendar/feed', members, async (req, res) => {
   await userDb(req.user.role).query('UPDATE users SET calendar_feed_hash=NULL, calendar_feed_created_at=NULL WHERE id=$1', [req.user.id]);
   await audit(req, 'calendar.feed_removed', 'user', req.user.id);
+  res.json({ ok: true });
+});
+
+// ----- The member's own Google / Outlook / iCloud calendar, shown in the SkiledJob calendar (services/externalCalendar.js) -----
+const connectLimit = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false });
+
+r.get('/calendar/external', members, async (req, res) => {
+  const row = await userDb(req.user.role).one('SELECT external_calendar_enc, external_calendar_name, external_calendar_added_at FROM users WHERE id=$1', [req.user.id]);
+  if (!row?.external_calendar_enc) return res.json({ connected: false });
+  const out = { connected: true, name: row.external_calendar_name, addedAt: row.external_calendar_added_at, hint: addressHint(row.external_calendar_enc) };
+  // With from and to: the events in that window (each { title, start, end, allDay }).
+  const from = new Date(String(req.query.from || '')), to = new Date(String(req.query.to || ''));
+  if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) && to > from) {
+    try { out.events = await memberEvents(req.user.id, row.external_calendar_enc, from, to); } catch (e) {
+      out.events = []; out.error = e instanceof CalendarError ? e.message : 'Your calendar could not be read just now. Try again later.';
+      if (!(e instanceof CalendarError)) console.error('external calendar', e.message);
+    }
+  }
+  res.json(out);
+});
+
+r.put('/calendar/external', members, connectLimit, async (req, res) => {
+  let checked;
+  try { checked = await tryAddress(req.body?.address); } catch (e) {
+    if (e instanceof CalendarError) throw badRequest(e.message, { address: e.message });
+    throw badRequest('Your calendar could not be reached. Check the address and try again.', { address: 'Could not be reached.' });
+  }
+  await userDb(req.user.role).query('UPDATE users SET external_calendar_enc=$2, external_calendar_name=$3, external_calendar_added_at=now() WHERE id=$1',
+    [req.user.id, sealAddress(checked.address), checked.name]);
+  forget(req.user.id);
+  await audit(req, 'calendar.external_connected', 'user', req.user.id, { host: new URL(checked.address).hostname });
+  res.json({ ok: true, name: checked.name });
+});
+
+r.delete('/calendar/external', members, async (req, res) => {
+  await userDb(req.user.role).query('UPDATE users SET external_calendar_enc=NULL, external_calendar_name=NULL, external_calendar_added_at=NULL WHERE id=$1', [req.user.id]);
+  forget(req.user.id);
+  await audit(req, 'calendar.external_removed', 'user', req.user.id);
   res.json({ ok: true });
 });
 

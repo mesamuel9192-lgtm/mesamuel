@@ -2792,3 +2792,14 @@ p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46
 .hero2-video .hero-chips a{background:rgba(7,27,73,.28);border:1px solid rgba(255,255,255,.45);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .hero2-video .hero-chips a:hover{background:rgba(255,255,255,.2);border-color:#fff}
 .hero2-video .hero-chips svg{stroke:#fff;color:#fff}
+
+/* Calendar: the member's own Google / Outlook events (grey, read only), and Applications / Messages tabs */
+.ev.ev-ext{border-left-color:#8A94A6;background:#EEF1F5;color:#3B4556}
+.iv-line.ev-ext{border-left-color:#8A94A6}
+.cal-allday{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+.cal-allday .ev{width:auto;max-width:100%}
+.cal-ext .ext-form{display:grid;gap:8px;margin-top:6px}
+.ext-help{margin-top:8px;font-size:13px;color:var(--soft)}
+.ext-help summary{cursor:pointer;font-weight:600;color:var(--blue)}
+.ext-help p{margin:6px 0}
+.inbox-tabs .count{margin-left:6px}
