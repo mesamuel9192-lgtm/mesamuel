@@ -2873,3 +2873,81 @@ body.co-site::before,.co-net{display:none}
 .sjg-send{border:0;border-radius:999px;background:var(--blue);color:#fff;font:700 14px var(--body);padding:0 16px;cursor:pointer}
 @media(max-width:560px){.sjg-open{right:12px;bottom:12px;padding:11px 15px}.sjg-box{right:12px;bottom:68px}}
 @media print{.sjg-open,.sjg-box{display:none}}
+
+/* ---------- Company site, modern look: gradient page tops, live numbers, bento cards, tiles, big links ---------- */
+.co-site{--co-grad:linear-gradient(135deg,#0B2A6F 0%,#1546B8 55%,#1E5BD8 100%);--co-glow:0 1px 0 rgba(255,255,255,.6) inset,0 18px 44px -18px rgba(11,42,111,.28)}
+/* Page tops (About, Careers, Contact) get the same blue as the home page */
+.co-site .co-pagehead{position:relative;isolation:isolate;overflow:hidden;color:#fff;
+  background:radial-gradient(ellipse 60% 80% at 90% 10%,rgba(96,165,250,.45),transparent 65%),radial-gradient(ellipse 50% 70% at 0% 100%,rgba(245,166,35,.16),transparent 70%),var(--co-grad)}
+.co-site .co-pagehead h1{color:#fff}.co-site .co-pagehead .lede{color:#E3EBFB}.co-site .co-pagehead .kicker{color:#9DD3FF}
+.co-site .co-pagehead .ab-hero-photo{border:6px solid rgba(255,255,255,.14);box-shadow:0 30px 70px -20px rgba(0,0,0,.5);border-radius:28px}
+/* Live numbers in the home hero */
+.co-stats{display:grid;grid-template-columns:repeat(3,minmax(0,170px));gap:14px;margin:36px 0 0}
+.co-stats[hidden]{display:none}
+.co-stats>div{padding:16px 18px;border-radius:18px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.co-stats dt{font-size:12.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#BFD8FF}
+.co-stats dd{margin:6px 0 0;font:800 clamp(24px,2.4vw,32px)/1 var(--head,inherit);color:#fff;letter-spacing:-.02em}
+/* Sections */
+.co-site .co-sec{padding:clamp(64px,8vw,104px) 0}
+.co-site .co-sec-alt{background:#fff;border-block:1px solid #E3E9F3}
+.co-head{max-width:720px;margin-bottom:36px}
+.co-head h2{font-size:clamp(30px,3.4vw,44px);letter-spacing:-.02em;margin:6px 0 0}
+.co-sub{font-size:18px;margin:12px 0 0}
+/* Icon tile */
+.co-site .co-ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--co-grad);box-shadow:0 10px 24px -8px rgba(30,91,216,.55)}
+.co-site .co-ico svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.co-site .co-ico.sm{width:42px;height:42px;border-radius:13px}.co-site .co-ico.sm svg{width:20px;height:20px}
+/* Bento cards (what we do) */
+.co-bento{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:20px}
+.co-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:30px;border-radius:26px;background:#fff;border:1px solid #E3E9F3;box-shadow:var(--co-glow);transition:transform .25s,box-shadow .25s,border-color .25s}
+.co-card:hover{transform:translateY(-4px);border-color:rgba(30,91,216,.35);box-shadow:0 26px 54px -22px rgba(11,42,111,.35)}
+.co-card-lg{background:radial-gradient(ellipse 80% 60% at 100% 0%,rgba(96,165,250,.18),transparent 70%),#fff}
+.co-card h3{font-size:22px;margin:6px 0 0}.co-card p{margin:0;flex:1}
+.co-num{position:absolute;top:22px;right:26px;font:800 15px/1 var(--body);color:#B9C7E3;letter-spacing:.06em}
+.co-site a.co-arrow{align-self:flex-start;font-weight:700;color:var(--blue);text-decoration:none;padding:9px 14px;margin-left:-14px;border-radius:999px;transition:background .2s}
+.co-site a.co-arrow:hover{background:#EAF1FD}
+.co-arrow span{display:inline-block;transition:transform .2s}.co-arrow:hover span{transform:translateX(3px)}
+/* Fact tiles (at a glance) */
+.co-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.co-tile{display:flex;flex-direction:column;gap:8px;padding:22px;border-radius:22px;background:linear-gradient(180deg,#F6F9FE,#fff);border:1px solid #E3E9F3}
+.co-tile span{font-size:12.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5B6472;margin-top:6px}
+.co-tile b{font-size:16.5px;line-height:1.45;color:#0F1B3D;font-weight:600}
+/* Big links (more about) */
+.co-links{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.co-site a.co-big{position:relative;display:flex;flex-direction:column;gap:10px;min-height:190px;padding:28px 28px 70px;border-radius:26px;text-decoration:none;color:#fff;background:var(--co-grad);overflow:hidden;box-shadow:0 20px 44px -22px rgba(11,42,111,.6);transition:transform .25s,box-shadow .25s}
+.co-site a.co-big::before{content:"";position:absolute;inset:auto -40px -60px auto;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.22),transparent 70%)}
+.co-site a.co-big:hover{transform:translateY(-4px);box-shadow:0 28px 60px -22px rgba(11,42,111,.7)}
+.co-big-k{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#BFD8FF}
+.co-big b{font-size:19px;line-height:1.4;font-weight:600;color:#fff}
+.co-go{position:absolute;left:28px;bottom:22px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--navy);font-weight:800;transition:transform .2s}
+.co-big:hover .co-go{transform:translateX(4px)}
+/* Call to action band */
+.co-cta{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-top:56px;padding:clamp(28px,4vw,44px);border-radius:30px;color:#fff;
+  background:radial-gradient(ellipse 50% 90% at 100% 0%,rgba(245,166,35,.28),transparent 70%),linear-gradient(120deg,#0A1B47,#0B2A6F 60%,#123C9C)}
+.co-site .co-cta h2{color:#fff;font-size:clamp(24px,2.6vw,34px);margin:0}.co-site .co-cta p{color:#C9D6F2;margin:8px 0 0}
+.co-site .co-cta-btn{background:#fff;color:var(--navy);padding:14px 26px;border-radius:999px;font-weight:700;box-shadow:0 12px 28px rgba(0,0,0,.25)}
+.co-site .co-cta-btn:hover{background:#DCE7FB}
+/* About, Careers: the existing sections in the same style */
+.co-site .ab-sec{padding:clamp(64px,8vw,100px) 0}
+.co-site .ab-sec h2{font-size:clamp(28px,3.2vw,42px);letter-spacing:-.02em}
+.co-site .ab-val{border-radius:24px;border:1px solid #E3E9F3;box-shadow:var(--co-glow);padding:28px}
+.co-site .ab-val:hover{transform:translateY(-4px);border-color:rgba(30,91,216,.35);box-shadow:0 26px 54px -22px rgba(11,42,111,.35)}
+.co-site .ab-ico{background:var(--co-grad);border:0;box-shadow:0 10px 24px -8px rgba(30,91,216,.55)}
+.co-site .ab-ico svg{stroke:#fff}
+.co-site .ab-photo{border-radius:28px;border:0;box-shadow:0 30px 60px -28px rgba(11,42,111,.45)}
+.co-site .ab-night{background:radial-gradient(ellipse 60% 80% at 100% 0%,rgba(96,165,250,.25),transparent 65%),linear-gradient(135deg,#0A1B47,#0B2A6F);color:#E6ECFA}
+.co-site .ab-night h2,.co-site .ab-night b{color:#fff}.co-site .ab-night .ab-eyebrow{color:#9DD3FF}
+.co-site .ab-night p,.co-site .ab-night li{color:#C9D6F2}
+.co-site .ab-night .ab-list{counter-reset:co}
+.co-site .ab-night .ab-list li{counter-increment:co;padding:16px 18px 16px 62px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.co-site .ab-night .ab-list li::before{content:counter(co);left:16px;top:15px;width:30px;height:30px;display:grid;place-items:center;background:#fff;color:var(--navy);font:800 14px/1 var(--body)}
+.co-site .co-job{border-radius:20px;padding:20px 24px;box-shadow:var(--co-glow);transition:transform .2s,box-shadow .2s,border-color .2s}
+.co-site .co-job:hover{transform:translateY(-3px)}
+.co-site .co-contact form,.co-site .co-contact .co-form{box-shadow:0 30px 70px -30px rgba(11,42,111,.35)}
+@media(max-width:900px){.co-bento,.co-links{grid-template-columns:1fr}.co-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.co-stats{grid-template-columns:1fr 1fr}.co-stats>div{padding:12px 14px}}
+@media(prefers-reduced-motion:reduce){.co-card,.co-site .ab-val,.co-site a.co-big,.co-site .co-job{transition:none}.co-card:hover,.co-site .ab-val:hover,.co-site a.co-big:hover{transform:none}}
+.co-site .ab-night .ab-list{margin-top:26px}
+.co-site .co-pagehead .btn.sun,.co-site .co-pagehead .btn.main{background:#fff;color:var(--navy);box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.co-site .co-pagehead .btn.sun:hover,.co-site .co-pagehead .btn.main:hover{background:#DCE7FB}
+.co-site .co-pagehead .btn.ab-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
