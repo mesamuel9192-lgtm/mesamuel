@@ -2803,3 +2803,28 @@ p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46
 .ext-help summary{cursor:pointer;font-weight:600;color:var(--blue)}
 .ext-help p{margin:6px 0}
 .inbox-tabs .count{margin-left:6px}
+
+/* ---------- Company site: the same look as skiledjob.com (light header, plain light page, navy footer) ---------- */
+body.co-site{background:#F3F7FD}
+body.co-site::before,.co-net{display:none}
+.co-site .ab-alt{background:#fff;border-block:1px solid #E3E9F3}
+.co-site h1{background:none;color:#0F1B3D}
+.co-site h2,.co-site h3,.co-site .co-facts dt{color:#0F1B3D}
+.co-site .kicker,.co-site .ab-eyebrow{font-family:var(--body);font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--blue)}
+.co-site .kicker::before,.co-site .ab-eyebrow::before{content:none}
+.co-site .co-top{background:rgba(246,250,255,.96);box-shadow:none;border-bottom:1px solid #DFE6F1;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.co-site .co-logo{color:#0F1B3D}
+.co-site .co-top .co-wm{color:#0F1B3D}.co-site .co-top .co-wm span{color:var(--blue)}
+.co-site .co-logo-sub{color:#5B6472}
+.co-site .co-top .co-nav a{color:#1C2540!important}
+.co-site .co-nav a:hover,.co-site .co-nav a:focus-visible{background:#E8F0FC;color:#0F1B3D}
+.co-site .co-nav a[aria-current=page]{color:var(--blue)!important;background:#E8F0FC;box-shadow:none}
+.co-site .co-top .co-signin{color:#1C2540}
+.co-site .co-visit{background:var(--blue);color:#fff;border:0}
+.co-site .co-visit:hover{background:var(--navy);color:#fff}
+.co-site .co-foot{background:var(--navy);color:#C9D6F2}
+.co-site .co-foot .co-wm{color:#fff}.co-site .co-foot .co-wm span{color:#9DBBFF}
+.co-site .co-foot p{color:#C9D6F2}
+.co-site .co-foot nav a{color:#E6ECFA!important}
+.co-site .co-foot nav a:hover{color:#fff!important}
+.co-site .co-foot .co-copy{color:#9FB1D9}
