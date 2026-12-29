@@ -2828,3 +2828,20 @@ body.co-site::before,.co-net{display:none}
 .co-site .co-foot nav a{color:#E6ECFA!important}
 .co-site .co-foot nav a:hover{color:#fff!important}
 .co-site .co-foot .co-copy{color:#9FB1D9}
+
+/* Company home: the opening area is a full blue background (like the skiledjob.com home page), with no picture. */
+.co-site .co-home-hero{position:relative;isolation:isolate;overflow:hidden;min-height:min(78vh,720px);display:flex;align-items:center;
+  background:radial-gradient(ellipse 60% 70% at 85% 20%,rgba(96,165,250,.45),transparent 65%),radial-gradient(ellipse 50% 60% at 10% 100%,rgba(245,166,35,.18),transparent 70%),linear-gradient(135deg,#0B2A6F 0%,#1546B8 55%,#1E5BD8 100%);color:#fff}
+.co-site .co-home-hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background:linear-gradient(rgba(255,255,255,.06) 1px,transparent 1px) 0 0/64px 64px,linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px) 0 0/64px 64px;
+  -webkit-mask-image:radial-gradient(ellipse at 70% 40%,#000,transparent 75%);mask-image:radial-gradient(ellipse at 70% 40%,#000,transparent 75%)}
+.co-site .co-home-hero .ab-hero-in{grid-template-columns:1fr;max-width:1240px}
+.co-site .co-home-hero .ab-hero-text{max-width:760px;justify-self:start;margin-left:0}
+.co-site .co-home-hero .wrap{width:100%}
+.co-site .co-home-hero h1{color:#fff;font-size:clamp(44px,6vw,80px)}
+.co-site .co-home-hero .lede{color:#E3EBFB;font-size:clamp(18px,1.6vw,21px)}
+.co-site .co-home-hero .kicker{color:#9DD3FF}
+.co-site .co-home-hero .btn.sun{background:#fff;color:var(--navy);box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.co-site .co-home-hero .btn.sun:hover{background:#DCE7FB}
+.co-site .co-home-hero .btn.ab-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+.co-site .co-home-hero .btn.ab-ghost:hover{background:rgba(255,255,255,.12)}
