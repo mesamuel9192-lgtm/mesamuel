@@ -24,6 +24,8 @@ import re
 import sqlite3
 import sys
 import time
+
+import psycopg
 from datetime import datetime, timezone
 
 from .main import build, process
@@ -125,6 +127,7 @@ def main(argv=None) -> int:
     p.add_argument("--env-file")
     p.add_argument("--dry-run", action="store_true", help="count what would be saved; write nothing")
     p.add_argument("--limit", type=int, help="only the first N boards (for a trial)")
+    p.add_argument("--start", type=int, default=1, help="continue from board N (1 = the first); boards before it are left as they are")
     a = p.parse_args(argv)
 
     lite = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
@@ -140,10 +143,33 @@ def main(argv=None) -> int:
 
     ctx = build(a.env_file)
     cfg, categories = ctx.repo.settings(), ctx.repo.categories()
+
+    def import_board(kind, board, company, rows) -> dict:
+        """Save one board's jobs; returns its counts. Saving a board twice changes nothing (jobs are matched by id)."""
+        counts = {k: 0 for k in total}
+        source = ensure_source(ctx.repo, kind, board, company, bool(rows))
+        if rows and source["enabled"]:
+            counts["fetched"] = len(rows)
+            run_id = ctx.repo.start_run(source["id"], "collect", "manual")
+            seen: set[str] = set()
+            for row in rows:
+                try:
+                    process(ctx, source, raw_job(row, company), categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=False)
+                except psycopg.OperationalError:
+                    raise   # the connection is gone: the whole board is tried again on a new one
+                except Exception as e:  # one bad listing must not stop the rest
+                    counts["errors"] += 1
+                    ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", row["board_job_id"])
+            ctx.repo.finish_run(run_id, "success" if not counts["errors"] else "partial", counts,
+                                f"Imported from the job database file: {counts['created']} new, {counts['updated']} updated, {counts['duplicates']} duplicates, {counts['skipped']} not for this board")
+        return counts
+
     total = {k: 0 for k in ("fetched", "created", "updated", "unchanged", "duplicates", "skipped", "held", "closed", "errors")}
     why: dict[str, int] = {}
     started = time.monotonic()
     for i, (kind, board) in enumerate(boards, 1):
+        if i < a.start:
+            continue
         company = companies.get((kind, board)) or (by_board.get((kind, board)) or [{"company": board}])[0]["company"] or board
         rows = by_board.get((kind, board), [])
         if a.dry_run:
@@ -152,22 +178,22 @@ def main(argv=None) -> int:
                 r = would_keep(ctx, fake, raw_job(row, company), categories, cfg)
                 why[r] = why.get(r, 0) + 1
         else:
-            source = ensure_source(ctx.repo, kind, board, company, bool(rows))
-            if rows and source["enabled"]:
-                counts = {k: 0 for k in total}
-                counts["fetched"] = len(rows)
-                run_id = ctx.repo.start_run(source["id"], "collect", "manual")
-                seen: set[str] = set()
-                for row in rows:
-                    try:
-                        process(ctx, source, raw_job(row, company), categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=False)
-                    except Exception as e:  # one bad listing must not stop the rest
-                        counts["errors"] += 1
-                        ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", row["board_job_id"])
-                ctx.repo.finish_run(run_id, "success" if not counts["errors"] else "partial", counts,
-                                    f"Imported from the job database file: {counts['created']} new, {counts['updated']} updated, {counts['duplicates']} duplicates, {counts['skipped']} not for this board")
-                for k in total:
-                    total[k] += counts[k]
+            # A long import outlives database connections: when one drops, reconnect (waiting longer each time) and
+            # do the board again. After 5 tries it stops, saying where to continue (--start).
+            for attempt in range(1, 6):
+                try:
+                    counts = import_board(kind, board, company, rows)
+                    break
+                except psycopg.OperationalError as e:
+                    if attempt == 5:
+                        print(f"stopped at board {i} ({kind}/{board}): {e}. Continue with --start {i}", flush=True)
+                        raise
+                    wait = 15 * attempt
+                    print(f"  connection lost at board {i}; reconnecting in {wait}s (try {attempt + 1} of 5)", flush=True)
+                    time.sleep(wait)
+                    ctx = build(a.env_file)
+            for k in total:
+                total[k] += counts[k]
         if i % 250 == 0 or i == len(boards):
             print(f"  {i}/{len(boards)} boards, {time.monotonic() - started:.0f}s", (why if a.dry_run else {k: v for k, v in total.items() if v}), flush=True)
     print("done", why if a.dry_run else total)

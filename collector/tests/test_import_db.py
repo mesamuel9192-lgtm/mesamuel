@@ -66,6 +66,12 @@ class ImportDb(unittest.TestCase):
             import_db.main([self.db, "--companies", self.csv, "--env-file", str(ENV), *extra])
         return out.getvalue()
 
+    def test_start_skips_the_boards_before_it(self):
+        self.run_import("--start", "2")   # boards in order: ashby/imptest-quiet, then greenhouse/imptest-rosas
+        db = CTX.repo.db
+        self.assertFalse(db.execute("SELECT 1 FROM job_sources WHERE kind='ashby' AND identifier=%s", (ASHBY,)).fetchone())
+        self.assertTrue(db.execute("SELECT 1 FROM job_sources WHERE kind='greenhouse' AND identifier=%s", (BOARD,)).fetchone())
+
     def test_dry_run_writes_nothing(self):
         out = self.run_import("--dry-run")
         self.assertIn("2 company boards, 3 open jobs", out)
@@ -91,6 +97,9 @@ class ImportDb(unittest.TestCase):
         self.assertEqual(jobs[0]["original_job_url"], "https://job-boards.greenhouse.io/imptest-rosas/jobs/1", "the original link is kept")
         cook = db.execute("SELECT l.city, l.state FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.source_id=%s AND j.title='Line Cook'", (src["id"],)).fetchone()
         self.assertEqual((cook["city"], cook["state"]), ("Evanston", "IL"), "the first US place that is not remote")
+
+        self.run_import("--start", "2")   # continue from board 2: the earlier board is left alone, nothing doubled
+        self.assertEqual(db.execute("SELECT count(*) AS n FROM jobs WHERE source_id=%s", (src["id"],)).fetchone()["n"], 2)
 
         self.run_import()   # again: nothing new, nothing doubled
         self.assertEqual(db.execute("SELECT count(*) AS n FROM jobs WHERE source_id=%s", (src["id"],)).fetchone()["n"], 2)
