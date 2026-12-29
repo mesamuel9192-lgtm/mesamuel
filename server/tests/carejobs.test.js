@@ -313,6 +313,20 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal(after.zip, zipOf);
     assert.ok(after.public_lat != null, 'it has a point on the map');
 
+    // A town with two common ZIPs: the listing is placed at both, and a search near either finds it (once).
+    const zip2 = ['60657', '60610'].find(z => z !== zipOf);
+    const two = (await db.employer.one("UPDATE jobs SET status='pending_approval', location_id=NULL, listed_city='Wall', listed_state='NJ' WHERE external_identifier='comp-1' RETURNING id")).id;
+    assert.equal((await a.post(`/api/admin/collector/jobs/${two}/moderate`, { action: 'approve', zip: zipOf, alsoZips: ['00000'] })).status, 400, 'an unknown extra ZIP is refused');
+    assert.equal((await db.employer.one('SELECT status FROM jobs WHERE id=$1', [two])).status, 'pending_approval', 'nothing changed');
+    const both = await a.post(`/api/admin/collector/jobs/${two}/moderate`, { action: 'approve', zip: zipOf, alsoZips: [zip2] });
+    assert.equal(both.status, 200, JSON.stringify(both.body));
+    const extra = await db.employer.one('SELECT l.zip, l.lat, l.lng FROM job_places p JOIN locations l ON l.id=p.location_id WHERE p.job_id=$1', [two]);
+    assert.equal(extra.zip, zip2);
+    const { searchJobs } = await import('../src/services/jobs.js');
+    const near = await searchJobs({}, { origin: { lat: extra.lat, lng: extra.lng }, radius: 5, limit: 1000 });
+    assert.deepEqual(near.filter(x => x.id === two).map(x => x.zip), [zip2], 'found once, at the ZIP near the searcher');
+    assert.ok(await db.admin.one("SELECT 1 FROM audit_logs WHERE action='collector.listing_approve' AND meta->'alsoZips' ? $1", [zip2]));
+
     // Approving many: a listing without a ZIP is placed at its city's common ZIP when one is found.
     const town = await db.employer.one("SELECT l.city, l.state FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.external_identifier='dsp-1'");
     const np2 = (await db.employer.one("UPDATE jobs SET status='pending_approval', location_id=NULL, listed_city=$1, listed_state=$2 WHERE external_identifier='hha-1' RETURNING id", [`${town.city} Township`, town.state])).id;

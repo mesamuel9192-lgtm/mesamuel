@@ -26,6 +26,20 @@ export const JOB_FROM = `
   LEFT JOIN job_sources src ON src.id = j.source_id
   LEFT JOIN job_categories jc ON jc.slug = j.category
   LEFT JOIN locations l ON l.id = j.location_id`;
+/** Whether any listing has another place (checked at most once a minute): search skips that part while none has. */
+let placesSeen = { at: 0, any: false };
+async function hasJobPlaces() {
+  if (Date.now() - placesSeen.at > 60e3) {
+    const r = await em().one('SELECT EXISTS (SELECT 1 FROM job_places) AS any').catch(() => ({ any: false }));
+    placesSeen = { at: Date.now(), any: r.any };
+  }
+  return placesSeen.any;
+}
+/** Call after adding a place to a listing, so this server's next search sees it. */
+export const jobPlacesChanged = () => { placesSeen = { at: 0, any: false }; };
+/** The same, with l = one of the listing's other places (job_places), for search. */
+const JOB_FROM_PLACES = JOB_FROM.replace('LEFT JOIN locations l ON l.id = j.location_id',
+  'JOIN job_places jp ON jp.job_id = j.id JOIN locations l ON l.id = jp.location_id');
 
 /**
  * A job is open to the public when published and its deadline hasn't passed, and
@@ -115,13 +129,22 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   if (q.q) add("(j.title ILIKE '%' || ? || '%' OR j.description ILIKE '%' || ? || '%')", String(q.q).slice(0, 80).replace(/[%_\\]/g, ''));
   if (excludeAppliedBy) add("NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.caregiver_id=? AND a.status <> 'withdrawn')", excludeAppliedBy);
   params.push(limit);
-  return em().many(
-    `SELECT ${JOB_CARD_SQL},
+  // Each listing once, at its place nearest the searcher (its main place, or another ZIP the admin added).
+  const pick = from => `SELECT ${JOB_CARD_SQL}, coalesce(j.posted_at, j.published_at) AS sort_at,
             ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
-     ${JOB_FROM} WHERE ${where.join(' AND ')}
-     ORDER BY distance_miles, coalesce(j.posted_at, j.published_at) DESC LIMIT $${params.length}`,
+     ${from} WHERE ${where.join(' AND ')}`;
+  if (!(await hasJobPlaces())) {
+    return em().many(`${pick(JOB_FROM)} ORDER BY distance_miles, sort_at DESC LIMIT $${params.length}`, params)
+      .then(rows => rows.map(({ sort_at, ...r }) => r));
+  }
+  const rows = await em().many(
+    `SELECT h.* FROM (
+       SELECT DISTINCT ON (x.id) x.* FROM ((${pick(JOB_FROM)} ORDER BY distance_miles, sort_at DESC LIMIT $${params.length})
+         UNION ALL (${pick(JOB_FROM_PLACES)} ORDER BY distance_miles, sort_at DESC LIMIT $${params.length})) x ORDER BY x.id, x.distance_miles
+     ) h ORDER BY h.distance_miles, h.sort_at DESC, h.id LIMIT $${params.length}`,
     params,
   );
+  return rows.map(({ sort_at, ...r }) => r);
 }
 
 /** Job rows by id (Employer project), keyed by id. */

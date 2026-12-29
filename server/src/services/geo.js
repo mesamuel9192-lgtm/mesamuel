@@ -164,8 +164,8 @@ export async function defaultZipFor(city, state) {
   }
   for (const name of cityNames(city, state)) {
     const p = await db.website.one(
-      `SELECT name, lat, lng FROM geo_places WHERE state=$1 AND (lower(name)=lower($2) OR lower(ascii_name)=lower($2) OR lower(name) LIKE lower($2)||' district')
-        ORDER BY population DESC, (feature LIKE 'PPLA%' OR feature='PPLC') DESC, (feature='PPLX') ASC LIMIT 1`, [state, name]).catch(() => null);
+      `SELECT name, lat, lng FROM geo_places WHERE state=$1 AND (lower(name)=lower($2) OR lower(ascii_name)=lower($2) OR lower(name) LIKE lower($2)||' district' OR lower(name)=lower($2)||' township')
+        ORDER BY (lower(name)=lower($2) OR lower(ascii_name)=lower($2)) DESC, population DESC, (feature LIKE 'PPLA%' OR feature='PPLC') DESC, (feature='PPLX') ASC LIMIT 1`, [state, name]).catch(() => null);
     if (!p) continue;
     const z = await db.website.one(
       `SELECT zip, city, state FROM zip_codes WHERE state=$1 AND lat BETWEEN $2::float8-1 AND $2::float8+1 AND lng BETWEEN $3::float8-1.3 AND $3::float8+1.3

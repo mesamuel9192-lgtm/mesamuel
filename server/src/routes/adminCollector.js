@@ -17,6 +17,7 @@ import { background } from '../lib/background.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { config } from '../config.js';
 import { createLocation, defaultZipFor } from '../services/geo.js';
+import { jobPlacesChanged } from '../services/jobs.js';
 
 const r = Router();
 const em = db.employer;
@@ -369,7 +370,9 @@ r.post('/jobs/moderate-many', async (req, res) => {
 
 r.post('/jobs/:id/moderate', async (req, res) => {
   const b = parse(z.object({ action: z.enum(['approve', 'reject', 'expire', 'restore']), note: zText(500).optional(),
-    zip: z.string().regex(/^\d{5}$/, 'Enter a 5-digit ZIP code.').optional() }), req.body);
+    zip: z.string().regex(/^\d{5}$/, 'Enter a 5-digit ZIP code.').optional(),
+    // More ZIPs for the same listing (a town with two common ZIPs): it is shown at each one.
+    alsoZips: z.array(z.string().regex(/^\d{5}$/, 'Enter 5-digit ZIP codes.')).max(4).optional() }), req.body);
   const j = await em.one("SELECT id, status, title, verification_status, location_id, listed_city, listed_state FROM jobs WHERE id=$1 AND source_type='aggregated'", [req.params.id]).catch(() => null);
   if (!j) throw notFound('Listing not found.');
   if (b.action !== 'approve' && b.action !== 'restore' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
@@ -382,6 +385,10 @@ r.post('/jobs/:id/moderate', async (req, res) => {
     if (placeIt) {
       const loc = await createLocation(c, { zip: b.zip });
       await c.query('UPDATE jobs SET location_id=$2 WHERE id=$1', [j.id, loc]);
+      for (const zip of [...new Set(b.alsoZips || [])].filter(x => x !== b.zip)) {
+        const more = await createLocation(c, { zip });
+        await c.query('INSERT INTO job_places (job_id, location_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [j.id, more]);
+      }
     }
     await c.query(
       `UPDATE jobs SET status=$2::job_status, moderation_note=$3, updated_at=now(),
@@ -391,7 +398,8 @@ r.post('/jobs/:id/moderate', async (req, res) => {
         WHERE id=$1`, [j.id, to, b.note || null, b.action === 'restore', b.action === 'approve']);
     await c.query('INSERT INTO job_status_history (job_id, from_status, to_status, changed_by, note) VALUES ($1,$2,$3,$4,$5)', [j.id, j.status, to, req.admin.id, b.note || `admin: ${b.action}`]);
   });
-  await audit(req, `collector.listing_${b.action}`, 'job', j.id, { note: b.note, title: j.title, ...(placeIt ? { zip: b.zip, listedPlace: `${j.listed_city || ''}, ${j.listed_state || ''}` } : {}) });
+  if (placeIt && b.alsoZips?.length) jobPlacesChanged();
+  await audit(req, `collector.listing_${b.action}`, 'job', j.id, { note: b.note, title: j.title, ...(placeIt ? { zip: b.zip, ...(b.alsoZips?.length ? { alsoZips: b.alsoZips } : {}), listedPlace: `${j.listed_city || ''}, ${j.listed_state || ''}` } : {}) });
   res.json({ ok: true, status: to });
 });
 

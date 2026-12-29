@@ -893,10 +893,12 @@
       const head = pageHead('Job collection', 'External job listings collected from public job-board APIs and feeds, next to direct employer jobs.', d.settings.enabled ? '<span class="pill-live"><span class="dot"></span>Collection on</span>' : '<span class="pill gray">Collection paused</span>') +
         `<nav class="tabs" aria-label="Job collection">${tabs.map(([k, l]) => `<a href="#collector?tab=${k}" aria-current="${k === tab ? 'page' : 'false'}">${esc(l)}</a>`).join('')}</nav>`;
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
+      // The extension is connected and running when its upload key sent jobs in the last 2 hours.
+      const extRunning = x => !!(x.enabled && x.upload_key?.last_used_at && Date.now() - new Date(x.upload_key.last_used_at) < 2 * 3600e3);
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
         <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'extension'
-          ? raw((admin.role === 'super_admin' ? html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
+          ? raw((extRunning(x) ? html`${raw(badge('accepted', 'Running'))} ` : '') + (admin.role === 'super_admin' ? html`<button type="button" class="btn ${extRunning(x) ? 'line' : 'main'} sm" data-ext-connect="${x.id}">${extRunning(x) ? 'Reconnect' : 'Connect the extension'}</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
             + html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
           : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
 
@@ -1042,29 +1044,38 @@
         wire({ '[data-mod]': b => {
           const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };
           const waiting = ['held', 'suspicious'].includes(filter), row = b.closest('tr');
-          const run = (note, zip) => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}), ...(zip ? { zip } : {}) })
-            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}${zip ? ` with ZIP ${zip}` : ''}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count'), onEmpty: refill }); });
+          const run = (note, zip, alsoZips = []) => api.post(`/api/admin/collector/jobs/${b.dataset.id}/moderate`, { action: b.dataset.mod, ...(note ? { note } : {}), ...(zip ? { zip } : {}), ...(alsoZips.length ? { alsoZips } : {}) })
+            .then(() => { toast(`${DONE[b.dataset.mod] || 'Saved'}${zip ? ` with ZIP ${[zip, ...alsoZips].join(', ')}` : ''}.`); markDone(row, DONE[b.dataset.mod] || 'Saved', { remove: waiting || filter !== 'all', countEl: $('#lf-count'), onEmpty: refill }); });
           if ((b.dataset.mod === 'approve' || b.dataset.mod === 'restore') && b.dataset.noplace) {
             // No ZIP was found for the listing's city: choose one (suggestions from the same state), then it goes live on the map.
             const { city, state } = b.dataset;
             openDlg(html`<form novalidate><h2>Choose the ZIP code</h2><p class="sub">The listing says <b>${city || 'no city'}, ${state}</b>, which is not in our ZIP list (it may be a neighbourhood or a township). The city's common ZIP is chosen for you; change it if another fits better. The listing is placed at that ZIP's centre on the map.</p>
               <div id="zs-list" class="zs-list"><p class="muted">Looking for ZIP codes…</p></div>
-              <label class="lab" for="zs-zip">ZIP code</label><input class="field" id="zs-zip" name="zip" inputmode="numeric" maxlength="5" placeholder="5 digits" autocomplete="off">
+              <label class="lab" for="zs-zip">ZIP code</label><input class="field" id="zs-zip" name="zip" inputmode="numeric" maxlength="29" placeholder="5 digits; more than one: 07719, 07727" autocomplete="off">
+              <p class="hint">Click more than one suggestion to show the listing at each ZIP (for a town with two common ZIP codes).</p>
               <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">${b.dataset.mod === 'restore' ? 'Restore' : 'Approve'} and put on the map</button></div></form>`,
             async f => {
-              const zip = f.elements.zip.value.trim();
-              if (!/^\d{5}$/.test(zip)) throw new ApiError(400, 'Enter a 5-digit ZIP code.', { zip: 'Enter a 5-digit ZIP code.' });
-              await run(undefined, zip);
+              const zips = [...new Set(f.elements.zip.value.split(/[\s,]+/).filter(Boolean))];
+              if (!zips.length || zips.length > 5 || zips.some(x => !/^\d{5}$/.test(x))) throw new ApiError(400, 'Enter 5-digit ZIP codes (up to 5), separated by commas.', { zip: 'Enter 5-digit ZIP codes.' });
+              await run(undefined, zips[0], zips.slice(1));
             });
             api.get(`/api/admin/collector/zip-suggest?${new URLSearchParams({ city: city || '', state: state || '' })}`).then(z => {
               const box = $('#zs-list'); if (!box) return;
               box.innerHTML = z.results.length ? html`<p class="lab">Suggestions in ${state}</p><div class="zs-chips">${z.results.map(x => raw(html`<button type="button" class="btn line sm" data-zip="${x.zip}">${x.zip} · ${x.city}${x.default ? ' (default)' : x.main ? ' (common ZIP)' : ''}</button>`))}</div>`
                 : html`<p class="muted">No close match in ${state}. Look up the ZIP for ${city}, ${state} and type it below.</p>`;
-              const pick = c => { $('#zs-zip').value = c.dataset.zip; $$('[data-zip]', box).forEach(o => o.classList.toggle('main', o === c)); };
+              // Clicking a suggestion adds it or takes it away; the box lists the chosen ZIPs, the first is the main one.
+              const typed = () => $('#zs-zip').value.split(/[\s,]+/).filter(Boolean);
+              const show = () => { const t = typed(); $$('[data-zip]', box).forEach(o => o.classList.toggle('main', t.includes(o.dataset.zip))); };
+              const pick = c => { const t = typed(), z = c.dataset.zip; $('#zs-zip').value = (t.includes(z) ? t.filter(x => x !== z) : [...t, z]).slice(0, 5).join(', '); show(); };
               $$('[data-zip]', box).forEach(c => c.addEventListener('click', () => pick(c)));
-              // Default: the city's common ZIP (the first suggestion), unless a ZIP was typed already.
-              const first = $('[data-zip]', box);
-              if (first && !$('#zs-zip').value) pick(first);
+              $('#zs-zip').addEventListener('input', show);
+              // Default: the place's own ZIP when it was found; otherwise every common ZIP suggested (up to two towns).
+              const chips = $$('[data-zip]', box);
+              if (chips.length && !$('#zs-zip').value) {
+                const common = z.results.filter(x => x.main);
+                const start = z.results[0]?.default ? [z.results[0]] : common.length > 1 ? common.slice(0, 2) : [z.results[0]];
+                $('#zs-zip').value = start.map(x => x.zip).join(', '); show();
+              }
             }).catch(() => { const box = $('#zs-list'); if (box) box.innerHTML = ''; });
           } else if (b.dataset.mod === 'approve' || b.dataset.mod === 'restore') act(b, () => run());
           else reasonDlg(b.dataset.mod === 'reject' ? 'Reject this listing' : 'Close this listing', 'Reason (kept in the audit log)', run);
@@ -2235,6 +2246,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div><dt>Last sign-in</dt><dd>${a.last_login_at ? raw(html`${dateTime(a.last_login_at)} from <code>${a.last_login_ip || ''}</code>`) : 'Never'}</dd></div>
       ${m ? raw(html`<div><dt>Verified</dt><dd>Email: ${m.email_verified_at ? 'yes' : 'no'}, phone: ${m.phone_verified_at ? 'yes' : 'no'}</dd></div>
       <div><dt>Heard about us</dt><dd>${HEARD_LABEL[m.heard_from] || 'Not asked'}${m.heard_from_other ? `: ${m.heard_from_other}` : ''}</dd></div>
+      ${m.referred_by_code || m.referred_by_name ? raw(html`<div><dt>Referred by</dt><dd>${[m.referred_by_code && `Code ${m.referred_by_code}`, m.referred_by_name, m.referred_by_location].filter(Boolean).join(' · ')}</dd></div>`) : ''}
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>
       ${raw(profileBlock(a, m, d.profile))}
       <p>${a.role === 'caregiver' ? raw(html`<a href="${site(`/caregiver.html?id=${a.id}`)}" target="_blank" rel="noopener">Open public profile</a>`) : ''}</p>
