@@ -2762,10 +2762,10 @@ p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46
 /* Home first screen: the owner's workers picture fills the browser window under the top bar, like the original
    first screen. It is never stretched: it covers the window (the sides are cut on narrower windows), and the
    heading starts under the picture's row of category icons, which are real buttons (heroSpots in js/categories.js). */
-.hero2-video{--pic-h:max(calc(100svh - var(--top-h)), calc(100vw * 777 / 2025));background:var(--navy);
-  min-height:100vh;min-height:100svh;justify-content:flex-start;padding-top:calc(var(--top-h) + var(--pic-h) * .27)}
-@media(max-width:700px){.hero2-video{--pic-h:max(calc(100vw * 777 / 2025), min(calc(100svh - var(--top-h)), 560px))}}
-.hero-pic{position:absolute;z-index:0;top:var(--top-h);left:50%;height:var(--pic-h);aspect-ratio:2025/777;transform:translateX(-50%)}
+.hero2-video{--pic-h:max(calc(100svh - var(--top-h)), calc(100vw * 866 / 1815));background:var(--navy);
+  min-height:100vh;min-height:100svh;justify-content:flex-start;padding-top:calc(var(--top-h) + var(--pic-h) * .25)}
+@media(max-width:700px){.hero2-video{--pic-h:max(calc(100vw * 866 / 1815), min(calc(100svh - var(--top-h)), 560px))}}
+.hero-pic{position:absolute;z-index:0;top:var(--top-h);left:50%;height:var(--pic-h);aspect-ratio:1815/866;transform:translateX(-50%)}
 .hero-pic img{display:block;width:100%;height:100%}
 /* Navy shade: light over the icon row, darker behind the white text (WCAG AA), fading into the navy at the bottom. */
 .hero-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,27,73,.1) 0%,rgba(7,27,73,.12) 22%,rgba(7,27,73,.55) 34%,rgba(7,27,73,.5) 88%,var(--navy) 100%)}

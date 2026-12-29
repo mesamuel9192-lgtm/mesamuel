@@ -217,28 +217,28 @@
   }
 
   /** Home hero picture: one button over each category icon drawn in it. Places are in the picture's own pixels
-   *  (2025 x 777): [name in the picture, category, centre x, top, bottom]. Clicking opens the category's description. */
+   *  (1815 x 866): [name in the picture, category, centre x, top, bottom]. Clicking opens the category's description. */
   const SPOTS = [
-    ['Construction & Skilled Trades', 'general-labor-construction', 77, 84, 196],
-    ['Warehouse & Distribution', 'warehouse-distribution', 202, 72, 180],
-    ['Manufacturing & Industrial', 'manufacturing-production', 322, 56, 168],
-    ['Restaurant & Food Service', 'restaurant-food-service', 455, 46, 160],
-    ['Cleaning & Janitorial', 'cleaning-janitorial', 583, 36, 150],
-    ['Transportation & Delivery', 'transportation-delivery', 712, 30, 144],
-    ['Facilities & Building Services', 'security-building-services', 846, 28, 142],
-    ['Healthcare & Medical', 'healthcare-support', 980, 26, 140],
-    ['Office & Administrative', 'office-administrative', 1112, 28, 140],
-    ['Professional & Business Services', 'professional-business-services', 1254, 30, 144],
-    ['Security & Building Services', 'security-building-services', 1384, 40, 148],
-    ['Agriculture & Outdoor Work', 'agriculture-outdoor', 1504, 46, 152],
-    ['Beauty & Personal Care', 'personal-community-services', 1618, 54, 160],
-    ['Waste Management & Recycling', 'waste-recycling', 1728, 62, 166],
-    ['Automotive & Car Services', 'automotive-car-services', 1828, 70, 174],
-    ['Recruitment & Talent Acquisition', 'recruitment-talent-acquisition', 1947, 82, 182],
+    ['Construction & Skilled Trades', 'general-labor-construction', 73, 102, 200],
+    ['Warehouse & Distribution', 'warehouse-distribution', 185, 96, 196],
+    ['Manufacturing & Industrial', 'manufacturing-production', 295, 86, 186],
+    ['Restaurant & Food Service', 'restaurant-food-service', 417, 78, 182],
+    ['Cleaning & Janitorial', 'cleaning-janitorial', 535, 70, 174],
+    ['Transportation & Delivery', 'transportation-delivery', 653, 64, 168],
+    ['Facilities & Building Services', 'security-building-services', 773, 62, 164],
+    ['Healthcare & Medical', 'healthcare-support', 894, 62, 164],
+    ['Office & Administrative', 'office-administrative', 1008, 64, 164],
+    ['Professional & Business Services', 'professional-business-services', 1130, 66, 164],
+    ['Security & Building Services', 'security-building-services', 1254, 72, 172],
+    ['Agriculture & Outdoor Work', 'agriculture-outdoor', 1362, 76, 174],
+    ['Beauty & Personal Care', 'personal-community-services', 1460, 84, 178],
+    ['Waste Management & Recycling', 'waste-recycling', 1558, 88, 188],
+    ['Automotive & Car Services', 'automotive-car-services', 1653, 94, 192],
+    ['Recruitment & Talent Acquisition', 'recruitment-talent-acquisition', 1754, 102, 198],
   ];
   function heroSpots(results, open) {
     const box = $('#hero-spots'); if (!box) return;
-    const live = new Set(results.map(c => c.slug)), W = 2025, H = 777, w = 112, pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
+    const live = new Set(results.map(c => c.slug)), W = 1815, H = 866, w = 104, pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
     box.innerHTML = SPOTS.filter(s => live.has(s[1])).map(([name, slug, cx, top, bottom]) =>
       html`<button type="button" class="hero-spot" data-cat="${slug}" title="${name}: what the work is like" aria-label="${name}: what the work is like"
         style="left:${pct(cx - w / 2, W)};top:${pct(top, H)};width:${pct(w, W)};height:${pct(bottom - top, H)}"></button>`).join('');
