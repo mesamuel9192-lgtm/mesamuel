@@ -39,7 +39,7 @@ async function ghostOr404(id) {
   if (!uuid(id)) throw notFound('Ghost account not found.');
   const g = await em.one(
     `SELECT u.id, u.first_name, u.last_name, u.status, u.created_at, p.org_name, p.org_type, l.zip, l.city, l.state,
-            u.ghost_contact_email, u.ghost_contact_phone, u.ghost_show_contact, u.ghost_twin_id
+            u.ghost_contact_email, u.ghost_contact_phone, u.ghost_show_contact, u.ghost_twin_id, u.ghost_invite_message
        FROM users u JOIN employer_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id WHERE u.id=$1 AND u.is_ghost`, [id]);
   if (!g) throw notFound('Ghost account not found.');
   return g;
@@ -180,7 +180,10 @@ export const NEAR_MILES = [2, 6]; // a job placed "near them" is this many miles
 // it is posted at a ZIP code 2-6 miles from the member's ZIP and the member is invited to that copy.
 r.post('/:id/invite', async (req, res) => {
   const g = await ghostOr404(req.params.id);
-  const b = parse(z.object({ caregiverId: z.uuid('Choose a member.'), jobId: z.uuid('Choose one of the ghost account\'s jobs.'), message: zText(1000).optional(), near: z.boolean().default(true) }), req.body);
+  const b = parse(z.object({ caregiverId: z.uuid('Choose a member.'), jobId: z.uuid('Choose one of the ghost account\'s jobs.'), message: zText(1000).optional(), near: z.boolean().default(true), saveAsDefault: z.boolean().default(false) }), req.body);
+  // No message written: the ghost's default message is used (if it has one).
+  const usedDefault = !b.message && !!g.ghost_invite_message;
+  if (usedDefault) b.message = g.ghost_invite_message;
   let job = await em.one("SELECT j.id, j.title, l.zip FROM jobs j LEFT JOIN locations l ON l.id=j.location_id WHERE j.id=$1 AND j.employer_id=$2 AND j.status='published' AND (j.deadline IS NULL OR j.deadline >= current_date)", [b.jobId, g.id]);
   if (!job) throw badRequest('Choose an open job of this ghost account.', { jobId: 'Choose an open job.' });
   const cg = await JS.one("SELECT u.id, l.zip FROM users u LEFT JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id WHERE u.id=$1 AND u.status='active'", [b.caregiverId]);
@@ -209,7 +212,12 @@ r.post('/:id/invite', async (req, res) => {
     throw e;
   }
   await recordGhostEvent({ ghostId: g.id, accountId: cg.id, kind: 'invited', jobId: job.id, adminId: req.admin.id, detail: placed ? { placedNear: true, zip: placed.zip, miles: placed.miles } : null });
-  await audit(req, 'super.ghost_invite', 'invitation', inv.id, { ghostId: g.id, caregiverId: cg.id, jobId: job.id });
+  await audit(req, 'super.ghost_invite', 'invitation', inv.id, { ghostId: g.id, caregiverId: cg.id, jobId: job.id, defaultMessage: usedDefault });
+  // "Save as the default message": only once the invitation went out.
+  if (b.saveAsDefault && b.message && b.message !== g.ghost_invite_message) {
+    await em.query('UPDATE users SET ghost_invite_message=$2 WHERE id=$1 AND is_ghost', [g.id, b.message]);
+    await audit(req, 'super.ghost_invite_message', 'account', g.id, { length: b.message.length });
+  }
   await notifySafe('caregiver', cg.id, { tpl: 'invitation.new', vars: { jobTitle: job.title, message: b.message ? b.message.slice(0, 200) : '' }, link: '/dashboard#invitations' });
   res.status(201).json({ invitation: { id: inv.id, jobId: job.id }, placed });
 });
@@ -366,6 +374,17 @@ r.put('/:id/seeker', async (req, res) => {
     [sid, sk.headline || null, sk.intro || null, sk.experienceYears, sk.jobCategories, sk.skills]);
   await audit(req, 'super.ghost_seeker_update', 'account', sid, { ghostId: g.id });
   res.json({ ok: true });
+});
+
+// The default invitation message: the invite form starts with it, and an invitation sent without a message uses it.
+// An empty message removes the default.
+r.put('/:id/invite-message', async (req, res) => {
+  const g = await ghostOr404(req.params.id);
+  const b = parse(z.object({ message: z.string().trim().max(1000, 'Keep the message under 1,000 characters.').optional() }), req.body);
+  const message = b.message || null;
+  await em.query('UPDATE users SET ghost_invite_message=$2 WHERE id=$1 AND is_ghost', [g.id, message]);
+  await audit(req, 'super.ghost_invite_message', 'account', g.id, { length: message ? message.length : 0 });
+  res.json({ message });
 });
 
 // Contact details (your own monitored email and phone) and whether members see them, on both sides of the ghost.

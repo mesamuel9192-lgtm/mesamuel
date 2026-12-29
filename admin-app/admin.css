@@ -467,3 +467,18 @@ td.lastip code{white-space:nowrap}
   .adm-side.open{transform:none}
   .adm-menu{display:inline-grid}
 }
+/* Ghost job seeker side: job types as a large grid of tick boxes (no Ctrl-click needed) */
+.cat-pick{border:0;margin:0;padding:0;min-width:0}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;max-height:min(52vh,460px);overflow:auto;padding:4px 2px}
+.cat-opt{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line,#2a3550);border-radius:10px;cursor:pointer;font-size:15px;line-height:1.3}
+.cat-opt:hover{border-color:var(--accent,#F26B3A)}
+.cat-opt:has(input:checked){border-color:var(--accent,#F26B3A);background:rgba(242,107,58,.12)}
+.cat-opt input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--accent,#F26B3A)}
+.g-invmsg{white-space:pre-wrap;margin:0}
+/* Dashboard: day-by-day numbers under the chart */
+.day-table{margin-top:14px}
+.day-table>summary{cursor:pointer;font-weight:600;color:var(--accent,#F26B3A);padding:6px 0}
+.day-table .table-wrap{margin-top:10px;max-height:460px;overflow:auto}
+.row-total td{border-top:2px solid var(--line,#2a3550)}
+.day-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px 24px}
+.day-cell h3{margin:0 0 6px;font-size:15px;font-weight:700}

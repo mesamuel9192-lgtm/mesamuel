@@ -165,6 +165,28 @@ describe('ghost accounts', { skip }, () => {
     assert.equal(again.body.placed, null);
   });
 
+  test('a ghost has a default invitation message: used when none is written, and can be replaced from the invite form', async () => {
+    assert.equal((await staff.put(`/api/admin/ghosts/${ghostId}/invite-message`, { message: 'x' })).status, 403, 'Super Admins only');
+    const set = await sup.put(`/api/admin/ghosts/${ghostId}/invite-message`, { message: 'Hi! We have a shift near you.' });
+    assert.equal(set.status, 200);
+    assert.equal((await sup.get(`/api/admin/ghosts/${ghostId}`)).body.ghost.ghost_invite_message, 'Hi! We have a shift near you.');
+    const job = await sup.post(`/api/admin/ghosts/${ghostId}/jobs`, { ...JOB, title: 'Weekend helper', zip: '60657' });
+    const a = await caregiverWithProfile({}, { email: 'default-msg@example.com' });
+    const b = await caregiverWithProfile({}, { email: 'own-msg@example.com' });
+    const idOf = async email => (await sup.get(`/api/admin/ghosts/${ghostId}/member?email=${email}`)).body.member.id;
+    const inv1 = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: await idOf('default-msg@example.com'), jobId: job.body.job.id, near: false });
+    assert.equal(inv1.status, 201, JSON.stringify(inv1.body));
+    assert.equal((await db.employer.one('SELECT message FROM invitations WHERE id=$1', [inv1.body.invitation.id])).message, 'Hi! We have a shift near you.', 'no message written: the default is sent');
+    const inv2 = await sup.post(`/api/admin/ghosts/${ghostId}/invite`, { caregiverId: await idOf('own-msg@example.com'), jobId: job.body.job.id, near: false, message: 'Your experience fits this job.', saveAsDefault: true });
+    assert.equal(inv2.status, 201);
+    assert.equal((await db.employer.one('SELECT message FROM invitations WHERE id=$1', [inv2.body.invitation.id])).message, 'Your experience fits this job.');
+    assert.equal((await db.employer.one('SELECT ghost_invite_message FROM users WHERE id=$1', [ghostId])).ghost_invite_message, 'Your experience fits this job.', 'saved as the new default');
+    const audits = await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='super.ghost_invite_message'");
+    assert.equal(audits.n, 2, 'both changes are in the audit log');
+    assert.equal((await sup.put(`/api/admin/ghosts/${ghostId}/invite-message`, { message: '' })).body.message, null, 'an empty message removes the default');
+    assert.ok(a && b);
+  });
+
   test('the public home page counts do not include ghost jobs', async () => {
     const home = await client().get('/api/home');
     assert.ok(!JSON.stringify(home.body).includes(jobId));

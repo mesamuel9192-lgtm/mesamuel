@@ -547,8 +547,8 @@
 
   // ---------- Line chart: one y-axis, up to three series, crosshair + tooltip, keyboard, table view ----------
   // Series colours are the first three validated categorical slots (blue, orange, aqua) on a white surface.
-  const SERIES = ['#257de0', '#f47230', '#00b894'];
-  function lineChart(rows, series, { label, w = 760, h = 250 }) {
+  const SERIES = ['#257de0', '#f47230', '#00b894', '#a78bfa', '#f5c542'];
+  function lineChart(rows, series, { label, w = 760, h = 250, tableView: withTable = true }) {
     const W = w, H = h, L = 44, R = 12, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
     const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s.key])));
     const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(s => max / s <= 5) || Math.ceil(max / 5);
@@ -589,7 +589,7 @@
       el.addEventListener('blur', hide);
       el.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur < 0 ? rows.length - 1 : cur) + (e.key === 'ArrowRight' ? 1 : -1)); } });
     };
-    return { html: `${legend}<div class="chart">${svg}</div>${tableView}`, wire: wireUp };
+    return { html: `${legend}<div class="chart">${svg}</div>${withTable ? tableView : ''}`, wire: wireUp };
   }
   /** Floating tooltip for a chart box. */
   const tipFor = box => { let t = box.querySelector(':scope > .chart-tip'); if (!t) { t = document.createElement('div'); t.className = 'chart-tip'; t.hidden = true; box.appendChild(t); } return t; };
@@ -819,6 +819,7 @@
       const STAGES = [['submitted', 'Applied'], ['under_review', 'Reviewing'], ['shortlisted', 'Shortlisted'], ['interview_requested', 'Interview asked'], ['interview_scheduled', 'Interview set'], ['accepted', 'Hired'], ['rejected', 'Not selected'], ['withdrawn', 'Withdrawn']];
       const stageN = k => (d.applications?.stages || []).filter(r => r.status === k).reduce((a, r) => a + r.n, 0);
       const pipeline = d.applications ? pillBars(STAGES.filter(([k]) => stageN(k) || ['submitted', 'under_review', 'shortlisted', 'interview_scheduled', 'accepted'].includes(k)).map(([k, l]) => ({ label: l, n: stageN(k) })), { label: 'Applications by stage', valueLabel: 'Applications' }) : null;
+      const shortDayW = dd => new Date(dd + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
       const shortDay = dd => new Date(dd + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
       const visitors = d.traffic ? pillBars(d.traffic.visitors.points.map(p => ({ label: shortDay(p.day), full: shortDay(p.day), n: p.n })), { label: `Visitors per day, last ${days} days`, pale: true, valueLabel: 'Visitors', w: 560 }) : null;
       const kinds = d.jobs ? donut([{ label: 'Direct', n: d.jobs.kinds.direct, color: '#2f4ff0' }, { label: 'External', n: d.jobs.kinds.external, color: '#16b4ec' }, { label: 'Held', n: d.jobs.kinds.held, color: '#f26b3a' }], { label: 'Jobs on the board' }) : null;
@@ -826,12 +827,33 @@
       const AV = ['#2f4ff0', '#16b4ec', '#f26b3a', '#8b5cf6'];
       const initials = t => String(t || '?').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
       const color = t => AV[[...String(t)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
+      // Day by day: the four numbers above, per day, as one chart and a table (newest day first).
+      const daySeries = [
+        d.jobs && { key: 'jobs', label: 'Jobs posted', pts: d.jobs.posted.points },
+        d.traffic && { key: 'visitors', label: 'Visitors', pts: d.traffic.visitors.points },
+        d.traffic && { key: 'views', label: 'Page views', pts: d.traffic.views.points, tableOnly: true },
+        d.applications && { key: 'apps', label: 'Applications', pts: d.applications.submitted.points },
+        d.members && { key: 'seekers', label: 'New job seekers', pts: d.members.jobSeekers.points },
+        d.members && { key: 'employers', label: 'New employers', pts: d.members.employers.points },
+      ].filter(Boolean);
+      const dayRows = (daySeries[0]?.pts || []).map((p, i) => Object.fromEntries([['day', p.day], ...daySeries.map(sr => [sr.key, sr.pts[i]?.n || 0])]));
+      // One small chart per number, each on its own scale (jobs posted run into the thousands, applications into single digits).
+      const dayGroups = [
+        { title: 'Jobs posted', keys: ['jobs'] }, { title: 'Visitors and page views', keys: ['visitors', 'views'] },
+        { title: 'Applications', keys: ['apps'] }, { title: 'New members', keys: ['seekers', 'employers'] },
+      ].map(gp => ({ ...gp, series: daySeries.filter(sr => gp.keys.includes(sr.key)).map(sr => ({ key: sr.key, label: sr.label })) })).filter(gp => gp.series.length);
+      const dayCharts = dayRows.length ? dayGroups.map(gp => ({ title: gp.title, c: lineChart(dayRows, gp.series, { label: `${gp.title} per day, last ${days} days`, w: 600, h: 210, tableView: false }) })) : [];
+      const dayChart = dayCharts.length ? { html: `<div class="day-grid">${dayCharts.map(x => `<div class="day-cell"><h3>${esc(x.title)}</h3>${x.c.html}</div>`).join('')}</div>`, wire: root => dayCharts.forEach(x => x.c.wire(root)) } : null;
+      const dayTotals = Object.fromEntries(daySeries.map(sr => [sr.key, dayRows.reduce((a, r) => a + r[sr.key], 0)]));
+      const dayTable = dayRows.length ? table(['Day', ...daySeries.map(sr => sr.label)], [...dayRows].reverse().map(r => html`<tr><td>${shortDayW(r.day)}</td>${raw(daySeries.map(sr => html`<td class="num">${num(r[sr.key])}</td>`).join(''))}</tr>`)
+        .concat(html`<tr class="row-total"><td><b>Total</b></td>${raw(daySeries.map(sr => html`<td class="num"><b>${num(dayTotals[sr.key])}</b></td>`).join(''))}</tr>`)) : '';
       const panel = (title, sub, body, right = '') => `<section class="panel">${panelHead('dashboard', title, sub, right)}${body}</section>`;
       const period = `<label class="sr" for="ov-days">Period</label><select class="select-chip" id="ov-days">${[[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([v, l]) => `<option value="${v}" ${v === days ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
       const typesChart = d.hiring?.topTypes.length ? pillBars(d.hiring.topTypes.map(t => ({ label: t.label, full: t.label, n: t.n })), { label: 'Applications by job type', valueLabel: 'Applications' }) : null;
       main.innerHTML = pageHead('Dashboard', `Welcome back, ${first}. Figures for the last ${days} days, compared with the ${days} days before.`, period) +
         (cards.length ? `<div class="kpis">${cards.join('')}</div>` : '') +
+        (dayChart ? `<section class="panel">${panelHead('traffic', 'Day by day', 'Jobs posted, visitors, applications and new members per day. Hover or use the arrow keys for each day.')}${dayChart.html}<details class="day-table"><summary>Show the numbers for each day</summary>${dayTable}</details></section>` : '') +
         ((pipeline || visitors) ? `<div class="grid-2">${pipeline ? panel('Applications by stage', 'All applications to direct employer jobs', pipeline.html, '<a class="btn line sm" href="#jobs">Jobs</a>') : ''}${visitors ? panel('Visitors per day', 'Distinct visitors on the public site', visitors.html, '<a class="btn line sm" href="#traffic">Details</a>') : ''}</div>` : '') +
         `<div class="grid-3">` +
           (kinds ? panel('Jobs on the board', 'Direct employer jobs, external listings, and listings held for review', kinds.html, can('collector.manage') ? '<a class="btn line sm" href="#collector">Manage</a>' : '') : '') +
@@ -843,7 +865,7 @@
             <div><b>${num(d.hiring.interviews.total)}</b><span>Interviews set up</span><small>${d.hiring.interviews.change == null ? 'No earlier figure' : `${d.hiring.interviews.change > 0 ? '+' : ''}${d.hiring.interviews.change}% vs before`}</small></div>
             <div><b>${d.hiring.medianDaysToHire == null ? '–' : d.hiring.medianDaysToHire}</b><span>Median days to hire</span><small>From application to hire</small></div></div>`)}
           ${panel('Busiest job types', `Applications by job type, last ${days} days`, typesChart ? typesChart.html : empty('No applications in this period.'))}</div>` : '');
-      for (const c of [pipeline, visitors, kinds, pairs, typesChart]) c?.wire(main);
+      for (const c of [pipeline, visitors, kinds, pairs, typesChart, dayChart]) c?.wire(main);
       $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
       refreshTasks();
     },
@@ -1322,18 +1344,20 @@
   const seekerFields = (sk = {}, cats = []) => html`<div class="fieldwrap"><label class="lab" for="gs-head">Headline</label><input class="field" id="gs-head" name="headline" maxlength="120" value="${sk.headline || ''}" placeholder="For example: Home care aide, 6 years"></div>
     <div class="grid2"><div class="fieldwrap"><label class="lab" for="gs-exp">Years of experience</label><input class="field" id="gs-exp" name="experienceYears" type="number" min="0" max="60" value="${sk.experience_years ?? 0}"></div>
     <div class="fieldwrap"><label class="lab" for="gs-skills">Skills (comma-separated)</label><input class="field" id="gs-skills" name="skills" maxlength="600" value="${(sk.skills || []).join(', ')}"></div></div>
-    <div class="fieldwrap"><label class="lab" for="gs-cats">Job types</label><select class="field" id="gs-cats" name="jobCategories" multiple size="5">${raw(cats.map(c => html`<option value="${c.slug}" ${(sk.job_categories || []).includes(c.slug) ? raw('selected') : ''}>${c.name}</option>`).join(''))}</select><p class="hint">Hold Ctrl (or Cmd) to choose more than one.</p></div>
+    <fieldset class="fieldwrap cat-pick"><legend class="lab">Job types</legend><div class="cat-grid">${raw(cats.map(c => html`<label class="cat-opt"><input type="checkbox" name="jobCategories" value="${c.slug}" ${(sk.job_categories || []).includes(c.slug) ? raw('checked') : ''}><span>${c.name}</span></label>`).join(''))}</div><p class="hint">Tick every job type that fits.</p></fieldset>
     <div class="fieldwrap"><label class="lab" for="gs-intro">Introduction</label><textarea class="field" id="gs-intro" name="intro" rows="4" maxlength="3000">${sk.intro || ''}</textarea></div>`;
   const seekerBody = f => ({ headline: f.elements.headline.value.trim() || undefined, intro: f.elements.intro.value.trim() || undefined,
     experienceYears: Number(f.elements.experienceYears.value) || 0, skills: f.elements.skills.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 20),
-    jobCategories: [...f.elements.jobCategories.selectedOptions].map(o => o.value) });
+    jobCategories: [...f.querySelectorAll('input[name="jobCategories"]:checked')].map(o => o.value) });
   const contactBody = f => ({ contactEmail: f.elements.contactEmail.value.trim(), contactPhone: f.elements.contactPhone.value.trim() || undefined, showContact: f.elements.showContact.checked });
   const jobCats = () => api.get('/api/admin/job-categories').then(r => r.results || []).catch(() => []);
 
   function ghostContactPanel(g) {
     const shown = g.ghost_show_contact;
     return html`<section class="panel">${raw(panelHead('company-messages', 'Contact details', 'What members who can see this ghost (on either side) see as its email and phone.', '<button type="button" class="btn line sm" id="g-contact">Change</button>'))}
-      <p>${g.ghost_contact_email || 'No email'} · ${g.ghost_contact_phone || 'No phone'} · ${raw(badge(shown ? 'accepted' : 'draft', shown ? 'Shown to members' : 'Hidden from members'))}</p></section>`;
+      <p>${g.ghost_contact_email || 'No email'} · ${g.ghost_contact_phone || 'No phone'} · ${raw(badge(shown ? 'accepted' : 'draft', shown ? 'Shown to members' : 'Hidden from members'))}</p></section>` +
+      html`<section class="panel">${raw(panelHead('templates', 'Default invitation message', 'The invite form starts with this message. An invitation sent with an empty message uses it.', '<button type="button" class="btn line sm" id="g-invmsg">Change</button>'))}
+      ${g.ghost_invite_message ? raw(html`<p class="g-invmsg">${g.ghost_invite_message}</p>`) : raw('<p class="muted">No default message yet. Invitations go out without a message unless you write one.</p>')}</section>`;
   }
   function ghostSeekerPanel(d) {
     const sk = d.seeker;
@@ -1356,6 +1380,13 @@
     $('#g-contact')?.addEventListener('click', () => openDlg(html`<form novalidate><h2>Contact details</h2>${raw(contactFields({ email: g.ghost_contact_email, phone: g.ghost_contact_phone, show: g.ghost_show_contact }))}
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`, async f => {
       await api.put(`/api/admin/ghosts/${g.id}/contact`, contactBody(f)); toast('Saved.'); route();
+    }));
+    $('#g-invmsg')?.addEventListener('click', () => openDlg(html`<form novalidate><h2>Default invitation message</h2>
+      <p class="sub">Members invited by ${g.first_name} ${g.last_name} see this with the invitation. Leave it empty to have no default.</p>
+      <div class="fieldwrap"><label class="lab" for="g-invmsg-t">Message</label><textarea class="field" id="g-invmsg-t" name="message" rows="6" maxlength="1000">${g.ghost_invite_message || ''}</textarea></div>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`, async f => {
+      const r = await api.put(`/api/admin/ghosts/${g.id}/invite-message`, { message: f.elements.message.value.trim() });
+      toast(r.message ? 'Default message saved.' : 'Default message removed.'); route();
     }));
     $('#gs-add')?.addEventListener('click', async () => { const cats = await jobCats(); openDlg(html`<form novalidate class="dlg-wide"><h2>Add the job seeker side</h2>
       <p class="sub">${g.first_name} ${g.last_name} as a job seeker. Nobody sees it until you add employers to its list.</p>${raw(seekerFields({}, cats))}
@@ -1419,9 +1450,11 @@
       <p class="sub">They get the usual invitation notice and can then see the job. Nobody else can.</p>
       ${m.zip ? raw(html`<label class="check"><input type="checkbox" name="near" checked> Place the job near them</label><p class="hint">A copy of the job is posted at a ZIP code 2 to 6 miles from theirs (${m.zip}), so the employer seems close by. Their own ZIP code is never used.</p>`) : raw('<p class="hint">They have no ZIP code on their profile, so the job keeps its own place.</p>')}
       <div class="fieldwrap"><label class="lab" for="gi-job">Job</label><select class="field" id="gi-job" name="jobId">${raw(open.map(j => html`<option value="${j.id}">${j.title} · ${j.zip || ''}</option>`).join(''))}</select></div>
-      <div class="fieldwrap"><label class="lab" for="gi-msg">Message (optional)</label><textarea class="field" id="gi-msg" name="message" rows="3" maxlength="1000"></textarea></div>
+      <div class="fieldwrap"><label class="lab" for="gi-msg">Message (optional)</label><textarea class="field" id="gi-msg" name="message" rows="5" maxlength="1000">${g.ghost_invite_message || ''}</textarea>
+        <p class="hint">${g.ghost_invite_message ? 'Starts with this ghost account\'s default message. Change it for this member if you like.' : 'This ghost account has no default message yet.'}</p></div>
+      <label class="check"><input type="checkbox" name="saveAsDefault"> Save this message as the default for this ghost account</label>
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Send invitation</button></div></form>`, async f => {
-      const r = await api.post(`/api/admin/ghosts/${g.id}/invite`, { caregiverId: m.id, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined, near: !!f.elements.near?.checked });
+      const r = await api.post(`/api/admin/ghosts/${g.id}/invite`, { caregiverId: m.id, jobId: f.elements.jobId.value, message: f.elements.message.value.trim() || undefined, near: !!f.elements.near?.checked, saveAsDefault: !!f.elements.saveAsDefault?.checked });
       toast(r.placed ? `Invitation sent. The job was placed in ${r.placed.city}, ${r.placed.state} ${r.placed.zip}, ${r.placed.miles} miles from them.` : 'Invitation sent.'); route();
     });
     CJB.onSubmit($('#gm-f'), async f => {
