@@ -852,9 +852,9 @@
       const runPanel = d => {
         const sup = admin.role === 'super_admin';
         const action = sup && d.canStartRun ? '<button type="button" class="btn main sm" id="cr-start">Collect all jobs now</button>' : '';
-        const note = !d.canStartRun && sup ? 'The "Collect all jobs now" button appears here once GITHUB_DISPATCH_TOKEN (a GitHub token for this repository with "Actions: Read and write") is added in Vercel and the site is redeployed. Until then all jobs are collected every 3 hours.'
+        const note = !d.canStartRun && sup ? 'The "Collect all jobs now" button appears here once GITHUB_DISPATCH_TOKEN (a GitHub token for this repository with "Actions: Read and write") is added in Vercel and the site is redeployed. Until then all jobs are collected every hour.'
           : !sup ? 'Only a Super Admin can start a run from here.' : 'Collects from every job source now (company job boards, USAJOBS, Jooble, Bandana...), for up to 15 minutes. Jooble and Bandana keep their daily free limits; a source that keeps failing waits for its retry time.';
-        return html`<section class="panel" id="cr-panel">${raw(panelHead('clock', 'Collection runs', 'The collector runs on GitHub Actions every 3 hours.', action))}<p class="hint" id="cr-status">${d.canStartRun ? 'Checking the latest run...' : ''}</p><p class="hint">${note}</p></section>`;
+        return html`<section class="panel" id="cr-panel">${raw(panelHead('clock', 'Collection runs', 'The collector runs on GitHub Actions every hour.', action))}<p class="hint" id="cr-status">${d.canStartRun ? 'Checking the latest run...' : ''}</p><p class="hint">${note}</p></section>`;
       };
       const wireRunPanel = d => {
         const out = $('#cr-status'); if (!out || !d.canStartRun) return;
@@ -884,8 +884,8 @@
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
         <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'extension'
-          ? raw(admin.role === 'super_admin' ? html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
-            + raw(html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
+          ? raw((admin.role === 'super_admin' ? html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
+            + html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
           : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
 
       // Care jobs from the CareJobs.Now feed: fetched by this server once a day, or now with the button.
@@ -922,7 +922,7 @@
           `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
           `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +
-          html`<p class="hint">The collector runs on a schedule (GitHub Actions, every 3 hours). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
+          html`<p class="hint">The collector runs on a schedule (GitHub Actions, every hour). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
         wireRunPanel(d);
       } else if (tab === 'sources') {
         main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>`;

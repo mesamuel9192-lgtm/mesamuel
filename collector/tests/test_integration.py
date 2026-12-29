@@ -126,6 +126,21 @@ class Collector(unittest.TestCase):
         nxt = CTX.repo.db.execute("SELECT next_run_at - now() AS d FROM job_sources WHERE id=%s", (self.src["id"],)).fetchone()["d"]
         self.assertLessEqual(nxt.total_seconds(), 1, "it is first in the next run")
 
+    def test_one_source_gets_a_fair_share_of_a_run(self):
+        # A large board saves for at most source_slice seconds, then the run moves on; it carries on first next time.
+        import dataclasses
+        old = CTX.settings
+        try:
+            CTX.settings = dataclasses.replace(old, source_slice=0)
+            r = self.collect(self.src, [raw("fs-1"), raw("fs-2", title="Prep Cook")], complete=True)
+        finally:
+            CTX.settings = old
+        self.assertEqual((r["status"], r["created"], r["closed"]), ("partial", 0, 0))
+        nxt = CTX.repo.db.execute("SELECT next_run_at - now() AS d FROM job_sources WHERE id=%s", (self.src["id"],)).fetchone()["d"]
+        self.assertLessEqual(nxt.total_seconds(), 1, "it is first in the next run")
+        r = self.collect(self.src, [raw("fs-1"), raw("fs-2", title="Prep Cook")], complete=True)
+        self.assertEqual((r["status"], r["created"]), ("success", 2), "with its share, the same list is saved")
+
     def test_a_downloaded_list_is_saved_in_the_grace_period(self):
         # The download ended just after the time budget: the listings are still saved (before, none were, every run).
         old = CTX.started

@@ -64,7 +64,7 @@ Settings come from the environment or an env file:
 
 ## Schedule
 
-`.github/workflows/collector.yml` runs every 3 hours. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`, `USAJOBS_API_KEY` and `USAJOBS_EMAIL`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
+`.github/workflows/collector.yml` runs every hour. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`, `USAJOBS_API_KEY` and `USAJOBS_EMAIL`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
 
 ## Tests
 

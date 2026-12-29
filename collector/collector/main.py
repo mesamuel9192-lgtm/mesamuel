@@ -125,7 +125,14 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
     counts["fetched"] = len(result.jobs)
     seen: set[str] = set()
     stopped = False
+    # A fair share per source: a board with thousands of listings saves for at most source_slice seconds, then the run
+    # moves on to the other sources and this one carries on first at the next run (before, one large board could use a
+    # whole run, run after run, and the sources after it were never collected).
+    slice_ends = time.monotonic() + ctx.settings.source_slice
     for raw in result.jobs:
+        if time.monotonic() > slice_ends:
+            stopped = True
+            break
         # A long source (e.g. USAJOBS) must not run past the time budget: stop, keep what was saved, and resume at
         # the next run. A list that was not fully processed never closes anything. A list that is already downloaded
         # gets a short grace period, so a source whose download ends near the limit still saves its jobs (before,
