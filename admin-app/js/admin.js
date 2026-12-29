@@ -214,8 +214,8 @@
   // key) to the extension, which checks the key is for this site's upload API, saves it and tests the connection.
   // Both listen on this page, so each has its own message types and only gets the key made for its own source.
   const EXTS = {
-    'bandana-extension': { name: 'Bandana to SkillJob', min: '0.4.2', hello: 'hello', connect: 'connect', param: 'extension' },
-    'adzuna-extension': { name: 'Adzuna Job Fetcher', min: '1.1.0', hello: 'hello-adzuna', connect: 'connect-adzuna', param: 'adzuna' },
+    'bandana-extension': { name: 'Bandana to SkillJob', min: '0.4.2', hello: 'hello', connect: 'connect', param: 'extension', source: 'Bandana (browser extension)', config: { url: 'https://www.bandana.com', credit: 'Job from Bandana' } },
+    'adzuna-extension': { name: 'Adzuna Job Fetcher', min: '1.1.0', hello: 'hello-adzuna', connect: 'connect-adzuna', param: 'adzuna', source: 'Adzuna (browser extension)', config: { url: 'https://www.adzuna.com', credit: 'Job from Adzuna' } },
   };
   const extOf = x => EXTS[x.identifier] || EXTS['bandana-extension'];
   const extWaiters = new Map();
@@ -250,7 +250,7 @@
   function autoConnectExtension(d, param) {
     const id = Object.keys(EXTS).find(k => EXTS[k].param === param);
     const x = d.sources.find(s => s.kind === 'extension' && s.identifier === id);
-    if (!x && admin.role === 'super_admin') { clearConnectParam(); toast(`"${EXTS[id].name}" is not under Sources yet: run the database migrations.`); return; }
+    if (!x && admin.role === 'super_admin') { addExtension(id); return; }
     if (!x || admin.role !== 'super_admin') { clearConnectParam(); toast('Only a Super Admin can connect the extension.'); return; }
     const sig = `${x.id}|${x.enabled}|${!!x.terms_note}`;
     if (sig === extAutoSig) return;
@@ -258,6 +258,23 @@
     const t0 = Date.now();
     const wait = () => (extOf(x).version || Date.now() - t0 > 3000 ? connectExtension(x, d) : setTimeout(wait, 150));
     wait();
+  }
+  /** Extensions without a source yet: each still gets a row with a button, which adds the source and then connects. */
+  const missingExts = d => (admin.role === 'super_admin' ? Object.keys(EXTS).filter(id => !d.sources.some(s => s.kind === 'extension' && s.identifier === id)) : []);
+  /** Add an extension's source (every job held for review), then carry on to "Connect the extension". */
+  function addExtension(id) {
+    const ext = EXTS[id];
+    clearConnectParam();
+    openDlg(html`<form novalidate><h2>Connect ${ext.name}</h2>
+      <p class="sub">This adds "${ext.source}" to your sources. Its jobs are saved in SkiledJob's job database and wait for your review before they go live.</p>
+      <label class="lab" for="ext-terms">Why collecting from this source is permitted</label><textarea class="field" id="ext-terms" name="termsNote" rows="3" maxlength="1000" placeholder="For example: licence or written permission"></textarea>
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Add and connect</button></div></form>`, async f => {
+      const termsNote = f.elements.termsNote.value.trim();
+      if (!termsNote) throw new ApiError(400, 'Say why collecting is permitted.', { termsNote: 'Required.' });
+      await api.post('/api/admin/collector/sources', { name: ext.source, kind: 'extension', identifier: id, config: ext.config, termsNote, enabled: true, requiresReview: true, intervalHours: 24 });
+      history.replaceState(null, '', `#collector?tab=sources&connect=${ext.param}`);
+      route();
+    });
   }
   /** Connect the extension in this browser to an extension source: a new upload key, handed straight to it. */
   function connectExtension(x, d) {
@@ -910,6 +927,8 @@
           ? raw((extRunning(x) ? html`${raw(badge('accepted', 'Running'))} ` : '') + (admin.role === 'super_admin' ? html`<button type="button" class="btn ${extRunning(x) ? 'line' : 'main'} sm" data-ext-connect="${x.id}">${extRunning(x) ? 'Reconnect' : 'Connect the extension'}</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
             + html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
           : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
+      const missingRow = id => html`<tr><td><b>${EXTS[id].source}</b><br><small class="muted">extension · ${id}</small></td><td>${raw(badge('draft', 'Not added'))}</td>
+        <td class="num">0</td><td class="num">0</td><td>Never run</td><td><button type="button" class="btn main sm" data-ext-add="${id}">Connect the extension</button></td></tr>`;
 
       // Care jobs from the CareJobs.Now feed: fetched by this server once a day, or now with the button.
       const careFeedPanel = cf => {
@@ -930,12 +949,13 @@
       if (tab === 'overview') {
         const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
         const exts = d.sources.filter(x => x.kind === 'extension');
-        const extPanel = exts.length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extensions', 'Collect jobs on Bandana and Adzuna in your browser and save them in SkiledJob\'s job database (Employer project), held for review.')}` +
+        const extPanel = exts.length || missingExts(d).length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extensions', 'Collect jobs on Bandana and Adzuna in your browser and save them in SkiledJob\'s job database (Employer project), held for review.')}` +
           table(['Source', 'Status', 'Connection', 'Extension in this browser', ''], exts.map(x => html`<tr><td><b>${x.name}</b><br><small class="muted">${num(x.active_jobs)} live, ${num(x.held_jobs)} held</small></td>
             <td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.terms_note ? '' : raw(' <small class="muted">needs a permission note</small>')}</td>
             <td>${x.upload_key ? (x.upload_key.last_used_at ? `Connected · last upload or check ${dateTime(x.upload_key.last_used_at)}` : 'Key made, not used yet') : 'Not connected'}</td>
             <td class="ext-here" data-ext="${x.identifier}">${extState(extOf(x))}</td>
-            <td>${admin.role === 'super_admin' ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`)) + '</section>' : '';
+            <td>${admin.role === 'super_admin' ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`).concat(missingExts(d).map(id => html`<tr><td><b>${EXTS[id].source}</b></td><td>${raw(badge('draft', 'Not added'))}</td><td>Not connected</td>
+            <td class="ext-here" data-ext="${id}">${extState(EXTS[id])}</td><td><button type="button" class="btn main sm" data-ext-add="${id}">Connect the extension</button></td></tr>`))) + '</section>' : '';
         const im = d.imported;
         const importedPanel = im?.boards ? html`<section class="panel">${raw(panelHead('collector', 'Company job boards from the job database file', `${num(im.boards)} companies' public Greenhouse, Lever and Ashby boards. Each is read every 3 days through its public API; only Special Jobs are kept.`))}
           <p>${num(im.active_jobs)} live jobs, ${num(im.held_jobs)} held for review · ${num(im.collected)} of ${num(im.boards)} boards read by the collector so far${im.failing ? ` · ${num(im.failing)} failing (they wait longer each time)` : ''}.</p>
@@ -948,7 +968,7 @@
           html`<p class="hint">The collector runs on a schedule (GitHub Actions, every hour). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
         wireRunPanel(d);
       } else if (tab === 'sources') {
-        main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>`;
+        main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], [...missingExts(d).map(missingRow), ...d.sources.map(sourceRow)])}</section>`;
         $('#c-add').addEventListener('click', () => sourceDlg(d));
       } else if (tab === 'companies') {
         const page = Number(q.get('page')) || 1, p = new URLSearchParams({ page });
@@ -1128,6 +1148,7 @@
       }
       wire({
         '[data-edit]': b => sourceDlg(d, d.sources.find(x => String(x.id) === b.dataset.edit)),
+        '[data-ext-add]': b => addExtension(b.dataset.extAdd),
         '[data-ext-connect]': b => connectExtension(d.sources.find(x => String(x.id) === b.dataset.extConnect), d),
         // Upload key for a browser extension: shown once, here only; a new key replaces the old one.
         '[data-ukey]': b => openDlg(html`<form novalidate><h2>Upload key: ${b.dataset.name}</h2>
