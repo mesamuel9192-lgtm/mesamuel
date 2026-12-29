@@ -24,6 +24,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write   # to start the next run while sources are still waiting (see the last step)
 
 jobs:
   collect:
@@ -54,3 +55,23 @@ jobs:
             exit 0
           fi
           python -m collector.main run ${{ inputs.force && '--force' || '' }}
+      # GitHub starts the hourly schedule only a few times a day. While sources are still due when a run ends, start
+      # the next run now (a run started with the workflow's own token may start this workflow). It stops by itself
+      # once nothing is due, or when collection is switched off in Admin; the schedule then takes over again.
+      - name: Start the next run while sources are waiting
+        if: success()
+        working-directory: collector
+        env:
+          EMPLOYER_MIGRATION_DB_URL: ${{ secrets.EMPLOYER_MIGRATION_DB_URL }}
+          WEBSITE_MIGRATION_DB_URL: ${{ secrets.WEBSITE_MIGRATION_DB_URL }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$EMPLOYER_MIGRATION_DB_URL" ] || [ -z "$WEBSITE_MIGRATION_DB_URL" ]; then exit 0; fi
+          n=$(python -m collector.main due | tail -n 1)
+          echo "Sources still due: $n"
+          case "$n" in ''|*[!0-9]*) exit 0;; esac
+          if [ "$n" -gt 0 ]; then
+            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/actions/workflows/collector.yml/dispatches" \
+              -d '{"ref":"${{ github.ref_name }}"}' && echo "Next run started."
+          fi

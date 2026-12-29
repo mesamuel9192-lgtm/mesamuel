@@ -37,5 +37,13 @@ class QuietBoards(unittest.TestCase):
             self.assertFalse(main.is_quiet(ctx(), {"id": 1, "kind": kind}, ZERO))
 
 
+class Waiting(unittest.TestCase):
+    def test_counts_due_sources_unless_collection_is_off(self):
+        repo = SimpleNamespace(settings=lambda: {}, sources=lambda due_only: [{"id": 1}, {"id": 2}] if due_only else [])
+        self.assertEqual(main.waiting(SimpleNamespace(repo=repo)), 2)
+        repo.settings = lambda: {"enabled": False}
+        self.assertEqual(main.waiting(SimpleNamespace(repo=repo)), 0, "no endless chain of empty runs")
+
+
 if __name__ == "__main__":
     unittest.main()

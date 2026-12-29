@@ -269,9 +269,17 @@ def recategorize(ctx) -> dict:
     return {"listings": seen, "changed": changed}
 
 
+def waiting(ctx: Context) -> int:
+    """How many sources are due now (0 while collection is switched off in Admin). The workflow starts the next run
+    straight away while this is above 0, so a backlog is worked through instead of waiting for GitHub's schedule."""
+    if not ctx.repo.settings().get("enabled", True):
+        return 0
+    return len(ctx.repo.sources(due_only=True))
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="collector")
-    p.add_argument("command", choices=["run", "verify", "sources", "recategorize"])
+    p.add_argument("command", choices=["run", "verify", "sources", "recategorize", "due"])
     p.add_argument("--source", type=int)
     p.add_argument("--force", action="store_true", help="collect every enabled source now, due or not")
     p.add_argument("--no-verify", action="store_true")
@@ -281,6 +289,9 @@ def main(argv=None) -> int:
     if a.command == "sources":
         for s in ctx.repo.sources(due_only=False, listing=True):
             print(f"{s['id']:>4}  {s['kind']:<15} {s['name']:<30} next {s['next_run_at']:%Y-%m-%d %H:%M}  failures {s['consecutive_failures']}")
+        return 0
+    if a.command == "due":
+        print(waiting(ctx))
         return 0
     if a.command == "recategorize":
         print(recategorize(ctx))
