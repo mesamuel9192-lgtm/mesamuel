@@ -215,3 +215,4 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - cat-recruitment.webp / cat-recruitment.jpg: "Candidate having an Interview" by Tima Miroshnichenko, Pexels photo 5439148, https://www.pexels.com/photo/candidate-having-an-interview-5439148/
 - jt-recruitment-talent-acquisition.webp: "Woman Holding a Clipboard with Resume" by cottonbro studio, Pexels photo 5989941, https://www.pexels.com/photo/woman-holding-a-clipboard-with-resume-5989941/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
+- home-hero.webp / home-hero-1200.webp: workers and job categories picture supplied by the site owner (home first screen). Resized only.
