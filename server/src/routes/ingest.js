@@ -30,10 +30,10 @@ async function sourceFor(req) {
   if (!m) throw unauthorized('Send the upload key as "Authorization: Bearer <key>".');
   const hash = sha256(m[1]);
   const row = await db.employer.one(
-    `SELECT s.id, s.name, s.kind, s.enabled, s.terms_note, s.requires_review, k.key_hash
+    `SELECT s.id, s.name, s.kind, s.identifier, s.config, s.enabled, s.terms_note, s.requires_review, k.key_hash
        FROM ingest_keys k JOIN job_sources s ON s.id = k.source_id WHERE k.key_hash = $1`, [hash]);
   if (!row || !safeEqual(row.key_hash, hash) || row.kind !== 'extension') throw unauthorized('SkiledJob does not know this upload key. Make a new one in Admin.');
-  if (!row.enabled) throw forbidden(`The "${row.name}" source is switched off in Admin -> Job collection -> Sources.`);
+  if (!row.enabled) throw forbidden(row.config?.person ? 'This connection was turned off by the SkiledJob admin.' : `The "${row.name}" source is switched off in Admin -> Job collection -> Sources.`);
   if (!row.terms_note) throw forbidden(`Write why collecting is permitted on the "${row.name}" source in Admin before uploading.`);
   await db.employer.query('UPDATE ingest_keys SET last_used_at = now() WHERE source_id = $1', [row.id]);
   return row;
@@ -41,7 +41,7 @@ async function sourceFor(req) {
 
 r.get('/status', async (req, res) => {
   const s = await sourceFor(req);
-  res.json({ ok: true, source: s.name, reviewAll: s.requires_review, maxBatch: MAX_BATCH });
+  res.json({ ok: true, source: s.name, extension: s.identifier.split(':')[0], person: s.config?.person ?? null, reviewAll: s.requires_review, maxBatch: MAX_BATCH });
 });
 
 r.post('/jobs', async (req, res) => {

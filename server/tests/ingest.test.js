@@ -149,6 +149,29 @@ describe('extension uploads', { skip }, () => {
     assert.equal((await reg.put('/api/admin/collector/settings', {})).status, 403, 'settings stay with the Super Admin');
   });
 
+  test('several people: each has a connection of their own, and one can be switched off alone', async () => {
+    const add = person => sup.post('/api/admin/collector/extensions/bandana-extension/connections', { person });
+    const [m, o] = [await add('Maria'), await add('Omar')];
+    assert.equal(m.status, 201);
+    assert.equal((await add('maria')).status, 409, 'one connection per name');
+    assert.equal((await sup.post('/api/admin/collector/extensions/other/connections', { person: 'X' })).status, 404);
+    const [mk, ok2] = [m, o].map(r => r.body.code.split('#')[1]);
+    assert.match(m.body.code, /^https?:\/\/[^/#]+#sjx_/);
+    const st = await request(app).get('/api/ingest/status').set('Authorization', `Bearer ${mk}`);
+    assert.deepEqual([st.body.extension, st.body.person], ['bandana-extension', 'Maria']);
+    assert.equal((await upload(mk, [job('p1', { title: 'Baker' })])).body.results[0].status, 'uploaded');
+    assert.equal((await upload(ok2, [job('p1', { title: 'Baker' })])).body.results[0].status, 'existing', 'the same job from two people is saved once');
+    await db.employer.query("UPDATE jobs SET status='rejected' WHERE title='Baker'");
+    assert.equal((await upload(ok2, [job('p1', { title: 'Baker' })])).body.results[0].status, 'existing', 'a rejected job does not come back through another person');
+    assert.equal((await sup.patch(`/api/admin/collector/sources/${m.body.source.id}/enabled`, { enabled: false })).status, 200);
+    assert.equal((await upload(mk, [job('p2')])).status, 403);
+    assert.equal((await upload(ok2, [job('p3', { title: 'Host' })])).status, 200);
+    assert.equal((await upload(key, [job('p4', { title: 'Barista' })])).status, 200, 'the admin connection still works');
+    const seen = await sup.get('/api/admin/collector');
+    assert.equal(seen.body.sources.filter(s => s.config.person).length, 2);
+    assert.equal(m.body.source.name, 'Bandana (browser extension)', 'the name shown to the public has no person in it');
+  });
+
   test('a new key stops the old one; the site API still needs its usual checks', async () => {
     const old = key;
     key = (await sup.post(`/api/admin/collector/sources/${sourceId}/upload-key`)).body.key;

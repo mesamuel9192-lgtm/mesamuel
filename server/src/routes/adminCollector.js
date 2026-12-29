@@ -24,7 +24,14 @@ const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
 export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'extension'];
-export const EXTENSIONS = ['bandana-extension', 'adzuna-extension'];   // browser extensions that upload to /api/ingest (routes/ingest.js)
+/** Browser extensions that upload to /api/ingest (routes/ingest.js), and how their listings are credited. */
+const EXTENSION_INFO = {
+  'bandana-extension': { name: 'Bandana (browser extension)', config: { url: 'https://www.bandana.com', credit: 'Job from Bandana' } },
+  'adzuna-extension': { name: 'Adzuna (browser extension)', config: { url: 'https://www.adzuna.com', credit: 'Job from Adzuna' } },
+};
+export const EXTENSIONS = Object.keys(EXTENSION_INFO);
+/** "adzuna-extension" is the admin's own connection; "adzuna-extension:3f9c2a1b" is one made for another person. */
+const isExtension = id => EXTENSIONS.includes(id) || (/^[a-z-]+:[a-z0-9]{8}$/.test(id) && EXTENSIONS.includes(id.split(':')[0]));
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
@@ -102,6 +109,8 @@ const sourceSchema = z.object({
     areasPerRun: z.number().int().min(1).max(10).optional(),
     // Shown with every listing from the source (e.g. "Job from Bandana", linked to url).
     credit: z.string().trim().max(120).optional(),
+    // Who uses this connection of a browser extension. Shown to admins only.
+    person: z.string().trim().max(80).optional(),
   }).default({}),
   termsNote: zText(1000).nullable().optional(),
   enabled: z.boolean().default(true),
@@ -116,7 +125,7 @@ const sourceSchema = z.object({
     if (!ids.length || bad.length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Enter SmartRecruiters company identifiers, for example "AcmeFoods" from jobs.smartrecruiters.com/AcmeFoods${bad.length ? ` (not valid: ${bad.join(', ')})` : ''}.` });
     if (ids.length > 50) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Add at most 50 companies at a time.' });
   }
-  if (b.kind === 'extension' && !EXTENSIONS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported extensions: ${EXTENSIONS.join(', ')}.` });
+  if (b.kind === 'extension' && !isExtension(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported extensions: ${EXTENSIONS.join(', ')}.` });
   if (b.kind === 'remoteok' && id !== 'remoteok') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "remoteok".' });
   if (b.kind === 'arbeitnow' && id !== 'arbeitnow') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "arbeitnow".' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
@@ -183,17 +192,56 @@ r.put('/sources/:id', async (req, res) => {
 
 // ---------- Upload keys for browser extensions ----------
 /** A new upload key for an extension source, made by any admin who can change Job collection. Shown once; only its hash is kept, and it replaces the previous key. */
+const newKey = () => `sjx_${randomToken(32)}`;
+const site = () => config.appUrl.replace(/\/$/, '');
+/** What a person pastes into their extension: the site and the upload key in one line. */
+const connectionCode = key => `${new URL(site()).origin}#${key}`;
+
+/**
+ * A connection for another person: a source and an upload key of their own, so each can be seen and switched off
+ * without touching the others. The source's public name stays the extension's; the person is in config, for admins.
+ */
+r.post('/extensions/:ext/connections', async (req, res) => {
+  const ext = req.params.ext;
+  if (!EXTENSIONS.includes(ext)) throw notFound('Extension not found.');
+  const b = parse(z.object({ person: zReqText(80, 'Enter the name of the person.'), termsNote: zText(1000).nullable().optional() }), req.body);
+  const base = await em.one("SELECT terms_note FROM job_sources WHERE kind='extension' AND identifier=$1", [ext]);
+  const termsNote = base?.terms_note || b.termsNote;
+  if (!termsNote) throw badRequest('Say why collecting from this source is permitted.', { termsNote: 'Say why collecting is permitted.' });
+  if (await em.one("SELECT 1 FROM job_sources WHERE kind='extension' AND split_part(identifier, ':', 1)=$1 AND lower(config->>'person')=lower($2)", [ext, b.person])) {
+    throw conflict(`${b.person} already has a connection. Use "New code" next to it, or add another name.`, { person: 'This name is already used.' });
+  }
+  const key = newKey(), info = EXTENSION_INFO[ext];
+  const source = await em.tx(async c => {
+    const s = (await c.query(
+      `INSERT INTO job_sources (name, kind, identifier, config, terms_note, enabled, requires_review, interval_hours, created_by)
+       VALUES ($1,'extension',$2,$3,$4,true,true,24,$5) RETURNING id, name, identifier`,
+      [info.name, `${ext}:${sha256(randomToken()).slice(0, 8)}`, { ...info.config, person: b.person }, termsNote, req.admin.id])).rows[0];
+    await c.query('INSERT INTO ingest_keys (source_id, key_hash, key_hint, created_by) VALUES ($1,$2,$3,$4)', [s.id, sha256(key), key.slice(-4), req.admin.id]);
+    return s;
+  });
+  await audit(req, 'collector.connection_add', 'job_source', String(source.id), { person: b.person, extension: ext, hint: key.slice(-4) });
+  res.status(201).json({ source, code: connectionCode(key) });
+});
+/** Switch one extension connection off or on. Uploads with its key are refused while it is off. */
+r.patch('/sources/:id/enabled', async (req, res) => {
+  const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
+  const row = await em.one("UPDATE job_sources SET enabled=$2, updated_at=now() WHERE id=$1 AND kind='extension' AND (terms_note IS NOT NULL OR NOT $2) RETURNING id, enabled", [Number(req.params.id) || 0, enabled]);
+  if (!row) throw notFound('Connection not found, or it has no note saying why collecting is permitted.');
+  await audit(req, 'collector.connection_switch', 'job_source', String(row.id), { enabled });
+  res.json(row);
+});
+
 r.post('/sources/:id/upload-key', async (req, res) => {
   const s = await em.one("SELECT id, name FROM job_sources WHERE id=$1 AND kind='extension'", [Number(req.params.id) || 0]);
   if (!s) throw notFound('Extension source not found.');
-  const key = `sjx_${randomToken(32)}`;
+  const key = newKey();
   await em.query(
     `INSERT INTO ingest_keys (source_id, key_hash, key_hint, created_by) VALUES ($1,$2,$3,$4)
      ON CONFLICT (source_id) DO UPDATE SET key_hash=EXCLUDED.key_hash, key_hint=EXCLUDED.key_hint, created_by=EXCLUDED.created_by, created_at=now(), last_used_at=NULL`,
     [s.id, sha256(key), key.slice(-4), req.admin.id]);
   await audit(req, 'collector.upload_key', 'job_source', String(s.id), { hint: key.slice(-4) });
-  const site = config.appUrl.replace(/\/$/, '');
-  res.status(201).json({ key, endpoint: `${site}/api/ingest/jobs`, websiteUrl: site });
+  res.status(201).json({ key, endpoint: `${site()}/api/ingest/jobs`, websiteUrl: site(), code: connectionCode(key) });
 });
 r.delete('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
   const row = await em.one('DELETE FROM ingest_keys WHERE source_id=$1 RETURNING source_id', [Number(req.params.id) || 0]);

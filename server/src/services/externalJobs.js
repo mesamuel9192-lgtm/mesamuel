@@ -27,7 +27,8 @@ export function sourceUrl(kind, identifier, config = {}) {
 /** Enabled sources, for credits. */
 export async function sourceCredits() {
   const rows = await db.employer.many('SELECT name, kind, identifier, config FROM job_sources WHERE enabled ORDER BY name').catch(() => []);
-  return rows.map(s => ({ name: s.name, url: sourceUrl(s.kind, s.identifier, s.config), inAccounts: true }));
+  // An extension can have several connections, all with the same public name: credit it once.
+  return [...new Map(rows.map(s => [`${s.kind}|${s.name}`, s])).values()].map(s => ({ name: s.name, url: sourceUrl(s.kind, s.identifier, s.config), inAccounts: true }));
 }
 
 /** External listings of one care type (default: dishwashing) near a point, nearest first. */

@@ -259,6 +259,51 @@
     const wait = () => (extOf(x).version || Date.now() - t0 > 3000 ? connectExtension(x, d) : setTimeout(wait, 150));
     wait();
   }
+  /** Connections made for other people: each has its own code, and can be turned off without touching the others. */
+  const personSources = d => d.sources.filter(x => x.kind === 'extension' && x.config?.person);
+  function peoplePanel(d) {
+    const edit = canEdit('collector.manage');
+    const rows = personSources(d).sort((a, b) => a.config.person.localeCompare(b.config.person)).map(x => html`<tr><td><b>${x.config.person}</b></td>
+      <td>${EXTS[x.identifier.split(':')[0]]?.name || x.name}</td><td>${raw(x.enabled ? badge('accepted', 'Allowed') : badge('draft', 'Turned off'))}</td>
+      <td>${x.upload_key?.last_used_at ? dateTime(x.upload_key.last_used_at) : 'Not connected yet'}</td><td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td>
+      <td>${edit ? raw(html`<button type="button" class="btn line sm" data-person-switch="${x.id}">${x.enabled ? 'Turn off' : 'Turn on'}</button> <button type="button" class="btn line sm" data-person-code="${x.id}">New code</button>`) : ''}</td></tr>`);
+    return `<section class="panel" id="ext-people">${panelHead('collector', 'People with a connection', 'Give each person their own connection code. They paste it into the extension and need no admin account. Nobody can send jobs without a code, and every job waits for review.',
+      edit ? '<button type="button" class="btn main sm" id="person-add">New connection</button>' : '')}${rows.length ? table(['Person', 'Extension', 'Permission', 'Last used', 'Live', 'Held', ''], rows) : '<p class="muted">Nobody else has a connection yet.</p>'}</section>`;
+  }
+  /** The code is shown once: only its hash is kept. */
+  function showCode(person, ext, code) {
+    openDlg(html`<div><h2>Connection code for ${person}</h2>
+      <p class="sub">Send this code to ${person}. In ${ext}, they paste it under "Connection code" and press Connect. It is shown only now; if it is lost, make a new one.</p>
+      <label class="lab" for="pc-code">Connection code</label><input class="field code-ip" id="pc-code" readonly value="${code}">
+      <div class="dlg-actions"><button type="button" class="btn line" id="pc-copy">Copy code</button><button type="button" class="btn main" data-close>Done</button></div></div>`);
+    $('#pc-copy', dlg).onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied.'); } catch { $('#pc-code', dlg).select(); toast('Press Ctrl+C to copy the code.'); } };
+    $$('[data-close]', dlg).forEach(b => (b.onclick = () => { dlg.close(); route(); }));
+  }
+  function wirePeople(d) {
+    const find = b => d.sources.find(x => String(x.id) === (b.dataset.personSwitch || b.dataset.personCode));
+    $('#person-add')?.addEventListener('click', () => {
+      const noted = id => d.sources.some(s => s.kind === 'extension' && s.identifier === id && s.terms_note);
+      openDlg(html`<form novalidate><h2>New connection</h2>
+        <div class="fieldwrap"><label class="lab" for="pn-name">Person's name</label><input class="field" id="pn-name" name="person" maxlength="80"></div>
+        <div class="fieldwrap"><label class="lab" for="pn-ext">Extension</label><select class="field" id="pn-ext" name="ext">${raw(Object.keys(EXTS).map(id => html`<option value="${id}">${EXTS[id].name}</option>`).join(''))}</select></div>
+        <div class="fieldwrap" id="pn-why"><label class="lab" for="pn-terms">Why collecting from this source is permitted</label><textarea class="field" id="pn-terms" name="termsNote" rows="2" maxlength="1000"></textarea></div>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Make the code</button></div></form>`, async f => {
+        const ext = f.elements.ext.value, person = f.elements.person.value.trim();
+        const r = await api.post(`/api/admin/collector/extensions/${ext}/connections`, { person, termsNote: f.elements.termsNote.value.trim() || null });
+        setTimeout(() => showCode(person, EXTS[ext].name, r.code), 0);   // this dialog closes first
+      });
+      const why = () => { $('#pn-why', dlg).hidden = noted($('#pn-ext', dlg).value); };
+      $('#pn-ext', dlg).addEventListener('change', why); why();
+    });
+    wire({
+      '[data-person-switch]': b => act(b, async () => { const x = find(b); await api.patch(`/api/admin/collector/sources/${x.id}/enabled`, { enabled: !x.enabled }); toast(x.enabled ? `${x.config.person} can no longer send jobs.` : `${x.config.person} can send jobs again.`); route(); }),
+      '[data-person-code]': b => { const x = find(b), p = x.config.person; openDlg(html`<form novalidate><h2>New code for ${p}</h2><p class="sub">The old code stops working. ${p} has to paste the new one.</p>
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Make the code</button></div></form>`, async () => {
+        const r = await api.post(`/api/admin/collector/sources/${x.id}/upload-key`);
+        setTimeout(() => showCode(p, EXTS[x.identifier.split(':')[0]].name, r.code), 0);
+      }); },
+    });
+  }
   /** Extensions without a source yet: each still gets a row with a button, which adds the source and then connects. */
   const missingExts = d => (canEdit('collector.manage') ? Object.keys(EXTS).filter(id => !d.sources.some(s => s.kind === 'extension' && s.identifier === id)) : []);
   /** Add an extension's source (every job held for review), then carry on to "Connect the extension". */
@@ -915,7 +960,7 @@
       const tab = ['overview', 'sources', 'companies', 'listings', 'runs', 'duplicates', 'categories', 'settings'].includes(q.get('tab')) ? q.get('tab') : 'overview';
       const d = await api.get('/api/admin/collector');
       const s = d.stats, when = x => (x ? dateTime(x) : 'Not yet');
-      const tabs = [['overview', 'Overview'], ['sources', `Sources (${d.sources.length})`], ['companies', `Companies${d.companies ? ` (${d.companies.total})` : ''}`], ['listings', 'Imported listings'], ['runs', 'Runs and errors'], ['duplicates', 'Duplicates'], ['categories', 'Categories'], ['settings', 'Settings']];
+      const tabs = [['overview', 'Overview'], ['sources', `Sources (${d.sources.length - personSources(d).length})`], ['companies', `Companies${d.companies ? ` (${d.companies.total})` : ''}`], ['listings', 'Imported listings'], ['runs', 'Runs and errors'], ['duplicates', 'Duplicates'], ['categories', 'Categories'], ['settings', 'Settings']];
       const head = pageHead('Job collection', 'External job listings collected from public job-board APIs and feeds, next to direct employer jobs.', d.settings.enabled ? '<span class="pill-live"><span class="dot"></span>Collection on</span>' : '<span class="pill gray">Collection paused</span>') +
         `<nav class="tabs" aria-label="Job collection">${tabs.map(([k, l]) => `<a href="#collector?tab=${k}" aria-current="${k === tab ? 'page' : 'false'}">${esc(l)}</a>`).join('')}</nav>`;
       const runLabel = r => (r ? html`${raw(badge(r.status === 'success' ? 'accepted' : r.status === 'failed' ? 'rejected' : 'under_review', r.status))} <small class="muted">${dateTime(r.started_at)}</small>` : 'Never run');
@@ -948,7 +993,7 @@
 
       if (tab === 'overview') {
         const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
-        const exts = d.sources.filter(x => x.kind === 'extension');
+        const exts = d.sources.filter(x => x.kind === 'extension' && !x.config?.person);
         const extPanel = exts.length || missingExts(d).length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extensions', 'Collect jobs on Bandana and Adzuna in your browser and save them in SkiledJob\'s job database (Employer project), held for review.')}` +
           table(['Source', 'Status', 'Connection', 'Extension in this browser', ''], exts.map(x => html`<tr><td><b>${x.name}</b><br><small class="muted">${num(x.active_jobs)} live, ${num(x.held_jobs)} held</small></td>
             <td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.terms_note ? '' : raw(' <small class="muted">needs a permission note</small>')}</td>
@@ -960,15 +1005,17 @@
         const importedPanel = im?.boards ? html`<section class="panel">${raw(panelHead('collector', 'Company job boards from the job database file', `${num(im.boards)} companies' public Greenhouse, Lever and Ashby boards. Each is read every 3 days through its public API; only Special Jobs are kept.`))}
           <p>${num(im.active_jobs)} live jobs, ${num(im.held_jobs)} held for review · ${num(im.collected)} of ${num(im.boards)} boards read by the collector so far${im.failing ? ` · ${num(im.failing)} failing (they wait longer each time)` : ''}.</p>
           <p class="hint">They are not listed under Sources one by one. Greenhouse and Lever boards are under Companies.</p></section>` : '';
-        main.innerHTML = head + careFeedPanel(cf) + extPanel + importedPanel + runPanel(d) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
-          `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.map(sourceRow))}</section>` +
+        main.innerHTML = head + careFeedPanel(cf) + extPanel + peoplePanel(d) + importedPanel + runPanel(d) + `<div class="kpis">${kpi('Direct employer jobs', num(s.direct), 'Apply on SkiledJob', 'jobs')}${kpi('External listings', num(s.active), 'Apply on the company site', 'collector')}${kpi('Held for review', num(s.held), `${num(s.suspicious)} with warning signs`, 'eye', '#collector?tab=listings&filter=held')}${kpi('Closed or expired', num(s.expired), `${num(s.errors_7d)} errors in 7 days`, 'clock', '#collector?tab=runs')}</div>` +
+          `<section class="panel">${panelHead('collector', 'Sources', 'Each source is collected on its own schedule. Failing sources wait longer each time (up to 7 days).', '<a class="btn main sm" href="#collector?tab=sources">Manage sources</a>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], d.sources.filter(x => !x.config?.person).map(sourceRow))}</section>` +
           `<section class="panel">${panelHead('globe', 'Jobs by provider', 'Open listings per source type, and the last successful sync of any source of that type.')}${table(['Provider', 'Sources (on)', 'Open listings', 'All listings', 'Last successful sync', 'Failing'], (d.providers || []).map(p => html`<tr><td><b>${KIND_LABEL[p.kind] || p.kind}</b></td><td class="num">${p.sources} (${p.enabled})</td><td class="num">${num(p.active_jobs)}</td><td class="num">${num(p.all_jobs)}</td><td>${when(p.last_success_at)}</td><td>${p.failing ? raw(badge('rejected', `${p.failing} failing`)) : raw(badge('accepted', 'OK'))}</td></tr>`))}</section>` +
           `<div class="grid-2 even"><section class="panel">${panelHead('dashboard', 'Listings by category')}${barList(d.categories.filter(c => c.jobs), c => c.name, c => c.jobs)}</section>` +
           `<section class="panel">${panelHead('clock', 'Search API usage', 'Requests per day (daily limits are shared)')}${table(['Day', 'API', 'Requests'], d.apiUsage.map(u => html`<tr><td>${date(u.day)}</td><td>${u.api}</td><td class="num">${u.requests}</td></tr>`))}</section></div>` +
           html`<p class="hint">The collector runs on a schedule (GitHub Actions, every hour). "Run next" puts a source first in line for the next run. Settings: moderation ${d.settings.moderation}, ${d.settings.verify_batch} links checked per run, listings closed after ${d.settings.stale_days} days unseen.</p>`;
         wireRunPanel(d);
+        wirePeople(d);
       } else if (tab === 'sources') {
-        main.innerHTML = head + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], [...missingExts(d).map(missingRow), ...d.sources.map(sourceRow)])}</section>`;
+        main.innerHTML = head + peoplePanel(d) + `<section class="panel">${panelHead('collector', 'Sources', 'Only public job-board APIs, published feeds and licensed APIs. No scraping, logins or paywalls.', '<button type="button" class="btn main sm" id="c-add">Add a source</button>')}${table(['Source', 'Status', 'Active', 'Held', 'Last run', ''], [...missingExts(d).map(missingRow), ...d.sources.filter(x => !x.config?.person).map(sourceRow)])}</section>`;
+        wirePeople(d);
         $('#c-add').addEventListener('click', () => sourceDlg(d));
       } else if (tab === 'companies') {
         const page = Number(q.get('page')) || 1, p = new URLSearchParams({ page });

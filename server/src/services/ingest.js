@@ -153,18 +153,21 @@ export async function saveUploads(source, jobs) {
     if (e) results.set(v.id, { id: v.id, status: 'existing', jobId: e.id });
   }
 
-  // Another source already lists it (same link, or same company, title, city and state): keep that one.
+  // Another source already lists it, or an admin rejected the copy another person's extension sent (same link, or same company, title, city and state): keep that one.
   if (fresh.length) {
     const dupes = await em().many(
       `SELECT DISTINCT ON (x.ext) x.ext, j.id
          FROM jsonb_to_recordset($1::jsonb) AS x(ext text, url text, company text, title text, city text, state text)
-         JOIN jobs j ON j.source_type = 'aggregated' AND j.source_id <> $2 AND j.status IN ('published', 'pending_approval')
+         JOIN jobs j ON j.source_type = 'aggregated' AND j.source_id <> $2
+         JOIN job_sources s ON s.id = j.source_id AND (j.status IN ('published', 'pending_approval') OR (j.status = 'rejected' AND s.kind = 'extension'))
          LEFT JOIN locations l ON l.id = j.location_id
         WHERE j.original_job_url = x.url OR j.application_url = x.url
            OR (lower(j.company_name) = lower(x.company) AND lower(j.title) = lower(x.title) AND lower(l.city) = lower(x.city) AND l.state = x.state)`,
       [JSON.stringify(fresh.map(v => ({ ext: v.ext, url: v.url, company: v.company, title: v.title, city: v.place.city, state: v.place.state }))), source.id]);
     const d = new Map(dupes.map(r => [r.ext, r.id]));
     if (d.size) {
+      // Two people can find the same job: it counts as seen whoever sent it first.
+      await em().query(`UPDATE jobs j SET last_seen_at = now() FROM job_sources s WHERE s.id = j.source_id AND s.kind = 'extension' AND j.id = ANY($1) AND j.status IN ('published', 'pending_approval')`, [[...d.values()]]);
       await em().query(
         `INSERT INTO job_duplicates (source_id, external_identifier, title, original_job_url, duplicate_of, rule)
          SELECT $1, x.ext, x.title, x.url, x.dup, 'same_url_or_company_title_location' FROM jsonb_to_recordset($2::jsonb) AS x(ext text, title text, url text, dup uuid)
