@@ -1,5 +1,5 @@
 // Uploads from an admin's browser extension (POST /api/ingest/jobs): key checks, what is saved and refused,
-// no duplicates, review, and the Super Admin "upload key" button.
+// no duplicates, review, and who can make the upload key.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
@@ -40,7 +40,7 @@ describe('extension uploads', { skip }, () => {
     assert.ok(summary('A sentence. '.repeat(200)).length <= 600);
   });
 
-  test('only a Super Admin makes the upload key; it is shown once and only its hash is kept', async () => {
+  test('an admin makes the upload key; it is shown once and only its hash is kept', async () => {
     assert.equal((await adminClient().post(`/api/admin/collector/sources/${sourceId}/upload-key`)).status, 401);
     const r = await sup.post(`/api/admin/collector/sources/${sourceId}/upload-key`);
     assert.equal(r.status, 201);
@@ -132,6 +132,21 @@ describe('extension uploads', { skip }, () => {
     const r = await upload(key, [job('g', { title: 'Prep Cook' }), job('h', { title: 'Server', url: 'https://boards.example.com/1' })]);
     assert.deepEqual(r.body.results.map(x => [x.status, x.jobId]), [['existing', kept], ['existing', kept]]);
     assert.equal(await db.employer.one('SELECT count(*)::int AS n FROM job_duplicates WHERE source_id=$1', [sourceId]).then(x => x.n), 2);
+  });
+
+  test('a regular admin connects an extension only with "View and change" access to Job collection', async () => {
+    const adminId = (await db.admin.one("INSERT INTO admin_users (role, first_name, last_name, email, password_hash) VALUES ('admin','R','A','ix-admin@example.com',$1) RETURNING id", [await hashPassword('AdminPassword1')])).id;
+    const reg = adminClient();
+    reg.remember(await reg.post('/api/admin/auth/login', { email: 'ix-admin@example.com', password: 'AdminPassword1' }));
+    const make = () => reg.post(`/api/admin/collector/sources/${sourceId}/upload-key`);
+    assert.equal((await make()).status, 403, 'no access to Job collection');
+    await db.admin.query("INSERT INTO admin_permissions (admin_id, permission, access) VALUES ($1,'collector.manage','view')", [adminId]);
+    assert.equal((await make()).status, 403, 'view only');
+    await db.admin.query("UPDATE admin_permissions SET access='edit' WHERE admin_id=$1", [adminId]);
+    const r = await make();
+    assert.equal(r.status, 201);
+    key = r.body.key;
+    assert.equal((await reg.put('/api/admin/collector/settings', {})).status, 403, 'settings stay with the Super Admin');
   });
 
   test('a new key stops the old one; the site API still needs its usual checks', async () => {

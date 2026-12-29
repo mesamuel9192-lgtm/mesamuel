@@ -182,8 +182,8 @@ r.put('/sources/:id', async (req, res) => {
 });
 
 // ---------- Upload keys for browser extensions ----------
-/** A new upload key for an extension source. Shown once; only its hash is kept, and it replaces the previous key. */
-r.post('/sources/:id/upload-key', requireSuperAdmin, async (req, res) => {
+/** A new upload key for an extension source, made by any admin who can change Job collection. Shown once; only its hash is kept, and it replaces the previous key. */
+r.post('/sources/:id/upload-key', async (req, res) => {
   const s = await em.one("SELECT id, name FROM job_sources WHERE id=$1 AND kind='extension'", [Number(req.params.id) || 0]);
   if (!s) throw notFound('Extension source not found.');
   const key = `sjx_${randomToken(32)}`;

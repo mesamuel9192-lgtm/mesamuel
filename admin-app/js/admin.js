@@ -250,8 +250,8 @@
   function autoConnectExtension(d, param) {
     const id = Object.keys(EXTS).find(k => EXTS[k].param === param);
     const x = d.sources.find(s => s.kind === 'extension' && s.identifier === id);
-    if (!x && admin.role === 'super_admin') { addExtension(id); return; }
-    if (!x || admin.role !== 'super_admin') { clearConnectParam(); toast('Only a Super Admin can connect the extension.'); return; }
+    if (!canEdit('collector.manage')) { clearConnectParam(); toast('You need "View and change" access to Job collection to connect the extension. A Super Admin can give it to you.'); return; }
+    if (!x) { addExtension(id); return; }
     const sig = `${x.id}|${x.enabled}|${!!x.terms_note}`;
     if (sig === extAutoSig) return;
     extAutoSig = sig;
@@ -260,7 +260,7 @@
     wait();
   }
   /** Extensions without a source yet: each still gets a row with a button, which adds the source and then connects. */
-  const missingExts = d => (admin.role === 'super_admin' ? Object.keys(EXTS).filter(id => !d.sources.some(s => s.kind === 'extension' && s.identifier === id)) : []);
+  const missingExts = d => (canEdit('collector.manage') ? Object.keys(EXTS).filter(id => !d.sources.some(s => s.kind === 'extension' && s.identifier === id)) : []);
   /** Add an extension's source (every job held for review), then carry on to "Connect the extension". */
   function addExtension(id) {
     const ext = EXTS[id];
@@ -924,7 +924,7 @@
       const sourceRow = x => html`<tr><td><b>${x.name}</b><br><small class="muted">${x.kind.replace('_', ' ')} · ${x.identifier}</small></td><td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.requires_review ? raw(' <span class="pill amber">Review all</span>') : ''}</td>
         <td class="num">${num(x.active_jobs)}</td><td class="num">${num(x.held_jobs)}</td><td>${raw(runLabel(x.last_run))}${x.consecutive_failures ? raw(html`<br><small class="muted">${x.consecutive_failures} failures in a row, next try ${dateTime(x.next_run_at)}</small>`) : ''}</td>
         <td><button type="button" class="btn line sm" data-edit="${x.id}">Edit</button> ${x.kind === 'extension'
-          ? raw((extRunning(x) ? html`${raw(badge('accepted', 'Running'))} ` : '') + (admin.role === 'super_admin' ? html`<button type="button" class="btn ${extRunning(x) ? 'line' : 'main'} sm" data-ext-connect="${x.id}">${extRunning(x) ? 'Reconnect' : 'Connect the extension'}</button> <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
+          ? raw((extRunning(x) ? html`${raw(badge('accepted', 'Running'))} ` : '') + (canEdit('collector.manage') ? html`<button type="button" class="btn ${extRunning(x) ? 'line' : 'main'} sm" data-ext-connect="${x.id}">${extRunning(x) ? 'Reconnect' : 'Connect the extension'}</button>` : '') + (admin.role === 'super_admin' ? html` <button type="button" class="btn line sm" data-ukey="${x.id}" data-name="${x.name}">${x.upload_key ? 'New upload key' : 'Make upload key'}</button>` : '')
             + html`<br><small class="muted">${x.upload_key ? `Upload key …${x.upload_key.key_hint}, ${x.upload_key.last_used_at ? `last used ${dateTime(x.upload_key.last_used_at)}` : 'not used yet'}` : 'No upload key yet'}</small>`)
           : x.enabled ? raw(html`<button type="button" class="btn line sm" data-run="${x.id}" data-feed="${x.kind === 'xml_feed' ? '1' : ''}">${x.kind === 'xml_feed' ? 'Fetch now' : 'Run next'}</button>`) : ''}</td></tr>`;
       const missingRow = id => html`<tr><td><b>${EXTS[id].source}</b><br><small class="muted">extension · ${id}</small></td><td>${raw(badge('draft', 'Not added'))}</td>
@@ -954,7 +954,7 @@
             <td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.terms_note ? '' : raw(' <small class="muted">needs a permission note</small>')}</td>
             <td>${x.upload_key ? (x.upload_key.last_used_at ? `Connected · last upload or check ${dateTime(x.upload_key.last_used_at)}` : 'Key made, not used yet') : 'Not connected'}</td>
             <td class="ext-here" data-ext="${x.identifier}">${extState(extOf(x))}</td>
-            <td>${admin.role === 'super_admin' ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`).concat(missingExts(d).map(id => html`<tr><td><b>${EXTS[id].source}</b></td><td>${raw(badge('draft', 'Not added'))}</td><td>Not connected</td>
+            <td>${canEdit('collector.manage') ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`).concat(missingExts(d).map(id => html`<tr><td><b>${EXTS[id].source}</b></td><td>${raw(badge('draft', 'Not added'))}</td><td>Not connected</td>
             <td class="ext-here" data-ext="${id}">${extState(EXTS[id])}</td><td><button type="button" class="btn main sm" data-ext-add="${id}">Connect the extension</button></td></tr>`))) + '</section>' : '';
         const im = d.imported;
         const importedPanel = im?.boards ? html`<section class="panel">${raw(panelHead('collector', 'Company job boards from the job database file', `${num(im.boards)} companies' public Greenhouse, Lever and Ashby boards. Each is read every 3 days through its public API; only Special Jobs are kept.`))}
