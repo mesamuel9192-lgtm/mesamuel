@@ -230,6 +230,27 @@
     window.postMessage({ source: 'skiledjob-admin', type: 'connect', nonce, ...payload }, location.origin);
   });
   const extState = () => (extInfo ? `Found (version ${extInfo.version})` : 'Not found in this browser');
+  // Opened from the extension's "Connect with my SkiledJob dashboard" (#collector?...&connect=extension): start
+  // "Connect the extension" by itself, once per source state, so saving the source (switched on, with its permission
+  // note) carries on to the connection.
+  let extAutoSig = null;
+  function clearConnectParam() {
+    const [sec, query] = location.hash.slice(1).split('?');
+    const p = new URLSearchParams(query || '');
+    if (!p.has('connect')) return;
+    p.delete('connect');
+    history.replaceState(null, '', `#${sec}${[...p].length ? '?' + p : ''}`);
+  }
+  function autoConnectExtension(d) {
+    const x = d.sources.find(s => s.kind === 'extension');
+    if (!x || admin.role !== 'super_admin') { clearConnectParam(); toast('Only a Super Admin can connect the extension.'); return; }
+    const sig = `${x.id}|${x.enabled}|${!!x.terms_note}`;
+    if (sig === extAutoSig) return;
+    extAutoSig = sig;
+    const t0 = Date.now();
+    const wait = () => (extInfo || Date.now() - t0 > 3000 ? connectExtension(x, d) : setTimeout(wait, 150));
+    wait();
+  }
   /** Connect the extension in this browser to an extension source: a new upload key, handed straight to it. */
   function connectExtension(x, d) {
     if (!x.enabled || !x.terms_note) {
@@ -252,6 +273,7 @@
       const r = await extConnect({ key: k.key, endpoint: k.endpoint, websiteUrl: k.websiteUrl });
       if (!r.ok) throw new ApiError(400, `${r.error || 'The extension could not connect.'} The new key is not in use: press Connect the extension again, or Make upload key under Sources.`);
       toast(`Connected. The extension saves its jobs to SkiledJob ("${r.sourceName}").`);
+      clearConnectParam();
       route();
     });
   }
@@ -1110,6 +1132,7 @@
       }
       if (fetchBtn) fetchBtn.addEventListener('click', start);
       if ($('#carejobs') && $('#cj-fetch')?.disabled && $('#carejobs .pill.amber')) setTimeout(poll, 5000);
+      if (q.get('connect') === 'extension') autoConnectExtension(d);
     },
 
     async vpn() {
