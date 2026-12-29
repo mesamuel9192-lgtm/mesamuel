@@ -164,7 +164,7 @@ export async function caregiverForMatching(userId) {
 }
 
 /** Visible caregivers (Job Seeker project) near a point, by their public (ZIP centre) point. */
-export async function searchCaregivers(q, { origin, radius, limit = 200, categoryOrEmpty = null }) {
+export async function searchCaregivers(q, { origin, radius, limit = 200, categoryOrEmpty = null, viewerId = null }) {
   const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
   const where = ["u.status='active'", 'p.is_visible', 'p.location_id IS NOT NULL',
     'ST_DWithin(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, $3)'];
@@ -184,17 +184,23 @@ export async function searchCaregivers(q, { origin, radius, limit = 200, categor
   if (q.hasReferences === 'true') where.push('EXISTS (SELECT 1 FROM caregiver_references cr WHERE cr.caregiver_id=u.id)');
   if (q.verifiedOnly === 'true') where.push(config.phoneCodes ? 'u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL' : 'u.email_verified_at IS NOT NULL');
   params.push(limit);
-  const rows = await js().many(
-    `SELECT ${CAREGIVER_CARD_SQL},
+  const lim = params.length;
+  const pick = (from, extra) => `SELECT ${CAREGIVER_CARD_SQL},
             p.availability AS raw_availability, p.available_from AS raw_available_from,
             ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles,
             p.updated_at
-       FROM users u JOIN caregiver_profiles p ON p.user_id=u.id JOIN locations l ON l.id=p.location_id
-      WHERE ${where.join(' AND ')}
-      ORDER BY distance_miles, p.updated_at DESC
-      LIMIT $${params.length}`,
-    params,
-  );
+       ${from} WHERE ${[...where, extra].join(' AND ')}
+      ORDER BY distance_miles, p.updated_at DESC LIMIT $${lim}`;
+  // Ghost job seekers (services/ghost.js) are left out, except for the employers a Super Admin chose: to each of them
+  // the ghost appears at its place near that employer (ghost_viewers.location_id).
+  let sql = pick('FROM users u JOIN caregiver_profiles p ON p.user_id=u.id JOIN locations l ON l.id=p.location_id', 'u.is_ghost IS NOT TRUE');
+  if (viewerId) {
+    params.push(viewerId);
+    sql = `SELECT * FROM ((${sql}) UNION ALL (${pick(`FROM users u JOIN caregiver_profiles p ON p.user_id=u.id
+         JOIN ghost_viewers gv ON gv.ghost_id=u.id AND gv.viewer_id=$${params.length} AND gv.hidden_at IS NULL JOIN locations l ON l.id=gv.location_id`, 'u.is_ghost')})) x
+      ORDER BY distance_miles, updated_at DESC LIMIT $${lim}`;
+  }
+  const rows = await js().many(sql, params);
   return attachRatings(em(), rows);
 }
 
@@ -238,7 +244,7 @@ export async function rankCaregiversForJob(job, { radius, q = {} }) {
   const loc = await em().one('SELECT lat, lng FROM locations WHERE id=$1', [job.location_id]);
   if (!loc) return { origin: null, results: [] };
   const rows = await searchCaregivers({}, {
-    origin: { lat: loc.lat, lng: loc.lng }, radius, limit: 500,
+    origin: { lat: loc.lat, lng: loc.lng }, radius, limit: 500, viewerId: job.employer_id,
     categoryOrEmpty: q.allCategories === 'true' ? null : job.care_category,
   });
   const ids = rows.map(r => r.id);
@@ -277,7 +283,7 @@ export async function notifyMatchingCaregivers(jobId) {
     `SELECT p.*, u.id AS uid,
             ST_Distance(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
        FROM caregiver_profiles p JOIN users u ON u.id=p.user_id JOIN locations l ON l.id=p.location_id
-      WHERE u.status='active'
+      WHERE u.status='active' AND u.is_ghost IS NOT TRUE
         AND ST_DWithin(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography, p.max_travel_miles * ${METERS_PER_MILE})
         AND ((cardinality(p.care_categories)=0 AND cardinality(p.job_categories)=0)
              OR $3 = ANY(p.care_categories) OR ($4::text IS NOT NULL AND $4 = ANY(p.job_categories)))

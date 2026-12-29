@@ -9,7 +9,7 @@ import { requireAuth, requireRole, requireVerified } from '../middleware/auth.js
 import { messageLimiter } from '../middleware/limits.js';
 import { notifySafe } from '../services/notify.js';
 import { audit } from '../services/audit.js';
-import { isGhost, ghostReported, recordGhostEvent } from '../services/ghost.js';
+import { isGhost, ghostReported, recordGhostEvent, isSeekerGhost, hiddenSeekerGhostIds, seekerGhostReported } from '../services/ghost.js';
 import { displayName } from '../services/present.js';
 import { memberNames } from '../services/jobs.js';
 import { lookupZip } from '../services/geo.js';
@@ -44,7 +44,9 @@ const blocked = (a, b) => em.one('SELECT 1 FROM blocks WHERE (blocker_id=$1 AND 
  */
 async function canStart(me, other, jobId) {
   if (me.role === 'employer') {
-    return other.role === 'caregiver' && !!(await db.jobseeker.one('SELECT 1 FROM caregiver_profiles WHERE user_id=$1 AND is_visible', [other.id]));
+    return other.role === 'caregiver' && !!(await db.jobseeker.one(
+      `SELECT 1 FROM caregiver_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND p.is_visible
+          AND (u.is_ghost IS NOT TRUE OR EXISTS (SELECT 1 FROM ghost_viewers gv WHERE gv.ghost_id=u.id AND gv.viewer_id=$2 AND gv.hidden_at IS NULL))`, [other.id, me.id]));
   }
   if (other.role !== 'employer') return false;
   if (jobId && await em.one("SELECT 1 FROM jobs WHERE id=$1 AND employer_id=$2 AND status='published'", [jobId, other.id])) return true;
@@ -60,6 +62,7 @@ async function sendMessage(conv, me, body) {
   const other = await em.one('SELECT user_id, role FROM conversation_participants WHERE conversation_id=$1 AND user_id<>$2', [conv.id, me.id]);
   if (await blocked(me.id, other.user_id)) throw forbidden("You can't message this person.");
   if (await em.one('SELECT 1 FROM ghost_hidden WHERE ghost_id=$1 AND viewer_id=$2', [other.user_id, me.id])) throw notFound('Conversation not found.');
+  if (other.role === 'caregiver' && (await hiddenSeekerGhostIds(me.id)).has(other.user_id)) throw notFound('Conversation not found.');
   // Email only for the first unread message, so a busy conversation doesn't flood an inbox.
   const hadUnread = await em.one(
     `SELECT 1 FROM messages m JOIN conversation_participants p ON p.conversation_id=m.conversation_id AND p.user_id=$2
@@ -72,6 +75,7 @@ async function sendMessage(conv, me, body) {
     return m;
   });
   // A message to a ghost account: kept for the Super Admins, who answer it in Admin → Ghost accounts.
+  if (me.role === 'employer' && await isSeekerGhost(other.user_id)) await recordGhostEvent({ ghostId: other.user_id, accountId: me.id, kind: 'messaged', detail: { conversationId: conv.id, messageId: msg.id } });
   if (me.role === 'caregiver' && await isGhost(other.user_id)) await recordGhostEvent({ ghostId: other.user_id, accountId: me.id, kind: 'messaged', detail: { conversationId: conv.id, messageId: msg.id } });
   await notifySafe(other.role, other.user_id, { tpl: 'message.new', vars: { senderName: displayName(me.first_name, me.last_name), preview: body.slice(0, 140) }, link: `/dashboard#messages?c=${conv.id}`, email: !hadUnread });
   return msg;
@@ -90,6 +94,11 @@ r.get('/conversations', member, async (req, res) => {
        LEFT JOIN jobs j ON j.id=c.job_id
       WHERE me.user_id=$1 AND NOT EXISTS (SELECT 1 FROM ghost_hidden gh WHERE gh.viewer_id=$1 AND gh.ghost_id=op.user_id)
       ORDER BY c.last_message_at DESC`, [req.user.id]);
+  // Ghost job seekers this employer reported or was taken off the list for: gone from the inbox too.
+  if (req.user.role === 'employer') {
+    const gone = await hiddenSeekerGhostIds(req.user.id);
+    if (gone.size) rows.splice(0, rows.length, ...rows.filter(x => !gone.has(x.other_id)));
+  }
   const names = await memberNames(rows.map(x => x.other_id));
   res.json({
     results: rows.map(x => ({
@@ -125,6 +134,10 @@ r.post('/conversations', member, requireVerified, messageLimiter, async (req, re
 r.get('/conversations/:id/messages', member, async (req, res) => {
   const conv = await participant(req.params.id, req.user.id);
   if (!conv) throw notFound('Conversation not found.');
+  if (req.user.role === 'employer') {
+    const gone = await hiddenSeekerGhostIds(req.user.id);
+    if (gone.size && await em.one('SELECT 1 FROM conversation_participants WHERE conversation_id=$1 AND user_id = ANY($2)', [conv.id, [...gone]])) throw notFound('Conversation not found.');
+  }
   if (await em.one('SELECT 1 FROM conversation_participants p JOIN ghost_hidden g ON g.ghost_id=p.user_id AND g.viewer_id=$2 WHERE p.conversation_id=$1', [conv.id, req.user.id])) throw notFound('Conversation not found.');
   const before = req.query.before ? Number(req.query.before) : null;
   const rows = await em.many(
@@ -189,6 +202,7 @@ r.post('/reports', requireAuth, async (req, res) => {
   }
   if (!found) throw notFound("We couldn't find what you're reporting.");
   // Reporting a ghost account: it is hidden from the reporter at once and they are marked safe (services/ghost.js).
+  if (accountId && req.user.role === 'employer' && await isSeekerGhost(accountId)) await seekerGhostReported({ ghostId: accountId, reporterId: req.user.id, targetType: b.targetType, reason: b.reason });
   if (accountId && await isGhost(accountId)) await ghostReported({ ghostId: accountId, reporterId: req.user.id, targetType: b.targetType, targetId: b.targetId, reason: b.reason });
   const admin = db.admin;
   try {

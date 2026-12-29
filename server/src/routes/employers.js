@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { Router } from 'express';
+import { recordGhostEvent } from '../services/ghost.js';
 import { z } from 'zod';
 import { db } from '../db.js';
 import { parse, notFound, badRequest, conflict, tooMany, zText, zReqText, zZip, zEmail, zPhone } from '../lib/http.js';
@@ -24,7 +25,10 @@ const caregiverOnly = requireRole('caregiver');
 const em = db.employer, js = db.jobseeker; // employer data / caregiver data
 const logo = id => (id ? `/api/files/employer/${id}` : null);
 /** A visible, active caregiver in the Job Seeker project. */
-const visibleCaregiver = id => js.one("SELECT u.id, u.first_name, u.last_name FROM users u JOIN caregiver_profiles p ON p.user_id=u.id WHERE u.id=$1 AND u.status='active' AND p.is_visible", [id]).catch(() => null);
+// A ghost job seeker counts only for an employer chosen for it (services/ghost.js).
+const visibleCaregiver = (id, viewerId = null) => js.one(
+  `SELECT u.id, u.first_name, u.last_name, u.is_ghost FROM users u JOIN caregiver_profiles p ON p.user_id=u.id WHERE u.id=$1 AND u.status='active' AND p.is_visible
+      AND (u.is_ghost IS NOT TRUE OR EXISTS (SELECT 1 FROM ghost_viewers gv WHERE gv.ghost_id=u.id AND gv.viewer_id=$2 AND gv.hidden_at IS NULL))`, [id, viewerId]).catch(() => null);
 
 // ---------- Employer profile ----------
 async function profileOut(userId) {
@@ -138,7 +142,7 @@ r.get('/employer/saved-caregivers', employerOnly, async (req, res) => {
   res.json({ results: saved.filter(s => cgs.has(s.caregiver_id)).map(s => ({ ...caregiverCard(cgs.get(s.caregiver_id)), savedAt: s.created_at })) });
 });
 r.put('/employer/saved-caregivers/:id', employerOnly, async (req, res) => {
-  const c = await visibleCaregiver(req.params.id);
+  const c = await visibleCaregiver(req.params.id, req.user.id);
   if (!c) throw notFound('Caregiver not found.');
   await em.query('INSERT INTO saved_caregivers (employer_id, caregiver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, c.id]);
   res.json({ saved: true });
@@ -172,7 +176,7 @@ r.post('/employer/invitations', employerOnly, requireVerified, async (req, res) 
   const job = await getJobRow(b.jobId);
   if (!job || job.employer_id !== req.user.id) throw notFound('Job not found.');
   if (job.status !== 'published') throw badRequest('Publish this job before inviting caregivers to it.');
-  const cg = await visibleCaregiver(b.caregiverId);
+  const cg = await visibleCaregiver(b.caregiverId, req.user.id);
   if (!cg) throw notFound('Caregiver not found.');
   if (await em.one('SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=$2', [cg.id, req.user.id])) throw badRequest("You can't invite this caregiver.");
 
@@ -195,6 +199,7 @@ r.post('/employer/invitations', employerOnly, requireVerified, async (req, res) 
     )).rows[0];
   });
   await audit(req, 'invitation.create', 'invitation', inv.id, { caregiverId: cg.id, jobId: job.id });
+  if (cg.is_ghost) await recordGhostEvent({ ghostId: cg.id, accountId: req.user.id, kind: 'employer_invited', jobId: job.id, detail: { invitationId: inv.id } });
   await notifySafe('caregiver', cg.id, { tpl: 'invitation.new', vars: { jobTitle: job.title, message: b.message ? b.message.slice(0, 200) : '' }, link: '/dashboard#invitations' });
   res.status(201).json({ invitation: { id: inv.id, status: inv.status, expiresAt: inv.expires_at }, quota: await invitationQuota(req.user.id) });
 });

@@ -1179,8 +1179,84 @@
     },
   };
 
-  const GHOST_KIND = { invited: 'Invited', applied: 'Applied', messaged: 'Sent a message', reported: 'Reported it', hidden: 'Hidden from them', unhidden: 'Shown again' };
+  const GHOST_KIND = { invited: 'Invited', applied: 'Applied', messaged: 'Sent a message', reported: 'Reported it', hidden: 'Hidden from them', unhidden: 'Shown again',
+    shown: 'Can see the job seeker side', unshown: 'Taken off the job seeker list', employer_invited: 'Invited the job seeker side to a job', ghost_applied: 'The job seeker side applied to their job' };
   const GHOST_KINDS_SUMMARY = evs => Object.entries(evs.reduce((o, e) => ((o[e.kind] = (o[e.kind] || 0) + 1), o), {})).map(([k, n]) => `${GHOST_KIND[k] || k} ${n}×`).join(', ');
+  // ----- Ghost accounts: contact details and the job seeker side -----
+  const contactFields = (c = {}) => html`<div class="grid2"><div class="fieldwrap"><label class="lab" for="gc-email">Contact email (your own monitored inbox)</label><input class="field" id="gc-email" name="contactEmail" type="email" maxlength="200" value="${c.email || ''}"></div>
+    <div class="fieldwrap"><label class="lab" for="gc-phone">Contact phone (your own monitored number)</label><input class="field" id="gc-phone" name="contactPhone" maxlength="30" value="${c.phone || ''}"></div></div>
+    <label class="check"><input type="checkbox" name="showContact" ${c.show ? raw('checked') : ''}> Show these contact details to members who can see the ghost</label>
+    <p class="hint">Never a real member's details. When the switch is off, members see no email or phone and can only message through SkiledJob.</p>`;
+  const seekerFields = (sk = {}, cats = []) => html`<div class="fieldwrap"><label class="lab" for="gs-head">Headline</label><input class="field" id="gs-head" name="headline" maxlength="120" value="${sk.headline || ''}" placeholder="For example: Home care aide, 6 years"></div>
+    <div class="grid2"><div class="fieldwrap"><label class="lab" for="gs-exp">Years of experience</label><input class="field" id="gs-exp" name="experienceYears" type="number" min="0" max="60" value="${sk.experience_years ?? 0}"></div>
+    <div class="fieldwrap"><label class="lab" for="gs-skills">Skills (comma-separated)</label><input class="field" id="gs-skills" name="skills" maxlength="600" value="${(sk.skills || []).join(', ')}"></div></div>
+    <div class="fieldwrap"><label class="lab" for="gs-cats">Job types</label><select class="field" id="gs-cats" name="jobCategories" multiple size="5">${raw(cats.map(c => html`<option value="${c.slug}" ${(sk.job_categories || []).includes(c.slug) ? raw('selected') : ''}>${c.name}</option>`).join(''))}</select><p class="hint">Hold Ctrl (or Cmd) to choose more than one.</p></div>
+    <div class="fieldwrap"><label class="lab" for="gs-intro">Introduction</label><textarea class="field" id="gs-intro" name="intro" rows="4" maxlength="3000">${sk.intro || ''}</textarea></div>`;
+  const seekerBody = f => ({ headline: f.elements.headline.value.trim() || undefined, intro: f.elements.intro.value.trim() || undefined,
+    experienceYears: Number(f.elements.experienceYears.value) || 0, skills: f.elements.skills.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 20),
+    jobCategories: [...f.elements.jobCategories.selectedOptions].map(o => o.value) });
+  const contactBody = f => ({ contactEmail: f.elements.contactEmail.value.trim(), contactPhone: f.elements.contactPhone.value.trim() || undefined, showContact: f.elements.showContact.checked });
+  const jobCats = () => api.get('/api/admin/job-categories').then(r => r.results || []).catch(() => []);
+
+  function ghostContactPanel(g) {
+    const shown = g.ghost_show_contact;
+    return html`<section class="panel">${raw(panelHead('company-messages', 'Contact details', 'What members who can see this ghost (on either side) see as its email and phone.', '<button type="button" class="btn line sm" id="g-contact">Change</button>'))}
+      <p>${g.ghost_contact_email || 'No email'} · ${g.ghost_contact_phone || 'No phone'} · ${raw(badge(shown ? 'accepted' : 'draft', shown ? 'Shown to members' : 'Hidden from members'))}</p></section>`;
+  }
+  function ghostSeekerPanel(d) {
+    const sk = d.seeker;
+    if (!sk) {
+      return html`<section class="panel">${raw(panelHead('ghosts', 'Job seeker side', 'The same person as a job seeker. Employers you choose see it in their candidate search and on their map, near them; nobody else does.', '<button type="button" class="btn main sm" id="gs-add">Add the job seeker side</button>'))}
+        <p class="muted">Not made yet.</p></section>`;
+    }
+    const live = sk.viewers.filter(v => !v.hidden_at), gone = sk.viewers.filter(v => v.hidden_at);
+    return html`<section class="panel">${raw(panelHead('ghosts', 'Job seeker side', 'Seen only by the employers below, each near their own ZIP code. It cannot sign in and gets no email.', '<button type="button" class="btn line sm" id="gs-edit">Edit profile</button> <button type="button" class="btn main sm" id="gs-apply">Apply to a job</button>'))}
+      <p><b>${sk.headline || 'No headline'}</b> · ${sk.experience_years} years · ${(sk.job_categories || []).join(', ') || 'no job types'}${sk.zip ? ` · home area ${sk.city}, ${sk.state} ${sk.zip}` : ''}</p>
+      <p class="meta">Resume: ${sk.resumes.length ? raw(sk.resumes.map(f => html`<a href="${f.url}" target="_blank" rel="noopener">${f.name}</a>`).join(', ')) : 'none'}
+        · <label class="linkish" for="gs-file">Upload a resume (PDF or Word)</label><input type="file" id="gs-file" accept=".pdf,.doc,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" hidden></p>
+      <h4>Employers who can see it</h4>
+      <form class="filters-row" id="gs-view" novalidate><input class="field" name="email" type="email" style="min-width:min(100%,340px)" placeholder="Employer's email" aria-label="Employer's email"><button class="btn line sm">Let them see it</button></form>
+      ${raw(table(['Employer', 'Shown at', 'Since', ''], live.map(v => html`<tr><td>${raw(html`<button type="button" class="linkish" data-acct="${v.viewer_id}">${v.employer.name}</button>`)}</td><td>${v.zip ? `${v.city}, ${v.state} ${v.zip}` : ''}</td><td>${dateTime(v.created_at)}</td>
+        <td><button type="button" class="btn line sm" data-gs-off="${v.viewer_id}">Take off the list</button></td></tr>`)))}
+      ${gone.length ? raw(html`<p class="meta">No longer shown to: ${gone.map(v => `${v.employer.name} (${v.hidden_reason === 'reported' ? 'they reported it' : 'taken off'})`).join(', ')}</p>`) : ''}</section>`;
+  }
+  function wireGhostExtras(g, d) {
+    $('#g-contact')?.addEventListener('click', () => openDlg(html`<form novalidate><h2>Contact details</h2>${raw(contactFields({ email: g.ghost_contact_email, phone: g.ghost_contact_phone, show: g.ghost_show_contact }))}
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`, async f => {
+      await api.put(`/api/admin/ghosts/${g.id}/contact`, contactBody(f)); toast('Saved.'); route();
+    }));
+    $('#gs-add')?.addEventListener('click', async () => { const cats = await jobCats(); openDlg(html`<form novalidate class="dlg-wide"><h2>Add the job seeker side</h2>
+      <p class="sub">${g.first_name} ${g.last_name} as a job seeker. Nobody sees it until you add employers to its list.</p>${raw(seekerFields({}, cats))}
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Add</button></div></form>`, async f => {
+      await api.post(`/api/admin/ghosts/${g.id}/seeker`, seekerBody(f)); toast('Job seeker side added. Upload a resume and choose who can see it.'); route();
+    }); });
+    $('#gs-edit')?.addEventListener('click', async () => { const cats = await jobCats(); openDlg(html`<form novalidate class="dlg-wide"><h2>Job seeker profile</h2>${raw(seekerFields(d.seeker, cats))}
+      <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`, async f => {
+      await api.put(`/api/admin/ghosts/${g.id}/seeker`, seekerBody(f)); toast('Saved.'); route();
+    }); });
+    $('#gs-file')?.addEventListener('change', async e => {
+      const file = e.target.files[0]; if (!file) return;
+      try { await api.upload(`/api/admin/ghosts/${g.id}/seeker/resume`, file); toast('Resume uploaded.'); route(); } catch (err) { toast(err.message); }
+    });
+    if ($('#gs-view')) CJB.onSubmit($('#gs-view'), async f => {
+      const r = await api.post(`/api/admin/ghosts/${g.id}/seeker/viewers`, { email: f.elements.email.value.trim() });
+      toast(`${r.employer.name} can now see it, at ZIP ${r.zip}${r.miles != null ? ` (${r.miles} miles from them)` : ''}.`); route();
+    });
+    $$('[data-gs-off]').forEach(b => b.addEventListener('click', () => { if (confirm('Take this employer off the list? The job seeker side disappears from their search, map and inbox.')) act(b, async () => { await api.del(`/api/admin/ghosts/${g.id}/seeker/viewers/${b.dataset.gsOff}`); toast('Taken off the list.'); route(); }); }));
+    $('#gs-apply')?.addEventListener('click', async () => {
+      const { results } = await api.get(`/api/admin/ghosts/${g.id}/seeker/jobs`);
+      const open = results.filter(j => !j.applied);
+      openDlg(html`<form novalidate><h2>Apply as ${g.first_name} ${g.last_name}</h2>
+        <p class="sub">Only open jobs of employers on the list. Its newest resume goes with the application, and the employer gets the usual notice.</p>
+        ${open.length ? raw(html`<div class="fieldwrap"><label class="lab" for="ga-job">Job</label><select class="field" id="ga-job" name="jobId">${raw(open.map(j => html`<option value="${j.id}">${j.title} · ${j.employer}${j.zip ? ` · ${j.zip}` : ''}</option>`).join(''))}</select></div>
+          <div class="fieldwrap"><label class="lab" for="ga-note">Cover note (optional)</label><textarea class="field" id="ga-note" name="coverNote" rows="4" maxlength="3000"></textarea></div>`)
+          : raw('<p class="muted">No open jobs to apply to. Add an employer with open jobs to the list first.</p>')}
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button>${open.length ? raw('<button class="btn main">Apply</button>') : ''}</div></form>`, async f => {
+        await api.post(`/api/admin/ghosts/${g.id}/seeker/apply`, { jobId: f.elements.jobId.value, coverNote: f.elements.coverNote.value.trim() || undefined }); toast('Applied.'); route();
+      });
+    });
+  }
+
   /** One ghost account: its jobs, the members invited, what they did, messages to it, and who it is hidden from. */
   async function ghostDetail(id, q) {
     const d = await api.get(`/api/admin/ghosts/${encodeURIComponent(id)}`);
@@ -1198,11 +1274,13 @@
       `<section class="panel">${panelHead('reports', 'What members did', 'Applying or writing to a ghost job is a sign to review, not proof of fraud. A member who reports the ghost account is marked safe and stops seeing it.')}` +
       table(['When', 'Member', 'What', 'Job', 'Account'], d.events.map(e => html`<tr><td>${dateTime(e.created_at)}</td><td>${member(e.member)}</td><td>${GHOST_KIND[e.kind] || e.kind}${e.detail?.reason ? ` (${e.detail.reason})` : ''}${e.detail?.placedNear ? ` (job placed ${e.detail.miles} miles from them)` : ''}</td><td>${e.jobTitle || ''}</td>
         <td>${e.trust_status === 'safe' ? raw('<span class="badge s-accepted">Safe</span> ') : ''}${e.account_status && e.account_status !== 'active' ? raw(badge(e.account_status === 'banned' ? 'rejected' : 'under_review', e.account_status)) : ''}</td></tr>`)) + '</section>' +
-      `<section class="panel">${panelHead('company-messages', 'Messages to this ghost account', 'Answer as the ghost account. Members get the usual new-message notice.')}` +
-      (d.conversations.length ? html`<div class="g-convs">${d.conversations.map(c => raw(html`<a class="g-conv ${conv && conv.id === c.id ? 'on' : ''}" href="#ghosts?id=${g.id}&c=${c.id}"><b>${c.other.name}</b>${c.unread ? raw(html` <span class="badge s-submitted">${c.unread} new</span>`) : ''}<small class="muted">${c.lastMessage || ''}</small></a>`))}</div><div id="g-thread"></div>` : empty('No messages yet.')) + '</section>' +
+      ghostContactPanel(g) + ghostSeekerPanel(d) +
+      `<section class="panel">${panelHead('company-messages', 'Messages to this ghost account', 'Answer as the ghost account (as the employer or the job seeker side, whichever the member wrote to). Members get the usual new-message notice.')}` +
+      (d.conversations.length ? html`<div class="g-convs">${d.conversations.map(c => raw(html`<a class="g-conv ${conv && conv.id === c.id ? 'on' : ''}" href="#ghosts?id=${g.id}&c=${c.id}"><b>${c.other.name}</b>${c.asSeeker ? raw(' <span class="pill">to the job seeker side</span>') : ''}${c.unread ? raw(html` <span class="badge s-submitted">${c.unread} new</span>`) : ''}<small class="muted">${c.lastMessage || ''}</small></a>`))}</div><div id="g-thread"></div>` : empty('No messages yet.')) + '</section>' +
       `<section class="panel">${panelHead('vpn', 'Hidden from', 'Members who reported this ghost account, or that you hid it from. They do not see its jobs, invitations or messages.')}` +
       table(['Member', 'Why', 'Since', ''], d.hidden.map(h => html`<tr><td>${member(h.member)}</td><td>${h.reason === 'reported' ? 'They reported it' : 'Hidden by an admin'}</td><td>${dateTime(h.created_at)}</td><td><button type="button" class="btn line sm" data-g-unhide="${h.viewer_id}">Show again</button></td></tr>`)) + '</section>';
 
+    wireGhostExtras(g, d);
     const preset = { ghostId: g.id, name: gname, zip: g.zip };
     $('#g-post').addEventListener('click', async () => { const cats = await api.get('/api/admin/job-categories').then(r => r.results || []).catch(() => []); postJobDlg(cats, preset); });
     const invite = m => openDlg(html`<form novalidate><h2>Invite ${m.name}</h2>
@@ -1236,8 +1314,9 @@
     if (conv) {
       const t = await api.get(`/api/admin/ghosts/${g.id}/conversations/${conv.id}`);
       const box = $('#g-thread'); if (!box) return;
+      const as = t.asSeeker ? `${g.first_name} ${g.last_name} (job seeker side)` : gname;
       box.innerHTML = html`<h3>With ${t.other.name}</h3><div class="g-msgs">${t.messages.map(m => raw(html`<div class="g-msg ${m.mine ? 'mine' : ''}"><p>${m.body}</p><small class="muted">${m.mine ? 'Ghost account' : t.other.name} · ${dateTime(m.createdAt)}</small></div>`))}</div>
-        <form id="g-reply" novalidate><label class="lab" for="g-body">Answer as ${gname}</label><textarea class="field" id="g-body" name="body" rows="3" maxlength="5000"></textarea><button class="btn main sm">Send</button></form>`;
+        <form id="g-reply" novalidate><label class="lab" for="g-body">Answer as ${as}</label><textarea class="field" id="g-body" name="body" rows="3" maxlength="5000"></textarea><button class="btn main sm">Send</button></form>`;
       CJB.onSubmit($('#g-reply'), async f => { await api.post(`/api/admin/ghosts/${g.id}/conversations/${conv.id}`, { body: f.elements.body.value.trim() }); toast('Sent.'); route(); });
     }
   }
@@ -1579,24 +1658,30 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     async ghosts(q) {
       if (q.get('id')) return ghostDetail(q.get('id'), q);
       const { results } = await api.get('/api/admin/ghosts');
-      main.innerHTML = pageHead('Ghost accounts', 'Employer accounts run by Super Admins to find fraud. A ghost account and its jobs never appear in search, on the map, in lists or on employer pages: only members you invite see its jobs. It cannot sign in and receives no email. What members do with it is shown here as signs to review, not proof.', '<button type="button" class="btn main" id="g-new">New ghost account</button>') +
+      main.innerHTML = pageHead('Ghost accounts', 'Accounts run by Super Admins to find fraud: one made-up person as an employer and, if you add it, as a job seeker. A ghost account and its jobs never appear in search, on the map, in lists or on employer pages: only members you invite see its jobs, and only employers you choose see its job seeker side. It cannot sign in and receives no email. What members do with it is shown here as signs to review, not proof.', '<button type="button" class="btn main" id="g-new">New ghost account</button>') +
         (results.length ? table(['Ghost account', 'Area', 'Open jobs', 'Invited', 'Applied', 'Messaged', 'Reported', 'Hidden from', ''], results.map(g => html`<tr>
           <td><a href="#ghosts?id=${g.id}">${g.org_name || `${g.first_name} ${g.last_name}`}</a><br><small class="muted">${g.first_name} ${g.last_name} · since ${date(g.created_at)}</small></td>
           <td>${g.city ? `${g.city}, ${g.state} ${g.zip}` : g.zip || ''}</td><td class="num">${g.open_jobs}</td><td class="num">${g.invitations}</td>
           <td class="num">${g.applied}</td><td class="num">${g.messaged}</td><td class="num">${g.reported}</td><td class="num">${g.hidden_from}</td>
           <td><a class="btn line sm" href="#ghosts?id=${g.id}">Open</a></td></tr>`)) : empty('No ghost accounts yet. Make one, post a job near a member you want to check, and invite them.'));
-      $('#g-new').addEventListener('click', () => openDlg(html`<form novalidate><h2>New ghost account</h2>
+      $('#g-new').addEventListener('click', async () => { const cats = await jobCats(); openDlg(html`<form novalidate class="dlg-wide"><h2>New ghost account</h2>
         <p class="sub">An employer account nobody can sign in to. Its name is what invited members see. Choose the ZIP code of the area it seems to be in; each job can have its own ZIP code.</p>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="g-fn">First name</label><input class="field" id="g-fn" name="firstName" maxlength="60"></div>
         <div class="fieldwrap"><label class="lab" for="g-ln">Last name</label><input class="field" id="g-ln" name="lastName" maxlength="60"></div></div>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="g-on">Organization (optional)</label><input class="field" id="g-on" name="orgName" maxlength="120"></div>
         <div class="fieldwrap"><label class="lab" for="g-ot">Kind of employer</label><select class="field" id="g-ot" name="orgType"><option value="family">Family</option><option value="agency">Agency</option><option value="facility">Facility</option><option value="business" selected>Business</option><option value="other">Other</option></select></div></div>
         <div class="fieldwrap"><label class="lab" for="g-zip">ZIP code</label><input class="field" id="g-zip" name="zip" inputmode="numeric" maxlength="5"></div>
+        ${raw(contactFields())}
+        <label class="check"><input type="checkbox" name="asSeeker" id="g-as" checked> Also make the job seeker side (the same person, looking for work)</label>
+        <div id="g-sk">${raw(seekerFields({}, cats))}</div>
         <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Create</button></div></form>`, async f => {
         const v = n => f.elements[n].value.trim();
-        const r = await api.post('/api/admin/ghosts', { firstName: v('firstName'), lastName: v('lastName'), orgName: v('orgName') || undefined, orgType: v('orgType'), zip: v('zip') });
-        toast('Ghost account created.'); go('ghosts', new URLSearchParams({ id: r.id }));
-      }));
+        const asSeeker = f.elements.asSeeker.checked;
+        const r = await api.post('/api/admin/ghosts', { firstName: v('firstName'), lastName: v('lastName'), orgName: v('orgName') || undefined, orgType: v('orgType'), zip: v('zip'),
+          ...contactBody(f), asSeeker, ...(asSeeker ? { seeker: seekerBody(f) } : {}) });
+        toast(asSeeker ? 'Ghost account created. Upload a resume and choose which employers see the job seeker side.' : 'Ghost account created.'); go('ghosts', new URLSearchParams({ id: r.id }));
+      });
+      $('#g-as')?.addEventListener('change', e => { $('#g-sk').hidden = !e.target.checked; }); });
     },
 
     async 'company-messages'(q) {

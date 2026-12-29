@@ -61,6 +61,9 @@ async function canRead(user, f, project) {
   if (f.kind === 'application') {
     return !!(await db.employer.one('SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.resume_file_id=$1 AND j.employer_id=$2', [f.id, user.id]));
   }
+  // A ghost job seeker's files: only the employers chosen for it (services/ghost.js).
+  const ghost = await db.jobseeker.one('SELECT EXISTS (SELECT 1 FROM ghost_viewers WHERE ghost_id=u.id AND viewer_id=$2 AND hidden_at IS NULL) AS seen FROM users u WHERE u.id=$1 AND u.is_ghost', [f.owner_id, user.id]);
+  if (ghost) return ghost.seen && ['resume', 'document'].includes(f.kind);
   if (f.kind === 'resume' && (await db.jobseeker.one('SELECT 1 FROM caregiver_profiles WHERE user_id=$1 AND resume_public', [f.owner_id]))) return true;
   return !!(await db.employer.one(
     `SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id WHERE a.caregiver_id=$1 AND j.employer_id=$2

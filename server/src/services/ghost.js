@@ -58,3 +58,42 @@ export async function ghostReported({ ghostId, reporterId, targetType, targetId,
     "UPDATE accounts SET trust_status='safe', trust_reason=coalesce(trust_reason, 'Reported a ghost account instead of engaging with it'), trust_at=coalesce(trust_at, now()), updated_at=now() WHERE id=$1",
     [reporterId]).catch(e => console.error('[ghost] safe mark not saved', e.message));
 }
+
+// ---------- Ghost job seekers (Job Seeker project) ----------
+// Seen only by the employers a Super Admin chose (ghost_viewers), each of whom sees it near their own ZIP; never by
+// anyone else, and no longer by an employer who reported it or was taken off the list.
+const js = () => db.jobseeker;
+
+export async function isSeekerGhost(userId) {
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(String(userId))) return false;
+  return !!(await js().one('SELECT 1 FROM users WHERE id=$1 AND is_ghost', [userId]).catch(() => null));
+}
+
+/** Where a ghost job seeker seems to be for this employer ({ location_id }), or null when they may not see it. */
+export async function seekerGhostView(ghostId, viewerId) {
+  if (!viewerId) return null;
+  return js().one('SELECT location_id FROM ghost_viewers WHERE ghost_id=$1 AND viewer_id=$2 AND hidden_at IS NULL', [ghostId, viewerId]).catch(() => null);
+}
+
+/** Ghost job seekers this employer may no longer see (reported, or taken off the list). */
+export async function hiddenSeekerGhostIds(viewerId) {
+  if (!viewerId) return new Set();
+  const rows = await js().many('SELECT ghost_id FROM ghost_viewers WHERE viewer_id=$1 AND hidden_at IS NOT NULL', [viewerId]).catch(() => []);
+  return new Set(rows.map(r => r.ghost_id));
+}
+
+export async function hideSeekerGhostFrom(ghostId, viewerId, reason, adminId = null) {
+  await js().query(
+    `INSERT INTO ghost_viewers (ghost_id, viewer_id, hidden_at, hidden_reason) VALUES ($1,$2, now(), $3)
+     ON CONFLICT (ghost_id, viewer_id) DO UPDATE SET hidden_at=coalesce(ghost_viewers.hidden_at, now()), hidden_reason=EXCLUDED.hidden_reason`, [ghostId, viewerId, reason]);
+  await recordGhostEvent({ ghostId, accountId: viewerId, kind: reason === 'reported' ? 'hidden' : 'unshown', adminId, detail: { reason } });
+}
+
+/** An employer reported a ghost job seeker (or its message): hide it from them and mark them safe. */
+export async function seekerGhostReported({ ghostId, reporterId, targetType, reason }) {
+  await recordGhostEvent({ ghostId, accountId: reporterId, kind: 'reported', detail: { targetType, reason } });
+  await hideSeekerGhostFrom(ghostId, reporterId, 'reported');
+  await db.admin.query(
+    "UPDATE accounts SET trust_status='safe', trust_reason=coalesce(trust_reason, 'Reported a ghost account instead of engaging with it'), trust_at=coalesce(trust_at, now()), updated_at=now() WHERE id=$1",
+    [reporterId]).catch(e => console.error('[ghost] safe mark not saved', e.message));
+}

@@ -64,7 +64,7 @@ async function checkCandidateAlerts(minGap) {
   let sent = 0;
   for (const a of due) {
     const q = { joinedAfter: a.last_checked_at.toISOString(), category: a.care_category || undefined, jobCategory: a.job_category || undefined };
-    const rows = await searchCaregivers(q, { origin: { lat: a.lat, lng: a.lng }, radius: a.radius, limit: 50 });
+    const rows = await searchCaregivers(q, { origin: { lat: a.lat, lng: a.lng }, radius: a.radius, limit: 50, viewerId: a.user_id });
     await em.query('UPDATE candidate_alerts SET last_checked_at=$2 WHERE id=$1', [a.id, a.checked_now]);
     if (!rows.length) continue;
     await em.query('UPDATE candidate_alerts SET last_sent_at=now() WHERE id=$1', [a.id]);

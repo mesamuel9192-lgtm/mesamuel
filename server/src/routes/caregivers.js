@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { seekerGhostView } from '../services/ghost.js';
 import { z } from 'zod';
 import { db } from '../db.js';
 import {
@@ -193,7 +194,7 @@ r.get('/caregivers/nearby', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query);
   const radius = await searchRadius(req.query);
   const { page, pageSize, offset } = paging(req.query);
-  const rows = await searchCaregivers(req.query, { origin, radius });
+  const rows = await searchCaregivers(req.query, { origin, radius, viewerId: req.user.role === 'employer' ? req.user.id : null });
   const cards = sortCards(rows.map(caregiverCard), req.query.sort || 'distance');
   res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
 });
@@ -202,7 +203,7 @@ r.get('/caregivers/nearby', membersOnly, async (req, res) => {
 r.get('/caregivers/map', membersOnly, async (req, res) => {
   const origin = await searchOrigin(req.query);
   const radius = await searchRadius(req.query);
-  const rows = await searchCaregivers(req.query, { origin, radius, limit: 500 });
+  const rows = await searchCaregivers(req.query, { origin, radius, limit: 500, viewerId: req.user.role === 'employer' ? req.user.id : null });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
     points: rows.map(x => { const c = caregiverCard(x); return { id: c.id, name: c.name, headline: c.headline, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, rate: c.rate }; }),
@@ -214,7 +215,8 @@ r.get('/caregivers/:id', membersOnly, async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw notFound('Caregiver not found.');
   const row = await js.one(
     `SELECT ${CAREGIVER_CARD_SQL}, p.intro, p.experience_text, p.education, p.is_visible, p.resume_url, p.resume_public,
-            u.email, u.phone, u.show_email, u.show_phone, u.preferred_contact, u.best_time_to_contact
+            u.email, u.phone, u.show_email, u.show_phone, u.preferred_contact, u.best_time_to_contact,
+            u.is_ghost, u.ghost_contact_email, u.ghost_contact_phone, u.ghost_show_contact
        FROM users u JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id
       WHERE u.id=$1 AND u.status='active'`,
     [req.params.id],
@@ -222,6 +224,13 @@ r.get('/caregivers/:id', membersOnly, async (req, res) => {
   const viewer = req.user;
   const isSelf = viewer?.id === req.params.id;
   if (!row || (!row.is_visible && !isSelf)) throw notFound('Caregiver not found.');
+  // A ghost job seeker: only for the employers chosen for it, and shown at its place near them.
+  if (row.is_ghost) {
+    const view = viewer?.role === 'employer' ? await seekerGhostView(row.id, viewer.id) : null;
+    if (!view) throw notFound('Caregiver not found.');
+    const at = view.location_id ? await js.one('SELECT city, state, zip, public_lat, public_lng FROM locations WHERE id=$1', [view.location_id]) : null;
+    if (at) Object.assign(row, at);
+  }
   await attachRatings(em, [row]);
   const profile = { ...caregiverCard(row), intro: row.intro, experienceText: row.experience_text, education: row.education };
   profile.employment = (await js.many('SELECT employer_name, role, start_date, end_date, description FROM caregiver_employment WHERE caregiver_id=$1 ORDER BY start_date DESC NULLS LAST', [row.id]))
@@ -236,8 +245,8 @@ r.get('/caregivers/:id', membersOnly, async (req, res) => {
   // Contact details: only to signed-in employers, only the ones the caregiver chose to show, only if verified.
   if (viewer?.role === 'employer' || isSelf) {
     profile.contact = {
-      email: row.show_email && row.email_verified_at ? row.email : null,
-      phone: row.show_phone && row.phone_verified_at ? row.phone : null,
+      email: row.is_ghost ? (row.ghost_show_contact ? row.ghost_contact_email : null) : row.show_email && row.email_verified_at ? row.email : null,
+      phone: row.is_ghost ? (row.ghost_show_contact ? row.ghost_contact_phone : null) : row.show_phone && row.phone_verified_at ? row.phone : null,
       preferred: row.preferred_contact, bestTime: row.best_time_to_contact,
     };
   }
