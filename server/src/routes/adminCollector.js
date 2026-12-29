@@ -287,7 +287,9 @@ r.post('/sources/:id/run', async (req, res) => {
   if (await em.one("SELECT 1 FROM job_sources WHERE id=$1 AND kind='extension'", [Number(req.params.id) || 0])) {
     throw badRequest('This source receives jobs from the browser extension: start a run in the extension.');
   }
-  const row = await em.one("UPDATE job_sources SET next_run_at=now(), consecutive_failures=0, updated_at=now() WHERE id=$1 AND enabled RETURNING id, name", [Number(req.params.id) || 0]);
+  // Sources are run in order of next_run_at, so a source due "now" would wait behind every overdue one: put it
+  // ahead of them all, as "Run next" promises.
+  const row = await em.one("UPDATE job_sources SET next_run_at=LEAST(now(), (SELECT min(next_run_at) FROM job_sources) - interval '1 second'), consecutive_failures=0, updated_at=now() WHERE id=$1 AND enabled RETURNING id, name", [Number(req.params.id) || 0]);
   if (!row) throw notFound('Enabled source not found.');
   await em.query(`UPDATE collection_settings SET value = jsonb_set(value, '{run_requested_at}', to_jsonb(now())), updated_at=now() WHERE key='collection'`);
   await audit(req, 'collector.source_run', 'job_source', row.id);
