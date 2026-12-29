@@ -340,6 +340,7 @@ r.get('/accounts', requirePermission('users.manage'), async (req, res) => {
       return {
         ...x, name: d ? (d.org_name || `${d.first_name} ${d.last_name}`) : null, email: d?.email ?? null, phone: d?.phone ?? null,
         emailVerified: !!d?.email_verified_at, phoneVerified: !!d?.phone_verified_at, projectReachable: !!d,
+        emailVerifiedAt: d?.email_verified_at ?? null, phoneVerifiedAt: d?.phone_verified_at ?? null,
         lastIp, lastIpCheck: lastIp ? ipChecks.get(lastIp) || null : null,
       };
     }),

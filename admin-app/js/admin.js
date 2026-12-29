@@ -408,6 +408,11 @@
   const ipFlags = x => [x.is_vpn && 'VPN', x.is_proxy && 'Proxy', x.is_tor && 'Tor', x.is_datacenter && 'Hosting'].filter(Boolean).join(', ');
   const place = x => [x.city, x.region, x.country].filter(Boolean).join(', ');
   const openAccount = { '[data-acct]': b => accountDlg(b.dataset.acct) };
+  /** Accounts list: what is verified and when ("Email · Dec 24, 2026"), one line each. */
+  const verifiedWhen = u => {
+    const parts = [['Email', u.emailVerified, u.emailVerifiedAt], ['Phone', u.phoneVerified, u.phoneVerifiedAt]].filter(p => p[1]);
+    return parts.length ? raw(parts.map(([k, , at]) => html`<div class="vwhen">${k}${at ? raw(html` <small>· ${date(at)}</small>`) : ''}</div>`).join('')) : 'No';
+  };
 
   // ---------- Icons (stroke icons, 24x24) ----------
   const ICON = {
@@ -1364,10 +1369,10 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <label>Order <select class="field" name="dir"><option value="">Default</option>${opt('dir', 'desc', 'High to low / newest first')}${opt('dir', 'asc', 'Low to high / oldest first')}</select></label><button class="btn main sm">Search</button></form>
         <p class="count">${r.total} accounts</p>` +
         html`<p class="hint">Last IP: the last sign-in, or the sign-up address if they never signed in again. VPN and proxy are signals to weigh, not proof of fraud.</p>` +
-        table(['Name', sortHead(q, 'Type', 'type'), 'Email', 'Verified', sortHead(q, 'Status', 'status'), sortHead(q, 'Risk', 'risk'), sortHead(q, 'Alerts', 'alerts'), sortHead(q, 'Reports', 'reports'), sortHead(q, 'Last IP', 'lastip'), sortHead(q, 'Joined', 'joined'), ''], r.results.map(u => html`<tr>
-          <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td>${u.email || ''}</td>
-          <td>${[u.emailVerified && 'Email', u.phoneVerified && 'Phone'].filter(Boolean).join(', ') || 'No'}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
-          <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td class="lastip">${u.lastIp ? raw(html`<code>${u.lastIp}</code><div class="ipchks">${ipCheckChips(u.lastIpCheck)}</div>`) : raw('<span class="muted">None</span>')}</td><td>${date(u.created_at)}</td>
+        table(['Name', sortHead(q, 'Type', 'type'), 'Email', 'Verified', sortHead(q, 'Status', 'status'), sortHead(q, 'Risk', 'risk'), sortHead(q, 'Alerts', 'alerts'), sortHead(q, 'Reports', 'reports'), sortHead(q, 'Last IP', 'lastip'), sortHead(q, 'Last sign-in', 'lastlogin'), sortHead(q, 'Joined', 'joined'), ''], r.results.map(u => html`<tr>
+          <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td class="brk">${u.email || ''}</td>
+          <td>${verifiedWhen(u)}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
+          <td>${u.open_alerts || ''}</td><td>${u.open_reports || ''}</td><td class="lastip">${u.lastIp ? raw(html`<code>${u.lastIp}</code><div class="ipchks">${ipCheckChips(u.lastIpCheck)}</div>`) : raw('<span class="muted">None</span>')}</td><td>${u.last_login_at ? dateTime(u.last_login_at) : raw('<span class="muted">Never</span>')}</td><td>${date(u.created_at)}</td>
           <td class="nowrap"><button type="button" class="btn line sm" data-acct="${u.id}">Open</button>${canEdit('users.manage') && u.state !== 'deleting' ? raw(u.status === 'banned'
             ? html` <button type="button" class="btn line sm" data-quick="restore" data-id="${u.id}" data-name="${u.name || 'this account'}">Unblock</button>`
             : html` <button type="button" class="btn line sm danger-line" data-quick="ban" data-id="${u.id}" data-name="${u.name || 'this account'}">Block</button>`) : ''}</td></tr>`)) +

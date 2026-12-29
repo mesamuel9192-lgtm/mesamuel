@@ -442,3 +442,28 @@ td.lastip code{white-space:nowrap}
 
 /* Fields a dialog hides (for example the schedule and search fields for a browser extension source) */
 #dlg [hidden]{display:none!important}
+/* Every section, tables included, uses the full width of the window (before: at most 1400 px, so wide screens had
+   empty space on the right). Long values (ids, details) wrap inside their cell instead of making the table scroll. */
+.adm-main{max-width:none}
+.adm .table td.small{overflow-wrap:anywhere}
+.adm .table pre{white-space:pre-wrap;overflow-wrap:anywhere}
+/* Laptop and tablet widths: headings, dates and IPs may wrap and cells are tighter, so tables still fit the width. */
+@media(max-width:1400px){
+  .adm .table th,.adm td.nowrap,.adm .th-sort,.adm td.lastip code{white-space:normal}
+  .adm .table th,.adm .table td{padding-left:8px;padding-right:8px}
+}
+@media(max-width:1100px){.adm .table{font-size:12px}.adm .table th,.adm .table td{padding-left:6px;padding-right:6px}.adm .table .badge{padding-left:7px;padding-right:7px}}
+/* Accounts: long emails break inside their cell; verified items one per line with their date. */
+.adm .table td.brk{overflow-wrap:anywhere;min-width:110px}
+.adm .vwhen{white-space:nowrap}.adm .vwhen small{color:var(--ad-muted)}
+/* Headings wrap at any width (they set no minimum), and row buttons stack on narrower screens. */
+.adm .table th,.adm .th-sort{white-space:normal}
+@media(max-width:1600px){.adm td.nowrap{white-space:normal}.adm td.nowrap .btn+.btn{margin-top:4px}}
+/* Laptops and tablets (up to 1280 px): the menu folds away behind the menu button, as on phones, so tables
+   get the whole width. */
+@media (max-width:1280px){
+  .adm-shell{grid-template-columns:1fr}
+  .adm-side{position:fixed;z-index:20;left:0;top:0;width:250px;transform:translateX(-105%);transition:transform .2s;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .adm-side.open{transform:none}
+  .adm-menu{display:inline-grid}
+}
