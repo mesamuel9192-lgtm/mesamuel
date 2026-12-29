@@ -86,6 +86,14 @@ const statusOf = r => (r.review_status === 'rejected' ? 'rejected' : r.qualified
  * A new job seeker account was created with a code (after the email code was confirmed).
  * Returns the referral id, or null when the code doesn't count. Never throws for a bad code.
  */
+/** A referral code that belongs to an active job seeker (Invite friends). */
+export async function codeExists(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (!CODE_RE.test(c)) return false;
+  return !!(await js().one(
+    `SELECT 1 FROM referral_codes rc JOIN users u ON u.id=rc.user_id WHERE rc.code=$1 AND u.status='active'`, [c]));
+}
+
 export async function attachReferral({ referredId, code, email, ip }) {
   const c = String(code || '').trim().toUpperCase();
   if (!CODE_RE.test(c)) return null;

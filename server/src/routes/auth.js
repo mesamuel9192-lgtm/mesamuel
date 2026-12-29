@@ -20,7 +20,7 @@ import {
   checkSignupCode, resendSignupCode, signupComplete,
 } from '../services/signup.js';
 import { emit } from '../services/sync.js';
-import { attachReferral } from '../services/referrals.js';
+import { attachReferral, codeExists } from '../services/referrals.js';
 import { zCareTypes, zJobCategories, checkJobCategories } from '../services/jobTypes.js';
 import {
   googleEnabled, googleStart, googleFinish, sealTicket, readTicket, safeNext,
@@ -85,6 +85,9 @@ const registerSchema = z.object({
   heardFromOther: zText(100).optional(),
   // A friend's referral code (Invite friends). Checked on the server when the account is created; a bad one is ignored.
   ref: z.string().max(20).optional().catch(undefined),
+  // "Friend, family or coworker": their referral code, or their name and where they live (checked below).
+  referrerName: zText(80).optional(),
+  referrerLocation: zText(80).optional(),
   // Job seekers only, optional: people who agreed to vouch for them. Saved to the profile when the account is created.
   references: zReferences.optional(),
   onboarding: z.object({
@@ -97,6 +100,9 @@ const registerSchema = z.object({
   }).optional(),
 }).superRefine((b, ctx) => {
   if (!b.google && !b.password) ctx.addIssue({ code: 'custom', path: ['password'], message: 'Choose a password.' });
+  if (b.heardFrom === 'friend' && !b.ref?.trim() && !(b.referrerName?.trim() && b.referrerLocation?.trim())) {
+    ctx.addIssue({ code: 'custom', path: ['ref'], message: "Enter your friend's referral code, or their name and where they live." });
+  }
   const o = b.onboarding || {};
   if (!o.careType && !o.careTypes?.length && !o.jobCategories?.length) {
     ctx.addIssue({ code: 'custom', path: ['jobTypes'], message: b.role === 'employer' ? 'Choose the kinds of jobs you will post.' : 'Choose the kinds of jobs you are looking for.' });
@@ -113,6 +119,10 @@ export const TERMS_VERSION = '2026-12-28';
 r.post('/register', authLimiter, async (req, res) => {
   const b = parse(registerSchema, req.body);
   await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
+  // A friend's code that does not exist is refused, unless their name and location were given instead.
+  if (b.heardFrom === 'friend' && b.ref?.trim() && !(await codeExists(b.ref)) && !(b.referrerName?.trim() && b.referrerLocation?.trim())) {
+    throw badRequest("We couldn't find that referral code. Check it, or enter your friend's name and where they live.", { ref: "We couldn't find that referral code." });
+  }
   // With Google, the email must be the one Google verified in this browser.
   const ticket = b.google ? readTicket(req.cookies?.[GOOGLE_TICKET_COOKIE]) : null;
   if (b.google && !ticket) throw new HttpError(410, 'Your Google sign-up has expired. Please press "Continue with Google" again.');
@@ -178,6 +188,10 @@ async function completeSignup(req, res, p) {
         b.heardFrom, b.heardFrom === 'other' ? (b.heardFromOther || null) : null],
     );
     await c.query('UPDATE users SET email_verified_at=now(), phone_verified_at = CASE WHEN $2 THEN now() END WHERE id=$1', [id, p.phone_ok]);
+    if (b.heardFrom === 'friend') {
+      await c.query('UPDATE users SET referred_by_code=$2, referred_by_name=$3, referred_by_location=$4 WHERE id=$1',
+        [id, b.ref?.trim().toUpperCase() || null, b.referrerName?.trim() || null, b.referrerLocation?.trim() || null]);
+    }
     // When the person accepted the Terms of use and Privacy policy (ticked on the sign-up form), and which version.
     if (b.acceptedTerms === true) await c.query('UPDATE users SET terms_accepted_at=now(), terms_version=$2 WHERE id=$1', [id, TERMS_VERSION]);
     await c.query('DELETE FROM pending_signups WHERE id=$1', [p.id]);

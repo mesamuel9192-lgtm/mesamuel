@@ -10,11 +10,11 @@ const skip = ok ? false : 'test databases not configured or not reachable';
 after(() => closeAll());
 
 let seq = 3125559000;
-async function joinWith(ref, role = 'caregiver', email) {
+async function joinWith(ref, role = 'caregiver', email, heardFrom = 'friend', extra = {}) {
   const c = client(); const n = seq++;
   const res = await register(c, {
     role, firstName: 'Friend', lastName: `Number${n}`, email: email || `friend${n}@example.com`, phone: String(n), password: 'Password123',
-    preferredContact: 'email', acceptedTerms: true, heardFrom: 'friend', onboarding: { zip: '60614', careTypes: ['senior-care'] }, ref,
+    preferredContact: 'email', acceptedTerms: true, heardFrom, onboarding: { zip: '60614', careTypes: ['senior-care'] }, ref, ...extra,
   });
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return c;
@@ -57,8 +57,8 @@ describe('invite friends', { skip }, () => {
   test('a friend who signs up with the code is linked once; bad codes and employers are ignored', async () => {
     const { code } = (await sam.get('/api/caregiver/referrals')).body;
     const friend = await joinWith(code.toLowerCase());
-    await joinWith('ZZZZZZZZ');               // unknown code: sign-up still works
-    await joinWith('not a code!');            // malformed: ignored, sign-up still works
+    await joinWith('ZZZZZZZZ', 'caregiver', undefined, 'search');            // unknown code: sign-up still works
+    await joinWith('not a code!', 'caregiver', undefined, 'search');            // malformed: ignored, sign-up still works
     await joinWith(code, 'employer');         // only job seeker accounts count
     const s = (await sam.get('/api/caregiver/referrals')).body;
     assert.equal(s.stats.registered, 1);
@@ -98,7 +98,7 @@ describe('invite friends', { skip }, () => {
     assert.equal(s.stats.invited, 2);
     assert.equal(s.invites.find(i => i.email.startsWith('m•')).email, 'm•••@example.org');
     // The invited friend signs up: the invitation shows as registered.
-    await joinWith(undefined); // someone without a code changes nothing
+    await joinWith(undefined, 'caregiver', undefined, 'search'); // someone without a code changes nothing
     const { code } = s;
     await joinWith(code, 'caregiver', 'maria.g@example.org');
     const after = (await sam.get('/api/caregiver/referrals')).body;
@@ -190,5 +190,44 @@ describe('invite friends', { skip }, () => {
     assert.match(csv.headers['content-type'], /text\/csv/);
     assert.ok(csv.text.includes("'=HYPERLINK(1)"));
     assert.ok(await db.admin.one("SELECT 1 FROM audit_logs WHERE action='admin.referral_export'"));
+  });
+});
+
+describe('sign-up: heard about it from a friend', { skip }, () => {
+  before(async () => { await resetDb(); });
+  const body = (n, extra) => ({
+    role: 'caregiver', firstName: 'Pat', lastName: `Friend${n}`, email: `pat${n}@example.com`, phone: String(3125558800 + n), password: 'Password123',
+    preferredContact: 'email', acceptedTerms: true, heardFrom: 'friend', onboarding: { zip: '60614', careTypes: ['senior-care'] }, ...extra,
+  });
+
+  test('a friend\'s code, or their name and where they live, is required', async () => {
+    const none = await client().post('/api/auth/register', body(1, {}));
+    assert.equal(none.status, 400);
+    assert.match(JSON.stringify(none.body), /referral code, or their name/);
+    const nameOnly = await client().post('/api/auth/register', body(2, { referrerName: 'Sam Lee' }));
+    assert.equal(nameOnly.status, 400, 'a name without a location is not enough');
+    const badCode = await client().post('/api/auth/register', body(3, { ref: 'ZZZZZZZZ' }));
+    assert.equal(badCode.status, 400);
+    assert.match(JSON.stringify(badCode.body), /couldn't find that referral code/);
+  });
+
+  test('the name and location are saved, and shown to admins', async () => {
+    const c = client();
+    const res = await register(c, body(4, { referrerName: 'Sam Lee', referrerLocation: 'Chicago, IL' }));
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const u = await db.jobseeker.one('SELECT referred_by_code, referred_by_name, referred_by_location FROM users WHERE id=$1', [c.user.id]);
+    assert.deepEqual(u, { referred_by_code: null, referred_by_name: 'Sam Lee', referred_by_location: 'Chicago, IL' });
+    // An unknown code is fine when the name and location are given too; the typed code is kept for admins.
+    const c2 = client();
+    assert.equal((await register(c2, body(5, { ref: 'zzzzzzzz', referrerName: 'Sam Lee', referrerLocation: '60614' }))).status, 201);
+    assert.equal((await db.jobseeker.one('SELECT referred_by_code FROM users WHERE id=$1', [c2.user.id])).referred_by_code, 'ZZZZZZZZ');
+  });
+
+  test('a real code alone is enough', async () => {
+    const sam = await signUp('caregiver');
+    const { code } = (await sam.get('/api/caregiver/referrals')).body;
+    const c = client();
+    assert.equal((await register(c, body(6, { ref: code }))).status, 201);
+    assert.equal((await db.jobseeker.one('SELECT referred_by_code FROM users WHERE id=$1', [c.user.id])).referred_by_code, code);
   });
 });

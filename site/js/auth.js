@@ -40,7 +40,9 @@
     // Job types: what a job seeker is looking for, or what an employer will post. At least one is required.
     $('#job-types-legend').textContent = role === 'employer' ? 'What jobs do you need to fill?' : 'Which jobs are you looking for?';
     const heard = $('#heardFrom'), heardOther = $('#heard-other');
-    heard.addEventListener('change', () => { heardOther.hidden = heard.value !== 'other'; });
+    const heardFriend = $('#heard-friend');
+    if (CJB.refCode()) $('#ref').value = CJB.refCode();   // joined with a friend's invitation link
+    heard.addEventListener('change', () => { heardOther.hidden = heard.value !== 'other'; heardFriend.hidden = heard.value !== 'friend'; });
     const chip = (name, value, label, on) => html`<label class="pick-chip"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}><span>${label}</span></label>`;
     api.get('/api/job-categories').catch(() => ({ results: [] })).then(({ results = [] }) => {
       const pre = onboarding.careType;
@@ -101,7 +103,9 @@
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
         heardFrom: v.heardFrom || undefined, heardFromOther: v.heardFrom === 'other' ? (v.heardFromOther || undefined) : undefined,
         acceptedTerms: f.elements.acceptedTerms?.checked === true,
-        ref: role === 'caregiver' ? (CJB.refCode() || undefined) : undefined,
+        ref: v.heardFrom === 'friend' ? (v.ref?.trim() || undefined) : (role === 'caregiver' ? (CJB.refCode() || undefined) : undefined),
+        referrerName: v.heardFrom === 'friend' ? (v.referrerName?.trim() || undefined) : undefined,
+        referrerLocation: v.heardFrom === 'friend' ? (v.referrerLocation?.trim() || undefined) : undefined,
         references: refs?.length ? refs : undefined,
         onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
           careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),

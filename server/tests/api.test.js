@@ -57,7 +57,7 @@ describe('registration and verification', { skip }, () => {
     const other = await register(client(), { ...base, role: 'employer', email: 'heard1@example.com', phone: '3125554401', heardFrom: 'other', heardFromOther: 'Church bulletin' });
     assert.equal(other.status, 201);
     assert.deepEqual(await db.employer.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard1@example.com']), { heard_from: 'other', heard_from_other: 'Church bulletin' });
-    const friend = await register(client(), { ...base, role: 'caregiver', email: 'heard2@example.com', phone: '3125554402', heardFrom: 'friend', heardFromOther: 'ignored' });
+    const friend = await register(client(), { ...base, role: 'caregiver', email: 'heard2@example.com', phone: '3125554402', heardFrom: 'friend', heardFromOther: 'ignored', referrerName: 'Sam Lee', referrerLocation: 'Chicago, IL' });
     assert.equal(friend.status, 201);
     assert.deepEqual(await db.jobseeker.one('SELECT heard_from, heard_from_other FROM users WHERE email=$1', ['heard2@example.com']), { heard_from: 'friend', heard_from_other: null });
   });
