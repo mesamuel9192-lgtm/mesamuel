@@ -209,28 +209,34 @@
     const chip = (label, v) => html`<span class="ipchk ${v === true ? 'yes' : v === false ? 'no' : 'unk'}">${label}: ${v === true ? 'Yes' : v === false ? 'No' : 'Unknown'}</span>`;
     return raw(chip('VPN', c.vpn) + chip('Proxy', c.proxy) + (c.tor ? '<span class="ipchk yes">Tor</span>' : ''));
   };
-  // ----- The "Bandana to SkillJob" browser extension (version 0.4.2 and later) -----
-  // Its content script runs on this admin site only: it says hello, and passes "Connect the extension" (a new upload
+  // ----- The browser extensions: "Bandana to SkillJob" (0.4.2 and later) and "Adzuna Job Fetcher" (1.1.0 and later) -----
+  // Each one's content script runs on this admin site only: it says hello, and passes "Connect the extension" (a new upload
   // key) to the extension, which checks the key is for this site's upload API, saves it and tests the connection.
-  let extInfo = null;
+  // Both listen on this page, so each has its own message types and only gets the key made for its own source.
+  const EXTS = {
+    'bandana-extension': { name: 'Bandana to SkillJob', min: '0.4.2', hello: 'hello', connect: 'connect', param: 'extension' },
+    'adzuna-extension': { name: 'Adzuna Job Fetcher', min: '1.1.0', hello: 'hello-adzuna', connect: 'connect-adzuna', param: 'adzuna' },
+  };
+  const extOf = x => EXTS[x.identifier] || EXTS['bandana-extension'];
   const extWaiters = new Map();
   window.addEventListener('message', e => {
     if (e.source !== window || e.origin !== location.origin || e.data?.source !== 'skiledjob-extension') return;
-    if (e.data.type === 'hello') {
-      extInfo = { version: String(e.data.version || '').slice(0, 20) };
-      $$('.ext-here').forEach(el => (el.textContent = `Found (version ${extInfo.version})`));
+    const ext = Object.values(EXTS).find(v => v.hello === e.data.type);
+    if (ext) {
+      ext.version = String(e.data.version || '').slice(0, 20);
+      $$('.ext-here').forEach(el => { if (EXTS[el.dataset.ext] === ext) el.textContent = extState(ext); });
     }
     if (e.data.type === 'connect-result' && extWaiters.has(e.data.nonce)) extWaiters.get(e.data.nonce)(e.data);
   });
   window.postMessage({ source: 'skiledjob-admin', type: 'ping' }, location.origin);
-  const extConnect = payload => new Promise(done => {
+  const extConnect = (ext, payload) => new Promise(done => {
     const nonce = crypto.randomUUID();
     const t = setTimeout(() => { extWaiters.delete(nonce); done({ ok: false, error: 'The extension did not answer. Reload it in chrome://extensions, then reload this page and try again.' }); }, 20000);
     extWaiters.set(nonce, r => { clearTimeout(t); extWaiters.delete(nonce); done(r); });
-    window.postMessage({ source: 'skiledjob-admin', type: 'connect', nonce, ...payload }, location.origin);
+    window.postMessage({ source: 'skiledjob-admin', type: ext.connect, nonce, ...payload }, location.origin);
   });
-  const extState = () => (extInfo ? `Found (version ${extInfo.version})` : 'Not found in this browser');
-  // Opened from the extension's "Connect with my SkiledJob dashboard" (#collector?...&connect=extension): start
+  const extState = ext => (ext.version ? `Found (version ${ext.version})` : 'Not found in this browser');
+  // Opened from the extension's "Connect with my SkiledJob dashboard" (#collector?...&connect=extension, or connect=adzuna): start
   // "Connect the extension" by itself, once per source state, so saving the source (switched on, with its permission
   // note) carries on to the connection.
   let extAutoSig = null;
@@ -241,37 +247,40 @@
     p.delete('connect');
     history.replaceState(null, '', `#${sec}${[...p].length ? '?' + p : ''}`);
   }
-  function autoConnectExtension(d) {
-    const x = d.sources.find(s => s.kind === 'extension');
+  function autoConnectExtension(d, param) {
+    const id = Object.keys(EXTS).find(k => EXTS[k].param === param);
+    const x = d.sources.find(s => s.kind === 'extension' && s.identifier === id);
+    if (!x && admin.role === 'super_admin') { clearConnectParam(); toast(`"${EXTS[id].name}" is not under Sources yet: run the database migrations.`); return; }
     if (!x || admin.role !== 'super_admin') { clearConnectParam(); toast('Only a Super Admin can connect the extension.'); return; }
     const sig = `${x.id}|${x.enabled}|${!!x.terms_note}`;
     if (sig === extAutoSig) return;
     extAutoSig = sig;
     const t0 = Date.now();
-    const wait = () => (extInfo || Date.now() - t0 > 3000 ? connectExtension(x, d) : setTimeout(wait, 150));
+    const wait = () => (extOf(x).version || Date.now() - t0 > 3000 ? connectExtension(x, d) : setTimeout(wait, 150));
     wait();
   }
   /** Connect the extension in this browser to an extension source: a new upload key, handed straight to it. */
   function connectExtension(x, d) {
+    const ext = extOf(x);
     if (!x.enabled || !x.terms_note) {
       openDlg(html`<div><h2>Before connecting</h2><p class="sub">SkiledJob refuses uploads from "${x.name}" until it is switched on and says why collecting is permitted.</p>
         <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button type="button" class="btn main" id="ext-edit">Edit the source</button></div></div>`);
       $('#ext-edit', dlg).onclick = () => sourceDlg(d, x);
       return;
     }
-    if (!extInfo) {
-      openDlg(html`<div><h2>The extension was not found</h2><p class="sub">Open this page in the Chrome that has "Bandana to SkillJob" version 0.4.2 or later.</p>
+    if (!ext.version) {
+      openDlg(html`<div><h2>The extension was not found</h2><p class="sub">Open this page in the Chrome that has "${ext.name}" version ${ext.min} or later.</p>
         <ol class="steps-list"><li>Open chrome://extensions and turn on Developer mode.</li><li>Load the extension folder (Load unpacked), or press Reload on it after updating its files.</li><li>Reload this page, then press Connect the extension again.</li></ol>
-        <p class="hint">An older version can still be connected by hand: press Make upload key under Sources and paste the key into the extension.</p>
+        ${ext.connect === 'connect' ? raw('<p class="hint">An older version can still be connected by hand: press Make upload key under Sources and paste the key into the extension.</p>') : ''}
         <div class="dlg-actions"><button type="button" class="btn main" data-close>OK</button></div></div>`);
       return;
     }
     openDlg(html`<form novalidate><h2>Connect the extension</h2>
-      <p class="sub">A new upload key for "${x.name}" is made and sent straight to the extension in this browser (version ${extInfo.version}), which tests it. The key is never shown. The old key stops working.</p>
+      <p class="sub">A new upload key for "${x.name}" is made and sent straight to ${ext.name} in this browser (version ${ext.version}), which tests it. The key is never shown. The old key stops working.</p>
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Connect</button></div></form>`, async () => {
       const k = await api.post(`/api/admin/collector/sources/${x.id}/upload-key`);
-      const r = await extConnect({ key: k.key, endpoint: k.endpoint, websiteUrl: k.websiteUrl });
-      if (!r.ok) throw new ApiError(400, `${r.error || 'The extension could not connect.'} The new key is not in use: press Connect the extension again, or Make upload key under Sources.`);
+      const r = await extConnect(ext, { key: k.key, endpoint: k.endpoint, websiteUrl: k.websiteUrl });
+      if (!r.ok) throw new ApiError(400, `${r.error || 'The extension could not connect.'} The new key is not in use: press Connect the extension again.`);
       toast(`Connected. The extension saves its jobs to SkiledJob ("${r.sourceName}").`);
       clearConnectParam();
       route();
@@ -921,11 +930,11 @@
       if (tab === 'overview') {
         const cf = await api.get('/api/admin/collector/carejobs').catch(() => null);
         const exts = d.sources.filter(x => x.kind === 'extension');
-        const extPanel = exts.length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extension: Bandana to SkillJob', 'Collects jobs on Bandana in your browser and saves them in SkiledJob\'s job database (Employer project), held for review.')}` +
+        const extPanel = exts.length ? `<section class="panel" id="ext-panel">${panelHead('collector', 'Browser extensions', 'Collect jobs on Bandana and Adzuna in your browser and save them in SkiledJob\'s job database (Employer project), held for review.')}` +
           table(['Source', 'Status', 'Connection', 'Extension in this browser', ''], exts.map(x => html`<tr><td><b>${x.name}</b><br><small class="muted">${num(x.active_jobs)} live, ${num(x.held_jobs)} held</small></td>
             <td>${x.enabled ? raw(badge('accepted', 'On')) : raw(badge('draft', 'Off'))}${x.terms_note ? '' : raw(' <small class="muted">needs a permission note</small>')}</td>
             <td>${x.upload_key ? (x.upload_key.last_used_at ? `Connected · last upload or check ${dateTime(x.upload_key.last_used_at)}` : 'Key made, not used yet') : 'Not connected'}</td>
-            <td class="ext-here">${extState()}</td>
+            <td class="ext-here" data-ext="${x.identifier}">${extState(extOf(x))}</td>
             <td>${admin.role === 'super_admin' ? raw(html`<button type="button" class="btn main sm" data-ext-connect="${x.id}">Connect the extension</button>`) : ''}</td></tr>`)) + '</section>' : '';
         const im = d.imported;
         const importedPanel = im?.boards ? html`<section class="panel">${raw(panelHead('collector', 'Company job boards from the job database file', `${num(im.boards)} companies' public Greenhouse, Lever and Ashby boards. Each is read every 3 days through its public API; only Special Jobs are kept.`))}
@@ -1155,7 +1164,7 @@
       }
       if (fetchBtn) fetchBtn.addEventListener('click', start);
       if ($('#carejobs') && $('#cj-fetch')?.disabled && $('#carejobs .pill.amber')) setTimeout(poll, 5000);
-      if (q.get('connect') === 'extension') autoConnectExtension(d);
+      if (Object.values(EXTS).some(v => v.param === q.get('connect'))) autoConnectExtension(d, q.get('connect'));
     },
 
     async vpn() {

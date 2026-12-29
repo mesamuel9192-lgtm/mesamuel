@@ -24,7 +24,7 @@ const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
 export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'extension'];
-export const EXTENSIONS = ['bandana-extension'];   // browser extensions that upload to /api/ingest (routes/ingest.js)
+export const EXTENSIONS = ['bandana-extension', 'adzuna-extension'];   // browser extensions that upload to /api/ingest (routes/ingest.js)
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
