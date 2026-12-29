@@ -32,7 +32,7 @@ export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub', 'bandana
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 
 r.get('/', async (_req, res) => {
-  const [settings, sources, stats, categories, apiUsage, providers, companies] = await Promise.all([
+  const [settings, sources, stats, categories, apiUsage, providers, companies, imported] = await Promise.all([
     getSettings(),
     em.many(
       `SELECT s.*, (SELECT count(*)::int FROM jobs j WHERE j.source_id=s.id AND j.status='published' AND j.verification_status IN ('active','unverified')) AS active_jobs,
@@ -41,7 +41,7 @@ r.get('/', async (_req, res) => {
               (SELECT row_to_json(x) FROM (SELECT id, status, started_at, finished_at, fetched, created, updated, duplicates, errors, message
                  FROM collection_runs WHERE source_id=s.id ORDER BY started_at DESC LIMIT 1) x) AS last_run,
               (SELECT row_to_json(k) FROM (SELECT key_hint, created_at, last_used_at FROM ingest_keys WHERE source_id=s.id) k) AS upload_key
-         FROM job_sources s ORDER BY s.enabled DESC, s.name`),
+         FROM job_sources s WHERE s.config->>'imported' IS NULL ORDER BY s.enabled DESC, s.name`),
     em.one(
       `SELECT count(*) FILTER (WHERE source_type='aggregated' AND status='published' AND verification_status IN ('active','unverified'))::int AS active,
               count(*) FILTER (WHERE source_type='aggregated' AND status='pending_approval')::int AS held,
@@ -63,9 +63,17 @@ r.get('/', async (_req, res) => {
          FROM job_sources s LEFT JOIN jobs j ON j.source_id = s.id GROUP BY s.kind ORDER BY active_jobs DESC`),
     em.one(`SELECT count(*)::int AS total, count(*) FILTER (WHERE source_type='discovered')::int AS discovered,
                    count(*) FILTER (WHERE is_active AND check_status='valid')::int AS valid FROM companies`).catch(() => null),
+    // Company job boards from the job database file (collector/import_db.py): too many to list one by one here.
+    em.one(`SELECT count(*)::int AS boards, count(*) FILTER (WHERE s.last_run_at IS NOT NULL)::int AS collected,
+                   count(*) FILTER (WHERE s.consecutive_failures > 0)::int AS failing,
+                   (SELECT count(*)::int FROM jobs j JOIN job_sources x ON x.id = j.source_id
+                     WHERE x.config->>'imported' IS NOT NULL AND j.status='published' AND j.verification_status IN ('active','unverified')) AS active_jobs,
+                   (SELECT count(*)::int FROM jobs j JOIN job_sources x ON x.id = j.source_id
+                     WHERE x.config->>'imported' IS NOT NULL AND j.status='pending_approval') AS held_jobs
+              FROM job_sources s WHERE s.config->>'imported' IS NOT NULL`),
   ]);
   res.json({
-    settings, stats, categories, apiUsage, providers, companies, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
+    settings, stats, categories, apiUsage, providers, companies, imported, kinds: SOURCE_KINDS, authorizedApis: AUTHORIZED_APIS,
     canStartRun: !!config.collectorDispatch.token,
     sources: sources.map(s => ({ ...s, url: sourceUrl(s.kind, s.identifier, s.config) })),
   });

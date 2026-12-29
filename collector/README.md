@@ -44,7 +44,15 @@ python -m collector.main run --source 3 --force        # one source, now
 python -m collector.main run --env-file ../server/.env.production
 python -m collector.main verify                        # only re-check open listings
 python -m collector.main recategorize                  # sort collected listings again after categories change
+python -m collector.import_db jobs.db --companies companies.csv --dry-run   # a job database file: count first
+python -m collector.import_db jobs.db --companies companies.csv --env-file ../server/.env.production
 ```
+
+`collector.import_db` reads a job database file (SQLite `jobs.db` of public Greenhouse, Lever and Ashby board jobs, with
+`companies.csv`). Each company becomes a source read every 3 days (first runs spread over 3 days); Greenhouse and Lever
+boards also join Companies. Its open jobs go through the usual steps (place, Special Jobs rule, warning signs,
+duplicates); nothing is closed by the import. The company list is credited on the Terms page (StoreSignal ATS job
+boards directory, CC BY 4.0). These sources are summed up on the Overview tab instead of being listed under Sources.
 
 Settings come from the environment or an env file:
 
