@@ -2987,3 +2987,8 @@ body.co-site::before,.co-net{display:none}
 @media (max-width:720px){
   .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
+/* Careers job page: use the width of wide screens (same width as the rest of the company site) */
+.co-site .co-jv{max-width:1320px}
+.co-site .co-jv-grid{grid-template-columns:minmax(0,1.25fr) minmax(380px,600px);gap:clamp(28px,4vw,72px)}
+@media(min-width:1500px){.co-site .co-jv{max-width:1480px}.co-site .co-jd{font-size:17px}}
+@media(max-width:900px){.co-site .co-jv-grid{grid-template-columns:1fr}}
