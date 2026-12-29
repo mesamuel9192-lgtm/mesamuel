@@ -2777,3 +2777,18 @@ p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46
 .hero-spot:hover,.hero-spot:focus-visible{background:rgba(92,200,255,.14);box-shadow:0 0 0 2px #7FD0FF,0 0 26px 4px rgba(92,200,255,.65);outline:0}
 .hero-spot:active{background:rgba(92,200,255,.24)}
 @media(prefers-reduced-motion:reduce){.hero-spot{transition:none}}
+/* Home first screen: the search box and quick searches are see-through glass over the picture. A navy tint and a
+   blur behind them keep the white text and the typed words readable on any part of the picture. */
+.hero2-video .qp{background:rgba(7,27,73,.26);border:1px solid rgba(255,255,255,.38);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);box-shadow:0 24px 50px -28px rgba(0,0,0,.55)}
+.hero2-video .qp-f label{color:#fff}
+.hero2-video .qp-box{background:rgba(7,27,73,.34);border-color:rgba(255,255,255,.5)}
+.hero2-video .qp-box:focus-within{border-color:#fff;box-shadow:0 0 0 3px rgba(127,208,255,.55)}
+.hero2-video .qp-box input,.hero2-video .qp-box select{color:#fff}
+.hero2-video .qp-box input::placeholder{color:#E3ECFA;opacity:1}
+.hero2-video .qp-box svg{stroke:#fff;color:#fff}
+.hero2-video .qp-box select option{color:var(--ink);background:#fff}
+.hero2-video .qp-geo{background:rgba(255,255,255,.18);color:#fff}
+.hero2-video .qp-geo:hover{background:rgba(255,255,255,.3)}
+.hero2-video .hero-chips a{background:rgba(7,27,73,.28);border:1px solid rgba(255,255,255,.45);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.hero2-video .hero-chips a:hover{background:rgba(255,255,255,.2);border-color:#fff}
+.hero2-video .hero-chips svg{stroke:#fff;color:#fff}
