@@ -2951,3 +2951,8 @@ body.co-site::before,.co-net{display:none}
 .co-site .co-pagehead .btn.sun,.co-site .co-pagehead .btn.main{background:#fff;color:var(--navy);box-shadow:0 10px 24px rgba(0,0,0,.2)}
 .co-site .co-pagehead .btn.sun:hover,.co-site .co-pagehead .btn.main:hover{background:#DCE7FB}
 .co-site .co-pagehead .btn.ab-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
+/* About: one list of job categories, Care Jobs among them */
+.ab-cats{max-width:none}
+.ab-cats .ab-chips{margin-top:10px}
+.ab-chips a.ab-chip-care{background:#EEF4FD;border-color:#C9D8F5;color:var(--navy);font-weight:600}
+.ab-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:auto}
