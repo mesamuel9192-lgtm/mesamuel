@@ -217,7 +217,7 @@
   }
 
   /** Home hero picture: one button over each category icon drawn in it. Places are in the picture's own pixels
-   *  (2024 x 608): [name in the picture, category, centre x, top, bottom]. Clicking opens the category's description. */
+   *  (2025 x 777): [name in the picture, category, centre x, top, bottom]. Clicking opens the category's description. */
   const SPOTS = [
     ['Construction & Skilled Trades', 'general-labor-construction', 77, 84, 196],
     ['Warehouse & Distribution', 'warehouse-distribution', 202, 72, 180],
@@ -238,7 +238,7 @@
   ];
   function heroSpots(results, open) {
     const box = $('#hero-spots'); if (!box) return;
-    const live = new Set(results.map(c => c.slug)), W = 2024, H = 608, w = 112, pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
+    const live = new Set(results.map(c => c.slug)), W = 2025, H = 777, w = 112, pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
     box.innerHTML = SPOTS.filter(s => live.has(s[1])).map(([name, slug, cx, top, bottom]) =>
       html`<button type="button" class="hero-spot" data-cat="${slug}" title="${name}: what the work is like" aria-label="${name}: what the work is like"
         style="left:${pct(cx - w / 2, W)};top:${pct(top, H)};width:${pct(w, W)};height:${pct(bottom - top, H)}"></button>`).join('');
