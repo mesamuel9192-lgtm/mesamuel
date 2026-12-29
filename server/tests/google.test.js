@@ -1,9 +1,10 @@
 // Sign in with Google: Google is faked (its token endpoint), everything else is the real flow.
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+// helpers.js first: it switches to the test databases before any app code reads the settings.
+import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, testSms, lastCode } from './helpers.js';
 import { config } from '../src/config.js';
 import { hashPassword, encrypt } from '../src/lib/crypto.js';
-import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp, testSms, lastCode } from './helpers.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';

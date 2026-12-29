@@ -1,8 +1,9 @@
 // Feedback / Contact us: anyone can send; who sent it comes from the session; limits per address; Admin reads it.
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { hashPassword } from '../src/lib/crypto.js';
+// helpers.js first: it switches to the test databases before any app code reads the settings.
 import { db, closeAll, dbAvailable, resetDb, client, adminClient, signUp } from './helpers.js';
+import { hashPassword } from '../src/lib/crypto.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';

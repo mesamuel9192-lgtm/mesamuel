@@ -11,6 +11,15 @@ const { clearSettingsCache } = await import('../src/services/settings.js');
 const { forgetNetworkMode } = await import('../src/middleware/auth.js');
 const request = (await import('supertest')).default;
 
+// Never run against anything but the *_test databases: a test file that loaded app code before this file would
+// otherwise get the development settings, and resetDb would empty the development databases.
+for (const p of PROJECTS) {
+  const name = (() => { try { return new URL(config.projects[p].dbUrl).pathname.slice(1); } catch { return ''; } })();
+  if (!config.isTest || !/_test$/.test(name)) {
+    throw new Error(`Tests must use the test databases (${p} points at "${name || 'unknown'}"). Import ./helpers.js before any ../src module.`);
+  }
+}
+
 export { db, closeAll, testOutbox, testSms };
 
 /** True when all four test databases are configured and reachable. Integration tests skip themselves otherwise. */
