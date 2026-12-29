@@ -111,34 +111,51 @@
     old.replaceWith(img);
   }  // the private calendar link just made (the server shows it only once)
 
-  /** "Connect your calendar": a private link that Google Calendar, Outlook or Apple Calendar subscribe to. */
+  /** "Connect your calendar": one button per calendar. It makes the private link (an iCal feed of the member's
+   *  interviews) when needed and opens that calendar's own "add calendar" page with it, so the calendar follows new
+   *  and changed interviews by itself. No calendar password or account access is ever given to SkiledJob. */
+  const CAL_TARGETS = {
+    google: { label: 'Connect Google Calendar', url: f => 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(f.webcal) },
+    outlook: { label: 'Connect Outlook.com', url: f => 'https://outlook.live.com/calendar/0/addfromweb?' + new URLSearchParams({ url: f.url, name: 'SkiledJob interviews' }) },
+    office: { label: 'Connect Outlook (work or school)', url: f => 'https://outlook.office.com/calendar/0/addfromweb?' + new URLSearchParams({ url: f.url, name: 'SkiledJob interviews' }) },
+    apple: { label: 'Apple Calendar', url: f => f.webcal, same: true },
+  };
   function calFeedBox(state) {
-    const intro = '<h4>Connect your calendar</h4><p class="hint">See your SkiledJob interviews in Google Calendar, Outlook or Apple Calendar. New and changed interviews appear there by themselves.</p>';
+    const on = !!feedLink || !!state?.enabled;
+    const buttons = html`<div class="feed-links">${raw(Object.entries(CAL_TARGETS).map(([k, t]) => html`<button type="button" class="btn ${k === 'google' ? 'main' : 'line'} sm" data-cal="${k}">${t.label}</button>`).join(''))}</div>`;
+    const intro = html`<h4>Connect your calendar</h4><p class="hint">See your SkiledJob interviews in Google Calendar or Outlook. Press your calendar: it opens with SkiledJob ready to add, and new and changed interviews then appear there by themselves. SkiledJob never sees your calendar or its password.</p>`;
     if (feedLink) {
-      const g = 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(feedLink.webcal);
-      const o = 'https://outlook.live.com/calendar/0/addfromweb?' + new URLSearchParams({ url: feedLink.url, name: 'SkiledJob interviews' });
-      const o365 = 'https://outlook.office.com/calendar/0/addfromweb?' + new URLSearchParams({ url: feedLink.url, name: 'SkiledJob interviews' });
-      return intro + html`<div class="feed-links"><a class="btn line sm" href="${g}" target="_blank" rel="noopener">Add to Google Calendar</a>
-          <a class="btn line sm" href="${o}" target="_blank" rel="noopener">Add to Outlook.com</a>
-          <a class="btn line sm" href="${o365}" target="_blank" rel="noopener">Add to Outlook (work or school)</a>
-          <a class="btn line sm" href="${feedLink.webcal}">Add to Apple Calendar</a></div>
-        <label class="lab" for="feed-url">Or copy your private link into any calendar app</label>
+      return intro + buttons + html`<label class="lab" for="feed-url">Or copy your private link into any calendar app</label>
         <div class="feed-copy"><input class="field" id="feed-url" readonly value="${feedLink.url}"><button type="button" class="btn line sm" id="feed-copy">Copy</button></div>
         <p class="hint">Keep this link private: anyone who has it can see your interview times and job titles (never addresses or contact details). Calendar apps check it for changes every few hours; Google can take up to a day.</p>
         <p class="feed-acts"><button type="button" class="linkish" id="feed-new">Make a new link</button> · <button type="button" class="linkish" id="feed-off">Turn off</button></p>`;
     }
-    if (state?.enabled) {
-      return intro + html`<p class="meta">Your calendar link is on (made ${date(state.createdAt)}). For your privacy it is shown only once.</p>
-        <p class="feed-acts"><button type="button" class="btn line sm" id="feed-new">Make a new link</button> <button type="button" class="linkish" id="feed-off">Turn off</button></p>
-        <p class="hint">A new link stops the old one: add the new one to your calendar app again.</p>`;
+    if (on) {
+      return intro + buttons + html`<p class="meta">Connected since ${date(state.createdAt)}. Connecting another calendar makes a new private link: calendars that use the old one stop getting updates until you connect them again.</p>
+        <p class="feed-acts"><button type="button" class="linkish" id="feed-off">Disconnect (turn off the link)</button></p>`;
     }
-    return intro + '<button type="button" class="btn main sm" id="feed-new">Make my calendar link</button>';
+    return intro + buttons;
   }
-  function wireCalFeed(box) {
-    const redraw = state => { box.innerHTML = calFeedBox(state); wireCalFeed(box); };
-    $('#feed-new', box)?.addEventListener('click', async e => {
-      if (e.target.textContent.includes('new') && !confirm('Make a new link? The old link stops working in every calendar app that uses it.')) return;
-      try { feedLink = await api.post('/api/calendar/feed'); ivCache = null; redraw(); } catch (err) { toast(err.message); }
+  function wireCalFeed(box, state) {
+    const redraw = st => { box.innerHTML = calFeedBox(st); wireCalFeed(box, st); };
+    box.querySelectorAll('[data-cal]').forEach(b => b.addEventListener('click', async () => {
+      const t = CAL_TARGETS[b.dataset.cal];
+      if (feedLink) { if (t.same) location.href = t.url(feedLink); else window.open(t.url(feedLink), '_blank', 'noopener'); return; }
+      if (state?.enabled && !confirm('Make a new private link for this calendar? Calendars that use your old link stop getting updates until you connect them again.')) return;
+      // The tab opens now, while the click still counts, so a pop-up blocker lets it through; it gets its address
+      // once the link is made.
+      const w = t.same ? null : window.open('', '_blank');
+      try {
+        feedLink = await api.post('/api/calendar/feed'); ivCache = null;
+        if (t.same) location.href = t.url(feedLink);
+        else if (w) { w.opener = null; w.location.href = t.url(feedLink); }
+        else window.open(t.url(feedLink), '_blank', 'noopener');
+        redraw({ enabled: true, createdAt: new Date().toISOString() });
+      } catch (err) { w?.close(); toast(err.message); }
+    }));
+    $('#feed-new', box)?.addEventListener('click', async () => {
+      if (!confirm('Make a new link? The old link stops working in every calendar app that uses it.')) return;
+      try { feedLink = await api.post('/api/calendar/feed'); ivCache = null; redraw({ enabled: true, createdAt: new Date().toISOString() }); } catch (err) { toast(err.message); }
     });
     $('#feed-off', box)?.addEventListener('click', async () => {
       if (!confirm('Turn off your calendar link? Calendar apps that use it stop getting your interviews.')) return;
@@ -621,7 +638,7 @@
           <label class="check cal-off"><input type="checkbox" id="cal-all" ${showOff ? raw('checked') : ''}> Show cancelled and declined</label>
           <nav class="seg" aria-label="Calendar view">${[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['list', 'List']].map(([v, l]) => raw(html`<a href="${link(v, at)}" ${v === view ? raw('aria-current="true"') : ''}>${l}</a>`))}</nav></div>
           ${raw(grid)}</section></div>`;
-      wireCalFeed($('#cal-feed'));
+      wireCalFeed($('#cal-feed'), ivCache.feed);
       $('#cal-all').addEventListener('change', e => { location.hash = '#calendar?' + new URLSearchParams({ view, date: ymd(at), ...(e.target.checked ? { all: '1' } : {}) }); });
       $$('[data-ev]', main).forEach(b => b.addEventListener('click', () => interviewEventDlg(all.find(e => e.id === b.dataset.ev), () => { ivCache = null; route(); })));
     },
