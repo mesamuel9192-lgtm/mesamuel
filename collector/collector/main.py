@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import re
+
+import psycopg
 import sys
 import time
 from dataclasses import dataclass, field
@@ -142,6 +144,16 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
             break
         try:
             process(ctx, source, raw, categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=result.complete)
+        except psycopg.OperationalError:
+            # The database closed the connection: open it again and save this listing once more (before, the run
+            # stopped here and the sources after it waited for the next run).
+            if not ctx.repo.reconnect():
+                raise
+            try:
+                process(ctx, source, raw, categories=categories, cfg=cfg, counts=counts, run_id=run_id, seen=seen, complete=result.complete)
+            except Exception as e:
+                counts["errors"] += 1
+                ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", getattr(raw, "external_id", None))
         except Exception as e:  # one bad listing must not stop the rest
             counts["errors"] += 1
             ctx.repo.log_error(run_id, source["id"], "save", f"{type(e).__name__}: {e}", getattr(raw, "external_id", None))
@@ -182,7 +194,8 @@ def verify(ctx: Context, *, trigger: str) -> dict:
 
 def build(env_file: str | None = None, client: PoliteClient | None = None) -> Context:
     s = config_mod.load(env_file)
-    repo = JobRepository(connect(s.employer_db_url), connect(s.website_db_url, readonly=True))
+    opener = lambda: (connect(s.employer_db_url), connect(s.website_db_url, readonly=True))  # noqa: E731
+    repo = JobRepository(*opener(), opener=opener)
     return Context(s, repo, client or PoliteClient(s.user_agent, timeout=s.http_timeout, min_interval=s.min_host_interval))
 
 
@@ -198,7 +211,14 @@ def run(ctx: Context, *, source_id: int | None = None, force: bool = False, do_v
         if ctx.out_of_time():
             out.append({"stopped": "time budget"})
             break
-        out.append(collect(ctx, source, trigger=trigger))
+        try:
+            out.append(collect(ctx, source, trigger=trigger))
+        except psycopg.OperationalError as e:
+            # Lost outside a listing (starting or finishing the source): reconnect and go on with the next source.
+            # Its run is closed as interrupted at the next start (close_interrupted_runs), and it stays due.
+            if not ctx.repo.reconnect():
+                raise
+            out.append({"source": source["name"], "status": "interrupted", "error": f"database connection lost, reconnected: {e}"})
     if requested:
         ctx.repo.clear_run_request()
     if cfg.get("discovery", True) and not ctx.out_of_time():

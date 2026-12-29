@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import time
+
+import psycopg
 
 
 from ..models import NormalizedJob
@@ -30,10 +33,32 @@ def _variants(city: str) -> list[str]:
 
 
 class JobRepository:
-    def __init__(self, employer, website):
+    def __init__(self, employer, website, opener=None):
         self.db = employer
         self.web = website
+        self._open = opener   # returns fresh (employer, website) connections; None = no reconnecting
         self._places: dict[tuple, dict | None] = {}
+        self.reconnects = 0
+
+    def reconnect(self, tries: int = 5, wait: float = 15.0) -> bool:
+        """The database closed the connection (a long run, a restart, a network drop): open both connections again,
+        waiting a little longer before each try. False when there is no opener or every try failed."""
+        if not self._open:
+            return False
+        for old in (self.db, self.web):
+            try:
+                old.close()
+            except Exception:
+                pass
+        for attempt in range(1, tries + 1):
+            try:
+                self.db, self.web = self._open()
+                self.reconnects += 1
+                return True
+            except psycopg.OperationalError:
+                if attempt < tries:
+                    time.sleep(wait * attempt)
+        return False
 
     # ---------- settings and sources ----------
     def settings(self) -> dict:

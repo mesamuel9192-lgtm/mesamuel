@@ -141,6 +141,26 @@ class Collector(unittest.TestCase):
         r = self.collect(self.src, [raw("fs-1"), raw("fs-2", title="Prep Cook")], complete=True)
         self.assertEqual((r["status"], r["created"]), ("success", 2), "with its share, the same list is saved")
 
+    def test_a_lost_database_connection_is_opened_again(self):
+        # The database closes the connection part-way through a list: the collector reconnects and saves it all.
+        real = m.process
+        calls = {"n": 0}
+
+        def drop_once(ctx, *a, **kw):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                ctx.repo.db.close()
+            return real(ctx, *a, **kw)
+        before = CTX.repo.reconnects
+        m.process = drop_once
+        try:
+            r = self.collect(self.src, [raw("rc-1"), raw("rc-2", title="Prep Cook"), raw("rc-3", title="Line Cook")], complete=True)
+        finally:
+            m.process = real
+        self.assertEqual(CTX.repo.reconnects, before + 1)
+        self.assertEqual((r["status"], r["created"], r["errors"]), ("success", 3, 0))
+        self.assertFalse(CTX.repo.db.closed)
+
     def test_a_downloaded_list_is_saved_in_the_grace_period(self):
         # The download ended just after the time budget: the listings are still saved (before, none were, every run).
         old = CTX.started
