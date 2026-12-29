@@ -1066,6 +1066,7 @@
           // Ticked rows can be approved or rejected together.
           html`<div class="bulk-bar" id="bulk-bar"><label class="check"><input type="checkbox" id="bulk-all"> Select all on this page</label>
             <span class="muted" id="bulk-n">0 selected</span>
+            ${r.total > r.results.length ? raw(html`<button type="button" class="btn line sm" id="bulk-every" hidden>Select all ${num(Math.min(r.total, 2000))} that match</button>`) : ''}
             <button type="button" class="btn main sm" id="bulk-approve" disabled>Approve selected</button>
             <button type="button" class="btn line sm" id="bulk-reject" disabled>Reject selected</button></div>` +
           table(['', 'Listing', 'Source', 'Status', 'Seen / checked', ''], r.results.map(j => html`<tr><td class="pick"><input type="checkbox" class="bulk-pick" value="${j.id}" data-status="${j.status}" aria-label="Select ${j.title}"></td><td><b>${j.title}</b><br><small>${j.company_name || ''}${j.city ? ` · ${j.city}, ${j.state}` : ''}</small>${j.needs_place ? raw(html`<br><span class="noplace">No ZIP yet: ${j.listed_city || 'city unknown'}, ${j.listed_state || ''}. ${j.default_zip ? `Default ZIP ${j.default_zip.zip} (${j.default_zip.city}): approving puts it there on the map.` : 'No default ZIP found: choose one when you approve it.'}</span>`) : ''}${j.suspicious_reasons?.length ? raw(html`<ul class="reasons">${raw(j.suspicious_reasons.map(x => html`<li>${x}</li>`).join(''))}</ul>`) : ''}${j.moderation_note ? raw(html`<br><small class="muted">Note: ${j.moderation_note}</small>`) : ''}</td>
@@ -1089,17 +1090,31 @@
         $('#lf').addEventListener('submit', e => { e.preventDefault(); const n = new URLSearchParams({ tab: 'listings' }); for (const [k, v] of new FormData(e.target)) if (v) n.set(k, v); go('collector', n); });
         // Bulk approve / reject.
         const picks = () => $$('.bulk-pick:checked');
+        // "Select all that match": every listing in this view (all pages, up to 2,000), found again by the server.
+        let every = false;
+        const everyN = Math.min(r.total, 2000);
         const syncBulk = () => {
           const sel = picks(), all = $$('.bulk-pick');
-          $('#bulk-n').textContent = `${sel.length} selected`;
-          $('#bulk-approve').disabled = !sel.some(x => x.dataset.status === 'pending_approval');
-          $('#bulk-reject').disabled = !sel.some(x => x.dataset.status !== 'rejected');
+          if (every && sel.length < all.length) every = false;
+          $('#bulk-n').textContent = every ? `All ${num(everyN)} that match selected` : `${sel.length} selected`;
+          $('#bulk-approve').disabled = !every && !sel.some(x => x.dataset.status === 'pending_approval');
+          $('#bulk-reject').disabled = !every && !sel.some(x => x.dataset.status !== 'rejected');
           $('#bulk-all').checked = all.length > 0 && sel.length === all.length;
           $('#bulk-all').indeterminate = sel.length > 0 && sel.length < all.length;
+          const eb = $('#bulk-every');
+          if (eb) { eb.hidden = !(all.length && sel.length === all.length); eb.textContent = every ? 'Only this page' : `Select all ${num(everyN)} that match`; }
         };
         $('#bulk-all').addEventListener('change', e => { $$('.bulk-pick').forEach(x => { x.checked = e.target.checked; }); syncBulk(); });
+        $('#bulk-every')?.addEventListener('click', () => { every = !every; syncBulk(); });
         $$('.bulk-pick').forEach(x => x.addEventListener('change', syncBulk));
         const bulk = async (action, note) => {
+          if (every) {
+            const match = { filter, ...(q.get('source') ? { source: q.get('source') } : {}), ...(q.get('q') ? { q: q.get('q') } : {}) };
+            const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { match, action, ...(note ? { note } : {}) });
+            toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.placed ? ` (${num(r2.placed)} placed at their default ZIP)` : ''}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval, or no default ZIP found: approve those one at a time)` : ''}.`);
+            every = false; route();
+            return;
+          }
           const ids = picks().map(x => x.value);
           const r2 = await api.post('/api/admin/collector/jobs/moderate-many', { ids, action, ...(note ? { note } : {}) });
           toast(`${num(r2.changed)} ${action === 'approve' ? 'approved and published' : 'rejected'}${r2.placed ? ` (${num(r2.placed)} placed at their default ZIP)` : ''}${r2.skipped ? `, ${num(r2.skipped)} skipped (not waiting for approval, or no default ZIP found: approve those one at a time)` : ''}.`);
@@ -1114,8 +1129,8 @@
           });
           syncBulk();
         };
-        $('#bulk-approve').addEventListener('click', e => act(e.currentTarget, () => bulk('approve')));
-        $('#bulk-reject').addEventListener('click', () => reasonDlg(`Reject ${picks().length} listings`, 'Reason (kept in the audit log)', note => bulk('reject', note)));
+        $('#bulk-approve').addEventListener('click', e => { if (every && !confirm(`Approve and publish all ${num(everyN)} listings that match? Listings without a ZIP go to their city's default ZIP; those without one are skipped.`)) return; act(e.currentTarget, () => bulk('approve')); });
+        $('#bulk-reject').addEventListener('click', () => reasonDlg(`Reject ${every ? num(everyN) : picks().length} listings`, 'Reason (kept in the audit log)', note => bulk('reject', note)));
         syncBulk();
         wire({ '[data-mod]': b => {
           const DONE = { approve: 'Approved and published', reject: 'Rejected', expire: 'Closed', restore: 'Restored' };

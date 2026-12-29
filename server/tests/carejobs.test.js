@@ -293,6 +293,17 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal((await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action LIKE 'collector.listing_%_bulk'")).n, 2);
     assert.equal((await other.post('/api/admin/collector/jobs/moderate-many', { ids: held, action: 'approve' })).status, 403);
 
+    // "Select all that match": every listing in the view, on every page, found again by the server.
+    await db.employer.query("UPDATE jobs SET status='pending_approval' WHERE id = ANY($1)", [held]);
+    assert.equal((await a.post('/api/admin/collector/jobs/moderate-many', { action: 'approve' })).status, 400, 'ids or match is needed');
+    const heldNow = (await a.get('/api/admin/collector/jobs?filter=held')).body.total;
+    const every = await a.post('/api/admin/collector/jobs/moderate-many', { match: { filter: 'held' }, action: 'approve' });
+    assert.equal(every.status, 200, JSON.stringify(every.body));
+    assert.equal(every.body.changed + every.body.skipped, heldNow, 'every held listing was tried');
+    assert.equal((await db.employer.one("SELECT count(*)::int AS n FROM jobs WHERE id = ANY($1) AND status='published'", [held])).n, 2);
+    assert.ok(await db.admin.one("SELECT 1 FROM audit_logs WHERE action='collector.listing_approve_bulk' AND meta ? 'allMatching'"));
+    assert.equal((await db.admin.query("DELETE FROM audit_logs WHERE action='collector.listing_approve_bulk' AND meta ? 'allMatching'")).rowCount, 1);
+
     // A listing whose city had no ZIP: saved without a location; it goes live (and on the map) only with a ZIP.
     const zipOf = (await db.employer.one("SELECT l.zip FROM jobs j JOIN locations l ON l.id=j.location_id WHERE j.external_identifier='dsp-1'")).zip;
     const np = (await db.employer.one("UPDATE jobs SET status='pending_approval', location_id=NULL, listed_city='Flatiron', listed_state='NY' WHERE external_identifier='cg-1' RETURNING id")).id;

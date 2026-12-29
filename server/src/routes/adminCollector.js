@@ -321,13 +321,21 @@ const LISTING_FILTERS = {
   noplace: "(j.location_id IS NULL AND j.status='pending_approval')",
   all: 'true',
 };
+/** The WHERE of the Imported listings view (filter, source, title or company); adds its values to params. */
+function listingWhere(m, params) {
+  const filter = LISTING_FILTERS[m.filter] ? m.filter : 'held';
+  const where = ["j.source_type='aggregated'", LISTING_FILTERS[filter]];
+  if (m.source) { params.push(Number(m.source) || 0); where.push(`j.source_id=$${params.length}`); }
+  if (m.q) { params.push(String(m.q).slice(0, 80).replace(/[%_\\]/g, '')); where.push(`(j.title ILIKE '%'||$${params.length}||'%' OR j.company_name ILIKE '%'||$${params.length}||'%')`); }
+  return { filter, where };
+}
+/** At most this many listings are approved or rejected in one go ("Select all that match"). */
+export const BULK_MAX = 2000;
+
 r.get('/jobs', async (req, res) => {
-  const filter = LISTING_FILTERS[req.query.filter] ? req.query.filter : 'held';
   const { pageSize, offset } = paging(req.query, 100);
   const params = [pageSize, offset];
-  const where = ["j.source_type='aggregated'", LISTING_FILTERS[filter]];
-  if (req.query.source) { params.push(Number(req.query.source) || 0); where.push(`j.source_id=$${params.length}`); }
-  if (req.query.q) { params.push(String(req.query.q).slice(0, 80).replace(/[%_\\]/g, '')); where.push(`(j.title ILIKE '%'||$${params.length}||'%' OR j.company_name ILIKE '%'||$${params.length}||'%')`); }
+  const { filter, where } = listingWhere(req.query, params);
   const rows = await em.many(
     `SELECT j.id, j.title, j.company_name, j.status, j.category, j.care_category, j.verification_status, j.verification_note, j.suspicious_reasons,
             j.application_url, j.original_job_url, j.posted_at, j.last_seen_at, j.last_verified_at, j.expires_at, j.moderation_note, j.created_at,
@@ -377,17 +385,28 @@ r.get('/zip-suggest', async (req, res) => {
 /** Approve or reject many listings at once (the ticked rows on Imported listings). Same rules as one at a time. */
 r.post('/jobs/moderate-many', async (req, res) => {
   const b = parse(z.object({
-    ids: z.array(z.string().regex(/^[0-9a-f-]{36}$/i)).min(1).max(200),
+    // The ticked rows, or every listing that matches the view shown ("Select all that match").
+    ids: z.array(z.string().regex(/^[0-9a-f-]{36}$/i)).min(1).max(200).optional(),
+    match: z.object({ filter: z.string().max(20), source: z.union([z.string(), z.number()]).optional(), q: z.string().max(80).optional() }).optional(),
     action: z.enum(['approve', 'reject']),
     note: zText(500).optional(),
-  }), req.body);
+  }).refine(x => x.ids || x.match, { message: 'Choose the listings.', path: ['ids'] }), req.body);
   if (b.action === 'reject' && !b.note) throw badRequest('Give a reason. It is kept in the audit log.', { note: 'Required.' });
-  const ids = [...new Set(b.ids)];
+  let ids = [...new Set(b.ids || [])];
+  if (b.match) {
+    const params = [BULK_MAX];
+    const { where } = listingWhere(b.match, params);
+    ids = (await em.many(`SELECT j.id FROM jobs j WHERE ${where.join(' AND ')} ORDER BY j.created_at DESC LIMIT $1`, params)).map(x => x.id);
+    if (!ids.length) return res.json({ ok: true, changed: 0, skipped: 0, placed: 0, ids: [] });
+  }
   const placed = [];
   if (b.action === 'approve') {
     const unplaced = await em.many("SELECT id, listed_city, listed_state FROM jobs WHERE id = ANY($1::uuid[]) AND source_type='aggregated' AND status='pending_approval' AND location_id IS NULL", [ids]);
+    const zips = new Map();   // one look-up per city
     for (const j of unplaced) {
-      const d = await defaultZipFor(j.listed_city, j.listed_state).catch(() => null);
+      const k = `${j.listed_city}|${j.listed_state}`;
+      if (!zips.has(k)) zips.set(k, await defaultZipFor(j.listed_city, j.listed_state).catch(() => null));
+      const d = zips.get(k);
       if (d) placed.push({ id: j.id, zip: d.zip });
     }
   }
@@ -412,7 +431,7 @@ r.post('/jobs/moderate-many', async (req, res) => {
     }
     return rows;
   });
-  if (done.length) await audit(req, `collector.listing_${b.action}_bulk`, 'job', null, { count: done.length, ids: done.map(r => r.id), note: b.note, ...(placed.length ? { placedWithDefaultZip: placed } : {}) });
+  if (done.length) await audit(req, `collector.listing_${b.action}_bulk`, 'job', null, { count: done.length, ids: done.map(r => r.id), note: b.note, ...(b.match ? { allMatching: b.match } : {}), ...(placed.length ? { placedWithDefaultZip: placed } : {}) });
   res.json({ ok: true, changed: done.length, skipped: ids.length - done.length, placed: placed.length, ids: done.map(r => r.id) });
 });
 
