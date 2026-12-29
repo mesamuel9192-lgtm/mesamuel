@@ -207,3 +207,27 @@
   // Each ad stays at least 7 s, counted again after every arrow or dot click.
   setInterval(() => { if (!stopped && !over && seen && !document.hidden && Date.now() - last >= 7000) show(at + 1); }, 1000);
 })();
+
+// Scroll from the big photo at the top: the page goes straight on to the job categories (no half-way stop on the
+// bottom of the photo), and scrolling back up from there returns to the top. Only between those two places.
+(() => {
+  const hero = document.querySelector('.hero2-video'), cats = document.getElementById('categories');
+  if (!hero || !cats) return;
+  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  let lastY = scrollY, dir = 0, timer = 0, moving = false;
+  const target = () => cats.getBoundingClientRect().top + scrollY - 40;   // the label stays clear of the header
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    if (y !== lastY) dir = y > lastY ? 1 : -1;
+    lastY = y;
+    if (moving) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const t = target();
+      if (scrollY <= 2 || scrollY >= t - 2) return;          // already at the top or at the categories
+      moving = true;
+      scrollTo({ top: dir > 0 ? t : 0, behavior: smooth });
+      setTimeout(() => { moving = false; lastY = scrollY; }, 700);
+    }, 90);
+  }, { passive: true });
+})();
