@@ -2753,14 +2753,27 @@ p.loading::after{content:"";grid-area:1/1;align-self:center;width:52px;height:46
 @keyframes cr-pin{0%{opacity:0;translate:0 -18px}8%,82%{opacity:1;translate:0 0}92%,100%{opacity:0;translate:0 0}}
 @media (prefers-reduced-motion:reduce){.co-road .cr-lane,.co-road .cr-sun,.co-road .cr-stars,.co-road .cr-pin{animation:none}.co-road .cr-cars{display:none}}
 @media(max-width:560px){.co-top-in{column-gap:10px}.co-top .co-signin{font-size:14px;padding:6px 2px}.co-visit{padding:7px 12px;font-size:13px}.co-logo img{height:30px;width:auto}.co-wm{font-size:19px}.co-logo-sub{font-size:10px}}
-/* Home first screen: the owner's workers picture behind the search. A navy shade over it keeps the white
-   heading and text readable (WCAG AA); the smaller file is used on phones. */
-.hero2-video{background:linear-gradient(180deg,rgba(7,27,73,.78) 0%,rgba(7,27,73,.55) 45%,rgba(7,27,73,.35) 100%),url(images/home-hero.webp) center bottom/cover no-repeat,var(--navy)}
-@media(max-width:900px){.hero2-video{background:linear-gradient(180deg,rgba(7,27,73,.82) 0%,rgba(7,27,73,.6) 100%),url(images/home-hero-1200.webp) center bottom/cover no-repeat,var(--navy)}}
-.hero2-video h1,.hero2-video .hero2-count{text-shadow:0 2px 12px rgba(0,0,0,.45)}
 /* Theme to match the home picture: electric blue and a bright sky-blue glow in place of the orange accent,
    and cool blue-white backgrounds and lines in place of the warm cream. All text pairs pass WCAG AA. */
 :root{--navy:#0A2A78;--blue:#1660E0;--accent:#2EB8F0;--accent-dark:#1A9AD6;--accent-ink:#0B4F86;--accent-soft:#E3F4FE;--on-accent:#04213F;--brand-or:#2EB8F0;--primary-soft:#E8F0FE;--cream:#EEF4FC;--line:#D9E3F2;--ink:#0F1B33;--butter-dark:#D6E6FB}
 /* The gold highlights become the picture's sky-blue glow; rating stars keep their usual gold. */
 :root{--gold:#5CC8FF}
 .fb-stars:has(.fb-star:hover) .fb-star span[aria-hidden],.fb-stars:has(input:checked) .fb-star span[aria-hidden]{color:#F5A623}
+/* Home first screen: the owner's workers picture, without its empty bottom band, under the top bar. It is never
+   stretched: on computers it shows its whole width (all 16 icons); on tablets and phones a fixed height (the sides are cut). The heading
+   starts under the picture's row of category icons, which are real buttons (see heroSpots in js/categories.js). */
+.hero2-video{--pic-h:calc(100vw * 608 / 2024);background:var(--navy);
+  min-height:calc(var(--top-h) + var(--pic-h));justify-content:flex-start;padding-top:calc(var(--top-h) + var(--pic-h) * .34)}
+@media(max-width:1100px){.hero2-video{--pic-h:max(calc(100vw * 608 / 2024), min(calc(100svh - var(--top-h)), 520px))}}
+.hero-pic{position:absolute;z-index:0;top:var(--top-h);left:50%;height:var(--pic-h);aspect-ratio:2024/608;transform:translateX(-50%)}
+.hero-pic img{display:block;width:100%;height:100%}
+/* Navy shade: light over the icon row, darker behind the white text (WCAG AA), fading into the navy at the bottom. */
+.hero-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(7,27,73,.1) 0%,rgba(7,27,73,.12) 28%,rgba(7,27,73,.58) 42%,rgba(7,27,73,.55) 82%,var(--navy) 100%)}
+.hero2-video>.hero2-in{position:relative;z-index:2}
+.hero2-video h1,.hero2-video .hero2-count{text-shadow:0 2px 12px rgba(0,0,0,.45)}
+/* One button over each icon and its name in the picture; it glows like the picture's icons when pointed at. */
+.hero-spots{position:absolute;inset:0;z-index:1}
+.hero-spot{position:absolute;padding:0;border:0;border-radius:22px;background:transparent;cursor:pointer;transition:background .2s,box-shadow .2s}
+.hero-spot:hover,.hero-spot:focus-visible{background:rgba(92,200,255,.14);box-shadow:0 0 0 2px #7FD0FF,0 0 26px 4px rgba(92,200,255,.65);outline:0}
+.hero-spot:active{background:rgba(92,200,255,.24)}
+@media(prefers-reduced-motion:reduce){.hero-spot{transition:none}}
