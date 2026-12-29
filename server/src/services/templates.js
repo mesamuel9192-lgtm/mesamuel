@@ -26,7 +26,9 @@ export const TEMPLATES = {
     kind: 'email', group: 'Account emails', label: 'Password reset code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
     subject: 'Reset your SkiledJob password', heading: 'Reset your password',
-    text: "Hi {{firstName}},\n\nEnter this code on SkiledJob to choose a new password:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
+    // qr: like the verification email, the code is only in a QR code image (just the 6 digits), never written out.
+    qr: true,
+    text: "Hi {{firstName}},\n\nTo choose a new password, scan this QR code with your phone's camera. It shows a 6-digit code: enter that code on SkiledJob.\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
   },
   'email.notification': {
     kind: 'email', group: 'Account emails', label: 'Notification email (the layout of every alarm email)',

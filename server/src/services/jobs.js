@@ -14,6 +14,7 @@ import { JOB_CARD_SQL, CAREGIVER_CARD_SQL, caregiverCard, attachRatings } from '
 import { scoreMatch, getWeights } from './matching.js';
 import { getSetting } from './settings.js';
 import { notify } from './notify.js';
+import { matchCards, matchEmail } from './matchEmail.js';
 import { background } from '../lib/background.js';
 import { CARE_CATEGORIES, EMPLOYMENT_TYPES, JOB_SEARCH_TYPES, DAYS } from '../lib/http.js';
 
@@ -280,7 +281,7 @@ export async function notifyMatchingCaregivers(jobId) {
   const weights = await getWeights('jobs');
   const already = new Set((await em().many('SELECT caregiver_id FROM match_scores WHERE job_id=$1 AND notified_at IS NOT NULL', [job.id])).map(r => r.caregiver_id));
   const rows = (await js().many(
-    `SELECT p.*, u.id AS uid,
+    `SELECT p.*, u.id AS uid, l.lat AS m_lat, l.lng AS m_lng,
             ST_Distance(l.geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
        FROM caregiver_profiles p JOIN users u ON u.id=p.user_id JOIN locations l ON l.id=p.location_id
       WHERE u.status='active' AND u.is_ghost IS NOT TRUE
@@ -301,7 +302,9 @@ export async function notifyMatchingCaregivers(jobId) {
       [job.id, c.uid, m.score, JSON.stringify(m.factors), notifyNow],
     );
     if (notifyNow) {
-      await notify('caregiver', c.uid, { tpl: 'job.match', vars: { jobTitle: job.title, score: m.score, miles: c.distance_miles.toFixed(1) }, link: `/job?id=${job.id}` })
+      // The email shows this job and the member's other recent top matches as cards (services/matchEmail.js).
+      const mail = async to => { const cards = await matchCards({ jobId: job.id, caregiverId: c.uid, score: m.score, miles: c.distance_miles, threshold, point: { lat: c.m_lat, lng: c.m_lng }, from: JOB_FROM }); return cards && matchEmail({ firstName: to.first_name, cards }); };
+      await notify('caregiver', c.uid, { tpl: 'job.match', vars: { jobTitle: job.title, score: m.score, miles: c.distance_miles.toFixed(1) }, link: `/job?id=${job.id}`, mail })
         .catch(e => { if (!config.isTest) console.error('match notify failed', e.message); });
       sent++;
     }
