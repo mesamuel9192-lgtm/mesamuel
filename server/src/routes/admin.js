@@ -37,6 +37,7 @@ import { locationMap } from '../services/locations.js';
 import collectorRoutes from './adminCollector.js';
 import ghostRoutes from './adminGhosts.js';
 import referralAdminRoutes from './adminReferrals.js';
+import leadDiscoveryRoutes from './adminLeads.js';
 import { jobSchema, createEmployerJob } from './jobs.js';
 import { setApplicationStatus, STATUS_LABEL } from './applications.js';
 import { checkJobCategories } from '../services/jobTypes.js';
@@ -773,6 +774,7 @@ r.post('/jobs/:id/moderate', requirePermission('jobs.moderate'), async (req, res
 // ================= Job collection (aggregated jobs) =================
 r.use('/collector', collectorRoutes);
 r.use('/referrals', referralAdminRoutes);
+r.use('/lead-discovery', leadDiscoveryRoutes);
 
 // ================= Reports (Admin project) =================
 // ================= Site traffic =================

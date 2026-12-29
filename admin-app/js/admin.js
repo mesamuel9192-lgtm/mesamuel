@@ -40,7 +40,7 @@
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['applications', 'Applications', 'applications.manage'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
-    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['ghosts', 'Ghost accounts', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
+    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['ghosts', 'Ghost accounts', 'super'], ['leads', 'Lead Discovery', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
@@ -499,6 +499,7 @@
     reports: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     feedback: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
     'company-messages': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    leads: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M8.5 11h5M11 8.5v5"/>',
     ghosts: '<path d="M5 20V10a7 7 0 0 1 14 0v10l-2.3-1.6L14.3 20 12 18.4 9.7 20l-2.4-1.6z"/><circle cx="9.5" cy="10.5" r="1"/><circle cx="14.5" cy="10.5" r="1"/>',
     'company-applications': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     referrals: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>',
@@ -707,6 +708,27 @@
 
   // ======================= New views =======================
   const NEW_VIEWS = {
+    // Lead Discovery (a separate app): its overview numbers only. No names or email addresses come to SkiledJob.
+    async leads(q) {
+      const days = [7, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
+      const s = await api.get(`/api/admin/lead-discovery/stats?days=${days}`);
+      const head = sub => pageHead('Lead Discovery', sub, s.configured && !s.error ? `<div class="seg-ctl" role="group" aria-label="Period">${[7, 30, 90].map(d => `<a href="#leads?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>` : '');
+      const note = 'Overview numbers from the Lead Discovery app. Names, profiles and email addresses stay in Lead Discovery.';
+      if (!s.configured) {
+        main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Not connected yet'))}<p>Add <b>LEAD_DISCOVERY_URL</b> (the address of Lead Discovery, for example http://localhost:8080) and <b>LEAD_DISCOVERY_API_KEY</b> (an API key created in Lead Discovery) to the server settings, then restart the server.</p></section>`;
+        return;
+      }
+      if (s.error) { main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Lead Discovery is not answering'))}<p>${s.error}</p></section>`; return; }
+      const t = s.totals;
+      const chart = lineChart(s.daily, [{ key: 'saved', label: 'US leads saved' }, { key: 'checked', label: 'Profiles checked' }, { key: 'emails', label: 'Public emails' }], { label: `Lead Discovery, last ${days} days`, w: 1240, h: 280 });
+      main.innerHTML = head(note) +
+        `<div class="kpis">${kpi('Profiles discovered', num(t.profilesDiscovered), `${num(t.profilesChecked)} checked`, 'leads', null, { points: s.daily.map(r => r.checked) })}${kpi('US-based profiles', num(t.usProfiles), 'Saved as leads', 'globe', null, { points: s.daily.map(r => r.saved) })}${kpi('Public emails found', num(t.publicEmails), 'Made public by the person', 'templates', null, { points: s.daily.map(r => r.emails) })}${kpi('Failed requests', num(s.failedRequests), `Last ${days} days`, 'security')}</div>` +
+        `<div class="kpis">${kpi('Opted-in subscribers', num(t.optedIn), `${num(t.awaitingConfirmation)} waiting to confirm`, 'users')}${kpi('Verified addresses', num(t.verifiedEmails), `${num(t.mailable)} can be emailed`, 'admins')}${kpi('Unsubscribed', num(t.unsubscribed), `${num(t.suppressed)} never to be emailed`, 'eye')}${kpi('Bounces', num(t.bounces), 'Reported by the email service', 'click')}</div>` +
+        `<section class="panel">${panelHead('traffic', 'US leads saved per day (UTC)', 'Hover or use the arrow keys for daily numbers')}${chart.html}</section>` +
+        `<div class="grid-2 even"><section class="panel">${panelHead('admins', 'Leads by profession')}${barList(s.byProfession, r => r.label, r => r.count)}</section>` +
+        `<section class="panel">${panelHead('globe', 'Leads by state, top 10')}${barList(s.byState, r => r.label, r => r.count)}</section></div>`;
+      chart.wire(main);
+    },
     async account() {
       const { account: a, sessions, signIns } = await api.get('/api/admin/account');
       const others = sessions.filter(x => !x.current).length;
