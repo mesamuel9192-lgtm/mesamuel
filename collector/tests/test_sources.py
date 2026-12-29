@@ -58,13 +58,15 @@ class Sources(unittest.TestCase):
 
 
 class Jooble(unittest.TestCase):
-    def ctx(self, key="secret-key", budget_left=10):
-        spent = {"n": 0}
+    def ctx(self, key="secret-key", budget_left=10, reserved=0):
+        spent = {"n": 0, "calls": []}
 
         def spend(api, budget):
             spent["n"] += 1
+            spent["calls"].append((api, budget))
             return spent["n"] <= budget_left
-        repo = SimpleNamespace(zip_places=lambda zips: {z: {"city": "Chicago", "state": "IL"} for z in zips if z != "00000"}, spend_api=spend)
+        repo = SimpleNamespace(zip_places=lambda zips: {z: {"city": "Chicago", "state": "IL"} for z in zips if z != "00000"}, spend_api=spend,
+                               reserved_api=lambda api: reserved)
         return SimpleNamespace(settings=SimpleNamespace(jooble_api_key=key, jooble_daily_budget=90), repo=repo, out_of_time=lambda: False, day=0), spent
 
     def test_search_and_exact_ids(self):
@@ -95,6 +97,19 @@ class Jooble(unittest.TestCase):
         self.assertEqual(seen[0], ["cook", "driver", "cook"])
         self.assertEqual(seen[1][0], "driver", "day 1 begins with the 4th search")
 
+    def test_region_source_has_its_own_share(self):
+        """'jooble:mountain-west' searches every job near each place, counted against its own share; the main
+        source's share is the budget less what the region sources set aside."""
+        c = FakeClient({"https://jooble.org/api/": (200, JOOBLE)})
+        ctx, spent = self.ctx()
+        authorized_api.fetch(src("authorized_api", "jooble:mountain-west", zips=["83702", "59101"], allJobs=True, keywords=["cook"], dailyRequests=18), c, ctx=ctx)
+        self.assertEqual([call[1]["keywords"] for call in c.calls], ["", ""], "every job near each place: no keyword")
+        self.assertEqual(spent["calls"][0], ("jooble:mountain-west", 18))
+        c = FakeClient({"https://jooble.org/api/": (200, JOOBLE)})
+        ctx, spent = self.ctx(reserved=18)
+        authorized_api.fetch(src("authorized_api", "jooble", zips=["60614"], keywords=["cook"]), c, ctx=ctx)
+        self.assertEqual(spent["calls"][0], ("jooble", 72))
+
     def test_needs_a_key(self):
         ctx, _ = self.ctx(key="")
         with self.assertRaises(SourceError):
@@ -123,6 +138,15 @@ class Usajobs(unittest.TestCase):
         self.assertEqual(j.expires_at.year, 2027)
         self.assertIn("Take vital signs", j.description_text)
         self.assertIn("2 locations", j.description_text)
+
+    def test_region_source_searches_every_announcement_in_each_place(self):
+        c = FakeClient({"https://data.usajobs.gov/api/search": (200, usajobs_page(1, 1, [1, 2]))})
+        r = authorized_api.fetch(src("authorized_api", "usajobs:mountain-west", locations=["Idaho", "Montana"]), c, ctx=self.ctx())
+        self.assertEqual(len(c.calls), 2)
+        self.assertIn("LocationName=Idaho", c.calls[0][0])
+        self.assertIn("LocationName=Montana", c.calls[1][0])
+        self.assertNotIn("Keyword=", c.calls[0][0])
+        self.assertEqual(len(r.jobs), 2)
 
     def test_page_limit_means_incomplete(self):
         c = FakeClient({"https://data.usajobs.gov/api/search": (200, usajobs_page(1, 99, [1]))})

@@ -116,22 +116,27 @@ def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
     if not key:
         raise SourceError("USAJOBS_API_KEY is not set for the collector.")
     cfg = source.get("config") or {}
-    keywords = cfg.get("keywords") or []
+    # Search by keywords (anywhere, or in one place), or every public announcement in each of a list of places
+    # (a region source such as "usajobs:mountain-west" with "locations": ["Idaho", "Montana", ...]).
+    locations = cfg.get("locations") or [cfg.get("location")]
+    keywords = cfg.get("keywords") or ([""] if cfg.get("locations") else [])
     if not keywords:
         raise SourceError("The USAJOBS source has no search keywords.")
     headers = {"Host": "data.usajobs.gov", "Authorization-Key": key}
     if ctx.settings.usajobs_email:
         headers["User-Agent"] = ctx.settings.usajobs_email
     jobs, requests, notes, complete = {}, 0, [], True
-    for kw in keywords:
+    for loc, kw in [(l, k) for l in locations for k in keywords]:
         page = 1
         while True:
             if ctx.out_of_time():
                 notes.append("stopped: time budget")
                 return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
-            q = {"Keyword": kw, "WhoMayApply": "public", "ResultsPerPage": USAJOBS_PAGE, "Page": page}
-            if cfg.get("location"):
-                q["LocationName"] = cfg["location"]
+            q = {"WhoMayApply": "public", "ResultsPerPage": USAJOBS_PAGE, "Page": page}
+            if kw:
+                q["Keyword"] = kw
+            if loc:
+                q["LocationName"] = loc
             data = client.get_json(USAJOBS + "?" + urllib.parse.urlencode(q), headers=headers)
             requests += 1
             for row in usajobs_rows(data):
@@ -140,7 +145,7 @@ def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
             if page >= pages:
                 break
             if page >= USAJOBS_MAX_PAGES:
-                notes.append(f"'{kw}': read {page} of {pages} pages")
+                notes.append(f"'{kw or loc}': read {page} of {pages} pages")
                 complete = False
                 break
             page += 1
@@ -151,7 +156,8 @@ APIS = ("jooble", "usajobs", "onjob", "yubhub", "bandana")
 
 
 def fetch(source: dict, client, *, ctx) -> FetchResult:
-    name = source["identifier"]
+    # "jooble:mountain-west" is a second Jooble source (other places); it uses the same key and daily budget.
+    name = source["identifier"].split(":")[0]
     if name == "usajobs":
         return fetch_usajobs(source, client, ctx=ctx)
     if name == "bandana":
@@ -167,11 +173,19 @@ def fetch(source: dict, client, *, ctx) -> FetchResult:
         raise SourceError("JOOBLE_API_KEY is not set for the collector.")
     cfg = source.get("config") or {}
     zips = cfg.get("zips") or []
-    keywords = cfg.get("keywords") or ["dishwasher"]
+    # "allJobs": every job near each place, one request per place (no keyword).
+    keywords = [""] if cfg.get("allJobs") else (cfg.get("keywords") or ["dishwasher"])
     if not zips:
         raise SourceError("The Jooble source has no ZIP codes to search around.")
     places = ctx.repo.zip_places(zips)
     jobs, requests, notes = {}, 0, []
+    # Jooble allows a fixed number of requests a day for the key. A second Jooble source ("jooble:mountain-west") has
+    # its own share ("dailyRequests"), taken from the main source's, so the total never goes over the budget and the
+    # main source (which always uses its whole share) cannot leave the second one with nothing.
+    if ":" in source["identifier"]:
+        counter, budget = source["identifier"], min(int(cfg.get("dailyRequests") or 20), ctx.settings.jooble_daily_budget // 2)
+    else:
+        counter, budget = "jooble", max(0, ctx.settings.jooble_daily_budget - ctx.repo.reserved_api("jooble"))
     for z in zips:
         if z not in places:
             notes.append(f"unknown ZIP {z}")
@@ -180,13 +194,13 @@ def fetch(source: dict, client, *, ctx) -> FetchResult:
     pairs = [(z, kw) for z in zips if z in places for kw in keywords]
     day = getattr(ctx, "day", None)
     day = date.today().toordinal() if day is None else day
-    start = (day * max(1, ctx.settings.jooble_daily_budget)) % len(pairs) if pairs else 0
+    start = (day * max(1, budget)) % len(pairs) if pairs else 0
     for z, kw in pairs[start:] + pairs[:start]:
         place = places[z]
         if ctx.out_of_time():
             notes.append("stopped: time budget")
             return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
-        if not ctx.repo.spend_api("jooble", ctx.settings.jooble_daily_budget):
+        if not ctx.repo.spend_api(counter, budget):
             notes.append("stopped: daily Jooble budget used")
             return FetchResult(jobs=list(jobs.values()), complete=False, requests=requests, notes=notes)
         data = client.post_json(JOOBLE.format(key=key), {

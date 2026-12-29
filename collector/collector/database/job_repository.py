@@ -230,6 +230,13 @@ class JobRepository:
         return len(rows)
 
     # ---------- metered APIs ----------
+    def reserved_api(self, api: str) -> int:
+        """Requests a day set aside for the other enabled sources of the same API ("jooble:mountain-west")."""
+        row = self.db.execute(
+            """SELECT coalesce(sum(least(greatest(coalesce((config->>'dailyRequests')::int, 20), 0), 1000)), 0)::int AS n
+                 FROM job_sources WHERE kind='authorized_api' AND enabled AND identifier LIKE %s""", (api + ":%",)).fetchone()
+        return int((row or {}).get("n") or 0)
+
     def spend_api(self, api: str, budget: int) -> bool:
         """Count one request against today's (UTC) budget; False when it is used up."""
         row = self.db.execute(

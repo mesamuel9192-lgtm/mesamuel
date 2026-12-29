@@ -95,6 +95,10 @@ const sourceSchema = z.object({
   config: z.object({
     zips: z.array(z.string().regex(/^\d{5}$/)).max(80).optional(),
     keywords: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
+    // A Jooble source that searches every job near each ZIP (one request per place), and the places a USAJOBS source searches.
+    allJobs: z.boolean().optional(),
+    dailyRequests: z.number().int().min(1).max(45).optional(),   // a second Jooble source's share of the daily requests
+    locations: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
     url: z.string().url().max(300).optional(),
     company: z.string().trim().max(120).optional(),
     category: z.string().regex(/^[a-z0-9-]{2,40}$/).optional(),
@@ -129,10 +133,12 @@ const sourceSchema = z.object({
   if (b.kind === 'remoteok' && id !== 'remoteok') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "remoteok".' });
   if (b.kind === 'arbeitnow' && id !== 'arbeitnow') ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter "arbeitnow".' });
   if (b.kind === 'rss' && !/^https:\/\/\S+$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the feed address, starting with https://.' });
-  if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
-  if (b.kind === 'authorized_api' && id === 'usajobs' && !(b.config.keywords || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
+  // "jooble:mountain-west" and the like: a second source of the same API for other places.
+  const api = b.kind === 'authorized_api' ? String(id).replace(/:[a-z0-9-]{2,40}$/, '') : null;
+  if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(api)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
+  if (b.kind === 'authorized_api' && api === 'usajobs' && !(b.config.keywords || []).length && !(b.config.locations || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
   if (b.kind === 'authorized_api' && id === 'bandana' && !(b.config.areas || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Bandana needs at least one search area (north, south, east, west).' });
-  if (b.kind === 'authorized_api' && id === 'jooble' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
+  if (b.kind === 'authorized_api' && api === 'jooble' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
   if (b.enabled && !b.termsNote) ctx.addIssue({ code: 'custom', path: ['termsNote'], message: 'Say why collecting from this source is permitted (public job board API, licence or written permission).' });
 });
 
