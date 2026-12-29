@@ -97,5 +97,13 @@ class ImportDb(unittest.TestCase):
         self.assertEqual(db.execute("SELECT count(*) AS n FROM job_sources WHERE identifier=%s", (BOARD,)).fetchone()["n"], 1)
 
 
+class CompanyBoardRule(unittest.TestCase):
+    def test_only_names_the_companies_table_allows(self):
+        for ok in ("acme", "acme-foods", "Acme_2"):
+            self.assertTrue(import_db.COMPANY_BOARD.match(ok), ok)
+        for bad in ("biobus.org", "a", "has space", "x" * 81):
+            self.assertFalse(import_db.COMPANY_BOARD.match(bad), bad)
+
+
 if __name__ == "__main__":
     unittest.main()

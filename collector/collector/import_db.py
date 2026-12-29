@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import csv
 import random
+import re
 import sqlite3
 import sys
 import time
@@ -33,6 +34,9 @@ from .main import SPECIAL_ONLY_KINDS, source_pay_cap
 KINDS = ("greenhouse", "lever", "ashby")
 INTERVAL_HOURS = 72
 ORIGIN = "job database file (StoreSignal ATS job boards directory, CC BY 4.0)"
+# Companies keeps only board names its rule allows (migration employer/013: letters, digits, _ and -, 2 to 80);
+# a board such as "biobus.org" keeps its source and jobs but gets no Companies entry.
+COMPANY_BOARD = re.compile(r"^[A-Za-z0-9_-]{2,80}$")
 TERMS = {
     "greenhouse": "Public Greenhouse Job Board API (https://developers.greenhouse.io/job-board.html), published by the company for job listings. Company from the job database file (StoreSignal ATS job boards directory, CC BY 4.0).",
     "lever": "Public Lever Postings API (https://github.com/lever/postings-api), published by the company for job listings. Company from the job database file (StoreSignal ATS job boards directory, CC BY 4.0).",
@@ -89,7 +93,7 @@ def ensure_source(repo, kind: str, board: str, company: str, has_jobs: bool) -> 
                 (company[:120] if len(company) >= 2 else board, kind, board, company, TERMS[kind], INTERVAL_HOURS,
                  random.uniform(0, INTERVAL_HOURS * 3600)))
             src = cur.execute("SELECT * FROM job_sources WHERE kind=%s AND identifier=%s", (kind, board)).fetchone()
-            if kind in ("greenhouse", "lever"):
+            if kind in ("greenhouse", "lever") and COMPANY_BOARD.match(board):
                 col, sid = ("greenhouse_board_token", "greenhouse_source_id") if kind == "greenhouse" else ("lever_site_identifier", "lever_source_id")
                 if not cur.execute(f"SELECT 1 FROM companies WHERE lower({col}) = lower(%s)", (board,)).fetchone():
                     cur.execute(
