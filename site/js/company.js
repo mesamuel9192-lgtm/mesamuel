@@ -34,19 +34,3 @@
     .catch(() => { box.innerHTML = '<p class="muted">Open jobs could not be loaded right now. Please try again later.</p>'; });
 })();
 { const y = document.getElementById('co-year'); if (y) y.textContent = String(new Date().getFullYear()); }
-
-// Company home: live numbers from the job board (the same figures as skiledjob.com). Hidden if they cannot be loaded.
-(() => {
-  const box = document.getElementById('co-stats');
-  if (!box) return;
-  fetch('/api/public/home', { headers: { accept: 'application/json' } }).then(r => (r.ok ? r.json() : null)).then(d => {
-    if (!d || !d.totals) return;
-    const v = { openJobs: d.totals.openJobs, cities: d.totals.cities, categories: Array.isArray(d.categories) ? d.categories.length : null };
-    let shown = 0;
-    box.querySelectorAll('[data-stat]').forEach(el => {
-      const n = v[el.dataset.stat];
-      if (typeof n === 'number' && n > 0) { el.textContent = n.toLocaleString('en-US'); shown++; } else el.parentElement.hidden = true;
-    });
-    if (shown) box.hidden = false;
-  }).catch(() => {});
-})();
