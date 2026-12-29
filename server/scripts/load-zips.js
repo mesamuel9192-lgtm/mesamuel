@@ -12,28 +12,35 @@ const ownerUrl = config.projects.website.migrationUrl;
 if (!ownerUrl) { console.error('Set WEBSITE_MIGRATION_DB_URL (or WEBSITE_DB_URL) first.'); process.exit(1); }
 const pool = new pg.Pool({ connectionString: ownerUrl, ssl: sslFor(ownerUrl), max: 1 });
 
-const URL_ = 'https://download.geonames.org/export/zip/US.zip';
+// GeoNames keeps the US territories in their own files (US.zip has no 006xx-009xx ZIPs). In those files the
+// admin1 column is a municipio or district code, so the territory's own code (PR, VI, GU, AS, MP) is the state.
+const BASE = 'https://download.geonames.org/export/zip/';
+const TERRITORIES = ['PR', 'VI', 'GU', 'AS', 'MP'];
 
-async function getBuffer() {
-  const local = process.argv[2];
-  if (local) return fs.readFileSync(local);
-  console.log('Downloading', URL_);
-  const res = await fetch(URL_);
-  if (!res.ok) throw new Error(`Download failed with ${res.status}`);
+async function download(name) {
+  console.log('Downloading', BASE + name);
+  const res = await fetch(BASE + name);
+  if (!res.ok) throw new Error(`Download of ${name} failed with ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }
 
-const zip = new AdmZip(await getBuffer());
-const text = zip.readAsText('US.txt');
 // Columns: country, postal code, place name, admin1 name, admin1 code, admin2..., lat, lng, accuracy
-const rows = [];
-for (const line of text.split('\n')) {
-  const c = line.split('\t');
-  if (c.length < 11 || !/^\d{5}$/.test(c[1])) continue;
-  const lat = Number(c[9]), lng = Number(c[10]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !/^[A-Z]{2}$/.test(c[4])) continue;
-  rows.push([c[1], c[2], c[4], lat, lng]);
+function parseRows(text, territory) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    const c = line.split('\t');
+    if (c.length < 11 || !/^\d{5}$/.test(c[1])) continue;
+    const lat = Number(c[9]), lng = Number(c[10]);
+    const state = territory || c[4];
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !/^[A-Z]{2}$/.test(state)) continue;
+    rows.push([c[1], c[2], state, lat, lng]);
+  }
+  return rows;
 }
+
+const local = process.argv[2];
+const rows = parseRows(new AdmZip(local ? fs.readFileSync(local) : await download('US.zip')).readAsText('US.txt'));
+for (const t of TERRITORIES) rows.push(...parseRows(new AdmZip(await download(`${t}.zip`)).readAsText(`${t}.txt`), t));
 console.log(`Loading ${rows.length} ZIP codes...`);
 const client = await pool.connect();
 try {
