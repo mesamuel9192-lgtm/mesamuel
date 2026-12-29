@@ -28,7 +28,7 @@ permissions:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,6 +47,7 @@ jobs:
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
           AGENT_DATA_API_KEY: ${{ secrets.AGENT_DATA_API_KEY }}
           APP_URL: https://skiledjob.com
+          COLLECTOR_MAX_RUNTIME: '2100'   # start new sources for up to 35 minutes of the 45
         run: |
           if [ -z "$EMPLOYER_MIGRATION_DB_URL" ] || [ -z "$WEBSITE_MIGRATION_DB_URL" ]; then
             echo "::warning::Add the EMPLOYER_MIGRATION_DB_URL and WEBSITE_MIGRATION_DB_URL repository secrets to run the collector."

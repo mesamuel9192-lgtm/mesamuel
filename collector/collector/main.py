@@ -33,6 +33,19 @@ from .sources.common import SourceError
 SPECIAL_ONLY_KINDS = ("smartrecruiters", "remoteok", "arbeitnow")
 
 
+QUIET_BOARD_HOURS = 168
+BOARD_KINDS = ("greenhouse", "lever", "ashby", "smartrecruiters")
+
+
+def is_quiet(ctx, source: dict, counts: dict) -> bool:
+    """A company job board that gave nothing to show in this run and has no live listings."""
+    if source["kind"] not in BOARD_KINDS:
+        return False
+    if any(counts[k] for k in ("created", "updated", "unchanged", "held", "duplicates")):
+        return False
+    return not ctx.repo.db.execute("SELECT 1 FROM jobs WHERE source_id=%s AND status='published' LIMIT 1", (source["id"],)).fetchone()
+
+
 def source_pay_cap(source: dict, cfg: dict) -> float:
     """The source's own pay cap ($/hour, config "payCap", 10 to 200), else the global Special Jobs cap."""
     try:
@@ -168,7 +181,13 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
         ctx.repo.log_error(run_id, source["id"], "verify", "The source returned no jobs; open listings were kept until the next run.")
     status = "success" if not counts["errors"] and not stopped else "partial"
     # Stopped part-way: due again at once, so the next run starts with it instead of after the sources due before it.
-    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=0 if stopped else source["interval_hours"])
+    next_in = 0 if stopped else source["interval_hours"]
+    # A company board with nothing to show (no jobs, or none that fit Special Jobs) waits longer before its next check
+    # ("quiet_board_hours", default 7 days), so the hourly run spends its time on boards that do have jobs.
+    if not stopped and is_quiet(ctx, source, counts):
+        next_in = max(next_in, float(cfg.get("quiet_board_hours", QUIET_BOARD_HOURS)))
+        result.notes.append(f"Nothing to show from this board; next check in {next_in / 24:g} days.")
+    ctx.repo.source_done(source, ok=True, error=None, next_in_hours=next_in)
     ctx.repo.finish_run(run_id, status, counts, "; ".join(result.notes) or None)
     return {"source": source["name"], "status": status, **counts}
 

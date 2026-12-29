@@ -610,6 +610,8 @@ r.put('/settings', requireSuperAdmin, async (req, res) => {
     max_age_days: z.number().int().min(7).max(365),
     discovery: z.boolean().optional(),
     discovery_checks: z.number().int().min(0).max(200).optional(),
+    special_pay_cap: z.number().min(10).max(200).optional(),
+    quiet_board_hours: z.number().int().min(24).max(720).optional(),
   }), req.body);
   const before = await getSettings();
   const value = { ...before, ...b };
