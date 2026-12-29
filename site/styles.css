@@ -2956,3 +2956,12 @@ body.co-site::before,.co-net{display:none}
 .ab-cats .ab-chips{margin-top:10px}
 .ab-chips a.ab-chip-care{background:#EEF4FD;border-color:#C9D8F5;color:var(--navy);font-weight:600}
 .ab-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:auto}
+/* Company home: photo backgrounds (road at sunrise in the hero, skyline view in the banner) */
+.co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center 60%/cover no-repeat,#0B2A6F}
+.co-site .co-home-hero::after{display:none}
+.co-site .co-home-hero .lede{text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.co-site .co-cta{position:relative;min-height:260px;background:linear-gradient(90deg,rgba(8,26,70,.9) 0%,rgba(10,36,96,.72) 45%,rgba(10,36,96,.25) 100%),url(images/company-skyline-view.jpg) center 40%/cover no-repeat,#0B2A6F}
+@media (max-width:720px){
+  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% center/cover no-repeat,#0B2A6F}
+  .co-site .co-cta{background:linear-gradient(rgba(8,26,70,.82),rgba(8,26,70,.7)),url(images/company-skyline-view.jpg) 45% center/cover no-repeat,#0B2A6F}
+}
