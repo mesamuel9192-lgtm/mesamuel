@@ -13,7 +13,7 @@
     'childcare-education': 'cat-education.webp', 'agriculture-outdoor': 'cat-outdoor.webp', 'personal-community-services': 'cat-personal.webp',
     'manufacturing-production': 'cat-manufacturing.webp', 'security-building-services': 'cat-security.webp', 'office-administrative': 'cat-office.webp',
     'automotive-car-services': 'cat-automotive.webp', 'waste-recycling': 'cat-waste.webp',
-    'professional-business-services': 'cat-professional.webp',
+    'professional-business-services': 'cat-professional.webp', 'recruitment-talent-acquisition': 'cat-recruitment.webp',
   };
   const DRIVE = ['drive-taxi.webp', 'drive-van.webp', 'drive-shuttle.webp'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
@@ -33,6 +33,7 @@
     'automotive-car-services': '<path d="M5 16V12l2-5h10l2 5v4"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
     'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
+    'recruitment-talent-acquisition': '<circle cx="10" cy="8" r="3"/><path d="M4.5 18a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="15" r="3"/><path d="m19.2 17.2 2.3 2.3"/>',
     other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
   };
   const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
@@ -145,7 +146,7 @@
       document.addEventListener('visibilitychange', bg);
       reduce.addEventListener?.('change', bg);
     }
-    // Phones: 6 categories, then "See all 17 categories".
+    // Phones: 6 categories, then "See all 18 categories".
     const more = $('#jc-more');
     if (more && total > 6) {
       more.textContent = `See all ${total} categories`;
@@ -234,6 +235,7 @@
     'personal-community-services': '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5 20 18M8 16.5 20 6"/>',
     'waste-recycling': '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
     'professional-business-services': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M8 12h8M8 16h5"/>',
+    'recruitment-talent-acquisition': '<circle cx="10" cy="8" r="3"/><path d="M4.5 18a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="15" r="3"/><path d="m19.2 17.2 2.3 2.3"/>',
   };
 
   /** Outline of a toothed wheel: n teeth between radius r (valleys) and R (tips), centred on 0,0. */
@@ -389,6 +391,7 @@
       'security-building-services': ['jt-security-building-services.webp?v=1', 'Maintenance worker in a tool apron'],
       'office-administrative': ['jt-office-administrative.webp?v=1', 'Office worker typing on a laptop at a desk'],
       'professional-business-services': ['jt-professional-business-services.webp?v=1', 'Team meeting around a table in a modern office'],
+      'recruitment-talent-acquisition': ['jt-recruitment-talent-acquisition.webp?v=1', 'Recruiter reading a resume on a clipboard'],
       'automotive-car-services': ['jt-automotive-car-services.webp?v=1', 'Hands on a motorcycle handlebar'],
       'agriculture-outdoor': ['jt-agriculture-outdoor.webp?v=1', 'Gardener watering plants with a green watering can'],
       'personal-community-services': ['jt-personal-community-services.webp?v=1', "Hair stylist drying a client's hair at a salon"],

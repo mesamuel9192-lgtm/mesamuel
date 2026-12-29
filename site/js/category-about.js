@@ -81,6 +81,11 @@ window.CJB_CATEGORY_ABOUT = {
     jobs: ['Accountant', 'Bookkeeper', 'Paralegal', 'Human resources specialist', 'Project manager', 'Marketing specialist', 'Graphic designer', 'Financial analyst'],
     skills: ['Computer skills', 'Organisation', 'Clear writing', 'A degree or certificate (for many roles)'],
   },
+  'recruitment-talent-acquisition': {
+    text: 'Companies and staffing agencies need people who find, interview and hire new staff. Jobs include recruiters who fill open positions, coordinators who schedule interviews and keep candidates informed, and sourcers who search for people who could fit a role. Many roles are in offices, and some work with a company in a single field such as healthcare or technology.',
+    jobs: ['Recruiter', 'Technical recruiter', 'Talent acquisition specialist', 'Recruiting coordinator', 'Talent sourcer', 'Staffing specialist', 'Recruitment consultant'],
+    skills: ['Talking with people', 'Organisation and follow-up', 'Writing job posts and messages', 'Knowing the jobs you hire for'],
+  },
   'waste-recycling': {
     text: 'Waste and recycling companies collect trash and recycling, sort materials and keep cities clean. Jobs include helpers on collection trucks, sorters at recycling centers and drivers. Shifts often start very early in the morning.',
     jobs: ['Collection helper', 'Recycling sorter', 'Waste truck driver (CDL)', 'Material handler', 'Yard worker'],

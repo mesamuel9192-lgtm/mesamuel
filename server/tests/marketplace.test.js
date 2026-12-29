@@ -137,9 +137,12 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     assert.deepEqual(await ids('source=employer'), [direct.id]);
     assert.ok(!(await ids('source=aggregated')).includes(direct.id));
     assert.deepEqual((await pub.get('/api/jobs/nearby?zip=60614&radius=25&jobCategory=warehouse-distribution')).body.results.map(j => j.title), ['Warehouse picker']);
-    // The 17 categories, in order; Transportation & Delivery lists its 16 driving job types; every category has job types.
+    // The 18 categories, in order; Transportation & Delivery lists its 16 driving job types; every category has job types.
     const cats = (await client().get('/api/job-categories')).body.results;
-    assert.equal(cats.length, 17);
+    assert.equal(cats.length, 18);
+    const rec = cats.find(c => c.slug === 'recruitment-talent-acquisition');
+    assert.equal(rec.name, 'Recruitment & Talent Acquisition');
+    assert.ok(['Recruiter', 'Talent Acquisition Specialist', 'Recruiting Coordinator'].every(t => rec.jobTypes.some(j => j.title === t)));
     assert.ok(cats.some(c => c.slug === 'professional-business-services') && !cats.some(c => c.slug === 'beauty-personal-care'));
     const beauty = cats.find(c => c.slug === 'personal-community-services');
     assert.equal(beauty.name, 'Beauty & Personal Care');

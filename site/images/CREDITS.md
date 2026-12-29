@@ -208,3 +208,9 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - cat-professional.webp / cat-professional.jpg: "People Working at the Office", Pexels photo 8547344, https://www.pexels.com/photo/people-working-at-the-office-8547344/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
 - media/cat/cat-professional.mp4 (hover clip for Professional & Business Services): Pexels video 8033300, https://www.pexels.com/video/colleagues-having-a-discussion-at-the-office-8033300/ (Pexels License). First 14 seconds, 640x338, no sound.
+
+## Recruitment & Talent Acquisition photos (Dec 29, 2026)
+
+- cat-recruitment.webp / cat-recruitment.jpg: "Candidate having an Interview" by Tima Miroshnichenko, Pexels photo 5439148, https://www.pexels.com/photo/candidate-having-an-interview-5439148/
+- jt-recruitment-talent-acquisition.webp: "Woman Holding a Clipboard with Resume" by cottonbro studio, Pexels photo 5989941, https://www.pexels.com/photo/woman-holding-a-clipboard-with-resume-5989941/
+- Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
