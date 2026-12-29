@@ -868,6 +868,7 @@
   }
   async function logout() {
     try { await api.post('/api/auth/logout'); } catch { /* signed out anyway */ }
+    try { window.SJTheme?.clear(); } catch { /* the look goes back to the device setting */ }
     state.me = null; state.csrf = null; location.href = '/';
   }
 
