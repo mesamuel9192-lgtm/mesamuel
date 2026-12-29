@@ -2965,3 +2965,11 @@ body.co-site::before,.co-net{display:none}
   .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% center/cover no-repeat,#0B2A6F}
   .co-site .co-cta{background:linear-gradient(rgba(8,26,70,.82),rgba(8,26,70,.7)),url(images/company-skyline-view.jpg) 45% center/cover no-repeat,#0B2A6F}
 }
+/* Company home hero: like the job board, the photo is sized to the screen, so zooming the page
+   does not change its size (only the text gets bigger). The hero fills the screen below the header. */
+.co-site .co-home-hero{--co-pic-w:max(100vw, calc((100svh - var(--top-h)) * 16 / 9));
+  min-height:calc(100vh - var(--top-h));min-height:calc(100svh - var(--top-h));
+  background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+@media (max-width:720px){
+  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+}
