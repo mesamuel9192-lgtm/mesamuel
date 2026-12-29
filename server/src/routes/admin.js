@@ -782,6 +782,27 @@ r.get('/traffic/ip/:ip', requirePermission('analytics.view'), async (req, res) =
   res.json({ ip, events: await trafficForIp(ip).catch(e => { if (e.code === '22P02') throw badRequest('Not an IP address.'); throw e; }) });
 });
 
+/**
+ * GET /api/admin/tasks: only the counts behind the top bar's bell, for the sections this admin may see. Small and
+ * quick, so a page load no longer downloads the whole analytics and job collection data just for these numbers.
+ */
+r.get('/tasks', async (req, res) => {
+  const perms = req.admin.role === 'super_admin' ? null
+    : new Set((await A.many('SELECT permission FROM admin_permissions WHERE admin_id=$1', [req.admin.id])).map(p => p.permission));
+  const may = p => !perms || perms.has(p);
+  const [rep, fraud, col] = await Promise.all([
+    may('reports.review') ? A.one("SELECT count(*)::int AS n FROM reports WHERE status='open'") : null,
+    may('fraud.review') ? A.one(`SELECT (SELECT count(*) FROM fraud_alerts WHERE status IN ('open','acknowledged'))::int AS open_alerts,
+                                       (SELECT count(*) FROM accounts WHERE risk_score >= 70 AND state='active')::int AS high_risk`) : null,
+    may('collector.manage') ? em.one(`SELECT (SELECT count(*) FROM jobs WHERE source_type='aggregated' AND status='pending_approval')::int AS held,
+                                            (SELECT count(*) FROM collection_runs WHERE status='failed' AND started_at > now() - interval '7 days')::int AS failed_runs_7d`) : null,
+  ]);
+  res.json({
+    openReports: rep?.n ?? null, openAlerts: fraud?.open_alerts ?? null, highRisk: fraud?.high_risk ?? null,
+    held: col?.held ?? null, failedRuns7d: col?.failed_runs_7d ?? null,
+  });
+});
+
 /** GET /api/admin/dashboard?days=7|14|30|90: stat cards and charts; only the blocks this admin may see. */
 r.get('/dashboard', async (req, res) => {
   const perms = req.admin.role === 'super_admin' ? null

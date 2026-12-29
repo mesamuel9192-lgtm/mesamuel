@@ -73,6 +73,17 @@ describe('permission levels', { skip }, () => {
     assert.deepEqual(logged.meta.permissions, [{ permission: 'users.manage', access: 'edit' }], 'the level is in the audit log');
   });
 
+  test("the bell's counts: all of them for a Super Admin, only the permitted ones for an Admin", async () => {
+    const all = await sup.get('/api/admin/tasks');
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    for (const k of ['openReports', 'openAlerts', 'highRisk', 'held', 'failedRuns7d']) assert.equal(typeof all.body[k], 'number', k);
+    const viewer = await signIn('viewer@example.com');   // users.manage, audit.view, templates.manage only
+    const some = await viewer.get('/api/admin/tasks');
+    assert.equal(some.status, 200);
+    assert.deepEqual(some.body, { openReports: null, openAlerts: null, highRisk: null, held: null, failedRuns7d: null }, 'nothing outside its permissions');
+    assert.equal((await adminClient().get('/api/admin/tasks')).status, 401, 'signed in only');
+  });
+
   test('a level other than view or edit is refused', async () => {
     const vic = (await sup.get('/api/admin/admins')).body.results.find(a => a.email === 'viewer@example.com');
     assert.equal((await sup.put(`/api/admin/admins/${vic.id}/permissions`, { permissions: [{ permission: 'users.manage', access: 'owner' }] })).status, 400);

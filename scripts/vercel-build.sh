@@ -12,4 +12,13 @@ if npx -y esbuild@0.25.0 site/styles.css site/js/api.js --minify --outdir=.min; 
 else
   echo "minify skipped, files served as they are"
 fi
+# Admin app: minify its script and stylesheet in place (only on Vercel's build machine, never a working copy).
+if [ -n "$VERCEL" ]; then
+  if npx -y esbuild@0.25.0 admin-app/js/admin.js admin-app/admin.css --minify --outdir=.min/admin; then
+    cp .min/admin/js/admin.js admin-app/js/admin.js
+    cp .min/admin/admin.css admin-app/admin.css
+  else
+    echo "admin minify skipped"
+  fi
+fi
 echo ok > vercel-static/build-ok.txt

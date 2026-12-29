@@ -281,7 +281,10 @@
   const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
   const go = (sec, params) => { location.hash = `${sec}${params && [...params].length ? '?' + params : ''}`; };
 
+  let earlyOverview = null;
   async function start() {
+    const sec0 = location.hash.slice(1).split('?')[0];
+    if ((!sec0 || sec0 === 'overview') && !qs().get('days')) earlyOverview = api.get('/api/admin/dashboard?days=14').catch(() => null);
     try { const me = await api.get('/api/admin/auth/me'); admin = me.user; siteUrl = me.siteUrl || ''; }
     catch (err) {
       if (err.status === 401) { location.href = '/login.html'; return; }
@@ -312,18 +315,16 @@
     afterRender = fn;
     if (location.hash === hash) route(); else location.hash = hash;
   }
+  // The bell's counts come from one small request (before: the whole analytics and job collection data, twice).
   async function loadTasks() {
-    const [a, col] = await Promise.all([
-      admin.role === 'super_admin' ? api.get('/api/admin/analytics').catch(() => null) : null,
-      can('collector.manage') ? api.get('/api/admin/collector').catch(() => null) : null,
-    ]);
+    const x = await api.get('/api/admin/tasks');
     const t = [];
-    if (a && can('reports.review') && a.totals.open_reports) t.push(['#reports', 'New reports to review', a.totals.open_reports, 'reports']);
-    if (a && can('fraud.review') && a.totals.open_alerts) t.push(['#fraud', 'Open fraud alerts', a.totals.open_alerts, 'fraud']);
-    if (a && can('fraud.review') && a.totals.high_risk) t.push(['#fraud', 'High-risk accounts', a.totals.high_risk, 'security']);
-    if (col && col.stats.held) t.push(['#collector?tab=listings&filter=held', 'External listings held for review', col.stats.held, 'collector']);
-    if (col && col.stats.failed_runs_7d) t.push(['#collector?tab=runs', 'Failed collection runs (7 days)', col.stats.failed_runs_7d, 'clock']);
-    return { tasks: t, openReports: a?.totals.open_reports || 0 };
+    if (x.openReports) t.push(['#reports', 'New reports to review', x.openReports, 'reports']);
+    if (x.openAlerts) t.push(['#fraud', 'Open fraud alerts', x.openAlerts, 'fraud']);
+    if (x.highRisk) t.push(['#fraud', 'High-risk accounts', x.highRisk, 'security']);
+    if (x.held) t.push(['#collector?tab=listings&filter=held', 'External listings held for review', x.held, 'collector']);
+    if (x.failedRuns7d) t.push(['#collector?tab=runs', 'Failed collection runs (7 days)', x.failedRuns7d, 'clock']);
+    return { tasks: t, openReports: x.openReports || 0 };
   }
   function topBar() {
     for (const [b, p] of POPS) $(b).addEventListener('click', e => {
@@ -354,7 +355,11 @@
     }
     refreshTasks();
   }
-  async function refreshTasks() {
+  let tasksAt = 0;
+  async function refreshTasks({ force = false } = {}) {
+    // The top bar and the Overview both ask for this when the page opens: one request is enough.
+    if (!force && Date.now() - tasksAt < 3000) return;
+    tasksAt = Date.now();
     const { tasks, openReports } = await loadTasks().catch(() => ({ tasks: [], openReports: 0 }));
     const n = tasks.reduce((a, t) => a + t[2], 0), bellBadge = $('.dot-badge', $('#a-bell'));
     bellBadge.hidden = !n; bellBadge.textContent = n > 99 ? '99+' : n;
@@ -694,8 +699,10 @@
 
     async overview(q) {
       const days = [7, 14, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 14;
+      const early = days === 14 ? earlyOverview : null;
+      earlyOverview = null;
       const [d, logs] = await Promise.all([
-        api.get(`/api/admin/dashboard?days=${days}`),
+        early ? early.then(x => x || api.get(`/api/admin/dashboard?days=${days}`)) : api.get(`/api/admin/dashboard?days=${days}`),
         can('audit.view') ? api.get('/api/admin/audit-logs?pageSize=6').catch(() => null) : null,
       ]);
       const first = admin.name.split(' ')[0];
@@ -1526,7 +1533,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         ...openAccount,
         '[data-rep]': b => {
           const [id, s] = b.dataset.rep.split(':');
-          if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); refreshTasks(); });
+          if (s === 'reviewing') return act(b, async () => { await api.post(`/api/admin/reports/${id}`, { status: s }); route(); refreshTasks({ force: true }); });
           reasonDlg(s === 'resolved' ? 'Resolve report' : 'Dismiss report', 'What was done (optional)', async note => { await api.post(`/api/admin/reports/${id}`, { status: s, resolutionNote: note || undefined }); route(); refreshTasks(); }, false);
         },
       });
