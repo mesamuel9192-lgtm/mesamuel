@@ -182,6 +182,7 @@ Short silent clips that play over the category photos on the home page while the
 | `cat-automotive.mp4` | https://www.pexels.com/video/an-auto-mechanic-using-an-impact-wrench-8987071/ |
 | `cat-waste.mp4` | https://www.pexels.com/video/workers-sorting-out-trash-in-a-conveyor-in-a-recycling-plant-3195440/ |
 | `cat-delivery.mp4` | https://www.pexels.com/video/delivery-man-looking-at-a-checklist-of-boxes-inside-a-van-5044419/ |
+| `cat-recruitment.mp4` | https://www.pexels.com/video/person-having-a-interview-5442623/ (Tima Miroshnichenko) |
 
 ## Driving photos (Pexels, free to use under the Pexels License)
 

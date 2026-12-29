@@ -24,7 +24,7 @@
     'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4?v=2',
     'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
     'security-building-services': 'cat-security.mp4?v=2', 'office-administrative': 'cat-office.mp4?v=2', 'automotive-car-services': 'cat-automotive.mp4',
-    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4', 'professional-business-services': 'cat-professional.mp4',
+    'waste-recycling': 'cat-waste.mp4', 'transportation-delivery': 'cat-delivery.mp4', 'professional-business-services': 'cat-professional.mp4', 'recruitment-talent-acquisition': 'cat-recruitment.mp4',
   };
   const ICON = {
     'manufacturing-production': '<path d="M3 21V10l6 4V10l6 4V6h6v15z"/><path d="M7 17h2M12 17h2M17 17h2"/>',
