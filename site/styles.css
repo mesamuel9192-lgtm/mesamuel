@@ -3406,7 +3406,7 @@ body.hp .hp-top.menu .hp-i-x{display:block}
 body.hp .hp-hero{background:#fff;color:var(--green-900)}
 body.hp .hp-hero::before{display:none}
 .hp-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.hp-dc{position:absolute;--r:0deg;--dx:0px;--dy:0px;transform:rotate(var(--r))}
+.hp-dc{position:absolute;--r:0deg;--s:1;--dx:0px;--dy:0px;transform:scaleX(var(--s)) rotate(var(--r))}
 .hp-lf{height:auto;filter:drop-shadow(0 6px 8px rgba(15,61,26,.14))}
 .hp-lf-a{left:2%;top:92px;width:120px;--r:-10deg;--dx:-200px;--dy:-80px}
 .hp-lf-c{left:12%;top:124px;width:46px;--r:25deg;--dx:-220px;--dy:-40px}
@@ -3416,10 +3416,18 @@ body.hp .hp-hero::before{display:none}
 .hp-lf-d{right:13%;top:150px;width:70px;--r:-15deg;--dx:220px;--dy:-40px}
 .hp-lf-f{right:-10px;top:250px;width:160px;--r:-6deg;--dx:220px;--dy:30px}
 .hp-lf-h{right:12%;top:336px;width:58px;--r:10deg;--dx:200px;--dy:60px}
+.hp-lf-i{left:1%;top:480px;width:clamp(100px,9vw,180px);--s:-1;--r:-20deg;--dx:-220px;--dy:80px}
+.hp-lf-j{left:11%;top:690px;width:clamp(40px,3vw,58px);--r:-30deg;--dx:-200px;--dy:120px}
+.hp-lf-k{right:1%;top:500px;width:clamp(100px,9vw,180px);--s:-1;--r:14deg;--dx:220px;--dy:80px}
+.hp-lf-l{right:11%;top:700px;width:clamp(40px,3.4vw,64px);--s:-1;--r:-8deg;--dx:200px;--dy:120px}
+.hp-lf-i,.hp-lf-k{display:none}.hp-lf-j,.hp-lf-l{display:none}
+@media(min-width:1280px){.hp-lf-i,.hp-lf-k{display:block}}
+@media(min-width:1600px){.hp-lf-j,.hp-lf-l{display:block}}
+.hp-deco.go .hp-lf-i{animation-delay:.4s}.hp-deco.go .hp-lf-j{animation-delay:.5s}.hp-deco.go .hp-lf-k{animation-delay:.44s}.hp-deco.go .hp-lf-l{animation-delay:.54s}
 .hp-deco:not(.go) .hp-dc{visibility:hidden}
 .hp-deco.go .hp-lf{animation:hp-in 1.3s cubic-bezier(.2,.8,.2,1) both}
 .hp-deco.go .hp-lf-b{animation-delay:.14s}.hp-deco.go .hp-lf-c{animation-delay:.22s}.hp-deco.go .hp-lf-d{animation-delay:.18s}.hp-deco.go .hp-lf-e{animation-delay:.06s}.hp-deco.go .hp-lf-f{animation-delay:.12s}.hp-deco.go .hp-lf-g{animation-delay:.3s}.hp-deco.go .hp-lf-h{animation-delay:.34s}
-@keyframes hp-in{from{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) - 70deg))}to{opacity:1;transform:rotate(var(--r))}}
+@keyframes hp-in{from{opacity:0;transform:translate(var(--dx),var(--dy)) scaleX(var(--s)) rotate(calc(var(--r) - 70deg))}to{opacity:1;transform:scaleX(var(--s)) rotate(var(--r))}}
 body.hp .hp-cats{position:relative;padding:22px 0 0;background:none;text-align:left}
 body.hp .hp-cats .reads-head{margin-bottom:14px}
 body.hp .hp-cats h2{color:var(--green-900);font-size:28px}
