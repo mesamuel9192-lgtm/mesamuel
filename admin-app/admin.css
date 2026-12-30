@@ -546,3 +546,6 @@ body.adm .panel .panel-head :is(h2,h3){font:700 14.5px/1.2 var(--ad-font);letter
 .adm .thermal .leaflet-control-attribution a{color:#CBD5E1}
 .heat-scale i.ir{width:220px;background:linear-gradient(90deg,#3A0C78,#8E1BA8,#E0245E,#FF6A00,#FFC400,#FFFFFF)}
 #ov-heatmap{background:#05070D}
+/* Ghost accounts: each member's actions on their own row */
+td.gm-acts{white-space:normal;min-width:260px}
+td.gm-acts .btn{margin:2px 0}

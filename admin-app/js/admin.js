@@ -1604,9 +1604,9 @@
     const conv = q.get('c') && d.conversations.find(c => c.id === q.get('c'));
     const member = m => m ? raw(html`<button type="button" class="linkish" data-acct="${m.id}">${m.name}</button>`) : '—';
     main.innerHTML = pageHead(gname, `Ghost account of ${g.first_name} ${g.last_name}${g.city ? ` · ${g.city}, ${g.state} ${g.zip}` : ''} · since ${date(g.created_at)}`, '<a class="btn line" href="#ghosts">All ghost accounts</a>') +
-      html`<section class="panel">${raw(panelHead('ghosts', 'Check a member', 'Every job seeker is listed below. Choose one to post a job near them (their ZIP code is filled in) or invite them to a ghost job. Only invited members can see a ghost job.'))}
+      html`<section class="panel">${raw(panelHead('ghosts', 'Check a member', 'Every job seeker is listed below, with what you can do for each one on their row: open their account, post a job near them (a ZIP code a few miles from theirs is filled in), invite them to a ghost job, or hide this ghost account from them. Only invited members can see a ghost job.'))}
         <form class="filters-row" id="gm-f" novalidate role="search"><input class="field" name="q" type="search" style="min-width:min(100%,340px)" placeholder="Search by name, email, ZIP or city" aria-label="Search members" autocomplete="off"></form>
-        <div id="gm-out"></div><div id="gm-list" aria-live="polite"></div></section>` +
+        <div id="gm-list" aria-live="polite"></div></section>` +
       `<section class="panel">${panelHead('alljobs', 'Ghost jobs', 'Seen only by invited members. They close on their own after 14 days.', '<button type="button" class="btn main sm" id="g-post">Post a ghost job</button>')}` +
       table(['Job', 'Where', 'Status', 'Closes', 'Invited', 'Applied', ''], d.jobs.map(j => html`<tr><td>${j.title}</td><td>${j.city ? `${j.city}, ${j.state} ${j.zip}` : j.zip || ''}</td>
         <td>${raw(badge(open.includes(j) ? 'published' : 'expired', open.includes(j) ? 'Open' : 'Closed'))}</td><td>${j.deadline ? date(j.deadline) : ''}</td><td class="num">${j.invitations}</td><td class="num">${j.applications}</td>
@@ -1642,34 +1642,25 @@
         m.status !== 'active' ? badge('rejected', m.status) : ''].join(' ');
       $('#gm-list').innerHTML = (r.results.length ? table(['Member', 'Email', 'Where', 'Joined', '', ''], r.results.map(m => html`<tr><td><b>${m.name}</b></td><td>${m.email}</td>
           <td>${m.zip ? `${m.city || ''}${m.city ? ', ' : ''}${m.state || ''} ${m.zip}` : raw('<span class="muted">No ZIP code</span>')}</td><td>${date(m.joined)}</td><td>${raw(tag(m))}</td>
-          <td><button type="button" class="btn line sm" data-gm-pick="${m.email}">Choose</button>${!m.hidden && m.status === 'active' ? raw(html` <button type="button" class="btn main sm" data-gm-inv="${m.id}" ${open.length ? '' : raw('disabled title="Post a ghost job first"')}>Invite</button>`) : ''}</td></tr>`))
+          <td class="gm-acts"><button type="button" class="btn line sm" data-gm-acct="${m.id}">Open account</button>${m.zip ? raw(html` <button type="button" class="btn line sm" data-gm-post="${m.email}">Post a job near them</button>`) : ''}${!m.hidden && m.status === 'active' ? raw(html` <button type="button" class="btn main sm" data-gm-inv="${m.id}" ${open.length ? '' : raw('disabled title="Post a ghost job first"')}>Invite to a job</button>`) : ''}${!m.hidden ? raw(html` <button type="button" class="btn line sm" data-gm-hide="${m.id}">Hide from them</button>`) : ''}</td></tr>`))
         : empty(mq ? 'No job seeker matches this search.' : 'No job seekers yet.')) +
         (r.pages > 1 ? html`<div class="pager"><button type="button" class="btn line sm" data-gm-page="${r.page - 1}" ${r.page > 1 ? '' : raw('disabled')}>Previous</button>
           <span class="muted small">Page ${r.page} of ${r.pages} · ${r.total} members</span><button type="button" class="btn line sm" data-gm-page="${r.page + 1}" ${r.page < r.pages ? '' : raw('disabled')}>Next</button></div>`
           : html`<p class="muted small">${r.total} member${r.total === 1 ? '' : 's'}</p>`);
-      $$('[data-gm-pick]', $('#gm-list')).forEach(b => b.addEventListener('click', () => pick(b.dataset.gmPick)));
+      $$('[data-gm-acct]', $('#gm-list')).forEach(b => b.addEventListener('click', () => accountDlg(b.dataset.gmAcct)));
+      $$('[data-gm-post]', $('#gm-list')).forEach(b => b.addEventListener('click', () => postNear(b)));
+      $$('[data-gm-hide]', $('#gm-list')).forEach(b => b.addEventListener('click', () => act(b, async () => { await api.post(`/api/admin/ghosts/${g.id}/hide`, { caregiverId: b.dataset.gmHide }); toast('Hidden from them.'); route(); })));
       $$('[data-gm-inv]', $('#gm-list')).forEach(b => b.addEventListener('click', () => invite(r.results.find(m => m.id === b.dataset.gmInv))));
       $$('[data-gm-page]', $('#gm-list')).forEach(b => b.addEventListener('click', () => { mpage = Number(b.dataset.gmPage); members(); }));
     };
     $('#gm-f').addEventListener('submit', e => { e.preventDefault(); clearTimeout(mtimer); mq = e.target.elements.q.value.trim(); mpage = 1; members(); });
     $('#gm-f').elements.q.addEventListener('input', e => { clearTimeout(mtimer); mtimer = setTimeout(() => { mq = e.target.value.trim(); mpage = 1; members(); }, 300); });
+    // "Post a job near them": the job form with a ZIP code a few miles from the member's (never their own).
+    const postNear = b => act(b, async () => {
+      const [r, cats] = await Promise.all([api.get(`/api/admin/ghosts/${g.id}/member?email=${encodeURIComponent(b.dataset.gmPost)}`), api.get('/api/admin/job-categories').then(x => x.results || []).catch(() => [])]);
+      postJobDlg(cats, { ...preset, zip: r.member.near?.zip || r.member.zip });
+    });
     members();
-    // One member chosen: their card, with posting a job near them, inviting and hiding.
-    const pick = async email => {
-      const r = await api.get(`/api/admin/ghosts/${g.id}/member?email=${encodeURIComponent(email)}`);
-      const m = r.member;
-      $('#gm-out').innerHTML = html`<div class="item"><div class="rhead"><h3>${m.name}</h3>${raw(badge(m.status === 'active' ? 'accepted' : 'rejected', m.status))}</div>
-        <p class="meta">${m.zip ? `${m.city}, ${m.state} ${m.zip}` : 'No ZIP code on the profile'}${m.hidden ? ' · this ghost account is hidden from them' : ''}</p>
-        <div class="ractions"><button type="button" class="btn line sm" id="gm-acct">Open account</button>
-        ${m.zip ? raw(html`<button type="button" class="btn line sm" id="gm-post" title="${m.near ? `ZIP ${m.near.zip}, ${m.near.city}: ${m.near.miles} miles from them` : ''}">Post a job near them</button>`) : ''}
-        ${!m.hidden && m.status === 'active' ? raw(html`<button type="button" class="btn main sm" id="gm-inv" ${open.length ? '' : raw('disabled title="Post a ghost job first"')}>Invite to a job</button>`) : ''}
-        ${!m.hidden ? raw('<button type="button" class="btn line sm" id="gm-hide">Hide from them</button>') : ''}</div></div>`;
-      $('#gm-acct').onclick = () => accountDlg(m.id);
-      if ($('#gm-post')) $('#gm-post').onclick = async () => { const cats = await api.get('/api/admin/job-categories').then(x => x.results || []).catch(() => []); postJobDlg(cats, { ...preset, zip: m.near?.zip || m.zip }); };
-      if ($('#gm-inv')) $('#gm-inv').onclick = () => invite(m);
-      if ($('#gm-hide')) $('#gm-hide').onclick = e => act(e.currentTarget, async () => { await api.post(`/api/admin/ghosts/${g.id}/hide`, { caregiverId: m.id }); toast('Hidden from them.'); route(); });
-      $('#gm-out').scrollIntoView({ block: 'nearest' });
-    };
     wire({
       '[data-acct]': b => accountDlg(b.dataset.acct),
       '[data-g-close]': b => { if (confirm('Close this ghost job now? Invited members can no longer apply.')) act(b, async () => { await api.post(`/api/admin/ghosts/${g.id}/jobs/${b.dataset.gClose}/close`); route(); }); },
