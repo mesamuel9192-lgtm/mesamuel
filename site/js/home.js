@@ -323,3 +323,13 @@
     sec.hidden = false;
   }).catch(() => {});
 })();
+
+// Hero leaves and grass: one short entrance as the page opens (once their pictures are ready), then they stay still.
+(() => {
+  const deco = document.querySelector('.hp-deco');
+  if (!deco) return;
+  let done = false;
+  const go = () => { if (!done) { done = true; deco.classList.add('go'); } };
+  Promise.all([...deco.querySelectorAll('img')].map(i => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()))).then(go);
+  setTimeout(go, 2500);
+})();
