@@ -146,6 +146,7 @@ footer a:hover{text-decoration:underline;text-underline-offset:4px}
 .login .fine{text-wrap:balance;font-size:14px;text-align:center;color:var(--soft);margin:26px 0 14px}.fine a{color:var(--link);font-weight:700;text-decoration:underline}
 .err{color:#a3211a;margin:8px 0 0}.err:empty{display:none}
 .note{background:#fff;border:1.5px solid var(--blue);border-radius:12px;padding:12px 16px;margin:20px 0 0}.note:empty{display:none}
+.note a:not(.btn){color:#047857;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .join{width:min(860px,100%);margin-inline:auto;padding:clamp(24px,5vh,56px) 16px 64px}
 .join h1{font-size:clamp(34px,5vw,50px);text-align:center}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:40px}
@@ -1812,7 +1813,7 @@ a.ov-tile:hover{box-shadow:0 8px 22px rgba(0,0,0,.08);transform:translateY(-1px)
 .seg.small button{border:0;background:none;padding:7px 14px;font-weight:600;font-size:14px;border-left:1px solid #d4d4d8}
 .seg.small button:first-child{border-left:0}
 .seg.small button[aria-pressed=true]{background:var(--blue);color:#fff}
-.sf-map{position:relative}
+@media (max-width:999px){.sf-map{position:relative}}
 .map-here{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:500;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .bookmark{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid #d4d4d8;background:#fff;cursor:pointer}
 .bookmark svg{width:18px;height:18px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
@@ -3397,6 +3398,7 @@ html[data-mode=dark] .login .fine{color:var(--soft)}
 html[data-mode=dark] .fine a{color:var(--link)}
 html[data-mode=dark] .err{color:#F87171}
 html[data-mode=dark] .note{background:#151F2E;border:1.5px solid var(--blue)}
+html[data-mode=dark] .note a:not(.btn){color:#6EE7B7}
 html[data-mode=dark] .opt{background:#151F2E}
 html[data-mode=dark] .toast{background:var(--ink);color:#fff}
 @media(max-width:1060px){

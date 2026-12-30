@@ -128,6 +128,9 @@
         referrerName: v.heardFrom === 'friend' ? (v.referrerName?.trim() || undefined) : undefined,
         referrerLocation: v.heardFrom === 'friend' ? (v.referrerLocation?.trim() || undefined) : undefined,
         references: refs?.length ? refs : undefined,
+        // Job seekers: the two Yes/No questions (private; Admin only). The second is asked only after Yes.
+        activelyLooking: role !== 'caregiver' || !v.activelyLooking ? undefined : v.activelyLooking === 'yes',
+        unemployed2Months: role !== 'caregiver' || v.activelyLooking !== 'yes' || !v.unemployed2Months ? undefined : v.unemployed2Months === 'yes',
         onboarding: { careType: onboarding.careType && (onboarding.careType === 'dishwashing' || f.querySelector('input[name=careAll]')?.checked) ? onboarding.careType : undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
           // Care ticked: the care types picked, or all of them when none is picked.
           careTypes: !f.querySelector('input[name=careAll]')?.checked ? [] : (() => { const picked = [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value); return picked.length ? picked : Object.keys(CJB.CATEGORY).filter(k => k !== 'dishwashing'); })(),
