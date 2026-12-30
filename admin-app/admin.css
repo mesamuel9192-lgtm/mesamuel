@@ -499,3 +499,9 @@ td.lastip code{white-space:nowrap}
 
 /* Cloudflare human check box on the login form */
 .human-check{margin:12px 0;min-height:65px}
+/* Loading animation: the admin's own copy of the new logo (the admin address has no /images/ folder) */
+p.loading::after{background-image:url(/logo-road-mark-light.webp?v=4)}
+/* Sidebar: the wide logo and the name always fit, also in a narrow sidebar */
+.adm-side .adm-logo{gap:7px;padding-left:4px;padding-right:4px;min-width:0}
+.adm-side .adm-logo .mark.logo-road{height:24px;flex:none}
+.adm-side .adm-logo .wm{min-width:0;overflow:hidden;text-overflow:clip}
