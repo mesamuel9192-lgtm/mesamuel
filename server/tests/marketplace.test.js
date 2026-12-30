@@ -499,6 +499,9 @@ describe('admin: all jobs', { skip }, () => {
     const one = (await mod.get(`/api/admin/jobs/map/${job.id}`)).body;
     assert.equal(one.city, 'Chicago'); assert.equal(one.id, job.id);
     assert.equal((await mod.get('/api/admin/jobs/map/not-an-id')).status, 404);
+    // The dashboard colour map: open jobs per state and each state's share.
+    const bs = (await mod.get('/api/admin/jobs/by-state')).body;
+    assert.equal(bs.total, 1); assert.deepEqual(bs.states, [{ state: 'IL', n: 1, pct: 100 }]); assert.equal(bs.noState, 0);
     const all = (await mod.get('/api/admin/jobs/map?status=all')).body;
     assert.equal(all.jobs, 2, 'status=all puts every job on the map');
     const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });
@@ -506,6 +509,7 @@ describe('admin: all jobs', { skip }, () => {
     const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
     assert.equal((await viewer.get('/api/admin/jobs/all')).status, 403);
     assert.equal((await viewer.get('/api/admin/jobs/map')).status, 403);
+    assert.equal((await viewer.get('/api/admin/jobs/by-state')).status, 403);
     assert.equal((await viewer.get('/api/admin/jobs/map/at?lat=1&lng=1&kind=2')).status, 403);
   });
 });

@@ -126,6 +126,49 @@
     });
     placeNames(map);
   }
+  /** Dashboard: a colour map of open jobs by US state. Each state is coloured by its share of all open jobs that have a
+   *  state (one green, light = few, dark = many). Hover a state for its numbers; click it for those jobs in All jobs.
+   *  The same numbers are in a table under the map. Drawn after the rest of the dashboard, so it never holds it up. */
+  const SHARE_STEPS = [[8, '#064E3B'], [4, '#047857'], [2, '#10B981'], [1, '#34D399'], [0.5, '#6EE7B7'], [0.25, '#A7F3D0'], [0, '#D1FAE5']];
+  const shareColor = pct => (pct > 0 ? SHARE_STEPS.find(([min]) => pct >= min)[1] : '#EEF1F5');
+  async function jobStateMap() {
+    const anchor = main.querySelector('.kpis') || main.querySelector('.page-head');
+    if (!anchor) return;
+    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-states">${panelHead('globe', 'Open jobs by state', 'Colour = the state\'s share of all open jobs with a US state. Hover a state for its numbers; click it to see those jobs.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-statemap" role="img" aria-label="Map of open jobs by US state. The table below lists the same numbers."></div><div class="state-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers as a table</summary><div id="ov-statetable"></div></details></section>`);
+    const box = $('#ov-statemap');
+    try {
+      const [d, geo, places] = await Promise.all([api.get('/api/admin/jobs/by-state'), loadShapes(), fetch('data/us-places.json?v=2').then(r => r.json()), loadLeaflet()]);
+      if (!box.isConnected) return;
+      box.classList.remove('loading-map');
+      const code = Object.fromEntries(places.states.map(([name, , , c]) => [name, c]));
+      const name = Object.fromEntries(places.states.map(([n, , , c]) => [c, n]));
+      const by = Object.fromEntries(d.states.map(s => [s.state, s]));
+      const pctText = p => (p > 0 && p < 0.01 ? '<0.01' : String(p)) + '%';
+      const map = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.25, attributionControl: true, minZoom: 2, maxZoom: 7 });
+      map.attributionControl.addAttribution('Map outlines: Natural Earth');
+      map.getContainer().classList.add('simple-map');
+      L.geoJSON({ type: 'FeatureCollection', features: geo.features.filter(f => f.properties.k === 'c') }, { interactive: false, style: { color: '#C5CCD8', weight: 0.8, fillColor: '#F8FAFC', fillOpacity: 1 } }).addTo(map);
+      L.geoJSON({ type: 'FeatureCollection', features: geo.features.filter(f => f.properties.k === 's') }, {
+        style: f => ({ color: '#ffffff', weight: 1, fillColor: shareColor(by[code[f.properties.n]]?.pct || 0), fillOpacity: 1 }),
+        onEachFeature: (f, layer) => {
+          const c = code[f.properties.n], s = by[c];
+          layer.bindTooltip(html`<b>${f.properties.n}</b><br>${num(s?.n || 0)} open jobs · ${pctText(s?.pct || 0)} of all`, { sticky: true, className: 'state-tip' });
+          layer.on({
+            mouseover: () => { layer.setStyle({ weight: 2.5, color: '#0F172A' }); layer.bringToFront(); },
+            mouseout: () => layer.setStyle({ weight: 1, color: '#ffffff' }),
+            click: () => { if (c) location.hash = 'alljobs?state=' + c; },
+          });
+        },
+      }).addTo(map);
+      map.fitBounds([[24.5, -125], [49.5, -66.5]]);
+      const ranges = [...SHARE_STEPS].reverse().map(([min, color], i, a) => [color, i === a.length - 1 ? `${min}% or more` : `${min === 0 ? 'under ' : min + '–'}${a[i + 1][0]}%`]);
+      $('#ov-legend').innerHTML = `<span class="muted small">Share of open jobs:</span>` + [['#EEF1F5', 'none'], ...ranges].map(([color, label]) => html`<span><i style="background:${color}"></i>${label}</span>`).join('');
+      $('#ov-statetable').innerHTML = table(['State', 'Open jobs', 'Share'], d.states.map(s => html`<tr><td><a href="#alljobs?state=${s.state}">${name[s.state] || s.state}</a></td><td class="num">${num(s.n)}</td><td class="num">${pctText(s.pct)}</td></tr>`))
+        + html`<p class="muted small">${num(d.total)} open jobs with a US state${d.noState ? `; ${num(d.noState)} more have no place (remote or not given) and are not on the map` : ''}.</p>`;
+    } catch {
+      if (box.isConnected) { box.classList.remove('loading-map'); box.textContent = 'The map could not load. Open All jobs to see every job.'; }
+    }
+  }
   /** State names from zoom 4, then city names by size as you zoom in (biggest first). Labels only: they never catch a click. */
   let placesData = null;
   const CITY_STEPS = [[5, 1e6], [6, 3e5], [7, 1e5], [8, 0]];   // [from zoom, at least this many people]
@@ -935,6 +978,7 @@
             <div><b>${d.hiring.medianDaysToHire == null ? '–' : d.hiring.medianDaysToHire}</b><span>Median days to hire</span><small>From application to hire</small></div></div>`)}
           ${panel('Busiest job types', `Applications by job type, last ${days} days`, typesChart ? typesChart.html : empty('No applications in this period.'))}</div>` : '');
       for (const c of [pipeline, visitors, kinds, pairs, typesChart, dayChart]) c?.wire(main);
+      if (can('jobs.moderate') || can('collector.manage')) jobStateMap();
       $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
       refreshTasks();
     },
