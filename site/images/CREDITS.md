@@ -205,4 +205,9 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - cat-care.webp: made from flow-jobs-adult-senior-care.jpg (see table; elderly hand holding, Burst license). Home Care Jobs card. Cropped and resized.
 - jt-care.webp: made from about-how.jpg (see table; holding toddlers hand, CC0). Home Job types, Care Jobs tab. Cropped and resized.
 - ad-team-help.webp: [business woman in office smiles](https://www.shopify.com/stock-photos/photos/businesswoman-in-office-smiles), Matthew Henry, Burst license. Home ad: free help for people out of work 2 months. Cropped and resized.
-- fb-smile.webp: [young woman with bright smile](https://www.shopify.com/stock-photos/photos/young-woman-with-bright-smile), Sarah Pflug, Burst license. Home "What people say" phone while no feedback is shown (illustration, not a reviewer). Cropped and resized.
+
+## Feedback phone video (site/media/fb-typing.mp4, fb-typing.webm, fb-typing-poster.webp)
+
+- "Happy man texting on his smartphone", Mixkit video 41174: https://mixkit.co/free-stock-video/happy-man-texting-on-his-smartphone-41174/
+- Mixkit Stock Video Free License (free for commercial use, no attribution required: https://mixkit.co/license/). Cropped,
+  resized to 400 px wide, without sound. Home "What people say" phone while no feedback is shown: decoration only, not a reviewer.

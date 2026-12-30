@@ -250,9 +250,14 @@
   const list = document.getElementById('fb-phone-list'); if (!list) return;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const month = m => { const [y, mo] = String(m).split('-').map(Number); return y ? new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''; };
-  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><img class="fb-smile" src="images/fb-smile.webp?v=3" alt="A smiling woman outdoors" width="480" height="360" loading="lazy" decoding="async"><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
+  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><video class="fb-smile" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" width="400" height="422" poster="media/fb-typing-poster.webp"><source src="media/fb-typing.webm" type="video/webm"><source src="media/fb-typing.mp4" type="video/mp4"></video><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
+  // The empty phone's video plays only while it is on screen.
+  const playWhenSeen = () => {
+    const v = list.querySelector('video.fb-smile'); if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.3 }).observe(v);
+  };
   fetch('/api/feedback/showcase', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : { results: [] })).then(({ results = [] }) => {
-    if (!results.length) return empty();
+    if (!results.length) { empty(); return playWhenSeen(); }
     list.innerHTML = results.map(f => `<figure class="fb-msg"><div class="fb-msg-top"><span class="fb-msg-av" aria-hidden="true">${esc((f.name || f.who).charAt(0).toUpperCase())}</span>
       <figcaption><strong>${esc(f.name || f.who)}</strong>${f.name ? `<span> · ${esc(f.who)}</span>` : ''}</figcaption></div>
       ${f.rating ? `<div class="fb-msg-stars" aria-label="${f.rating} out of 5 stars">${'★'.repeat(f.rating)}<span>${'★'.repeat(5 - f.rating)}</span></div>` : ''}
