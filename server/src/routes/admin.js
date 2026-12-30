@@ -31,6 +31,7 @@ import { ACCOUNT_ACTIONS, performAccountAction, deleteMemberAccount } from '../s
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { listBlockedSignupEmails, releaseSignupEmail } from '../services/signup.js';
+import { humanCheck, humanCheckPublic, humanCheckForAdmin, saveHumanCheck, getHumanCheck, testHumanCheckSecret } from '../services/humanCheck.js';
 import { paymentConfigForAdmin, savePaymentConfig, getPaymentConfig, recentUnlocks, stripe as stripeCall, keyMode } from '../services/payments.js';
 import { lookupIp } from '../services/ipintel.js';
 import { trafficReport, trafficForIp } from '../services/traffic.js';
@@ -63,7 +64,8 @@ async function vpnGate(req) {
   }
 }
 
-r.post('/auth/login', authLimiter, async (req, res) => {
+r.get('/auth/human-check', async (_req, res) => { res.json(await humanCheckPublic()); });
+r.post('/auth/login', authLimiter, humanCheck, async (req, res) => {
   await vpnGate(req);
   const b = parse(z.object({ email: zEmail, password: z.string().min(1).max(200) }), req.body);
   const u = await A.one('SELECT * FROM admin_users WHERE email=$1', [b.email]);
@@ -1348,6 +1350,25 @@ r.put('/settings/:key', async (req, res) => {
   await setSetting(req.params.key, value, req.admin.id);
   await audit(req, 'super.setting_update', 'setting', req.params.key, { before, after: value });
   res.json({ key: req.params.key, value });
+});
+
+// ----- Human check (Cloudflare Turnstile), Super Admins only. Off until switched on. The secret key is write-only. -----
+r.get('/human-check', async (_req, res) => { res.json(await humanCheckForAdmin()); });
+const humanSchema = z.object({
+  enabled: z.boolean(),
+  siteKey: z.string().trim().regex(/^$|^0x[A-Za-z0-9_-]{10,}$/, 'A Turnstile site key starts with 0x.').optional().default(''),
+  secretKey: z.string().trim().regex(/^$|^0x[A-Za-z0-9_-]{10,}$/, 'A Turnstile secret key starts with 0x.').optional(),
+});
+r.put('/human-check', async (req, res) => {
+  const b = parse(humanSchema, req.body);
+  const cur = await getHumanCheck();
+  const secret = b.secretKey !== undefined ? b.secretKey : cur.secret;
+  if (b.enabled && !b.siteKey) throw badRequest('Enter the site key before switching the human check on.', { siteKey: 'Required to switch it on.' });
+  if (b.enabled && !secret) throw badRequest('Enter the secret key before switching the human check on.', { secretKey: 'Required to switch it on.' });
+  if (b.secretKey && !(await testHumanCheckSecret(b.secretKey))) throw badRequest('Cloudflare did not accept this secret key.', { secretKey: 'Cloudflare did not accept this key.' });
+  await saveHumanCheck({ enabled: b.enabled, siteKey: b.siteKey, secretKey: b.secretKey }, req.admin.id);
+  await audit(req, 'super.human_check_update', 'setting', 'human_check', { enabled: b.enabled, siteKey: b.siteKey || null, secretKeyChanged: b.secretKey !== undefined });
+  res.json(await humanCheckForAdmin());
 });
 
 // ----- Card payments (Stripe), Super Admins only. Off until switched on here. Secrets are write-only. -----

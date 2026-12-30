@@ -89,6 +89,10 @@
       if (target.setAttribute) target.setAttribute('aria-invalid', 'true');
       const p = document.createElement('p'); p.className = 'err'; p.dataset.for = name; p.textContent = msg;
       (target.closest('.fieldwrap') || target).after(p);
+      // The message goes away as soon as the person changes that field (not only on the next submit).
+      const wrap = target.closest?.('fieldset, .fieldwrap') || target;
+      const fixed = () => { p.remove(); target.removeAttribute?.('aria-invalid'); wrap.removeEventListener('change', fixed); wrap.removeEventListener('input', fixed); };
+      wrap.addEventListener?.('change', fixed); wrap.addEventListener?.('input', fixed);
       first ??= target;
     }
     let top = $('.form-error', form);
@@ -986,7 +990,38 @@
     document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('a[href^="/signup?role="]').forEach(a => { a.href += '&google=1'; }));
   }
 
-  window.CJB = { memberGate, refCode, googleSlot,
+  // ---------- Human check (Cloudflare Turnstile) ----------
+  // Shown on sign-up, log in and forgot password only when a Super Admin has switched it on. Returns token(), which
+  // goes in the request as humanToken, and reset() for a new try (each token works once).
+  let turnstileReady = null;
+  function loadTurnstile() {
+    turnstileReady ??= new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true; s.onload = () => resolve(window.turnstile); s.onerror = () => { turnstileReady = null; reject(new Error('The human check could not load.')); };
+      document.head.append(s);
+    });
+    return turnstileReady;
+  }
+  async function humanCheck(form, url = '/api/auth/human-check', theme = 'light') {
+    const off = { on: false, token: () => undefined, reset() {} };
+    let cfg; try { cfg = await request('GET', url); } catch { return off; }
+    if (!cfg?.enabled || !cfg.siteKey) return off;
+    const box = document.createElement('div');
+    box.className = 'human-check'; box.dataset.field = 'humanCheck';
+    const submit = [...form.querySelectorAll('button')].filter(b => b.type === 'submit').pop();
+    (submit || form.lastElementChild).before(box);
+    try {
+      const ts = await loadTurnstile();
+      const id = ts.render(box, { sitekey: cfg.siteKey, theme, size: 'flexible' });
+      return { on: true, token: () => ts.getResponse(id) || undefined, reset: () => { try { ts.reset(id); } catch { /* gone */ } } };
+    } catch {
+      box.innerHTML = '<p class="err">The human check could not load. Check your connection, then reload this page.</p>';
+      return { on: true, token: () => undefined, reset() {} };
+    }
+  }
+
+  window.CJB = { memberGate, refCode, googleSlot, humanCheck,
     $, $$, api, ApiError, me, setMe, requireUser, logout, esc, html, raw, GEAR_ICON, refreshBell,
     onSubmit, showErrors, clearErrors, busy, toast, tags, num,
     CATEGORY, EMPLOYMENT, DAYS, SLOTS, STATUS, money, pay, rate, date, dateTime, ago, miles, statusBadge, scheduleText,

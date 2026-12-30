@@ -46,9 +46,14 @@
     const chip = (name, value, label, on) => html`<label class="pick-chip"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}><span>${label}</span></label>`;
     api.get('/api/job-categories').catch(() => ({ results: [] })).then(({ results = [] }) => {
       const pre = onboarding.careType;
-      $('#job-types-body').innerHTML = html`<p class="jt-head">Care Jobs</p><div class="jt-group">${Object.entries(CJB.CATEGORY).filter(([k]) => k !== 'dishwashing')
-        .map(([k, l]) => raw(chip('careTypes', k, l, pre === k)))}</div>
-        <p class="jt-head">Special Jobs</p><div class="jt-group">${results.map(c => raw(chip('jobCategories', c.slug, c.name, (pre === 'dishwashing' && c.slug === 'restaurant-food-service') || params.get('cat') === c.slug)))}</div>`;
+      // One list of job categories, with Care as one of them. Care opens an optional row of care types; with none
+      // picked, every care type counts.
+      const careOn = !!pre && pre !== 'dishwashing';
+      $('#job-types-body').innerHTML = html`<div class="jt-group">${raw(chip('careAll', '1', 'Care (child, senior, adult or pet care, housekeeping, tutoring)', careOn))}${results.map(c => raw(chip('jobCategories', c.slug, c.name, (pre === 'dishwashing' && c.slug === 'restaurant-food-service') || params.get('cat') === c.slug)))}</div>
+        <div class="jt-care" id="jt-care" ${careOn ? '' : raw('hidden')}><p class="jt-head">Which care work?</p><p class="hint">Optional. If you pick none, all care work counts.</p><div class="jt-group">${Object.entries(CJB.CATEGORY).filter(([k]) => k !== 'dishwashing')
+        .map(([k, l]) => raw(chip('careTypes', k, l, pre === k)))}</div></div>`;
+      const careAll = $('input[name=careAll]', signup), careBox = $('#jt-care');
+      careAll.addEventListener('change', () => { careBox.hidden = !careAll.checked; if (!careAll.checked) careBox.querySelectorAll('input').forEach(i => { i.checked = false; }); });
     });
     // References (job seekers only, optional): up to 5 here, more later in the profile.
     const refBox = $('#refs'), refList = $('#ref-list'), refAdd = $('#ref-add');
@@ -103,11 +108,14 @@
     } else {
       CJB.googleSlot(gSlot, `/api/auth/google/start?role=${role}`, 'Sign up with Google');
     }
+    const signupHuman = CJB.humanCheck(signup);
     onSubmit(signup, async f => {
+      const h = await signupHuman;
       const v = Object.fromEntries(new FormData(f));
       const refs = references();
       if (refs?.some(x => !x.name)) throw new ApiError(400, 'Enter a name for each reference, or remove the empty one.');
       const res = await api.post('/api/auth/register', {
+        humanToken: h.token(),
         // Use the role chosen in the join steps, not the hidden field: browsers can restore that field to an empty value.
         role, firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, password: viaGoogle ? undefined : v.password, google: viaGoogle || undefined,
         preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || undefined, additionalContact: v.additionalContact || undefined,
@@ -117,10 +125,11 @@
         referrerName: v.heardFrom === 'friend' ? (v.referrerName?.trim() || undefined) : undefined,
         referrerLocation: v.heardFrom === 'friend' ? (v.referrerLocation?.trim() || undefined) : undefined,
         references: refs?.length ? refs : undefined,
-        onboarding: { careType: onboarding.careType || undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
-          careTypes: [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value),
+        onboarding: { careType: onboarding.careType && (onboarding.careType === 'dishwashing' || f.querySelector('input[name=careAll]')?.checked) ? onboarding.careType : undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
+          // Care ticked: the care types picked, or all of them when none is picked.
+          careTypes: !f.querySelector('input[name=careAll]')?.checked ? [] : (() => { const picked = [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value); return picked.length ? picked : Object.keys(CJB.CATEGORY).filter(k => k !== 'dishwashing'); })(),
           jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },
-      });
+      }).catch(e => { h.reset(); throw e; });
       // No account yet: it is created only after the codes are entered.
       if (res.user) { setMe(res.user); sessionStorage.removeItem('cjb_onboarding'); location.href = dish ? '/verify?new=1&go=dish' : '/verify?new=1'; return; }
       location.href = dish ? '/verify?signup=1&go=dish' : '/verify?signup=1';
@@ -210,8 +219,10 @@
     // Sign in with Google (only shown when it is turned on). Google's answer comes back with an error message if it failed.
     CJB.googleSlot($('#g-slot'), `/api/auth/google/start${safeNext(params.get('next')) ? `?next=${encodeURIComponent(safeNext(params.get('next')))}` : ''}`);
     if (params.get('google_error')) CJB.showErrors(login, new ApiError(400, params.get('google_error').slice(0, 200)));
+    const loginHuman = CJB.humanCheck(login);   // Cloudflare check, when a Super Admin has switched it on
     onSubmit(login, async f => {
-      const res = await api.post('/api/auth/login', { email: f.elements.email.value, password: f.elements.password.value });
+      const h = await loginHuman;
+      const res = await api.post('/api/auth/login', { email: f.elements.email.value, password: f.elements.password.value, humanToken: h.token() }).catch(e => { h.reset(); throw e; });
       setMe(res.user);
       location.href = safeNext(params.get('next')) || '/dashboard';
     });
@@ -220,8 +231,10 @@
   // ---------- Password reset ----------
   const forgot = $('#forgot-form'), reset = $('#reset-form');
   if (forgot) {
+    const forgotHuman = CJB.humanCheck(forgot);
     onSubmit(forgot, async f => {
-      await api.post('/api/auth/password/forgot', { email: f.elements.email.value });
+      const h = await forgotHuman;
+      await api.post('/api/auth/password/forgot', { email: f.elements.email.value, humanToken: h.token() }).catch(e => { h.reset(); throw e; });
       reset.elements.email.value = f.elements.email.value;
       forgot.hidden = true; reset.hidden = false;
       $('#reset-intro').textContent = `If an account uses ${f.elements.email.value}, we've emailed it a 6-digit code.`;

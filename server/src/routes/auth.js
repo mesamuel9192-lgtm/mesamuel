@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { humanCheck, humanCheckPublic } from '../services/humanCheck.js';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -121,7 +122,10 @@ const registerSchema = z.object({
 /** The Terms of use and Privacy policy that sign-up asks people to accept. Change it when either page changes. */
 export const TERMS_VERSION = '2026-12-28';
 
-r.post('/register', authLimiter, async (req, res) => {
+// Human check (Cloudflare Turnstile): whether pages show it, and its public site key. Off until a Super Admin turns it on.
+r.get('/human-check', async (_req, res) => { res.json(await humanCheckPublic()); });
+
+r.post('/register', authLimiter, humanCheck, async (req, res) => {
   const b = parse(registerSchema, req.body);
   await checkJobCategories(b.onboarding?.jobCategories, 'jobTypes');
   // A friend's code that does not exist is refused, unless their name and location were given instead.
@@ -234,7 +238,7 @@ async function completeSignup(req, res, p) {
 // ---------------------------------------------------------------- Login / logout
 const loginSchema = z.object({ email: zEmail, password: z.string().min(1, 'Enter your password.').max(200) });
 
-r.post('/login', authLimiter, async (req, res) => {
+r.post('/login', authLimiter, humanCheck, async (req, res) => {
   const b = parse(loginSchema, req.body);
   const fail = () => unauthorized("That email and password don't match an account.");
   const u = await findMemberByEmail(b.email);
@@ -363,7 +367,7 @@ r.post('/verify/phone', requireAuth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- Password reset
-r.post('/password/forgot', authLimiter, async (req, res) => {
+r.post('/password/forgot', authLimiter, humanCheck, async (req, res) => {
   const { email } = parse(z.object({ email: zEmail }), req.body);
   const u = await findMemberByEmail(email).catch(() => null);
   if (u && u.status === 'active') await sendPasswordResetCode(u).catch(() => {});

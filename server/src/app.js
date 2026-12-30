@@ -163,12 +163,14 @@ function securityHeaders() {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", ...g.script],
+        // Cloudflare Turnstile (human check on sign-up, log in and forgot password) loads its script and a frame.
+        scriptSrc: ["'self'", 'https://challenges.cloudflare.com', ...g.script],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', ...g.img],
         connectSrc: ["'self'", ...g.connect],
-        ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'], frameSrc: ['https://*.google.com'] } : {}),
+        frameSrc: ['https://challenges.cloudflare.com', ...(config.googleMapsKey ? ['https://*.google.com'] : [])],
+        ...(config.googleMapsKey ? { workerSrc: ["'self'", 'blob:'] } : {}),
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         upgradeInsecureRequests: config.isProd ? [] : null,

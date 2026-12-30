@@ -17,8 +17,10 @@
       CJB.googleSlot(gSlot, '/api/admin/auth/google/start', 'Continue with Google');
     }
     if (q.get('google_error')) showErrors(login, new ApiError(400, q.get('google_error').slice(0, 200)));
+    const loginHuman = CJB.humanCheck(login, '/api/admin/auth/human-check', 'dark');   // Cloudflare check, when switched on
     CJB.onSubmit(login, async f => {
-      const r = await api.post('/api/admin/auth/login', { email: f.elements.email.value.trim(), password: f.elements.password.value });
+      const h = await loginHuman;
+      const r = await api.post('/api/admin/auth/login', { email: f.elements.email.value.trim(), password: f.elements.password.value, humanToken: h.token() }).catch(e => { h.reset(); throw e; });
       if (r.mfa !== 'required') { location.href = '/'; return; }   // two-step verification is off for this admin
       login.hidden = true; mfa.hidden = false;
       $('#a-code').focus();
@@ -2274,7 +2276,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     },
 
     async settings() {
-      const { results } = await api.get('/api/admin/settings');
+      const [{ results }, hc] = await Promise.all([api.get('/api/admin/settings'), api.get('/api/admin/human-check').catch(() => null)]);
       const LABELS = {
         match_weights_jobs: ['Ranking weights: jobs shown to caregivers', 'How much each factor counts in a job\'s match score (0-100). Weights are relative; they don\'t need to add up to 100.'],
         match_weights_caregivers: ['Ranking weights: caregivers shown to employers', 'Scores only help people decide. They never reject anyone automatically.'],
@@ -2283,8 +2285,13 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         jobs: ['Job posting', 'Turn on approval to review every new job before it goes live.'],
         pricing: ['Pricing', 'Leave the monthly price empty if paid plans are not on sale yet.'],
       };
-      main.innerHTML = h2('Platform settings') + html`<p class="muted">Stored in the Website project.</p>` + results.filter(s => LABELS[s.key]).map(s => html`<form class="card form-card" data-key="${s.key}" novalidate><h3>${LABELS[s.key][0]}</h3><p class="hint">${LABELS[s.key][1]}</p>
+      main.innerHTML = h2('Platform settings') + (hc ? humanCheckPanel(hc) : '') + html`<p class="muted">Stored in the Website project.</p>` + results.filter(s => LABELS[s.key]).map(s => html`<form class="card form-card" data-key="${s.key}" novalidate><h3>${LABELS[s.key][0]}</h3><p class="hint">${LABELS[s.key][1]}</p>
         <div class="grid3">${raw(Object.entries(s.value).map(([k, v]) => input(s.key, k, v)).join(''))}</div><p class="hint">Last changed ${dateTime(s.updated_at)}</p><button class="btn main">Save</button></form>`).join('');
+      if (hc) CJB.onSubmit($('#hc-f'), async f => {
+        const sk = f.elements.secretKey.value.trim();
+        await api.put('/api/admin/human-check', { enabled: f.elements.enabled.checked, siteKey: f.elements.siteKey.value.trim(), ...(sk ? { secretKey: sk } : {}) });
+        toast('Human check settings saved.'); route();
+      });
       $$('form[data-key]', main).forEach(f => CJB.onSubmit(f, async () => {
         await api.put(`/api/admin/settings/${f.dataset.key}`, readForm(f));
         toast('Setting saved. It applies within a few seconds.');
@@ -2490,6 +2497,18 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       + contact + html`<h3>Resume and files</h3>${raw(files)}
       <h3>Work history</h3>${raw(table(['Employer', 'Role', 'From', 'To', 'What they did'], p.employment.map(x => html`<tr><td>${x.employer_name}</td><td>${x.role}</td><td>${x.start_date ? date(x.start_date) : ''}</td><td>${x.end_date ? date(x.end_date) : 'Now'}</td><td class="small">${x.description || ''}</td></tr>`)))}
       <h3>References</h3>${raw(table(['Name', 'How they know them', 'Phone', 'Email'], p.references.map(x => html`<tr><td>${x.name}</td><td>${x.relationship || ''}</td><td>${x.phone || ''}</td><td>${x.email || ''}</td></tr>`)))}`;
+  }
+
+  // ----- Human check (Cloudflare Turnstile), Super Admins only. Off until switched on. The secret key is write-only. -----
+  function humanCheckPanel(c) {
+    return html`<form class="card form-card" id="hc-f" novalidate><h3>Human check (Cloudflare Turnstile)</h3>
+      <p class="pay-status ${c.active ? 'on' : 'off'}"><b>Status:</b> ${c.active ? 'On: sign-up, log in (members and Admin) and forgot password ask people to pass the check' : 'Off'}</p>
+      <p class="hint">Free from Cloudflare. In the Cloudflare dashboard open Turnstile, add a widget for skiledjob.com and admin.skiledjob.com (mode: Managed), then paste its two keys here. Most people only see a small box that ticks itself.</p>
+      <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? raw('checked') : ''}> Human check on</label>
+      <div class="grid2"><div class="fieldwrap"><label class="lab" for="hc-site">Site key</label><input class="field" id="hc-site" name="siteKey" autocomplete="off" value="${c.siteKey || ''}" placeholder="0x..."></div>
+        <div class="fieldwrap"><label class="lab" for="hc-secret">Secret key</label><input class="field" id="hc-secret" name="secretKey" type="password" autocomplete="off" placeholder="${c.secretKeySet ? `Saved (ends in ${c.secretKeyLast4}). Leave empty to keep it.` : '0x...'}"></div></div>
+      <p class="hint">Before switching it on, open the Admin login in a private window to make sure the box appears, so you don't lock yourself out.</p>
+      <button class="btn main">Save human check settings</button></form>`;
   }
 
   // ----- Card payments (Stripe), Super Admins only. Off until switched on. Keys are write-only: never shown again. -----

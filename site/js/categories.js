@@ -219,6 +219,7 @@
   /** Home first screen: a row of job category buttons (icon and short name) over the top of the picture.
    *  [name, category, and three numbers no longer used]. Clicking opens the category's description. */
   const SPOTS = [
+    ['Care', 'care', 0, 0, 0],   // Care Jobs (child, senior, adult or pet care, housekeeping, tutoring): one of the categories
     ['Construction & Skilled Trades', 'general-labor-construction', 73, 102, 200],
     ['Warehouse & Distribution', 'warehouse-distribution', 185, 96, 196],
     ['Manufacturing & Industrial', 'manufacturing-production', 295, 86, 186],
@@ -238,12 +239,13 @@
   ];
   function heroSpots(results, open) {
     const box = $('#hero-spots'); if (!box) return;
-    const live = new Set(results.map(c => c.slug));
+    const live = new Set([...results.map(c => c.slug), 'care']);
     box.innerHTML = SPOTS.filter(s => live.has(s[1])).map(([name, slug]) =>
       html`<button type="button" class="hero-spot" data-cat="${slug}" title="${name}: what the work is like" aria-label="${name}: what the work is like">
         <svg viewBox="0 0 24 24" aria-hidden="true">${raw(MARK[slug] || '')}</svg><span>${name.split(' & ')[0]}</span></button>`).join('');
     box.addEventListener('click', e => {
       const b = e.target.closest('.hero-spot'); if (!b) return;
+      if (b.dataset.cat === 'care') { location.href = '/search?type=jobs&care=1'; return; }   // Care Jobs search
       if (!open(b.dataset.cat)) location.href = jobsUrl(b.dataset.cat);
     });
     box.hidden = !box.children.length;
@@ -251,6 +253,7 @@
 
   /** Line icon for each job type (24 x 24, drawn with strokes). */
   const MARK = {
+    care: '<path d="M12 20s-6.5-4-8.5-8A4.5 4.5 0 0 1 12 7.5 4.5 4.5 0 0 1 20.5 12c-2 4-8.5 8-8.5 8z"/><path d="M8.5 12.5h2l1-2 1.5 4 1-2h1.5"/>',
     'restaurant-food-service': '<path d="M7 3v7a2 2 0 0 0 2 2v9M5 3v5M9 3v5M17 3c-2.5 2-2.5 7 0 9v9"/>',
     'cleaning-janitorial': '<path d="M15 3l-5 9M5 12h9l2 9H3z"/><path d="M8 16v5M12 16v5"/>',
     'warehouse-distribution': '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
