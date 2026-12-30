@@ -644,14 +644,15 @@ r.get('/jobs/map', async (req, res) => {
   res.json({ places: rows.map(x => [x.lat, x.lng, x.k, x.n]), jobs: rows.reduce((t, x) => t + x.n, 0) });
 });
 
-/** GET /api/admin/jobs/by-state: open jobs per US state, for the colour map on the dashboard. Each state's share is
- *  of all open jobs that have a US state (jobs without a place are counted apart, in `noState`). */
+/** GET /api/admin/jobs/by-state: open jobs per US state (same filters as All jobs: source, category, status...), for
+ *  the dashboard heat map's table. Each state's share is of all matching jobs that have a US state (jobs without a
+ *  place are counted apart, in `noState`). */
 r.get('/jobs/by-state', async (req, res) => {
   await canSeeAllJobs(req);
+  const { from, where: w, params } = allJobsFilter(req.query);
   const [rows, all] = await Promise.all([
-    em.many(`SELECT l.state, count(*)::int AS n FROM jobs j JOIN locations l ON l.id = j.location_id
-              WHERE j.status = 'published' AND l.state ~ '^[A-Z]{2}$' GROUP BY 1 ORDER BY 2 DESC`),
-    em.one("SELECT count(*)::int AS n FROM jobs WHERE status = 'published'"),
+    em.many(`SELECT l.state, count(*)::int AS n ${from} ${w ? w + ' AND' : 'WHERE'} l.state ~ '^[A-Z]{2}$' GROUP BY 1 ORDER BY 2 DESC`, params),
+    em.one(`SELECT count(*)::int AS n ${from} ${w}`, params),
   ]);
   const total = rows.reduce((t, x) => t + x.n, 0);
   res.json({ total, noState: Math.max(0, all.n - total),

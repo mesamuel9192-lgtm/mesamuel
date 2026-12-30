@@ -549,3 +549,15 @@ body.adm .panel .panel-head :is(h2,h3){font:700 14.5px/1.2 var(--ad-font);letter
 /* Ghost accounts: each member's actions on their own row */
 td.gm-acts{white-space:normal;min-width:260px}
 td.gm-acts .btn{margin:2px 0}
+/* Heat map: toolbar, full screen, busy state */
+.heat-tools{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:4px 0 12px}
+.heat-tools label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ad-muted,#64748B)}
+.heat-tools select.field{min-height:36px;padding:6px 10px;font-size:13.5px;min-width:180px}
+.heat-tools input[type=range]{width:140px;accent-color:#10B981;height:36px}
+#ov-heatmap{height:500px}
+#ov-heatmap.is-busy{opacity:.55;transition:opacity .15s}
+.heat-wrap.is-full{background:#05070D;padding:14px;display:flex;flex-direction:column;gap:8px}
+.heat-wrap.is-full #ov-heatmap{flex:1;height:auto;min-height:0}
+.heat-wrap.is-full .heat-tools,.heat-wrap.is-full .heat-legend{margin:0;color:#CBD5E1}
+.heat-wrap.is-full .heat-tools label{color:#94A3B8}
+@media(max-width:700px){#ov-heatmap{height:340px}}

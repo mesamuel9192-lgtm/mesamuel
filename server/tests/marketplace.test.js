@@ -502,6 +502,7 @@ describe('admin: all jobs', { skip }, () => {
     // The dashboard colour map: open jobs per state and each state's share.
     const bs = (await mod.get('/api/admin/jobs/by-state')).body;
     assert.equal(bs.total, 1); assert.deepEqual(bs.states, [{ state: 'IL', n: 1, pct: 100 }]); assert.equal(bs.noState, 0);
+    assert.equal((await mod.get('/api/admin/jobs/by-state?source=aggregated')).body.total, 0, 'the same filters as All jobs');
     const all = (await mod.get('/api/admin/jobs/map?status=all')).body;
     assert.equal(all.jobs, 2, 'status=all puts every job on the map');
     const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });

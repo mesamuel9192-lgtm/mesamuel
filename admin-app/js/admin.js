@@ -127,104 +127,156 @@
     });
     placeNames(map);
   }
-  /** Dashboard: a heat map of job postings. Jobs are counted in small squares on the screen (they follow the zoom), and
-   *  each square is coloured by its share of all open job postings: pale yellow for a small share, through orange, to
-   *  deep red for the biggest. Hover an area for its numbers; click to zoom in. A table by state is under the map.
-   *  Drawn after the rest of the dashboard, so it never holds it up. */
+  /** Dashboard: a heat map of job postings, like an infrared photo. Jobs are counted in small areas on the screen (they
+   *  follow the zoom), and each area is coloured by its share of all matching open job postings: dark purple = few,
+   *  red and orange = many, yellow and white = the most. Drawn at the screen's full resolution, so it stays sharp.
+   *  Above the map: category, source, spot size and full screen. Hover an area for its numbers; click to zoom in.
+   *  A table by state (same filters) is under the map. Drawn after the rest of the dashboard, so it never holds it up. */
   const HEAT_STOPS = [[0, 'rgba(40,10,90,0)'], [0.1, 'rgba(58,12,120,.75)'], [0.3, '#8E1BA8'], [0.5, '#E0245E'], [0.68, '#FF6A00'], [0.85, '#FFC400'], [1, '#FFFFFF']];
-  const HEAT_CELL = 8, HEAT_RADIUS = 13;   // small areas and tight glows: sharp hot spots, like an infrared photo
-  let heatPalette = null, heatStamp = null;
-  function heatTools() {
-    if (heatPalette) return;
+  const HEAT_SIZES = { 1: 6, 2: 9, 3: 14 };   // spot radius in screen pixels: small (detail), medium, large (overview)
+  let heatPalette = null;
+  const heatStamps = new Map();
+  function heatPal() {
+    if (heatPalette) return heatPalette;
     const c = document.createElement('canvas'); c.width = 256; c.height = 1;
     const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
     for (const [at, col] of HEAT_STOPS) gr.addColorStop(at, col);
     g.fillStyle = gr; g.fillRect(0, 0, 256, 1);
-    heatPalette = g.getImageData(0, 0, 256, 1).data;
-    heatStamp = document.createElement('canvas'); heatStamp.width = heatStamp.height = HEAT_RADIUS * 2;
-    const st = heatStamp.getContext('2d'), rg = st.createRadialGradient(HEAT_RADIUS, HEAT_RADIUS, 0, HEAT_RADIUS, HEAT_RADIUS, HEAT_RADIUS);
-    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.35, 'rgba(0,0,0,.75)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-    st.fillStyle = rg; st.fillRect(0, 0, HEAT_RADIUS * 2, HEAT_RADIUS * 2);
+    return (heatPalette = g.getImageData(0, 0, 256, 1).data);
   }
-  const pctText = p => (p > 0 && p < 0.01 ? 'under 0.01' : p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(2) : p.toFixed(2)) + '%';
+  // One soft dot per size, made at the screen's pixel density (r = radius in device pixels).
+  function heatStamp(r) {
+    if (heatStamps.has(r)) return heatStamps.get(r);
+    const c = document.createElement('canvas'); c.width = c.height = r * 2;
+    const g = c.getContext('2d'), rg = g.createRadialGradient(r, r, 0, r, r, r);
+    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.3, 'rgba(0,0,0,.8)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, r * 2, r * 2);
+    heatStamps.set(r, c);
+    return c;
+  }
+  const pctText = p => (p > 0 && p < 0.01 ? 'under 0.01' : p >= 10 ? p.toFixed(1) : p.toFixed(2)) + '%';
   async function jobHeatMap() {
     const anchor = main.querySelector('.kpis') || main.querySelector('.page-head');
     if (!anchor) return;
-    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-heat">${panelHead('globe', 'Job postings heat map', 'Like an infrared photo: the hotter the colour, the bigger the area\'s share of all open job postings (dark purple = few, red and orange = many, yellow and white = the most). Hover an area for its numbers; click to zoom in.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-heatmap" role="img" aria-label="Heat map of open job postings. The table below lists the numbers by state."></div><div class="heat-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers by state as a table</summary><div id="ov-statetable"></div></details></section>`);
-    const box = $('#ov-heatmap');
+    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-heat">${panelHead('globe', 'Job postings heat map', 'Like an infrared photo: the hotter the colour, the bigger the area\'s share of the open job postings shown (dark purple = few, red and orange = many, yellow and white = the most). Hover an area for its numbers; click to zoom in.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}
+      <form class="heat-tools" id="ov-heattools" novalidate>
+        <label>Category <select class="field" name="category"><option value="">All categories</option></select></label>
+        <label>Source <select class="field" name="source"><option value="">All sources</option><option value="employer">Posted here</option><option value="aggregated">From job sites</option></select></label>
+        <label>Spot size <input type="range" name="size" min="1" max="3" step="1" value="2" aria-valuetext="Medium"></label>
+        <button type="button" class="btn line sm" id="ov-heatfull">Full screen</button>
+      </form>
+      <div class="heat-wrap" id="ov-heatwrap"><div class="state-map loading-map" id="ov-heatmap" role="img" aria-label="Heat map of open job postings. The table below lists the numbers by state."></div></div>
+      <div class="heat-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers by state as a table</summary><div id="ov-statetable"></div></details></section>`);
+    const box = $('#ov-heatmap'), tools = $('#ov-heattools'), wrap = $('#ov-heatwrap');
+    const filter = () => { const p = new URLSearchParams(); for (const k of ['category', 'source']) if (tools.elements[k].value) p.set(k, tools.elements[k].value); return p; };
+    let mp = { places: [], jobs: 0 }, names = {};
+    const stateTable = bs => {
+      $('#ov-statetable').innerHTML = table(['State', 'Open job postings', 'Share'], bs.states.map(st => html`<tr><td><a href="#alljobs?state=${st.state}">${names[st.state] || st.state}</a></td><td class="num">${num(st.n)}</td><td class="num">${pctText(st.pct)}</td></tr>`))
+        + html`<p class="muted small">${num(bs.total)} open job postings with a US state${bs.noState ? `; ${num(bs.noState)} more have no place (remote or not given) and are not on the map` : ''}.</p>`;
+    };
     try {
-      const [mp, bs, places] = await Promise.all([api.get('/api/admin/jobs/map'), api.get('/api/admin/jobs/by-state').catch(() => null), fetch('data/us-places.json?v=2').then(r => r.json()).catch(() => ({ states: [] })), loadLeaflet()]);
+      const [first, bs, places, cats] = await Promise.all([api.get('/api/admin/jobs/map'), api.get('/api/admin/jobs/by-state').catch(() => null),
+        fetch('data/us-places.json?v=2').then(r => r.json()).catch(() => ({ states: [] })), api.get('/api/admin/job-categories').catch(() => ({ results: [] })), loadLeaflet()]);
       if (!box.isConnected) return;
+      mp = first;
+      names = Object.fromEntries((places.states || []).map(([n, , , c]) => [c, n]));
+      tools.elements.category.insertAdjacentHTML('beforeend', html`<option value="care">Care Jobs</option>${raw((cats.results || []).filter(c => c.slug !== 'care').map(c => html`<option value="${c.slug}">${c.name}</option>`).join(''))}<option value="none">No category</option>`);
+      if (bs) stateTable(bs);
       box.classList.remove('loading-map');
-      heatTools();
-      const total = mp.jobs || 1;
-      const map = L.map(box, { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.25 });
+      const pal = heatPal();
+      const map = L.map(box, { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.25, zoomDelta: 0.5 });
       wheelZoom(map);
       simpleBase(map, { dark: true });
-      let cells = [];
+      let cells = [], cellPx = 6;
       const tip = L.tooltip({ direction: 'top', offset: [0, -8], className: 'state-tip' });
       const Heat = L.Layer.extend({
         onAdd(m) {
           this._c = L.DomUtil.create('canvas', 'heat-canvas leaflet-zoom-hide');
           m.getPanes().overlayPane.appendChild(this._c);
-          m.on('moveend resize', this._draw, this);
-          this._draw();
+          m.on('moveend resize', this.redraw, this);
+          this.redraw();
         },
-        onRemove(m) { this._c.remove(); m.off('moveend resize', this._draw, this); },
-        _draw() {
-          const m = this._map, size = m.getSize(), c = this._c;
+        onRemove(m) { this._c.remove(); m.off('moveend resize', this.redraw, this); },
+        redraw() {
+          const m = this._map; if (!m) return;
+          const size = m.getSize(), c = this._c, dpr = Math.min(2, window.devicePixelRatio || 1);
+          const rad = HEAT_SIZES[tools.elements.size.value] || 9;
+          cellPx = Math.max(4, Math.round(rad * 0.7));
           L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
-          c.width = size.x; c.height = size.y;
+          // Full resolution: the canvas has as many pixels as the screen shows (sharp on high-density screens).
+          c.width = Math.round(size.x * dpr); c.height = Math.round(size.y * dpr);
+          c.style.width = size.x + 'px'; c.style.height = size.y + 'px';
           const g = c.getContext('2d');
-          // Count the postings in each square of HEAT_CELL pixels (centre = the postings' average position).
+          // Count the postings in each small area (centre = the postings' average position).
           const bins = new Map();
           for (const [lat, lng, , n] of mp.places) {
             const p = m.latLngToContainerPoint([lat, lng]);
-            if (p.x < -HEAT_RADIUS || p.y < -HEAT_RADIUS || p.x > size.x + HEAT_RADIUS || p.y > size.y + HEAT_RADIUS) continue;
-            const k = Math.floor(p.x / HEAT_CELL) + ',' + Math.floor(p.y / HEAT_CELL);
+            if (p.x < -rad || p.y < -rad || p.x > size.x + rad || p.y > size.y + rad) continue;
+            const k = Math.floor(p.x / cellPx) + ',' + Math.floor(p.y / cellPx);
             const b = bins.get(k) || bins.set(k, { n: 0, x: 0, y: 0 }).get(k);
             b.n += n; b.x += p.x * n; b.y += p.y * n;
           }
+          const total = mp.jobs || 1;
           cells = [...bins.values()].map(b => ({ n: b.n, x: b.x / b.n, y: b.y / b.n, pct: (b.n / total) * 100 }));
           const maxPct = Math.max(0, ...cells.map(x => x.pct)), maxN = Math.max(0, ...cells.map(x => x.n));
-          // Strength by share (square root, so small areas still show), drawn soft, then coloured by the palette.
+          const stamp = heatStamp(Math.round(rad * dpr)), r = rad * dpr;
           for (const x of cells) {
             // Strength: share of the busiest area on a log scale, curved so only the true hot spots burn white (glows add up).
-            g.globalAlpha = 0.05 + 0.6 * Math.pow(Math.log1p(x.n) / Math.log1p(maxN || 1), 2.2);
-            g.drawImage(heatStamp, x.x - HEAT_RADIUS, x.y - HEAT_RADIUS);
+            g.globalAlpha = 0.06 + 0.62 * Math.pow(Math.log1p(x.n) / Math.log1p(maxN || 1), 2);
+            g.drawImage(stamp, x.x * dpr - r, x.y * dpr - r);
           }
           const img = g.getImageData(0, 0, c.width, c.height), px = img.data;
           for (let i = 3; i < px.length; i += 4) {
             const a = px[i];
             if (!a) continue;
-            const j = Math.min(255, a) * 4;
-            px[i - 3] = heatPalette[j]; px[i - 2] = heatPalette[j + 1]; px[i - 1] = heatPalette[j + 2]; px[i] = heatPalette[j + 3];
+            const j = a * 4;
+            px[i - 3] = pal[j]; px[i - 2] = pal[j + 1]; px[i - 1] = pal[j + 2]; px[i] = pal[j + 3];
           }
           g.putImageData(img, 0, 0);
-          // Legend: the colours from 0 to the biggest share of one area at this zoom, and how wide an area is.
-          const h = size.y / 2, km = m.distance(m.containerPointToLatLng([0, h]), m.containerPointToLatLng([HEAT_CELL, h])) / 1000;
-          const mi = km / 1.609, across = mi >= 10 ? Math.round(mi / 5) * 5 : Math.max(1, Math.round(mi));
-          $('#ov-legend').innerHTML = html`<span class="muted small">Share of all ${num(mp.jobs)} open job postings, per area (about ${num(across)} miles across at this zoom):</span>
+          // Legend: the colour scale, the biggest share of one area at this zoom, and how wide an area is.
+          const h = size.y / 2, km = m.distance(m.containerPointToLatLng([0, h]), m.containerPointToLatLng([cellPx, h])) / 1000;
+          const mi = km / 1.609, across = mi >= 10 ? Math.round(mi / 5) * 5 : mi >= 1 ? Math.round(mi) : Math.round(mi * 10) / 10;
+          $('#ov-legend').innerHTML = html`<span class="muted small">${num(mp.jobs)} open job postings on the map; one area is about ${across} miles across at this zoom:</span>
             <span class="heat-scale"><span>Fewest</span><i class="ir"></i><span>Most: ${pctText(maxPct)} in one area</span></span>`;
         },
       });
-      new Heat().addTo(map);
+      const heat = new Heat().addTo(map);
       // Hover: the numbers of the nearest area; click: zoom in there.
-      const near = pt => { let best = null, d = HEAT_CELL * 1.2; for (const x of cells) { const dd = Math.hypot(x.x - pt.x, x.y - pt.y); if (dd < d) { d = dd; best = x; } } return best; };
+      const near = pt => { let best = null, d = cellPx * 1.6; for (const x of cells) { const dd = Math.hypot(x.x - pt.x, x.y - pt.y); if (dd < d) { d = dd; best = x; } } return best; };
       map.on('mousemove', e => {
         const x = near(e.containerPoint);
         if (!x) { map.closeTooltip(tip); return; }
-        tip.setLatLng(map.containerPointToLatLng([x.x, x.y])).setContent(html`<b>${num(x.n)} job postings</b><br>${pctText(x.pct)} of all open postings`);
+        tip.setLatLng(map.containerPointToLatLng([x.x, x.y])).setContent(html`<b>${num(x.n)} job postings</b><br>${pctText(x.pct)} of the postings shown`);
         if (!map.hasLayer(tip)) tip.addTo(map);
       });
       map.on('mouseout', () => map.closeTooltip(tip));
       map.on('click', e => { const x = near(e.containerPoint); if (x) map.setView(map.containerPointToLatLng([x.x, x.y]), Math.min(map.getMaxZoom(), map.getZoom() + 2)); });
       map.fitBounds([[24.5, -125], [49.5, -66.5]]);
-      if (bs) {
-        const name = Object.fromEntries((places.states || []).map(([n, , , c]) => [c, n]));
-        $('#ov-statetable').innerHTML = table(['State', 'Open job postings', 'Share of all'], bs.states.map(st => html`<tr><td><a href="#alljobs?state=${st.state}">${name[st.state] || st.state}</a></td><td class="num">${num(st.n)}</td><td class="num">${pctText(st.pct)}</td></tr>`))
-          + html`<p class="muted small">${num(bs.total)} open job postings with a US state${bs.noState ? `; ${num(bs.noState)} more have no place (remote or not given) and are not on the map` : ''}.</p>`;
-      }
+      // Toolbar: a new category or source reads that set of jobs; spot size only redraws.
+      let seq = 0;
+      const reload = async () => {
+        const my = ++seq, p = filter();
+        box.classList.add('is-busy');
+        try {
+          const [m2, b2] = await Promise.all([api.get('/api/admin/jobs/map?' + p), api.get('/api/admin/jobs/by-state?' + p).catch(() => null)]);
+          if (my !== seq || !box.isConnected) return;
+          mp = m2; heat.redraw(); if (b2) stateTable(b2);
+        } catch { toast('The map could not load these jobs.'); } finally { if (my === seq) box.classList.remove('is-busy'); }
+      };
+      tools.elements.category.addEventListener('change', reload);
+      tools.elements.source.addEventListener('change', reload);
+      tools.elements.size.addEventListener('input', e => { e.target.setAttribute('aria-valuetext', { 1: 'Small', 2: 'Medium', 3: 'Large' }[e.target.value]); heat.redraw(); });
+      // Full screen: the map fills the screen and the mouse wheel zooms freely; Esc or the button goes back.
+      const full = $('#ov-heatfull');
+      full.addEventListener('click', () => (document.fullscreenElement ? document.exitFullscreen() : wrap.requestFullscreen?.()).catch?.(() => {}));
+      document.addEventListener('fullscreenchange', function onFs() {
+        if (!wrap.isConnected) { document.removeEventListener('fullscreenchange', onFs); return; }
+        const on = document.fullscreenElement === wrap;
+        wrap.classList.toggle('is-full', on); full.textContent = on ? 'Exit full screen' : 'Full screen';
+        if (on) { wrap.appendChild(tools); wrap.appendChild($('#ov-legend')); map.scrollWheelZoom.enable(); }
+        else { wrap.before(tools); wrap.after($('#ov-legend')); map.scrollWheelZoom.disable(); }
+        setTimeout(() => map.invalidateSize(), 60);
+      });
     } catch {
       if (box.isConnected) { box.classList.remove('loading-map'); box.textContent = 'The map could not load. Open All jobs to see every job.'; }
     }
