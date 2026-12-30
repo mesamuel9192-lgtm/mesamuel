@@ -132,6 +132,34 @@ r.get('/:id', async (req, res) => {
   });
 });
 
+// Every job seeker the ghost could invite (ghost accounts left out), newest first, 25 a page, searchable by name, email,
+// ZIP or city. Says whether this ghost already invited them or is hidden from them. Super Admins only (see top of file).
+const MEMBERS_PAGE = 25;
+r.get('/:id/members', async (req, res) => {
+  await ghostOr404(req.params.id);
+  const { q, page } = parse(z.object({ q: z.string().trim().max(100).default(''), page: z.coerce.number().int().min(1).max(10000).default(1) }), req.query);
+  const like = `%${q.replace(/[\\%_]/g, m => '\\' + m)}%`;
+  const where = `NOT u.is_ghost${q ? ` AND (u.first_name || ' ' || u.last_name ILIKE $1 OR u.email ILIKE $1 OR l.zip LIKE $1 OR l.city ILIKE $1)` : ''}`;
+  const args = q ? [like] : [];
+  const from = `FROM users u LEFT JOIN caregiver_profiles p ON p.user_id=u.id LEFT JOIN locations l ON l.id=p.location_id WHERE ${where}`;
+  const [{ n }, rows] = await Promise.all([
+    JS.one(`SELECT count(*)::int AS n ${from}`, args),
+    JS.many(`SELECT u.id, u.first_name, u.last_name, u.email, u.status, u.created_at, l.zip, l.city, l.state ${from}
+              ORDER BY u.created_at DESC, u.id LIMIT ${MEMBERS_PAGE} OFFSET ${(page - 1) * MEMBERS_PAGE}`, args),
+  ]);
+  const ids = rows.map(m => m.id);
+  const [hidden, invited] = ids.length ? await Promise.all([
+    em.many('SELECT viewer_id FROM ghost_hidden WHERE ghost_id=$1 AND viewer_id = ANY($2)', [req.params.id, ids]),
+    A.many("SELECT DISTINCT account_id FROM ghost_events WHERE ghost_id=$1 AND kind='invited' AND account_id = ANY($2)", [req.params.id, ids]),
+  ]) : [[], []];
+  const H = new Set(hidden.map(x => x.viewer_id)), I = new Set(invited.map(x => x.account_id));
+  res.json({
+    total: n, page, pages: Math.max(1, Math.ceil(n / MEMBERS_PAGE)),
+    results: rows.map(m => ({ id: m.id, name: `${m.first_name} ${m.last_name}`.trim(), email: m.email, status: m.status, joined: m.created_at,
+      zip: m.zip, city: m.city, state: m.state, hidden: H.has(m.id), invited: I.has(m.id) })),
+  });
+});
+
 // A member to check, found by email: their name and ZIP, so a job can be posted near them.
 r.get('/:id/member', async (req, res) => {
   await ghostOr404(req.params.id);

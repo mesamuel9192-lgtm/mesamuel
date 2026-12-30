@@ -96,6 +96,20 @@ describe('ghost accounts', { skip }, () => {
     assert.ok(!JSON.stringify(listed.body).includes(ghostId));
   });
 
+  test('the member list: every job seeker to choose from, searchable, marked when already invited; Super Admins only', async () => {
+    assert.equal((await staff.get(`/api/admin/ghosts/${ghostId}/members`)).status, 403);
+    const all = await sup.get(`/api/admin/ghosts/${ghostId}/members`);
+    assert.equal(all.status, 200);
+    const emails = all.body.results.map(m => m.email);
+    for (const e of ['checked@example.com', 'careful@example.com', 'someone@example.com']) assert.ok(emails.includes(e), e);
+    assert.equal(all.body.page, 1);
+    assert.equal(all.body.results.find(m => m.email === 'checked@example.com').invited, true, 'invited in the test before');
+    assert.equal(all.body.results.find(m => m.email === 'someone@example.com').invited, false);
+    const one = await sup.get(`/api/admin/ghosts/${ghostId}/members?q=someone`);
+    assert.deepEqual(one.body.results.map(m => m.email), ['someone@example.com']);
+    assert.equal((await sup.get(`/api/admin/ghosts/${ghostId}/members?q=${encodeURIComponent('%')}`)).body.total, 0, '% is searched as text');
+  });
+
   test('messages to a ghost are answered in Admin', async () => {
     const start = await invited.post('/api/conversations', { recipientId: ghostId, jobId, body: 'Is the job still open?' });
     assert.equal(start.status, 201, JSON.stringify(start.body));
