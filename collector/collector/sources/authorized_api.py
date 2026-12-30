@@ -19,6 +19,7 @@ from datetime import date
 import re
 import urllib.parse
 
+from ..http import MAX_BODY_LARGE
 from ..models import FetchResult, RawJob
 from .common import parse_time, SourceError
 
@@ -52,7 +53,7 @@ def jooble_rows(data: dict) -> list[RawJob]:
 
 
 USAJOBS = "https://data.usajobs.gov/api/search"
-USAJOBS_PAGE = 250                      # the API allows 500; smaller pages stay well under the 8 MB response cap
+USAJOBS_PAGE = 250                      # the API allows 500; a page of a whole state, with its descriptions, can pass 8 MB
 USAJOBS_MAX_PAGES = 12                  # per keyword, so one broad keyword cannot take the whole run
 USAJOBS_SCHEDULE = {"1": "Full-time", "2": "Part-time", "3": "Shift work", "4": "Intermittent", "5": "Job sharing", "6": "Multiple schedules"}
 USAJOBS_PAY = {"PA": "year", "PH": "hour", "PD": "day", "PW": "week", "BW": "week", "PM": "month",
@@ -139,7 +140,7 @@ def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
                 q["Keyword"] = kw
             if loc:
                 q["LocationName"] = loc
-            data = client.get_json(USAJOBS + "?" + urllib.parse.urlencode(q), headers=headers)
+            data = client.get_json(USAJOBS + "?" + urllib.parse.urlencode(q), headers=headers, max_body=MAX_BODY_LARGE)
             requests += 1
             for row in usajobs_rows(data):
                 jobs.setdefault(row.external_id, row)
