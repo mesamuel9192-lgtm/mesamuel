@@ -3272,8 +3272,8 @@ body.home-video .hero2-video{justify-content:flex-end;padding-top:calc(var(--top
 body.home-video .hero2-video .hero2-in h1{font-size:clamp(38px,4.2vw,60px);margin-bottom:10px}
 @media(max-width:700px){body.home-video .hero2-video{justify-content:flex-start;padding-top:calc(var(--top-h) + var(--pic-h) * .6)}}
 
-/* Signed-in members: no site footer (api.js header() adds html.signed-in) */
-html.signed-in footer.site-foot{display:none}
+/* Signed-in members: no site footer (api.js header() adds html.signed-in), except on the home page, which always has it */
+html.signed-in body:not(.home-video) footer.site-foot{display:none}
 
 /* Category strip: the copy that makes it go round is for computers only */
 @media(max-width:767px){.jc-grid .jc-clone{display:none}}
