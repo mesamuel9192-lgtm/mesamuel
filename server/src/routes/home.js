@@ -11,6 +11,7 @@ import { nearestZip } from './geo.js';
  *    sources may not allow republishing): title, business name, city and pay only
  *  - categories: open jobs per job category
  *  - employers: businesses with open jobs posted here (name and number of open jobs)
+ *  - topCities: the cities with the most open jobs (posted here and collected), each with its most common ZIP code
  * Development sample data is left out. Cached for a minute.
  */
 const r = Router();
@@ -20,7 +21,7 @@ let cache = null;
 
 r.get('/public/home', async (_req, res) => {
   if (!cache || cache.at < Date.now() - 60_000) {
-    const [totals, latest, categories, employers] = await Promise.all([
+    const [totals, latest, categories, employers, topCities] = await Promise.all([
       em.one(`SELECT count(*)::int AS open_jobs,
                      count(DISTINCT (l.city, l.state))::int AS cities,
                      count(DISTINCT j.employer_id) FILTER (WHERE j.source_type='employer' AND ${BUSINESS})::int AS businesses
@@ -39,6 +40,9 @@ r.get('/public/home', async (_req, res) => {
                  ${JOB_FROM}
                 WHERE ${OPEN_JOB} AND NOT j.is_sample AND j.source_type='employer' AND ${BUSINESS} AND ep.org_name IS NOT NULL
                 GROUP BY ep.user_id, ep.org_name, ep.verification_status ORDER BY 2 DESC, 1 LIMIT 8`),
+      em.many(`SELECT l.city, l.state, count(*)::int AS n, mode() WITHIN GROUP (ORDER BY l.zip) AS zip
+                 ${JOB_FROM} WHERE ${OPEN_JOB} AND NOT j.is_sample AND l.city IS NOT NULL AND l.state ~ '^[A-Z]{2}$' AND l.zip ~ '^[0-9]{5}$'
+                GROUP BY l.city, l.state ORDER BY 3 DESC LIMIT 6`),
     ]);
     cache = {
       at: Date.now(),
@@ -48,6 +52,7 @@ r.get('/public/home', async (_req, res) => {
           verified: j.verified, employmentType: j.employment_type, shift: shiftText(j.schedule), easyApply: j.easy_apply !== false, checked: j.checked,
           pay: j.pay_min == null && j.pay_max == null ? null : { min: j.pay_min == null ? null : Number(j.pay_min), max: j.pay_max == null ? null : Number(j.pay_max), unit: j.pay_unit } })),
         categories: categories.map(c => ({ slug: c.slug, name: c.name, openJobs: c.n })),
+        topCities: topCities.map(c => ({ city: c.city, state: c.state, zip: c.zip, openJobs: c.n })),
         employers: employers.map(e => ({ name: e.name, openJobs: e.open_jobs, city: e.city, state: e.state, verified: e.verified })),
       },
     };

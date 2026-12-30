@@ -1,15 +1,16 @@
-// Home page: the live count of open jobs near the visitor (GET /api/public/home/near), the quick picker
-// ("I want a ... near ... posted ..."), "Use my location", the search bar that stays at the top on phones, and the
-// businesses hiring here (GET /api/public/home).
-// Where "near you" is: a ZIP code the visitor typed or chose before (kept in this browser only), their device
-// location when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored
-// on the server.
+// Home page: the job search (keyword with suggestions, ZIP code, "Use my location"), the live count of open jobs near
+// the visitor (GET /api/public/home/near), "Jobs near you", "Browse by job type" with live counts (GET /api/public/home),
+// real reviews (GET /api/feedback/showcase) and the phone "Search jobs" bar.
+// Where "near you" is: a ZIP code the visitor typed or chose before (kept in this browser only), their device location
+// when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored on the server.
+// Nothing here is made up: a section with no real data says so or stays hidden.
 (() => {
   const { $, $$, html, raw, api } = CJB;
   const form = $('#qp'); if (!form) return;
   const zipIn = $('#qp-zip'), whatIn = $('#qp-what'), geoBtn = $('#qp-geo'), msg = $('#qp-geo-msg');
   const count = $('#hero-count');
   const ZIP_KEY = 'sj_zip';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const n = x => Number(x || 0).toLocaleString('en-US');
   const place = a => (a?.city ? `${a.city}, ${a.state}` : a?.zip ? `ZIP ${a.zip}` : 'you');
   const store = { get: () => { try { return localStorage.getItem(ZIP_KEY); } catch { return null; } }, set: z => { try { localStorage.setItem(ZIP_KEY, z); } catch { /* private mode */ } } };
@@ -17,6 +18,7 @@
   let home = null;          // GET /api/public/home
   let point = null;         // { lat, lng } from "Use my location", sent with the search
   let seq = 0;              // the latest "near" request wins
+  let counted = false;      // the job count counts up once
 
   /** Point every "near you" link at the chosen area. */
   function nearLinks(area) {
@@ -24,8 +26,18 @@
     $$('[data-near]').forEach(a => { a.href = a.href.replace(/&(lat|lng|zip)=[^&]*/g, '') + q; });
   }
 
+  /** The number counts up once (0.9 s); straight to the number for people who ask for less motion. */
+  function countUp(el, to) {
+    if (still || counted || to < 20) { el.textContent = n(to); counted = true; return; }
+    counted = true;
+    const t0 = performance.now();
+    const step = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = n(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
   function showNational() {
     count.textContent = 'Add your ZIP code, or use your location, to see open jobs near you.';
+    renderJobs(null);
   }
 
   async function loadNear(q) {
@@ -35,11 +47,77 @@
     if (my !== seq) return null;
     if (!d?.found) { showNational(); return null; }
     const where = place(d.area);
-    count.innerHTML = d.openJobs
-      ? html`<b>${n(d.openJobs)}</b> open ${d.openJobs === 1 ? 'job' : 'jobs'} within ${d.radiusMiles} miles of ${where}`
-      : html`No open jobs within ${d.radiusMiles} miles of ${where} yet. Try a nearby ZIP code.`;
+    if (d.openJobs) {
+      count.innerHTML = html`<b class="hp-num">0</b> open ${d.openJobs === 1 ? 'job' : 'jobs'} within ${d.radiusMiles} miles of ${where}`;
+      countUp($('.hp-num', count), d.openJobs);
+    } else count.textContent = `No open jobs within ${d.radiusMiles} miles of ${where} yet. Try a nearby ZIP code.`;
     nearLinks(d.area);
+    renderJobs(d);
     return d;
+  }
+
+  // ---------- Jobs near you ----------
+  const jobsBox = $('#hp-jobs'), nearSub = $('#near-sub');
+  const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>';
+  const money = v => `$${Number(v) % 1 ? Number(v).toFixed(2) : Number(v)}`;
+  function payText(p) {
+    if (p?.text) return p.text;
+    if (!p || (p.min == null && p.max == null)) return null;
+    const unit = p.unit === 'year' ? '/yr' : '/hr';
+    const big = v => (p.unit === 'year' && v >= 1000 ? `$${Math.round(v / 1000)}k` : money(v));
+    return p.min != null && p.max != null && p.min !== p.max ? `${big(p.min)}–${big(p.max).replace('$', '')}${unit}` : `${big(p.max ?? p.min)}${unit}`;
+  }
+  function posted(d) {
+    if (!d) return '';
+    const days = Math.floor((Date.now() - new Date(d)) / 864e5);
+    return days <= 0 ? 'Posted today' : days === 1 ? 'Posted yesterday' : days < 30 ? `Posted ${days} days ago` : `Posted ${new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  }
+  const away = m => (m == null ? '' : m < 1 ? 'Under 1 mi away' : `${Math.round(m)} mi away`);
+  /** One job card. j: a job from the member search (/api/jobs/nearby) or the public "near" list. */
+  function card(j) {
+    const co = j.employer?.name || j.employer || '';
+    const city = j.location ? `${j.location.city}, ${j.location.state}` : j.city ? `${j.city}, ${j.state}` : '';
+    const miles = j.distanceMiles ?? j.miles;
+    const type = j.employmentType ? CJB.empLabel(j.employmentType) : (j.category?.name || j.category || '');
+    const p = payText(j.pay);
+    const credit = j.external?.credit?.text || (j.sourceType === 'aggregated' && j.external?.source ? `Listed on ${j.external.source}` : '');
+    return html`<a class="hp-job" href="/job?id=${j.id}">
+      <span class="hp-job-t">${j.title}</span>
+      ${co ? raw(html`<span class="hp-job-co">${co}</span>`) : ''}
+      ${p ? raw(html`<span class="hp-job-pay">${p}</span>`) : raw('<span class="hp-job-pay hp-dim">Pay not listed</span>')}
+      <span class="hp-job-meta">${raw(PIN)}${[away(miles), city].filter(Boolean).join(' · ')}</span>
+      <span class="hp-job-foot">${type ? raw(html`<span class="hp-tag">${type}</span>`) : ''}<span class="hp-job-when">${posted(j.postedAt)}</span></span>
+      ${credit ? raw(html`<span class="hp-job-src">${credit}</span>`) : ''}</a>`;
+  }
+  let member;   // the signed-in member, or null
+  async function renderJobs(near) {
+    const area = near?.area;
+    // Members: the same search as Find Jobs, near the place in their profile.
+    if (member) {
+      try {
+        const list = await api.get('/api/jobs/nearby?special=1&radius=25&page=1&pageSize=6');
+        if (list.results?.length) {
+          nearSub.textContent = `Closest to ${list.origin.label}.`;
+          jobsBox.innerHTML = list.results.map(card).join('');
+          return;
+        }
+      } catch { /* no place in the profile yet: the public list below */ }
+    }
+    // Visitors: jobs businesses posted on SkiledJob near them (searching every job is for members).
+    if (near?.jobs?.length) {
+      nearSub.textContent = `Posted on SkiledJob near ${place(area)}.`;
+      jobsBox.innerHTML = near.jobs.slice(0, 6).map(card).join('');
+      return;
+    }
+    nearSub.textContent = area ? `Near ${place(area)}.` : 'Real open jobs, closest first.';
+    const total = near?.openJobs || 0;
+    jobsBox.innerHTML = member
+      ? html`<div class="hp-empty"><p><b>Add your ZIP code to your profile</b> to see the jobs closest to you here.</p><a class="hp-btn" href="/dashboard#profile">Add my ZIP code</a></div>`
+      : total
+        ? html`<div class="hp-empty"><p><b>${n(total)} open ${total === 1 ? 'job' : 'jobs'} near ${place(area)}.</b> Join free to see every job and apply in a few taps.</p><div class="hp-empty-go"><a class="hp-btn" href="/register">Join free</a><a class="hp-link" href="/login">Sign in</a></div></div>`
+        : area
+          ? html`<div class="hp-empty"><p><b>No open jobs near ${place(area)} yet.</b> Try a nearby ZIP code, or a larger distance.</p></div>`
+          : html`<div class="hp-empty"><p><b>Type your ZIP code above</b> to see open jobs near you.</p></div>`;
   }
 
   // ZIP code typed by the visitor: remembered in this browser, and the count and jobs follow it.
@@ -74,11 +152,11 @@
     }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
   });
 
-  // Quick picker: a category name (or its first word: "warehouse") searches that category; anything else is a keyword.
+  // Keyword box: a category name (or its first word: "warehouse") searches that category; anything else is a keyword.
   let cats = [];
   api.shared('/api/job-categories').then(({ results }) => { cats = results; if (document.activeElement === whatIn) suggest(); }).catch(() => {});
 
-  // Suggestions under "I want a": the categories when the box is empty; matching categories and job titles while typing.
+  // Suggestions: the categories when the box is empty; matching categories and job titles while typing.
   const list = $('#qp-list');
   let opts = [], active = -1;
   const words = s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -137,36 +215,89 @@
     if (c || !v) off.push(whatIn);
     if (!zipIn.value.trim()) off.push(zipIn);
     if (!form.elements.postedWithin.value) off.push(form.elements.postedWithin);
+    if (form.elements.radius.value === '25') off.push(form.elements.radius);
     skip(...off);
   });
 
-  // Phones: once the big search box scrolls away, a small one stays at the top of the screen.
-  const bar = $('#qbar');
-  if (bar && 'IntersectionObserver' in window) {
-    const small = matchMedia('(max-width: 760px)');
-    let gone = false;
-    const sync = () => { bar.hidden = !(gone && small.matches); if (!bar.hidden) bar.elements.zip.value = /^\d{5}$/.test(zipIn.value) ? zipIn.value : ''; };
-    new IntersectionObserver(([e]) => { gone = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }).observe(form);
-    small.addEventListener('change', sync);
-    bar.addEventListener('submit', () => { if (!bar.elements.zip.value) skip(bar.elements.zip); });
+  // ---------- Browse by job type: live counts ----------
+  const ICONS = {
+    'healthcare-support': '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/><path d="M3.2 12h6.3l.5-1 2 4.5 2-7 1.5 3.5h5.3"/>',
+    'retail-grocery': '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5.1"/>',
+    'professional-business-services': '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+    'restaurant-food-service': '<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
+    'manufacturing-production': '<path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M7 18h1M12 18h1M17 18h1"/>',
+    'transportation-delivery': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.6a1 1 0 0 0-.2-.6l-3.5-4.4a1 1 0 0 0-.8-.4H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    'warehouse-distribution': '<path d="M11 21.7a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7z"/><path d="M12 22V12M3.3 7l8.7 5 8.7-5M7.5 4.3l9 5.1"/>',
+    'office-administrative': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+    'cleaning-janitorial': '<path d="M9.9 15.5a2 2 0 0 0-1.4-1.4l-6.1-1.6a.5.5 0 0 1 0-1l6.1-1.6a2 2 0 0 0 1.4-1.4l1.6-6.1a.5.5 0 0 1 1 0l1.6 6.1a2 2 0 0 0 1.4 1.4l6.1 1.6a.5.5 0 0 1 0 1l-6.1 1.6a2 2 0 0 0-1.4 1.4l-1.6 6.1a.5.5 0 0 1-1 0z"/>',
+    'personal-community-services': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    'general-labor-construction': '<path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1z"/><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5M4 15v-3a6 6 0 0 1 6-6M14 6a6 6 0 0 1 6 6v3"/>',
+    'security-building-services': '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1.2 1.2 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    'automotive-car-services': '<path d="M19 17h2a1 1 0 0 0 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10l-2.2-2.3A2.5 2.5 0 0 0 12 7H5a1.6 1.6 0 0 0-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4a1 1 0 0 0 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+    'childcare-education': '<path d="M21.4 10.9a1 1 0 0 0 0-1.8l-8.6-3.9a2 2 0 0 0-1.7 0L2.6 9.1a1 1 0 0 0 0 1.8l8.6 3.9a2 2 0 0 0 1.7 0z"/><path d="M22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+    'recruitment-talent-acquisition': '<circle cx="10" cy="7" r="4"/><path d="M10.3 15H7a4 4 0 0 0-4 4v2"/><circle cx="17" cy="17" r="3"/><path d="m21 21-1.9-1.9"/>',
+    'hotel-hospitality': '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>',
+    'agriculture-outdoor': '<path d="M7 20h10M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8zM14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z"/>',
+    'waste-recycling': '<path d="M7 19H4.8a1.8 1.8 0 0 1-1.6-2.7L7.2 9.5M11 19h8.2a1.8 1.8 0 0 0 1.6-2.7l-1.3-2.1M14 16l-3 3 3 3M8.3 13.6 7.2 9.5l-4.1 1.1M9.3 5.8l1.1-1.9a1.8 1.8 0 0 1 3.1 0l3.9 6.8M13.4 9.6l4.1 1.1 1.1-4.1"/>',
+  };
+  const SHORT = {
+    'healthcare-support': 'Healthcare', 'retail-grocery': 'Retail', 'professional-business-services': 'Business', 'restaurant-food-service': 'Restaurants',
+    'manufacturing-production': 'Manufacturing', 'transportation-delivery': 'Driving', 'warehouse-distribution': 'Warehouse', 'office-administrative': 'Office',
+    'cleaning-janitorial': 'Cleaning', 'personal-community-services': 'Community', 'general-labor-construction': 'Construction', 'security-building-services': 'Security',
+    'automotive-car-services': 'Automotive', 'childcare-education': 'Childcare', 'recruitment-talent-acquisition': 'Recruiting', 'hotel-hospitality': 'Hotels',
+    'agriculture-outdoor': 'Outdoor', 'waste-recycling': 'Recycling',
+  };
+  const icon = slug => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[slug] || ICONS['professional-business-services']}</svg>`;
+  $$('#hp-types .hp-ti').forEach(s => { s.innerHTML = icon(s.dataset.slug); });
+  function types() {
+    const box = $('#hp-types'); const cs = (home?.categories || []).filter(c => c.openJobs > 0).slice(0, 12);
+    if (!cs.length) { $$('.hp-tn', box).forEach(s => { s.textContent = ''; }); return; }
+    box.innerHTML = cs.map(c => html`<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=${c.slug}" data-near aria-label="${c.name}: ${n(c.openJobs)} open jobs"><span class="hp-ti">${raw(icon(c.slug))}</span><b>${SHORT[c.slug] || c.name}</b><span class="hp-tn">${n(c.openJobs)} jobs</span></a></li>`).join('');
+  }
+
+  // Cities with the most open jobs (the same live jobs as every other count on the page); each opens that city's jobs.
+  function areas() {
+    const box = $('#hp-areas'); const cs = home?.topCities || [];
+    if (!box || !cs.length) return;
+    box.innerHTML = html`<span class="hp-areas-h">Most jobs in</span><ul>${cs.map(c => raw(html`<li><a href="/search?type=jobs&amp;special=1&amp;zip=${c.zip}" aria-label="${c.city}, ${c.state}: ${n(c.openJobs)} open jobs">${c.city}, ${c.state}</a></li>`))}</ul>`;
+    box.hidden = false;
   }
 
   // Businesses hiring on SkiledJob (shown once there are 3 or more).
   function hiring() {
     const box = $('#biz-hiring'); if (!box || !home || home.employers.length < 3) return;
-    box.innerHTML = html`<p class="biz-hiring-h">Hiring on SkiledJob now</p><ul>${home.employers.slice(0, 6).map(e => raw(html`<li><b>${e.name}</b>${e.verified ? raw(' <span class="tick" title="Verified business">Verified</span>') : ''}<span>${e.openJobs} open ${e.openJobs === 1 ? 'job' : 'jobs'}${e.city ? ` · ${e.city}, ${e.state}` : ''}</span></li>`))}</ul>`;
+    box.innerHTML = html`<p class="hp-hiring-h">Hiring on SkiledJob now</p><ul>${home.employers.slice(0, 6).map(e => raw(html`<li><b>${e.name}</b><span>${e.openJobs} open ${e.openJobs === 1 ? 'job' : 'jobs'}${e.city ? ` · ${e.city}, ${e.state}` : ''}</span></li>`))}</ul>`;
     box.hidden = false;
   }
+
+  // ---------- Phones: a "Search jobs" bar once the search has scrolled away; it goes back to the search ----------
+  const dock = $('#hp-dock'), hero = $('.hp-hero');
+  if (dock && hero && 'IntersectionObserver' in window) {
+    const small = matchMedia('(max-width: 760px)');
+    let gone = false;
+    const sync = () => { dock.hidden = !(gone && small.matches); document.body.classList.toggle('hp-dock-on', !dock.hidden); };
+    new IntersectionObserver(([e]) => { gone = !e.isIntersecting && e.boundingClientRect.top < 0; sync(); }, { rootMargin: '-120px 0px 0px 0px' }).observe(form);
+    small.addEventListener('change', sync);
+  }
+  // The phone menu closes when one of its links is used ("Job types" stays on this page).
+  $$('.hp-top .nav a').forEach(l => l.addEventListener('click', () => { const t = $('.hp-top'); if (t.classList.contains('menu')) { t.classList.remove('menu'); $('.hp-burger').setAttribute('aria-expanded', 'false'); } }));
+  document.addEventListener('click', e => {
+    const a = e.target.closest('[data-to-search]'); if (!a) return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    setTimeout(() => whatIn.focus({ preventScroll: true }), still ? 0 : 350);
+  });
 
   (async () => {
     const kept = store.get(), saved = /^\d{5}$/.test(kept || '') ? kept : null;
     if (saved) zipIn.value = saved;
-    // The page data and the area estimated from the IP address (live site only) are asked for at the same time.
+    // The page data, the member, and the area estimated from the IP address (live site only) are asked for together.
     const homeP = api.shared('/api/public/home').catch(() => null);
+    const meP = CJB.me().catch(() => null);
     const ipArea = () => api.get('/api/geo/ip').catch(() => null);
     const geoP = saved ? null : ipArea();
-    home = await homeP;
-    hiring();
+    [home, member] = await Promise.all([homeP, meP]);
+    types(); areas(); hiring();
     if (saved && await loadNear({ zip: saved })) return;
     const g = await (geoP || ipArea());
     if (g?.found) {
@@ -177,104 +308,17 @@
   })();
 })();
 
-// SkiledJob ads slideshow: one card at a time; arrows, dots and a pause button. It moves by itself every 7 s, but waits
-// while the pointer or keyboard focus is on it, while it is off screen or the tab is hidden, and never moves by itself
-// for visitors who ask for less motion (they still have the arrows and dots).
+// "What people say": feedback an admin chose from people who agreed to it being shown (GET /api/feedback/showcase).
+// Nothing is made up: with none chosen, the section stays hidden.
 (() => {
-  const stage = document.getElementById('promo-stage'); if (!stage) return;
-  const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
-  // No pause button: the ads stop moving while the pointer or keyboard focus is on them, and never move for people
-  // whose device asks for less motion.
-  const box = stage.closest('.promo-main') || stage.closest('.promo');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
-  // A picture that fails (a dropped connection, or during a site update) is tried once more after 3 s; if it fails
-  // again its box is left as a plain colour instead of a broken-picture icon.
-  const retry = img => {
-    if (img.dataset.retried) { img.closest('.promo-art')?.classList.add('noimg'); return; }
-    img.dataset.retried = '1';
-    setTimeout(() => { const u = new URL(img.getAttribute('src'), location.href); u.searchParams.set('r', Date.now()); img.src = u.pathname + u.search; }, 3000);
-  };
-  slides.forEach(s => s.querySelectorAll('.promo-art img').forEach(img => {
-    img.addEventListener('error', () => retry(img));
-    img.addEventListener('load', () => img.closest('.promo-art')?.classList.remove('noimg'));
-    if (img.complete && img.getAttribute('src') && !img.naturalWidth) retry(img);
-  }));
-  const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
-  const show = n => {
-    at = (n + slides.length) % slides.length; last = Date.now();
-    load(at); load(at + 1);
-    slides.forEach((s, i) => { const off = i !== at; s.classList.toggle('off', off); s.inert = off; if (off) s.setAttribute('aria-hidden', 'true'); else s.removeAttribute('aria-hidden'); s.classList.toggle('in', !off); });
-    dots.forEach((d, i) => (i === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
-  };
-  document.getElementById('promo-prev').addEventListener('click', () => show(at - 1));
-  document.getElementById('promo-next').addEventListener('click', () => show(at + 1));
-  dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
-  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(1); o.disconnect(); } }, { rootMargin: '300px' }).observe(stage);
-  box.addEventListener('pointerenter', () => { over = true; });
-  box.addEventListener('pointerleave', () => { over = false; });
-  box.addEventListener('focusin', () => { over = true; });
-  box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) over = false; });
-  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
-  // Each ad stays at least 7 s, counted again after every arrow or dot click.
-  setInterval(() => { if (!stopped && !over && seen && !document.hidden && Date.now() - last >= 7000) show(at + 1); }, 1000);
-})();
-
-// Scroll from the big photo at the top: the page goes straight on to the job categories (no half-way stop on the
-// bottom of the photo), and scrolling back up from there returns to the top. Only between those two places.
-(() => {
-  const hero = document.querySelector('.hero2-video'), cats = document.getElementById('categories');
-  if (!hero || !cats) return;
-  const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-  let lastY = scrollY, dir = 0, timer = 0, moving = false;
-  const target = () => cats.getBoundingClientRect().top + scrollY - 40;   // the label stays clear of the header
-  addEventListener('scroll', () => {
-    const y = scrollY;
-    if (y !== lastY) dir = y > lastY ? 1 : -1;
-    lastY = y;
-    if (moving) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const t = target();
-      if (scrollY <= 2 || scrollY >= t - 2) return;          // already at the top or at the categories
-      moving = true;
-      scrollTo({ top: dir > 0 ? t : 0, behavior: smooth });
-      setTimeout(() => { moving = false; lastY = scrollY; }, 700);
-    }, 90);
-  }, { passive: true });
-})();
-
-// "What people say" phone next to the ads: feedback an admin chose from people who agreed to it being shown
-// (GET /api/feedback/showcase). Nothing is made up: with none chosen yet the phone says so and offers the form.
-(() => {
-  const list = document.getElementById('fb-phone-list'); if (!list) return;
+  const sec = document.getElementById('reviews'), box = document.getElementById('hp-revs'); if (!sec || !box) return;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const month = m => { const [y, mo] = String(m).split('-').map(Number); return y ? new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''; };
-  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><video class="fb-smile" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" width="400" height="422" poster="media/fb-typing-poster.webp"><source src="media/fb-typing.webm" type="video/webm"><source src="media/fb-typing.mp4" type="video/mp4"></video><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
-  // The empty phone's video plays only while it is on screen.
-  const playWhenSeen = () => {
-    const v = list.querySelector('video.fb-smile'); if (!v || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.3 }).observe(v);
-  };
   fetch('/api/feedback/showcase', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : { results: [] })).then(({ results = [] }) => {
-    if (!results.length) { empty(); return playWhenSeen(); }
-    list.innerHTML = results.map(f => `<figure class="fb-msg"><div class="fb-msg-top"><span class="fb-msg-av" aria-hidden="true">${esc((f.name || f.who).charAt(0).toUpperCase())}</span>
-      <figcaption><strong>${esc(f.name || f.who)}</strong>${f.name ? `<span> · ${esc(f.who)}</span>` : ''}</figcaption></div>
-      ${f.rating ? `<div class="fb-msg-stars" aria-label="${f.rating} out of 5 stars">${'★'.repeat(f.rating)}<span>${'★'.repeat(5 - f.rating)}</span></div>` : ''}
-      <blockquote>${esc(f.message)}</blockquote><div class="fb-msg-when">${esc(month(f.month))}</div></figure>`).join('');
-    // Moves to the next message every 5 s, like a feed; waits while the pointer or focus is on it, and never moves
-    // for people who ask for less motion (they can scroll it).
-    if (results.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let over = false, at = 0;
-    const phone = list.closest('.fb-phone');
-    phone.addEventListener('pointerenter', () => { over = true; }); phone.addEventListener('pointerleave', () => { over = false; });
-    phone.addEventListener('focusin', () => { over = true; }); phone.addEventListener('focusout', e => { if (!phone.contains(e.relatedTarget)) over = false; });
-    let seen = false; new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(phone);
-    setInterval(() => {
-      if (over || !seen || document.hidden) return;
-      const items = list.querySelectorAll('.fb-msg');
-      at = list.scrollTop + list.clientHeight >= list.scrollHeight - 4 ? 0 : Math.min(at + 1, items.length - 1);
-      list.scrollTo({ top: Math.max(0, items[at].offsetTop - 8), behavior: 'smooth' });
-    }, 5000);
-  }).catch(empty);
+    if (!results.length) return;
+    box.innerHTML = results.slice(0, 3).map(f => `<figure class="hp-rev">
+      ${f.rating ? `<p class="hp-stars" aria-label="${f.rating} out of 5 stars">${'★'.repeat(f.rating)}<span aria-hidden="true">${'★'.repeat(5 - f.rating)}</span></p>` : ''}
+      <blockquote>${esc(f.message)}</blockquote>
+      <figcaption><b>${esc((f.name || f.who || '').split(' ')[0])}</b>${f.name && f.who ? ` · ${esc(f.who)}` : ''}</figcaption></figure>`).join('');
+    sec.hidden = false;
+  }).catch(() => {});
 })();

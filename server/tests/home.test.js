@@ -24,6 +24,8 @@ describe('Home page figures', { skip }, () => {
     assert.deepEqual(r.body.latest.map(j => [j.title, j.employer]), [['Barista', 'Corner Cafe']], 'family jobs are never listed publicly');
     assert.deepEqual(r.body.employers.map(e => e.name), ['Corner Cafe']);
     assert.ok(r.body.categories.some(c => c.slug === 'restaurant-food-service' && c.openJobs === 1));
+    assert.equal(r.body.topCities.reduce((t, c) => t + c.openJobs, 0), 2, 'cities count the same open jobs');
+    assert.ok(r.body.topCities.every(c => /^\d{5}$/.test(c.zip) && /^[A-Z]{2}$/.test(c.state)), 'each city links to a ZIP code');
     assert.equal(JSON.stringify(r.body).includes('Fam'), false);
   });
 });

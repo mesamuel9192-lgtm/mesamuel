@@ -806,7 +806,7 @@
   // browser until the admin edits it.
   const ANN_CLOSED = 'sj_ann_closed';
   async function announcements() {
-    if (document.body?.classList.contains('adm') || $('.sj-ann')) return;
+    if (document.body?.classList.contains('adm') || $('.sj-ann, .sj-ann-strip')) return;
     const [m, u] = await Promise.all([siteMeta(), me()]);
     const list = (m?.announcements || []).filter(a => a.audience === 'all' || a.audience === u?.role);
     const key = a => `${a.id}:${a.updated_at || ''}`;
@@ -815,14 +815,18 @@
     if (!a) return;
     const link = /^(https?:\/\/|\/(?!\/))/i.test(a.link || '') ? a.link : null;
     const box = document.createElement('aside');
-    box.className = 'sj-ann'; box.setAttribute('aria-label', 'Announcement');
-    box.innerHTML = html`<span class="sj-ann-tag">Announcement</span><p class="sj-ann-title">${a.title}</p>${a.body ? raw(html`<p class="sj-ann-body">${a.body}</p>`) : ''}${link ? raw(html`<a class="sj-ann-link" href="${link}">Learn more</a>`) : ''}<button type="button" class="sj-ann-x" aria-label="Close this announcement">&times;</button>`;
+    box.setAttribute('aria-label', 'Announcement');
+    // The home page: a thin strip above the header. Other pages: a card in the bottom-left corner.
+    const strip = document.body.classList.contains('hp');
+    box.className = strip ? 'sj-ann-strip' : 'sj-ann';
+    if (strip) box.innerHTML = html`<p><b>${a.title}</b>${a.body ? ` · ${a.body}` : ''}</p>${link ? raw(html`<a href="${link}">Learn more</a>`) : ''}<button type="button" class="sj-ann-x" aria-label="Close this announcement">&times;</button>`;
+    else box.innerHTML = html`<span class="sj-ann-tag">Announcement</span><p class="sj-ann-title">${a.title}</p>${a.body ? raw(html`<p class="sj-ann-body">${a.body}</p>`) : ''}${link ? raw(html`<a class="sj-ann-link" href="${link}">Learn more</a>`) : ''}<button type="button" class="sj-ann-x" aria-label="Close this announcement">&times;</button>`;
     $('.sj-ann-x', box).addEventListener('click', () => {
       closed = [...closed.filter(k => list.some(x => key(x) === k)), key(a)];
       try { localStorage.setItem(ANN_CLOSED, JSON.stringify(closed)); } catch { /* private mode */ }
       box.remove(); announcements();
     });
-    document.body.append(box);
+    if (strip) document.body.prepend(box); else document.body.append(box);
   }
 
   // ---------- Header: show the account state on every page ----------
