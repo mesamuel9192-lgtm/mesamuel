@@ -1,6 +1,6 @@
 # Photo credits
 
-All 123 photos are from Burst, Shopify's free stock photo library.
+All photos are from Burst, Shopify's free stock photo library.
 
 - **Burst license:** free commercial use, including changes such as cropping. Credit is not required, but Burst asks for it where possible. Selling the photo files themselves is not allowed. https://www.shopify.com/stock-photos/licenses/shopify-some-rights-reserved
 - **CC0:** no restrictions. https://www.shopify.com/stock-photos/licenses/creative-commons
@@ -9,23 +9,8 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 | --- | --- | --- | --- |
 | `about-careers.jpg` | [team hands in](https://www.shopify.com/stock-photos/photos/team-hands-in) | Shopify Photos | Burst license |
 | `about-how.jpg` | [holding toddlers hand](https://www.shopify.com/stock-photos/photos/holding-toddlers-hand) | Matthew Henry | CC0 |
-| `about-m1.jpg` | [couple hug and smile in their garden](https://www.shopify.com/stock-photos/photos/couple-hug-and-smile-in-their-garden) | THERESE REYES | Burst license |
-| `about-m10.jpg` | [mother helping her son with drawing](https://www.shopify.com/stock-photos/photos/mother-helping-her-son-with-drawing) | Matthew Henry | Burst license |
-| `about-m11.jpg` | [elderly couples hands](https://www.shopify.com/stock-photos/photos/elderly-couples-hands) | Shopify Photos | Burst license |
-| `about-m12.jpg` | [father plays with son and daughter](https://www.shopify.com/stock-photos/photos/father-plays-with-son-and-daughter) | Matthew Henry | Burst license |
-| `about-m13.jpg` | [woman in grey kneels on a bed with a puppy on it](https://www.shopify.com/stock-photos/photos/woman-in-grey-kneels-on-a-bed-with-a-puppy-on-it) | Farah | Burst license |
 | `about-m14.jpg` | [mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes) | Shopify Photos | Burst license |
 | `flow-jobs-dishwashing.jpg` | same photo as `about-m14.jpg` ([mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes)) | Shopify Photos | Burst license |
-| `about-m15.jpg` | [two people make cookies in there home kitchen](https://www.shopify.com/stock-photos/photos/two-people-make-cookies-in-there-home-kitchen) | THERESE REYES | Burst license |
-| `about-m16.jpg` | [girl holiding womans hand in wonder](https://www.shopify.com/stock-photos/photos/girl-holiding-womans-hand-in-wonder) | Shopify Photos | Burst license |
-| `about-m2.jpg` | [toddler having a snack](https://www.shopify.com/stock-photos/photos/toddler-having-a-snack) | Samantha Hurley | Burst license |
-| `about-m3.jpg` | [mother serving daughter hot cocoa](https://www.shopify.com/stock-photos/photos/mother-serving-daughter-hot-cocoa) | Shopify Photos | Burst license |
-| `about-m4.jpg` | [a couple relax on a white couch in their living room](https://www.shopify.com/stock-photos/photos/a-couple-relax-on-a-white-couch-in-their-living-room) | THERESE REYES | Burst license |
-| `about-m5.jpg` | [two women laugh together while sitting around tall grass](https://www.shopify.com/stock-photos/photos/two-women-laugh-together-while-sitting-around-tall-grass) | Avelino Calvar Martinez | Burst license |
-| `about-m6.jpg` | [person sits on their couch next to their dog](https://www.shopify.com/stock-photos/photos/person-sits-on-their-couch-next-to-their-dog) | Farah | Burst license |
-| `about-m7.jpg` | [freshly baked bread in hands](https://www.shopify.com/stock-photos/photos/freshly-baked-bread-in-hands) | Matthew Henry | Burst license |
-| `about-m8.jpg` | [hand holds a shopping basket with fresh vegetables](https://www.shopify.com/stock-photos/photos/hand-holds-a-shopping-basket-with-fresh-vegetables) | Tara Clark | Burst license |
-| `about-m9.jpg` | [friends in sweaters chat under large trees in a forest](https://www.shopify.com/stock-photos/photos/friends-in-sweaters-chat-under-large-trees-in-a-forest) | Avelino Calvar Martinez | Burst license |
 | `about-mission.jpg` | [family holding hands](https://www.shopify.com/stock-photos/photos/family-holding-hands) | Shopify Photos | Burst license |
 | `about-newsroom.jpg` | [business newspaper coffee time](https://www.shopify.com/stock-photos/photos/business-newspaper-coffee-time) | Sarah Pflug | Burst license |
 | `about-values.jpg` | [rainbow hands heart](https://www.shopify.com/stock-photos/photos/rainbow-hands-heart) | Shopify Partners | Burst license |
@@ -78,7 +63,6 @@ All 123 photos are from Burst, Shopify's free stock photo library.
 | `help-families.jpg` | [woman reading and drinking coffee from mug](https://www.shopify.com/stock-photos/photos/woman-reading-and-drinking-coffee-from-mug) | Sarah Pflug | Burst license |
 | `home-how-work.jpg` | [apron on kitchen ready](https://www.shopify.com/stock-photos/photos/apron-on-kitchen-ready) | Sarah Pflug | Burst license |
 | `home-trust.jpg` | [job interview woman](https://www.shopify.com/stock-photos/photos/job-interview-woman) | Matthew Henry | Burst license |
-| `page-about.jpg` | [family spending time together](https://www.shopify.com/stock-photos/photos/family-spending-time-together) | Samantha Hurley | Burst license |
 | `page-business.jpg` | [two women working together at a desk](https://www.shopify.com/stock-photos/photos/two-women-working-together-at-a-desk) | Matthew Henry | Burst license |
 | `page-calculator.jpg` | [businessman uses calculator](https://www.shopify.com/stock-photos/photos/businessman-uses-calculator) | Shopify Partners | Burst license |
 | `page-guides.jpg` | [father reading to daughter](https://www.shopify.com/stock-photos/photos/father-reading-to-daughter) | Matthew Henry | CC0 |
@@ -216,3 +200,4 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - jt-recruitment-talent-acquisition.webp: "Woman Holding a Clipboard with Resume" by cottonbro studio, Pexels photo 5989941, https://www.pexels.com/photo/woman-holding-a-clipboard-with-resume-5989941/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
 - home-hero-night.webp / home-hero-night-1200.webp: workers and job categories at night on a highway, picture supplied by the site owner (home first screen). Resized only.
+- about-team-night.jpg: workers from many jobs walking together on a city highway at night, picture supplied by the site owner (About page top). Converted only.
