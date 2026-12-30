@@ -10,7 +10,7 @@ after(() => closeAll());
 
 const REFS = [
   { name: 'Maria Lopez', relationship: 'Former manager', phone: '3125559001', email: 'maria.ref@example.com' },
-  { name: 'Sam Lee', relationship: 'Coworker' },
+  { name: 'Sam Lee', relationship: 'Coworker', email: 'sam.ref@example.com' },
 ];
 const base = (email, phone) => ({
   role: 'caregiver', firstName: 'Ref', lastName: 'Seeker', email, phone, password: 'Password123',
@@ -35,12 +35,15 @@ describe('references', { skip }, () => {
   test('references given at sign-up are saved to the profile', async () => {
     const p = (await withRefs.get('/api/caregiver/profile')).body.profile;
     assert.deepEqual(p.references.map(r => [r.name, r.relationship, r.phone, r.email]),
-      [['Maria Lopez', 'Former manager', '+13125559001', 'maria.ref@example.com'], ['Sam Lee', 'Coworker', null, null]]);
+      [['Maria Lopez', 'Former manager', '+13125559001', 'maria.ref@example.com'], ['Sam Lee', 'Coworker', null, 'sam.ref@example.com']]);
   });
 
   test('a reference without a name is refused at sign-up, and employers cannot send references', async () => {
     const bad = await client().post('/api/auth/register', { ...base('noname@example.com', '3125558802'), references: [{ name: '', phone: '3125559002' }] });
     assert.equal(bad.status, 400);
+    const noContact = await client().post('/api/auth/register', { ...base('nocontact@example.com', '3125558804'), references: [{ name: 'Pat Doe' }] });
+    assert.equal(noContact.status, 400, 'a reference needs an email address or a phone number');
+    assert.match(Object.values(noContact.body.fields || {}).join(' '), /email address or a phone number/);
     const c = client();
     const res = await register(c, { ...base('emp-refs@example.com', '3125558803'), role: 'employer', references: REFS });
     assert.equal(res.status, 201, JSON.stringify(res.body));   // accepted, but the references are dropped

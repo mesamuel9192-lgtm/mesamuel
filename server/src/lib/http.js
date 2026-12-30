@@ -61,7 +61,7 @@ export const zReferences = z.array(z.object({
   name: zText(120).min(1, 'Enter a name.'),
   relationship: zText(120).nullable().optional(),
   phone: zPhone.nullable().optional(), email: zEmail.nullable().optional(),
-})).max(10, 'Add up to 10 references.');
+}).refine(r => r.phone || r.email, { message: 'Give each reference an email address or a phone number.' })).max(10, 'Add up to 10 references.');
 export const zTags = (max = 30) => z.array(zReqText(60)).max(max).transform(a => [...new Set(a.map(s => s.trim()))]);
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

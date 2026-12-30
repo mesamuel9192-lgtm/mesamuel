@@ -61,8 +61,8 @@
     const addRef = () => {
       const n = ++refN;
       refList.insertAdjacentHTML('beforeend', html`<div class="repeat ref-row"><p class="ref-no">Reference ${refList.children.length + 1}</p>
-        <div class="grid2"><div><label for="r-name-${n}">Name</label><input class="field" id="r-name-${n}" name="r_name" maxlength="120" autocomplete="off"></div>
-        <div><label for="r-rel-${n}">How they know you</label><input class="field" id="r-rel-${n}" name="r_rel" maxlength="120" placeholder="For example, former manager" autocomplete="off"></div></div>
+        <label for="r-name-${n}">Name</label><input class="field" id="r-name-${n}" name="r_name" maxlength="120" autocomplete="off">
+        <p class="hint">An email address or a phone number is enough.</p>
         <div class="grid2"><div><label for="r-phone-${n}">Phone</label><input class="field" id="r-phone-${n}" name="r_phone" type="tel" autocomplete="off"></div>
         <div><label for="r-email-${n}">Email</label><input class="field" id="r-email-${n}" name="r_email" type="email" autocomplete="off"></div></div>
         <button type="button" class="linkish rm">Remove this reference</button></div>`);
@@ -90,9 +90,9 @@
     }
     if (role === 'caregiver' && refBox) { refBox.hidden = false; addRef(); refAdd.addEventListener('click', () => { addRef(); $('input', refList.lastElementChild).focus(); }); }
     const references = () => role !== 'caregiver' ? undefined : [...refList.children].map(r => ({
-      name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null,
+      name: $('[name=r_name]', r).value.trim(),
       phone: $('[name=r_phone]', r).value.trim() || null, email: $('[name=r_email]', r).value.trim() || null,
-    })).filter(x => x.name || x.relationship || x.phone || x.email);
+    })).filter(x => x.name || x.phone || x.email);
     // Sign up with Google: the email (already verified by Google) and name are filled in; no password is needed.
     let viaGoogle = false;
     const gSlot = $('#g-slot'), gNote = $('#g-note');

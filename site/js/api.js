@@ -83,7 +83,7 @@
     clearErrors(form);
     let first = null; const loose = [];   // messages for fields this form has no input for
     for (const [name, msg] of Object.entries(err.fields || {})) {
-      const head = name.split('.')[0], tail = name.split('.').pop();   // "seeker.jobCategories" -> also try "jobCategories"
+      const head = name.split('.')[0], last = name.split('.').pop(), tail = /^\d+$/.test(last) ? head : last;   // "seeker.jobCategories" -> also try "jobCategories"
       const el = form.elements[head] || $(`[data-field="${head}"]`, form) || form.elements[tail] || $(`[data-field="${tail}"]`, form);
       const target = el instanceof RadioNodeList ? el[0]?.closest('fieldset') || el[0] : el;
       if (!target) { if (name !== '_' || msg !== err.message) loose.push(msg); continue; }
