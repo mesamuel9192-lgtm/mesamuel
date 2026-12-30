@@ -466,18 +466,8 @@
           ${raw(field('currentPassword', 'Current password', '<input class="field" id="f-currentPassword" name="currentPassword" type="password" autocomplete="current-password">'))}
           ${raw(field('newPassword', 'New password', '<input class="field" id="f-newPassword" name="newPassword" type="password" autocomplete="new-password">', 'At least 10 characters, with letters and a number. You stay signed in here; other devices are signed out.'))}
           <button class="btn main">Change password</button></form>
-        <section class="card form-card" id="appearance"><h3>Appearance</h3>
-          <fieldset class="mode-pick"><legend class="hint">Choose light or dark. Saved on this device for your account until you log out.</legend>
-          ${raw([['system', 'Use my device setting', 'Light or dark, the same as Windows or your phone'], ['light', 'Light', 'Light background with dark text'], ['dark', 'Dark', 'Dark background with light text']]
-            .map(([k, l, d]) => html`<label class="mode-opt"><input type="radio" name="mode" value="${k}" ${(window.SJTheme ? SJTheme.get() : 'system') === k ? raw('checked') : ''}><span class="mode-sw mode-sw-${k}" aria-hidden="true"></span><span><b>${l}</b><small>${d}</small></span></label>`).join(''))}
-          </fieldset></section>
         <section class="card form-card"><h3>Where you're signed in</h3><ul class="sessions">${sessions.map(s => raw(html`<li><b>${s.current ? 'This device' : (s.device || 'Unknown device').slice(0, 60)}</b><small>Last active ${ago(s.lastSeenAt)}${s.ip ? ` · ${s.ip}` : ''}</small>${s.current ? '' : raw(html`<button type="button" class="linkish" data-rev="${s.id}">Sign out</button>`)}</li>`))}</ul>
           ${sessions.length > 1 ? raw('<button type="button" class="btn line sm" id="rev-all">Sign out of all other devices</button>') : ''}</section>`;
-      $$('input[name="mode"]', main).forEach(i => i.addEventListener('change', () => {
-        if (!window.SJTheme) return;
-        SJTheme.set(i.value);
-        toast(i.value === 'system' ? 'Now following your device setting.' : `${i.value === 'dark' ? 'Dark' : 'Light'} look saved.`);
-      }));
       CJB.onSubmit($('#acct'), async f => {
         const v = Object.fromEntries(new FormData(f));
         const r = await api.patch('/api/auth/account', { firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || null, additionalContact: v.additionalContact || null, showEmail: !!v.showEmail, showPhone: !!v.showPhone });
