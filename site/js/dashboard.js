@@ -751,7 +751,7 @@
     const done = steps.filter(s => s[0]).length, pctDone = Math.round(done / steps.length * 100);
     const feed = recs && !recs.needsLocation ? recs.results.slice(0, 5) : [];
     const intro = await CJB.introBanner('caregiver');
-    main.innerHTML = html`<div class="ov">${raw(intro)}
+    main.innerHTML = html`<div class="ov"><div class="ov-hello"><h1>Welcome back, ${user.firstName}</h1><p>Your job search at a glance: applications, interviews and saved jobs.</p></div>${raw(intro)}
       <div class="ov-tiles">
         ${raw(OVERVIEW_TILE('Applications', active.length, moving.length ? `${moving.length} in progress` : 'Apply with Easy Apply', '#applications', 'applications'))}
         ${raw(OVERVIEW_TILE('Upcoming interviews', up.length, up[0] ? `Next: ${up[0].start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${timeOf(up[0].start)}` : 'None scheduled', '#calendar', 'interviews'))}
@@ -767,6 +767,10 @@
             '<a class="more-link" href="#home">See all jobs</a>'))}
           ${raw(card('Recent applications', active.length ? html`<ul class="ov-apps">${active.slice(0, 4).map(a => raw(html`<li><a href="#applications?id=${a.id}"><span class="ov-ft"><b>${a.job.title}</b><small>${a.job.employer.name} · applied ${date(a.appliedAt)}</small></span>${raw(statusBadge(a.status))}</a>${raw(appSteps(a.status))}</li>`))}</ul>`
             : empty("You haven't applied to any jobs yet.", '<a class="btn main sm" href="#home">Find jobs</a>'), '<a class="more-link" href="#applications">All applications</a>'))}
+          ${raw(card('Saved jobs', saved.results.length ? html`<ul class="ov-feed">${saved.results.slice(0, 3).map(j => raw(html`<li><a href="/job?id=${j.id}"><span class="ov-logo" aria-hidden="true">${(j.employer?.name || j.title || '?').trim()[0].toUpperCase()}</span>
+            <span class="ov-ft"><b>${j.title}</b><small>${j.employer?.name || ''}${j.location ? ` · ${j.location.city}, ${j.location.state}` : ''}</small></span>
+            <span class="ov-fr"><span class="badge ${j.open ? 'ok' : ''}">${j.open ? 'Open' : 'Closed'}</span><small>${pay(j.pay)}</small></span></a></li>`))}</ul>`
+            : empty('No saved jobs yet. Tap the bookmark on a job to keep it here.', '<a class="btn main sm" href="#home">Find jobs</a>'), '<a class="more-link" href="#saved">All saved jobs</a>'))}
         </div>
         <div class="ov-col">
           ${raw(card('Interview calendar', miniMonth(new Date(), evs) + (up.length ? html`<ul class="iv-lines">${up.slice(0, 3).map(e => raw(ivLine(e)))}</ul>` : '<p class="muted">No interviews coming up.</p>'), '<a class="more-link" href="#calendar">Open calendar</a>'))}

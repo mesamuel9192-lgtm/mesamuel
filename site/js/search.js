@@ -149,13 +149,27 @@ async function startSearch() {
     return q;
   }
 
-  const jobCardHtml = j => html`<article class="rcard" id="r-${j.id}" data-id="${j.id}">
-    <div class="rhead"><h2><a href="/job?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
-    <p class="meta">${raw(CJB.kindBadge(j))} ${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''} · ${CJB.catLabel(j)} · ${CJB.empLabel(j.employmentType)}</p>
-    <p class="meta"><b>${j.pay?.text ? j.pay.text : pay(j.pay)}</b> · ${j.location ? `${j.location.city}, ${j.location.state}` : ''}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}${raw(CJB.payCredit(j.pay) ? ' · ' + CJB.payCredit(j.pay) : '')}${raw(CJB.extCredit(j.external?.credit) ? ' · ' + CJB.extCredit(j.external?.credit) : '')}</p>
-    <p class="meta">${j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</p>
+  // Job card: company initial, title and company, the key facts as chips, then schedule, match and the actions.
+  const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const BAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+  const jobCardHtml = j => {
+    const payText = j.pay?.text ? j.pay.text : pay(j.pay);
+    const sched = j.sourceType === 'aggregated' && !(j.schedule && Object.keys(j.schedule).length) ? 'Schedule: see the listing' : `Schedule: ${availabilityText(j.schedule)}`;
+    const credits = [CJB.payCredit(j.pay), CJB.extCredit(j.external?.credit)].filter(Boolean).join(' · ');
+    return html`<article class="rcard jcard" id="r-${j.id}" data-id="${j.id}">
+    <div class="jc-top"><span class="jc-logo" aria-hidden="true">${(j.employer.name || j.title || '?').trim()[0].toUpperCase()}</span>
+      <div class="jc-head"><div class="rhead"><h2><a href="/job?id=${j.id}">${j.title}</a></h2>${raw(matchPill(j.match))}</div>
+        <p class="jc-co">${j.employer.name}${j.employer.verified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''}</p></div>
+      ${me0?.role === 'caregiver' ? raw(html`<button type="button" class="bookmark" data-save="${j.id}" aria-pressed="false" aria-label="Save ${j.title}" title="Save job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>`) : ''}</div>
+    <ul class="jc-chips">${payText ? raw(html`<li class="jc-pay">${payText}</li>`) : ''}
+      ${j.location ? raw(html`<li>${raw(PIN)}${j.location.city}, ${j.location.state}${j.distanceMiles != null && !placeSearch ? ` · ${miles(j.distanceMiles)}` : ''}</li>`) : ''}
+      ${j.employmentType ? raw(html`<li>${raw(BAG)}${CJB.empLabel(j.employmentType)}</li>`) : ''}<li>${CJB.catLabel(j)}</li></ul>
+    <p class="jc-sched">${raw(CLOCK)}<span>${sched}${j.startDate ? ` · Starts ${date(j.startDate)}` : ''}</span></p>
     ${raw(matchWhy(j.match))}
-    <div class="ractions"><a class="btn main sm" href="/job?id=${j.id}">View job</a>${me0?.role === 'caregiver' ? raw(html`<button type="button" class="bookmark" data-save="${j.id}" aria-pressed="false" aria-label="Save ${j.title}" title="Save job"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>`) : ''}<button type="button" class="linkish show-on-map">Show on map</button></div></article>`;
+    <div class="jc-foot"><span class="jc-src">${raw(CJB.kindBadge(j))}${raw(credits)}</span>
+      <span class="ractions"><button type="button" class="linkish show-on-map">Show on map</button><a class="btn main sm" href="/job?id=${j.id}">View job</a></span></div></article>`;
+  };
 
   const cgCardHtml = c => html`<article class="rcard person" id="r-${c.id}" data-id="${c.id}">
     ${c.photoUrl ? raw(html`<img class="avatar" src="${c.photoUrl}" alt="">`) : raw(html`<span class="avatar ph" aria-hidden="true">${c.name[0]}</span>`)}
