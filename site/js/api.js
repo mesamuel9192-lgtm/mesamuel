@@ -987,6 +987,10 @@
     slot.hidden = false;
     return true;
   }
+  // Join page: "Continue with Google" under each account type (shown only when Google sign-in is turned on).
+  if (location.pathname.replace(/\.html$/, '') === '/register') {
+    document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('[data-g-role]').forEach(s => googleSlot(s, `/api/auth/google/start?role=${encodeURIComponent(s.dataset.gRole)}`)));
+  }
   // Join page after "Continue with Google" without an account: keep the Google step on the way to the form.
   if (location.pathname.replace(/\.html$/, '') === '/register' && new URLSearchParams(location.search).get('google') === '1') {
     document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('a[href^="/signup?role="]').forEach(a => { a.href += '&google=1'; }));

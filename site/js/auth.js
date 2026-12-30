@@ -109,7 +109,7 @@
         gNote.hidden = false;
       });
     } else {
-      CJB.googleSlot(gSlot, `/api/auth/google/start?role=${role}`, 'Sign up with Google');
+      CJB.googleSlot(gSlot, `/api/auth/google/start?role=${role}`);
     }
     const signupHuman = CJB.humanCheck(signup);
     onSubmit(signup, async f => {
