@@ -654,7 +654,9 @@ r.get('/jobs/map/:id', async (req, res) => {
   const j = await em.one(
     `SELECT j.id, j.title, j.status, j.source_type, c.name AS category_name, j.pay_min, j.pay_max, j.pay_unit,
             coalesce(j.posted_at, j.published_at, j.created_at) AS posted, l.city, l.state, l.zip,
-            coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, s.name AS source_name
+            coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, s.name AS source_name,
+            j.employment_type, j.work_arrangement, j.positions, coalesce(j.deadline, j.expires_at::date) AS closes,
+            CASE WHEN j.original_job_url ~* '^https?://' THEN j.original_job_url END AS original_job_url
        ${allJobsFilter({ status: 'all' }).from} WHERE j.id = $1`, [req.params.id]);
   if (!j) throw notFound();
   res.json(j);

@@ -99,8 +99,9 @@
   }
   const inUsEurope = p => L.latLngBounds(US_EUROPE_LIMIT).contains([p.lat, p.lng]);
   /** A plain map under the markers instead of street tiles: light sea, white land, country borders and thin US state
-   *  lines (Natural Earth 1:50m outlines, public domain, kept in data/map-us-europe.json). No streets and no place
-   *  names, and nothing is asked from another map service. The outlines are downloaded once per visit. */
+   *  lines (Natural Earth 1:50m outlines, public domain, kept in data/map-us-europe.json), with US state names and, as
+   *  you zoom in, city names (Natural Earth populated places, data/us-places.json). No streets and no addresses, and
+   *  nothing is asked from another map service. Both files are downloaded once per visit. */
   let mapShapes = null;
   const loadShapes = () => (mapShapes ||= fetch('data/map-us-europe.json?v=1').then(r => {
     if (!r.ok) throw new Error('map outlines ' + r.status);
@@ -123,6 +124,42 @@
       note.className = 'map-hint'; note.textContent = 'The map outlines could not be loaded. The markers are still correct.';
       map.getContainer().appendChild(note);
     });
+    placeNames(map);
+  }
+  /** State names from zoom 4, then city names by size as you zoom in (biggest first). Labels only: they never catch a click. */
+  let placesData = null;
+  const CITY_STEPS = [[5, 1e6], [6, 3e5], [7, 1e5], [8, 0]];   // [from zoom, at least this many people]
+  function placeNames(map) {
+    map.createPane('names').style.zIndex = 450;          // above the points, so names stay readable
+    map.getPane('names').style.pointerEvents = 'none';
+    (placesData ||= fetch('data/us-places.json?v=2').then(r => (r.ok ? r.json() : Promise.reject(new Error('places ' + r.status)))).catch(e => { placesData = null; throw e; }))
+      .then(p => {
+        const label = (name, ll, cls) => L.marker(ll, { pane: 'names', interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'map-name ' + cls, html: html`<span>${name}</span>`, iconSize: null }) });
+        // Zoomed out: two-letter codes (TX, OH), so small states do not overlap; full names from zoom 6.
+        const states = L.layerGroup(p.states.map(([n, lat, lng, code]) => L.marker([lat, lng], { pane: 'names', interactive: false, keyboard: false,
+          icon: L.divIcon({ className: 'map-name is-state', html: html`<span><b class="st-ab">${code}</b><b class="st-nm">${n}</b></span>`, iconSize: null }) })));
+        // Cities big enough for this zoom, biggest first; a name too close to one already shown (or to a state name) is left out.
+        const cityLabels = p.cities.map(([n, lat, lng, pop]) => ({ pop, m: label(n, [lat, lng], 'is-city') }));
+        const cities = L.layerGroup().addTo(map);
+        const sync = () => {
+          const z = map.getZoom();
+          if (z >= 4) states.addTo(map); else states.remove();
+          const step = [...CITY_STEPS].reverse().find(([from]) => z >= from);
+          cities.clearLayers();
+          if (step) {
+            const taken = z >= 4 ? p.states.map(([, lat, lng]) => map.latLngToLayerPoint([lat, lng])) : [];
+            for (const c of cityLabels) {
+              if (c.pop < step[1]) break;                 // sorted by population, biggest first
+              const pt = map.latLngToLayerPoint(c.m.getLatLng());
+              if (taken.some(t => Math.abs(t.x - pt.x) < 70 && Math.abs(t.y - pt.y) < 16)) continue;
+              taken.push(pt); cities.addLayer(c.m);
+            }
+          }
+          map.getContainer().classList.toggle('names-full', z >= 6);
+        };
+        map.on('zoomend', sync); sync();
+      }).catch(() => {});                                 // without names the map still works
   }
   function wheelZoom(map) {
     const box = map.getContainer();
@@ -1812,6 +1849,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         const map = L.map('aj-map', { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.1 }).setView([42, -45], 3);
         wheelZoom(map);
         simpleBase(map);
+        const EMP_LABEL = { full_time: 'Full-time', part_time: 'Part-time', temporary: 'Temporary', occasional: 'Occasional', live_in: 'Live-in', contract: 'Contract' };
+        const WORK_LABEL = { onsite: 'On site', hybrid: 'Hybrid', remote: 'Remote' };
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
         // A job's details are read when its point is clicked (sending them for every job would be too big).
@@ -1819,13 +1858,15 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           const pop = L.popup().setLatLng(m.getLatLng()).setContent('Loading…').openOn(map);
           try {
             const j = await api.get(`/api/admin/jobs/map/${id}`);
-            pop.setContent(html`<b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · ${date(j.posted)}<br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>`);
+            const extra = [EMP_LABEL[j.employment_type], WORK_LABEL[j.work_arrangement], j.positions > 1 ? `${j.positions} positions` : '', j.closes ? `closes ${date(j.closes)}` : ''].filter(Boolean).join(' · ');
+            pop.setContent(html`<div class="map-pop"><b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}${extra ? raw(html`<br>${extra}`) : ''}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · posted ${date(j.posted)}
+              <br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>${j.original_job_url ? raw(html` · <a href="${j.original_job_url}" target="_blank" rel="noopener noreferrer">Original posting</a>`) : ''}</div>`);
           } catch { pop.setContent('The job could not be loaded.'); }
         };
         for (const [id, lat, lng, k] of mp.points) {
           const color = k & 1 ? '#099065' : '#2f4ff0', live = !!(k & 2);
           bounds.push([lat, lng]);
-          const m = L.circleMarker([lat, lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
+          const m = L.circleMarker([lat, lng], { radius: 3, color: live ? '#fff' : color, weight: live ? 0.8 : 1.2, fillColor: live ? color : '#fff', fillOpacity: 0.95 })
             .on('click', () => show(m, id))
             .addTo(map);
           pins.set(String(id), m);

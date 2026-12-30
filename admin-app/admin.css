@@ -505,3 +505,14 @@ p.loading::after{background-image:url(/logo-road-mark-light.webp?v=4)}
 .adm-side .adm-logo{gap:7px;padding-left:4px;padding-right:4px;min-width:0}
 .adm-side .adm-logo .mark.logo-road{height:24px;flex:none}
 .adm-side .adm-logo .wm{min-width:0;overflow:hidden;text-overflow:clip}
+
+/* Map place names: states, then cities as you zoom in (labels only, never a click target) */
+.map-name{background:none;border:0;white-space:nowrap;pointer-events:none}
+.map-name span{display:inline-block;transform:translate(-50%,-50%);font:600 11px/1.1 var(--ad-font,system-ui);color:#334155;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+.map-name.is-state span{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B}
+.map-name.is-city span{font-size:11px;color:#1E293B}
+.map-pop{line-height:1.45}
+.map-name.is-state b{font-weight:700}
+.map-name.is-state .st-nm{display:none}
+.names-full .map-name.is-state .st-ab{display:none}
+.names-full .map-name.is-state .st-nm{display:inline}
