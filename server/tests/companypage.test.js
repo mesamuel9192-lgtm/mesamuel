@@ -37,7 +37,7 @@ describe('company page', () => {
   });
 
   test('About us, Careers and Contact are their own pages, on both addresses', async () => {
-    for (const [page, text] of [['about', /The road to good/], ['careers', /Jobs at SkiledJob/], ['contact', /id="co-form"/]]) {
+    for (const [page, text] of [['about', /Real work, close to home/], ['careers', /Jobs at SkiledJob/], ['contact', /id="co-form"/]]) {
       const local = await request(app).get(`/company/${page}`);
       assert.equal(local.status, 200, page);
       assert.match(local.text, text);
