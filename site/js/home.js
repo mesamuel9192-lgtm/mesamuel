@@ -250,7 +250,7 @@
   const icon = slug => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[slug] || ICONS['professional-business-services']}</svg>`;
   $$('#hp-types .hp-ti').forEach(s => { s.innerHTML = icon(s.dataset.slug); });
   function types() {
-    const box = $('#hp-types'); const cs = (home?.categories || []).filter(c => c.openJobs > 0).slice(0, 12);
+    const box = $('#hp-types'); if (!box) return; const cs = (home?.categories || []).filter(c => c.openJobs > 0).slice(0, 12);
     if (!cs.length) { $$('.hp-tn', box).forEach(s => { s.textContent = ''; }); return; }
     box.innerHTML = cs.map(c => html`<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=${c.slug}" data-near aria-label="${c.name}: ${n(c.openJobs)} open jobs"><span class="hp-ti">${raw(icon(c.slug))}</span><b>${SHORT[c.slug] || c.name}</b><span class="hp-tn">${n(c.openJobs)} jobs</span></a></li>`).join('');
   }

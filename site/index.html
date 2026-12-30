@@ -27,7 +27,7 @@
 <a class="logo hp-logo" href="/" aria-label="SkiledJob home"><img class="hp-mark" src="images/logo-road-mark.webp?v=5" alt="" width="118" height="48"><span class="hp-wm" aria-hidden="true">Skiled<span>Job</span></span></a>
 <nav class="nav hp-nav" aria-label="Main">
 <a class="tab" data-nav="special" href="/search?type=jobs&amp;special=1">Find jobs</a>
-<a class="tab" href="#types">Job types</a>
+<a class="tab" href="#categories">Job types</a>
 <a class="tab" href="/business">For employers</a>
 <a class="tab" href="/guides">Guides</a>
 <a class="tab" href="/login">Sign in</a>
@@ -101,19 +101,8 @@
 </div>
 </section>
 
-<section class="hp-sec hp-soft" id="types" aria-labelledby="types-h">
-<div class="hp-wrap">
-<div class="hp-head"><div><h2 id="types-h">Browse by job type</h2><p class="hp-sub">Open jobs across the United States.</p></div></div>
-<ul class="hp-types" id="hp-types">
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=healthcare-support" data-near><span class="hp-ti" data-slug="healthcare-support"></span><b>Healthcare</b><span class="hp-tn">&nbsp;</span></a></li>
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=retail-grocery" data-near><span class="hp-ti" data-slug="retail-grocery"></span><b>Retail</b><span class="hp-tn">&nbsp;</span></a></li>
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=restaurant-food-service" data-near><span class="hp-ti" data-slug="restaurant-food-service"></span><b>Restaurants</b><span class="hp-tn">&nbsp;</span></a></li>
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=transportation-delivery" data-near><span class="hp-ti" data-slug="transportation-delivery"></span><b>Driving</b><span class="hp-tn">&nbsp;</span></a></li>
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=warehouse-distribution" data-near><span class="hp-ti" data-slug="warehouse-distribution"></span><b>Warehouse</b><span class="hp-tn">&nbsp;</span></a></li>
-<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=manufacturing-production" data-near><span class="hp-ti" data-slug="manufacturing-production"></span><b>Manufacturing</b><span class="hp-tn">&nbsp;</span></a></li>
-</ul>
-</div>
-</section>
+<section class="jobcats has-video" id="categories" aria-labelledby="jc-h"><div class="jc-bg" aria-hidden="true"><video class="jc-bg-v" muted loop playsinline preload="none" disablepictureinpicture data-webm="media/jc-bg-720.webm" data-mp4="media/jc-bg-720.mp4"></video></div><div class="wrap"><div class="reads-head"><span class="eyebrow">Job categories</span><h2 id="jc-h">Explore job categories</h2><a href="/search?type=jobs&amp;special=1">See all Special Jobs</a></div><p class="sec-lede">Work in 19 job categories, from Care to construction. Click a category to learn about the work and see open jobs near you.</p><div class="jc-slider"><button type="button" class="jc-nav prev" aria-label="Previous categories" aria-controls="job-cats" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="jc-grid" id="job-cats" tabindex="0" role="region" aria-label="Job categories. Scroll sideways or use the arrow buttons."></div><button type="button" class="jc-nav next" aria-label="Next categories" aria-controls="job-cats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div><button type="button" class="btn line jc-more" id="jc-more" aria-controls="job-cats" aria-expanded="false" hidden>See all categories</button></div></section>
+<section class="drive" id="drive-types" aria-labelledby="dr-h" hidden><div class="wrap"><div class="drive-head"><div><span class="eyebrow">Kinds of work</span><h2 id="dr-h">Job types</h2><p id="drive-sub">Pick a kind of work to see the jobs inside it.</p></div><a class="btn line" id="drive-all" href="/search?type=jobs">See all jobs</a></div><div class="jt-body"><div class="jt-tabs" id="jt-tabs" role="tablist" aria-label="Kind of work" aria-orientation="vertical"></div><div class="jt-main"><div class="drive-photos" id="drive-photos"></div><div role="tabpanel" aria-labelledby="dr-h"><ul class="drive-list" id="drive-list"></ul></div><nav class="jt-pager" id="jt-pager" aria-label="Previous and next kind of work"></nav></div></div></div></section>
 
 <section class="hp-sec" aria-labelledby="how-h">
 <div class="hp-wrap">
@@ -167,7 +156,9 @@
 </div></footer>
 <div class="toast" role="status" hidden></div>
 <script src="js/api.js?v=1799880060"></script>
-<script src="script.js?v=1799880045"></script><script src="js/home.js?v=1799880103"></script>
+<script src="script.js?v=1799880045"></script><script src="js/category-about.js?v=4"></script>
+<script src="js/categories.js?v=65"></script>
+<script src="js/home.js?v=1799880104"></script>
 <script src="/js/helpbot.js?v=1" defer></script>
 </body>
 </html>
