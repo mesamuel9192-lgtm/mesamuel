@@ -61,24 +61,53 @@ function fmt([r, g, b], a) {
   if (a >= 0.999) return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   return `rgba(${r},${g},${b},${+a.toFixed(3)})`;
 }
-// A light background becomes a dark one of the same hue (white -> #161E2F); others are kept.
+// ---------- the Midnight Navy + Emerald dark palette ----------
+// Every light colour is snapped onto these few tokens, so the dark look is one consistent system
+// (not each colour darkened on its own, which turned cream into brown and grey into flat grey).
+const NAVY = {
+  page: '#0B1120', section: '#111827', card: '#151F2E', raised: '#1B2939', input: '#101A29',
+  emeraldSoft: '#12372B', line: '#263445', lineStrong: '#334155', emeraldLine: '#1D5945',
+  text: '#F8FAFC', text2: '#CBD5E1', muted: '#94A3B8', disabled: '#64748B',
+  emerald: '#34D399', emeraldText: '#6EE7B7', error: '#F87171', warning: '#FBBF24', info: '#60A5FA',
+};
+// How colourful a colour really is (0 = grey, 1 = pure colour); HSL saturation calls near-white cream "saturated".
+const chroma = c => (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2])) / 255;
+const withAlpha = (hex, a) => (a >= 0.999 ? hex : fmt(parseColor(hex), a));
+// Hue families of saturated colours: green/teal (the brand), red, amber/orange, blue/indigo/violet.
+const family = h => (h >= 75 && h < 185 ? 'green' : h >= 185 && h < 290 ? 'blue' : h >= 290 || h < 18 ? 'red' : 'amber');
+// A light background becomes a navy surface: white -> card, off-white -> section, light grey -> raised.
+// Tinted light backgrounds (badges, notes) become a deep tint of their own family.
 function darkBg(c) {
   const [h, s, l] = toHsl(c);
   if (c[3] < 0.5 || l < 0.62) return null;
-  return fmt(fromHsl(h, Math.min(s, 0.9) * 0.5, 0.11 + (1 - l) * 0.55), c[3]);
+  if (chroma(c) > 0.05 && l < 0.97) {
+    const fam = family(h);
+    if (fam === 'green') return withAlpha(NAVY.emeraldSoft, c[3]);
+    const deep = { blue: '#172A46', red: '#3A1D24', amber: '#382A14' }[fam];
+    return withAlpha(deep, c[3]);
+  }
+  if (l >= 0.985) return withAlpha(NAVY.card, c[3]);
+  if (l >= 0.95) return withAlpha(NAVY.section, c[3]);
+  return withAlpha(NAVY.raised, c[3]);
 }
-// Dark text becomes light; mid blue text (links) becomes a lighter blue. White text is kept.
+// Dark text becomes light: near-black -> primary text, dark grey -> secondary, mid grey -> muted.
+// Coloured text keeps its meaning: green -> emerald, red -> error, amber -> warning, blue -> information.
 function lightText(c) {
   const [h, s, l] = toHsl(c);
   if (c[3] < 0.3 || l >= 0.6) return null;
-  if (s > 0.35) return fmt(fromHsl(h, Math.min(s, l < 0.3 ? 0.55 : 0.85), Math.max(0.74, 0.93 - l * 0.4)), c[3]);
-  return fmt(fromHsl(h, s * 0.5, 0.93 - l * 0.55), c[3]);
+  if (chroma(c) > 0.22 && l > 0.12) {
+    const fam = family(h);
+    const hex = fam === 'green' ? (l < 0.3 ? NAVY.emeraldText : NAVY.emerald) : fam === 'red' ? NAVY.error : fam === 'amber' ? NAVY.warning : NAVY.info;
+    return withAlpha(hex, c[3]);
+  }
+  return withAlpha(l < 0.22 ? NAVY.text : l < 0.42 ? NAVY.text2 : NAVY.muted, c[3]);
 }
-// A light border becomes a dark one.
+// A light border becomes a navy line (an emerald one when it was green).
 function darkLine(c) {
   const [h, s, l] = toHsl(c);
   if (c[3] < 0.3 || l < 0.7) return null;
-  return fmt(fromHsl(h, s * 0.45, 0.2 + (1 - l) * 0.6), c[3]);
+  if (chroma(c) > 0.05 && family(h) === 'green') return withAlpha(NAVY.emeraldLine, c[3]);
+  return withAlpha(l < 0.86 ? NAVY.lineStrong : NAVY.line, c[3]);
 }
 
 // Palette colours that are not changed at the root (they stay blue/navy as backgrounds), so text in them is lightened here.
@@ -238,10 +267,27 @@ const nl = css.includes('\r\n') ? '\r\n' : '\n';
 const b = css.indexOf(BEGIN);
 if (b >= 0) { const e = css.indexOf(END, b); css = css.slice(0, b).replace(/\s+$/, '') + nl + css.slice(e + END.length).replace(/^\s+/, ''); }
 const { items } = parseBlock(stripComments(css));
-const base = `${P}{color-scheme:dark;--cream:#0F172A;--ink:#F1F5F9;--muted:#94A3B8;--soft:var(--muted);--line:#334155;--link:#34D399;--primary-soft:#064E3B;--brand-soft:#064E3B;--accent-soft:#064E3B;--accent-ink:#6EE7B7}\n`
-  + `${P} body{background:#0B1120;color:#F1F5F9}\n`;
+const base = `${P}{color-scheme:dark;--cream:${NAVY.page};--ink:${NAVY.text};--muted:${NAVY.muted};--soft:var(--muted);--line:${NAVY.line};--link:${NAVY.emerald};--primary-soft:${NAVY.emeraldSoft};--brand-soft:${NAVY.emeraldSoft};--accent-soft:${NAVY.emeraldSoft};--accent-ink:${NAVY.emeraldText}}\n`
+  + `${P} body{background:${NAVY.page};color:${NAVY.text}}\n`;
+// Written after the generated rules, so they win: form fields, focus, menus, dialogs, tables and toasts look the same everywhere.
+const controls = [
+  // :where() keeps this weak, so a field with its own look (a see-through field inside a search box) keeps it.
+  `${P} :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background-color:${NAVY.input};border-color:${NAVY.lineStrong};color:${NAVY.text}}`,
+  `${P} :is(.qp-box,.zip){background-color:${NAVY.input};border-color:${NAVY.lineStrong}}`,
+  `${P} :is(.qp-box,.zip) :is(input,select){background-color:transparent}`,
+  `${P} :is(input,select,textarea):focus-visible{border-color:#10B981;outline-color:#10B981}`,
+  `${P} :is(input,select,textarea):disabled{color:${NAVY.disabled}}`,
+  `${P} select option{background:${NAVY.raised};color:${NAVY.text}}`,
+  `${P} :is(input,select,textarea)::placeholder{color:${NAVY.muted}}`,
+  `${P} dialog{background:${NAVY.card};color:${NAVY.text};border-color:${NAVY.line}}`,
+  `${P} dialog::backdrop{background:rgb(2 6 23/.7)}`,
+  `${P} :is(th){color:${NAVY.text2}}`,
+  `${P} :is(.toast,#toast,.sj-toast){background:${NAVY.raised};color:${NAVY.text};border:1px solid ${NAVY.lineStrong}}`,
+  `${P} ::selection{background:#065F46;color:${NAVY.text}}`,
+  `${P} :is(body,.card,.panel,header,nav,footer,aside,dialog,input,select,textarea,button,.btn){transition:background-color .2s,border-color .2s,color .2s}`,
+].join('\n');
 const generated = emit(items);
-const block = [BEGIN, base + generated + `${P} :is(input,select,textarea)::placeholder{color:#94A3B8}`, END].join(nl).replace(/\n/g, nl);
+const block = [BEGIN, base + generated + controls, END].join(nl).replace(/\n/g, nl);
 css = css.replace(/\s+$/, '') + nl + nl + block + nl;
 fs.writeFileSync(FILE, css);
 console.log(`dark rules: ${generated.split('\n').filter(Boolean).length}`);

@@ -784,7 +784,7 @@
       const head = sub => pageHead('Market (Lead Discovery)', sub, '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' + (s.configured && !s.error ? `<div class="seg-ctl" role="group" aria-label="Period">${[7, 30, 90].map(d => `<a href="#leads?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>` : '') + open + '</div>');
       const note = 'Overview numbers from the Lead Discovery app (Market). Names, profiles and email addresses stay in Lead Discovery: open it with "Open Market" and sign in there.';
       if (!s.configured) {
-        main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Not connected yet'))}<p>Add <b>LEAD_DISCOVERY_URL</b> (the address of Lead Discovery, for example http://localhost:8080) and <b>LEAD_DISCOVERY_API_KEY</b> (an API key created in Lead Discovery) to the server settings, then restart the server.</p></section>`;
+        main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Market is not connected here'))}<p>Market (Lead Discovery) runs on its own computer, and this admin server has no connection to it, so there are no numbers to show here. Open the admin on the computer where Market runs to see them.</p><p class="muted small">For the server administrator: set LEAD_DISCOVERY_URL and LEAD_DISCOVERY_API_KEY on this server, with an address this server can reach, then restart it.</p></section>`;
         return;
       }
       if (s.error) { main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Lead Discovery is not answering'))}<p>${s.error}</p></section>`; return; }
