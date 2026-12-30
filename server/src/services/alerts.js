@@ -93,7 +93,7 @@ export async function runAlerts({ minGapMin = MIN_GAP_MIN } = {}) {
 
 // ---------- Names and links (shared with the routes) ----------
 const SECTION = { special: 'Special Jobs', care: 'Care jobs', all: 'All jobs' };
-export const jobAlertLabel = a => [a.keywords && `"${a.keywords}"`, a.job_category_name || a.job_category?.replaceAll('-', ' '), SECTION[a.section]].filter(Boolean).join(', ');
+export const jobAlertLabel = a => [a.keywords && `"${a.keywords}"`, a.job_category_name || a.job_category?.replaceAll('-', ' '), a.job_category && a.section === 'all' ? null : SECTION[a.section]].filter(Boolean).join(', ');
 export const candidateAlertLabel = a => [a.job_category_name || a.job_category?.replaceAll('-', ' '), a.care_category?.replaceAll('-', ' '), 'Candidates'].filter(Boolean).join(', ');
 export function jobAlertLink(a) {
   const p = new URLSearchParams({ type: 'jobs', zip: a.zip, radius: String(a.radius) });

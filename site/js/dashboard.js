@@ -275,8 +275,7 @@
         ? 'Tell us what work you want. When a new job like it is posted near you, the alarm rings here and we email you.'
         : 'Tell us who you are looking for. When a new candidate like that joins near you, the alarm rings here and we email you.'}</p>
         <form class="card form-card" id="alf" novalidate><h3>New alert</h3>
-          ${seeker ? raw(html`<div class="grid3">${raw(field('section', 'Which jobs', select('section', [['special', 'Special Jobs'], ['care', 'Care jobs'], ['all', 'All jobs']], 'special')))}
-            ${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
+          ${seeker ? raw(html`<div class="grid2">${raw(field('jobCategory', 'Job category', select('jobCategory', [['', 'All jobs'], ['care', 'Care Jobs'], ...(cats.results || []).filter(c => c.slug !== 'care').map(c => [c.slug, c.name])], '')))}
             ${raw(field('keywords', 'Keywords (optional)', input('keywords', '', 'maxlength="80" placeholder="e.g. cook, forklift, nanny"')))}</div>`)
           : raw(html`<div class="grid2">${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
             ${raw(field('careCategory', 'Or type of care', select('careCategory', [['', 'Any'], ...Object.entries(CATEGORY)], '')))}</div>`)}
@@ -299,7 +298,8 @@
       CJB.onSubmit($('#alf'), async f => {
         const v = k => f.elements[k]?.value?.trim();
         const body = { zip: v('zip'), radius: Number(v('radius')), email: f.elements.email.checked, frequency: v('frequency'), jobCategory: v('jobCategory') || null };
-        if (seeker) Object.assign(body, { section: v('section'), keywords: v('keywords') || null });
+        // Seekers pick one category: "Care Jobs" is the care section, any other is every job in that category.
+        if (seeker) Object.assign(body, v('jobCategory') === 'care' ? { section: 'care', jobCategory: null } : { section: 'all' }, { keywords: v('keywords') || null });
         else body.careCategory = v('careCategory') || null;
         await api.post(base, body);
         toast('Alert created. We will let you know about new ones.');

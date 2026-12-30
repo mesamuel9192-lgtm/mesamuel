@@ -1518,6 +1518,7 @@
     }
   }
 
+  const CARE = 'care';   // the Care Jobs category: its jobs also need a type of care
   const CARE_TYPES = [['child-care', 'Child care'], ['senior-care', 'Senior care'], ['adult-care', 'Adult care'], ['pet-care', 'Pet care'], ['housekeeping', 'Housekeeping'], ['tutoring', 'Tutoring']];
   /** Post a Care or Special job on an employer's behalf: the job belongs to that employer and goes live at once. */
   function postJobDlg(jobCats, preset = null) {
@@ -1529,9 +1530,8 @@
       ${raw(preset?.ghostId ? '' : preset ? html`<p class="hint" id="pj-picked">Posting as <b>${preset.name}</b> (${preset.email}), the company jobs account.</p>`
         : html`<div class="fieldwrap" data-field="employerId"><label class="lab" for="pj-q">Employer</label><input class="field" id="pj-q" placeholder="Search by name, organization, email or ZIP" autocomplete="off">
         <div id="pj-list" class="pick-list" role="listbox" aria-label="Employers"></div><p class="hint" id="pj-picked">No employer chosen yet.</p></div>`)}
-      <fieldset class="seg-ctl" role="radiogroup" aria-label="Kind of job"><label><input type="radio" name="kind" value="care" checked> Care job</label><label><input type="radio" name="kind" value="special"> Special job</label></fieldset>
-      <div class="grid2"><div class="fieldwrap" id="pj-care"><label class="lab" for="pj-cc">Type of care</label><select class="field" id="pj-cc" name="careCategory"><option value="">Choose...</option>${raw(opts(CARE_TYPES))}</select></div>
-        <div class="fieldwrap" id="pj-special" hidden><label class="lab" for="pj-jc">Job category</label><select class="field" id="pj-jc" name="jobCategory"><option value="">Choose...</option>${raw(opts(jobCats.map(c => [c.slug, c.name])))}</select></div>
+      <div class="grid2"><div class="fieldwrap" data-field="jobCategory"><label class="lab" for="pj-jc">Job category</label><select class="field" id="pj-jc" name="jobCategory"><option value="">Choose a category...</option>${raw(opts([[CARE, 'Care Jobs'], ...jobCats.filter(c => c.slug !== CARE).map(c => [c.slug, c.name])]))}</select></div>
+        <div class="fieldwrap" id="pj-care" data-field="careCategory" hidden><label class="lab" for="pj-cc">Type of care</label><select class="field" id="pj-cc" name="careCategory"><option value="">Choose...</option>${raw(opts(CARE_TYPES))}</select></div>
         <div class="fieldwrap"><label class="lab" for="pj-et">Employment type</label><select class="field" id="pj-et" name="employmentType"><option value="">Choose...</option>${raw(opts([['full_time', 'Full-time'], ['part_time', 'Part-time'], ['temporary', 'Temporary'], ['occasional', 'Occasional'], ['live_in', 'Live-in']]))}</select></div></div>
       <div class="fieldwrap"><label class="lab" for="pj-t">Job title</label><input class="field" id="pj-t" name="title" maxlength="120"></div>
       <div class="fieldwrap"><label class="lab" for="pj-d">Job description</label><textarea class="field" id="pj-d" name="description" rows="5" maxlength="5000"></textarea></div>
@@ -1545,7 +1545,9 @@
       <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Post the job</button></div></form>`, async f => {
       const v = n => f.elements[n].value.trim();
       const n = x => (x === '' ? null : Number(x));
-      const special = f.elements.kind.value === 'special';
+      const cat = v('jobCategory');
+      if (!cat) { $('#pj-jc').focus(); throw new Error('Choose a job category.'); }
+      const special = cat !== CARE;
       const r = await api.post(preset?.ghostId ? `/api/admin/ghosts/${preset.ghostId}/jobs` : '/api/admin/jobs/post', {
         employerId: preset?.ghostId ? undefined : picked?.id, title: v('title'), description: v('description'), employmentType: v('employmentType') || undefined,
         ...(special ? { careCategory: 'other', jobCategory: v('jobCategory') || null } : { careCategory: v('careCategory') || undefined }),
@@ -1557,13 +1559,13 @@
       route();
     });
     const list = $('#pj-list'), q = $('#pj-q');
-    const sync = () => { const sp = $('input[name=kind]:checked', dlg).value === 'special'; $('#pj-care').hidden = sp; $('#pj-special').hidden = !sp; };
-    $$('input[name=kind]', dlg).forEach(r => r.addEventListener('change', sync));
+    // Care Jobs asks for the type of care; every other category is posted as it is.
+    const sync = () => { $('#pj-care').hidden = $('#pj-jc').value !== CARE; };
+    $('#pj-jc').addEventListener('change', sync);
     if (preset?.ghostId) { if (preset.zip) $('#pj-zip').value = preset.zip; return; }
     if (preset) {
-      // A company job: a Special job; pick the category when the account names only one.
-      $('input[name=kind][value=special]', dlg).checked = true; sync();
-      if (preset.jobCategories?.length === 1) $('#pj-jc').value = preset.jobCategories[0];
+      // A company job: pick the category when the account names only one.
+      if (preset.jobCategories?.length === 1) { $('#pj-jc').value = preset.jobCategories[0]; sync(); }
       if (preset.zip) $('#pj-zip').value = preset.zip;
       return;
     }
@@ -1576,11 +1578,11 @@
         $('#pj-picked').textContent = `Posting for ${picked.name} (${picked.contact}).`;
         list.innerHTML = '';
         if (picked.zip && !$('#pj-zip').value) $('#pj-zip').value = picked.zip;
-        // Start in the section the employer chose at sign-up.
-        if (picked.jobCategories?.length && !picked.careCategories?.length) { $('input[name=kind][value=special]', dlg).checked = true; sync(); }
-        if (picked.jobCategories?.length === 1) $('#pj-jc').value = picked.jobCategories[0];
+        // Start with what the employer chose at sign-up: their one job category, or Care Jobs and their type of care.
         const care = (picked.careCategories || []).filter(c => CARE_TYPES.some(([k]) => k === c));
-        if (care.length === 1) $('#pj-cc').value = care[0];
+        if (picked.jobCategories?.length === 1 && !care.length) $('#pj-jc').value = picked.jobCategories[0];
+        else if (care.length && !picked.jobCategories?.length) { $('#pj-jc').value = CARE; if (care.length === 1) $('#pj-cc').value = care[0]; }
+        sync();
       }));
     };
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 250); });
@@ -2296,8 +2298,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       const catName = s => categories.find(c => c.slug === s)?.name || s;
       const form = t => html`<form class="card form-card" id="jaf" novalidate><h3>${t.id ? 'Edit template' : 'New template'}</h3>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="ja-name">Template name (employers see this)</label><input class="field" id="ja-name" name="name" maxlength="80" value="${t.name || ''}" placeholder="e.g. Line cook, evenings"></div>
-          <div class="fieldwrap"><label class="lab" for="ja-kind">Kind of job</label><select class="field" id="ja-kind" name="kind">${raw(opt([['special', 'Special job'], ['care', 'Care job']], t.kind))}</select></div></div>
-        <div class="grid2"><div class="fieldwrap ja-special"><label class="lab" for="ja-cat">Job category</label><select class="field" id="ja-cat" name="jobCategory"><option value="">Choose...</option>${raw(opt(categories.map(c => [c.slug, c.name]), t.jobCategory))}</select></div>
+          <div class="fieldwrap"><label class="lab" for="ja-cat">Job category</label><select class="field" id="ja-cat" name="jobCategory"><option value="">Choose a category...</option>${raw(opt([[CARE, 'Care Jobs'], ...categories.filter(c => c.slug !== CARE).map(c => [c.slug, c.name])], t.kind === 'care' ? CARE : t.jobCategory))}</select></div></div>
+        <div class="grid2">
           <div class="fieldwrap ja-care"><label class="lab" for="ja-care">Type of care</label><select class="field" id="ja-care" name="careCategory"><option value="">Choose...</option>${raw(opt(Object.entries(CJB.CATEGORY), t.careCategory))}</select></div>
           <div class="fieldwrap"><label class="lab" for="ja-emp">Employment type</label><select class="field" id="ja-emp" name="employmentType"><option value="">Let the employer choose</option>${raw(opt(Object.entries(CJB.EMPLOYMENT), t.employmentType))}</select></div></div>
         <div class="fieldwrap"><label class="lab" for="ja-title">Job title</label><input class="field" id="ja-title" name="title" maxlength="120" value="${t.title || ''}"></div>
@@ -2321,13 +2323,14 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           : editing ? '' : empty('No job ad templates yet. Create the first one.'));
       const f = $('#jaf');
       if (f) {
-        const sync = () => { const sp = f.elements.kind.value === 'special'; $('.ja-special', f).hidden = !sp; $('.ja-care', f).hidden = sp; };
-        f.elements.kind.addEventListener('change', sync); sync();
+        // Care Jobs asks for the type of care; every other category is a Special job in that category.
+        const sync = () => { $('.ja-care', f).hidden = f.elements.jobCategory.value !== CARE; };
+        f.elements.jobCategory.addEventListener('change', sync); sync();
         CJB.onSubmit(f, async () => {
           const v = k => f.elements[k].value.trim(), n = k => (v(k) === '' ? null : Number(v(k)));
           const list = k => v(k).split(',').map(x => x.trim()).filter(Boolean);
           const body = {
-            name: v('name'), kind: v('kind'), jobCategory: v('kind') === 'special' ? v('jobCategory') || null : null, careCategory: v('kind') === 'care' ? v('careCategory') || null : null,
+            name: v('name'), kind: v('jobCategory') === CARE ? 'care' : 'special', jobCategory: v('jobCategory') && v('jobCategory') !== CARE ? v('jobCategory') : null, careCategory: v('jobCategory') === CARE ? v('careCategory') || null : null,
             employmentType: v('employmentType') || null, title: v('title'), description: v('description'), responsibilities: v('responsibilities') || null,
             benefits: v('benefits') || null, skills: list('skills'), certifications: list('certifications'), experienceYears: n('experienceYears') ?? 0,
             payMin: n('payMin'), payMax: n('payMax'), payUnit: v('payUnit'), active: f.elements.active.checked,
