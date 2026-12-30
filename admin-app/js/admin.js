@@ -1719,9 +1719,13 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         if (low) { n.delete('payBelow'); if (n.get('sort') === 'payLow') n.delete('sort'); } else { n.set('payBelow', String(LOW_PAY)); n.set('sort', 'payLow'); }
         return '#alljobs?' + n; })();
       const hourly = j => { const v = Number(j.pay_max) || Number(j.pay_min); return !v ? null : j.pay_unit === 'year' ? v / 2080 : v; };
+      // Every job of the filter goes on the map: the server sends the points in parts (40,000 each), read one after another.
+      const mapAll = async () => { let points = [], next = null;
+        do { const m = await api.get(`/api/admin/jobs/map?${p}${next ? '&after=' + next : ''}`); points = points.concat(m.points); next = m.next; } while (next);
+        return { points }; };
       const [r, cats, mp] = await Promise.all([api.get(`/api/admin/jobs/all?${p}`), api.get('/api/admin/job-categories').catch(() => ({ results: [] })),
-        asMap ? Promise.all([api.get(`/api/admin/jobs/map?${p}`), loadLeaflet()]).then(([m]) => m).catch(() => ({ points: [], failed: true })) : null]);
-      const onMap = new Set(asMap ? mp.points.map(x => x.id) : []);
+        asMap ? Promise.all([mapAll(), loadLeaflet()]).then(([m]) => m).catch(() => ({ points: [], failed: true })) : null]);
+      const onMap = new Set(asMap ? mp.points.map(x => x[0]) : []);
       const optHtml = (k, v, l, dflt = '') => html`<option value="${v}" ${(q.get(k) || dflt) === v ? raw('selected') : ''}>${l}</option>`;
       const opt = (...a) => raw(optHtml(...a));   // optHtml for lists joined into one string
       const link = (k, v) => { const n = new URLSearchParams(q); v ? n.set(k, v) : n.delete(k); n.delete('page'); return '#alljobs?' + n; };
@@ -1745,7 +1749,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           ${low ? raw(html`<label>Pay under ($/hr) <input class="field" name="payBelow" type="number" min="1" max="200" step="0.25" value="${low}" style="width:8em"></label>`) : ''}
           <button class="btn main sm">Show</button>
           <a class="btn ${low ? 'main' : 'line'} sm" id="aj-low" href="${lowHref}" aria-pressed="${low ? 'true' : 'false'}">${low ? 'Show all pay' : `Find low pay jobs (under $${LOW_PAY}/hr)`}</a></form>
-          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
+          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
         (asMap ? `<div class="loc-legend"><span><i style="background:#099065"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
         (table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
           <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
@@ -1760,13 +1764,21 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         simpleBase(map);
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
-        for (const j of mp.points) {
-          const color = j.source_type === 'employer' ? '#099065' : '#2f4ff0', live = j.status === 'published';
-          bounds.push([j.lat, j.lng]);
-          const m = L.circleMarker([j.lat, j.lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
-            .bindPopup(html`<b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · ${date(j.posted)}<br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>`)
+        // A job's details are read when its point is clicked (sending them for every job would be too big).
+        const show = async (m, id) => {
+          const pop = L.popup().setLatLng(m.getLatLng()).setContent('Loading…').openOn(map);
+          try {
+            const j = await api.get(`/api/admin/jobs/map/${id}`);
+            pop.setContent(html`<b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · ${date(j.posted)}<br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>`);
+          } catch { pop.setContent('The job could not be loaded.'); }
+        };
+        for (const [id, lat, lng, k] of mp.points) {
+          const color = k & 1 ? '#099065' : '#2f4ff0', live = !!(k & 2);
+          bounds.push([lat, lng]);
+          const m = L.circleMarker([lat, lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
+            .on('click', () => show(m, id))
             .addTo(map);
-          pins.set(String(j.id), m);
+          pins.set(String(id), m);
         }
         // Fit the jobs that are in America or Europe (never zoomed out to Asia).
         const fit = () => { openOnAmericaEurope(map, bounds, 11); lockToUsEurope(map); };
@@ -1774,7 +1786,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         main.querySelectorAll('[data-pin]').forEach(b => b.addEventListener('click', () => {
           const m = pins.get(b.dataset.pin); if (!m) return;
           $('#aj-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
-          map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); m.openPopup();
+          map.setView(m.getLatLng(), Math.max(map.getZoom(), 12)); show(m, b.dataset.pin);
         }));
       }
       $('#aj-f').addEventListener('submit', e => {

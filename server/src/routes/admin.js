@@ -627,16 +627,37 @@ r.get('/jobs/all', async (req, res) => {
   });
 });
 
-/** GET /api/admin/jobs/map: the same jobs as points (approximate area, as on the public map), at most 10,000. */
+/** GET /api/admin/jobs/map: every job of the same filter as a point (approximate area, as on the public map), in
+ *  parts of MAP_PART points so no answer goes over the hosting size limit. Each point is [id, lat, lng, kind]
+ *  (kind: +1 posted here, +2 published); `next` is the cursor for the next part (null on the last one). The details
+ *  of one point come from /jobs/map/:id when it is clicked. */
+const MAP_PART = 40000;
 r.get('/jobs/map', async (req, res) => {
   await canSeeAllJobs(req);
   const { from, where: w, params } = allJobsFilter(req.query);
+  const after = String(req.query.after || '');
+  if (after && !UUID.test(after)) throw badRequest('Bad map cursor.');
+  if (after) params.push(after);
   const rows = await em.many(
+    `SELECT j.id, round(l.public_lat::numeric, 4)::float8 AS lat, round(l.public_lng::numeric, 4)::float8 AS lng,
+            (CASE WHEN j.source_type = 'employer' THEN 1 ELSE 0 END) + (CASE WHEN j.status = 'published' THEN 2 ELSE 0 END) AS k
+       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL ${after ? `AND j.id > $${params.length}` : ''}
+      ORDER BY j.id LIMIT ${MAP_PART + 1}`, params);
+  const part = rows.slice(0, MAP_PART);
+  res.json({ points: part.map(x => [x.id, x.lat, x.lng, x.k]), next: rows.length > MAP_PART ? part[part.length - 1].id : null });
+});
+
+/** GET /api/admin/jobs/map/:id: the details shown when a point on the map is clicked. */
+r.get('/jobs/map/:id', async (req, res) => {
+  await canSeeAllJobs(req);
+  if (!UUID.test(req.params.id)) throw notFound();
+  const j = await em.one(
     `SELECT j.id, j.title, j.status, j.source_type, c.name AS category_name, j.pay_min, j.pay_max, j.pay_unit,
-            coalesce(j.posted_at, j.published_at, j.created_at) AS posted, l.city, l.state, l.zip, l.public_lat AS lat, l.public_lng AS lng,
+            coalesce(j.posted_at, j.published_at, j.created_at) AS posted, l.city, l.state, l.zip,
             coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, s.name AS source_name
-       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL ORDER BY posted DESC LIMIT 10001`, params);
-  res.json({ truncated: rows.length > 10000, points: rows.slice(0, 10000) });
+       ${allJobsFilter({ status: 'all' }).from} WHERE j.id = $1`, [req.params.id]);
+  if (!j) throw notFound();
+  res.json(j);
 });
 
 /** Employers an admin can post a job for (search by name, organization, email or ZIP). */

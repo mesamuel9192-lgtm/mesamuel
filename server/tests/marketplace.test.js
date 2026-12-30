@@ -485,9 +485,16 @@ describe('admin: all jobs', { skip }, () => {
     assert.equal((await mod.get('/api/admin/jobs/map?payBelow=12')).body.points.length, 1, 'the map uses the same filter');
 
     const m = (await mod.get('/api/admin/jobs/map')).body;
-    assert.deepEqual(m.points.map(x => x.id), [job.id]);
-    assert.equal(m.points[0].city, 'Chicago'); assert.ok(m.points[0].lat && m.points[0].lng);
-    assert.equal((await mod.get('/api/admin/jobs/map?status=all')).body.points.length, 2);
+    assert.deepEqual(m.points.map(x => x[0]), [job.id], 'points are [id, lat, lng, kind]');
+    assert.ok(m.points[0][1] && m.points[0][2]); assert.equal(m.points[0][3] & 2, 2, 'published'); assert.equal(m.next, null, 'one part only');
+    const one = (await mod.get(`/api/admin/jobs/map/${job.id}`)).body;
+    assert.equal(one.city, 'Chicago'); assert.equal(one.id, job.id);
+    assert.equal((await mod.get('/api/admin/jobs/map/not-an-id')).status, 404);
+    assert.equal((await mod.get('/api/admin/jobs/map?after=x')).status, 400);
+    const all = (await mod.get('/api/admin/jobs/map?status=all')).body.points;
+    assert.equal(all.length, 2);
+    const ids = all.map(x => x[0]);
+    assert.deepEqual((await mod.get(`/api/admin/jobs/map?status=all&after=${ids[0]}`)).body.points.map(x => x[0]), ids.slice(1), 'the cursor continues after the last point');
     const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });
     assert.equal((await collector.get('/api/admin/jobs/all')).status, 200);
     const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
