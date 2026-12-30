@@ -283,6 +283,9 @@ const controls = [
   `${P} dialog::backdrop{background:rgb(2 6 23/.7)}`,
   `${P} :is(th){color:${NAVY.text2}}`,
   `${P} :is(.toast,#toast,.sj-toast){background:${NAVY.raised};color:${NAVY.text};border:1px solid ${NAVY.lineStrong}}`,
+  // The notification bell: its icon uses the dark brand green, which vanished on the dark circle.
+  `${P} .nav .acct-bell{background:${NAVY.emeraldSoft}!important;color:${NAVY.emeraldText}!important;box-shadow:inset 0 0 0 1px ${NAVY.emeraldLine}}`,
+  `${P} .nav .acct-bell:is(:hover,[aria-expanded=true]){background:#1A4A3A!important;color:#A7F3D0!important}`,
   `${P} ::selection{background:#065F46;color:${NAVY.text}}`,
   `${P} :is(body,.card,.panel,header,nav,footer,aside,dialog,input,select,textarea,button,.btn){transition:background-color .2s,border-color .2s,color .2s}`,
 ].join('\n');

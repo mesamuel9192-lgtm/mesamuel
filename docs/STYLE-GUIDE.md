@@ -68,7 +68,7 @@ Give each section one primary button:
 ## Header
 
 - White background.
-- On the left: the SJ gear-and-road mark (`site/images/logo-road-mark.webp`, transparent outside the gear; the original artwork is `docs/brand/logo-sj-gear-source.png`), 48 px tall on desktop and 34 px on phones. Next to it is the name "SkiledJob" and, under the name, the tagline "Don’t fear the road you cannot see". On screens narrower than 481 px the tagline is hidden.
+- On the left: the green bridge-with-leaves mark (`site/images/logo-road-mark.webp`, transparent background, supplied by the site owner), 48 px tall on desktop and 34 px on phones. Next to it is the name "SkiledJob" and, under the name, the tagline "Don’t fear the road you cannot see". On screens narrower than 481 px the tagline is hidden.
 - On desktop: the links Find Jobs, Care Jobs, Safety and Sign in, then one blue "Post a job" button.
 - On phones (860 px wide or less): the same links behind the menu button.
 
