@@ -654,7 +654,7 @@
         ivCache = { at: Date.now(), results: iv.results, feed };
       }
       const { results } = ivCache;
-      const view = ['month', 'week', 'day', 'list'].includes(q.get('view')) ? q.get('view') : (innerWidth < 700 ? 'list' : 'month');
+      const view = ['month', 'week', 'day', 'list'].includes(q.get('view')) ? q.get('view') : 'week';   // every user, on every screen, starts in Week
       const at = fromYmd(q.get('date')) || startOfDay(new Date());
       const showOff = q.get('all') === '1';
       // The member's own calendar, for the month shown and a week either side (fetched again every 5 minutes).
