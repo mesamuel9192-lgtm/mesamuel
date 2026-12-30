@@ -8,23 +8,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=1799880077"><script src="/js/theme.js?v=2"></script>
+<link rel="stylesheet" href="styles.css?v=1799880078"><script src="/js/theme.js?v=2"></script>
 </head>
 <body class="acct search-full">
 <header class="top"><a class="logo" href="/" aria-label="SkiledJob home"><img class="mark logo-road" src="images/logo-road-mark.webp?v=3" alt="" width="146" height="48"><span class="logo-txt" aria-hidden="true"><span class="wm">Skiled<span>Job</span></span><span class="logo-tag">Don’t fear the road you cannot see</span></span></a>
 <button type="button" class="burger" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <nav class="nav" aria-label="Main"><a class="tab" data-nav="special" href="/search?type=jobs&amp;special=1">Find Jobs</a><details class="nav-more nav-help"><summary class="tab">Help<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-menu"><a href="/dashboard?guide=1" data-guide>Step-by-step guide</a><a href="/guides">Articles &amp; guides</a><a href="/help">Help center &amp; contact</a><button type="button" data-report>Report a problem</button></div></details><details class="nav-more"><summary class="tab">More<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><div class="nav-menu"><a href="/about">About us</a><a href="https://com.skiledjob.com/">Our company</a><a href="/safety">Safety</a><a href="/pricing">Plans &amp; pricing</a><a href="/motivation">Motivation</a></div></details><a class="tab" href="/login">Sign in</a><a class="btn post" href="/register">Join</a></nav></header><main class="sfull"><div class="sf-left">
-<div class="sf-head"><h1 id="s-title">Find caregivers near you</h1><p class="lede" id="s-lede">Search by ZIP code or share your location. Map pins show the approximate area, never a home address.</p></div>
-<div class="seg" role="group" aria-label="What are you looking for?"><a href="/search?type=jobs&amp;special=1" data-mode="special">Special Jobs</a><a href="/search?type=jobs&amp;care=1" data-mode="care">Care Jobs</a><a href="/search?type=caregivers" data-mode="caregivers">Find caregivers</a></div>
+<div class="sf-head"><h1 id="s-title">Find caregivers near you</h1><p class="lede" id="s-lede">Searches show results near the place in your profile. Map pins show the approximate area, never a home address.</p></div>
+<div class="seg small s-hours" role="group" aria-label="Hours"><button type="button" data-emp="">All</button><button type="button" data-emp="full_time">Full time</button><button type="button" data-emp="part_time">Part time</button></div>
 <form id="search-form" class="searchbar card" novalidate>
 <div class="row1">
-<div class="fieldwrap "><label class="lab" for="s-zip">ZIP code</label><input class="field" id="s-zip" name="zip" inputmode="numeric" maxlength="5" autocomplete="postal-code"></div>
-<button type="button" class="btn line" id="s-locate">Use my location</button>
-<div class="fieldwrap "><label class="lab" for="s-radius">Distance</label><select class="field" id="s-radius" name="radius"><option value="5">Within 5 miles</option><option value="10">Within 10 miles</option><option value="25" selected>Within 25 miles</option><option value="50">Within 50 miles</option><option value="100">Within 100 miles</option><option value="custom">Custom distance</option></select></div>
-<div class="fieldwrap custom-wrap"><label class="lab" for="s-custom">Miles</label><input class="field" id="s-custom" name="custom" type="number" min="1" max="3000" value="15" aria-describedby="s-custom-hint"><small class="hint" id="s-custom-hint">Up to 3,000 miles</small></div>
+<div class="fieldwrap s-place"><span class="lab">Searching near</span><p class="s-place-text" id="s-place">Your profile location</p><a class="s-place-edit" href="/dashboard#profile">Change it in your profile</a></div>
+<div class="fieldwrap "><label class="lab" for="s-radius">Distance</label><select class="field" id="s-radius" name="radius"><option value="5">Within 5 miles</option><option value="10">Within 10 miles</option><option value="25" selected>Within 25 miles</option><option value="50">Within 50 miles</option><option value="100">Within 100 miles</option></select></div>
 <div class="fieldwrap "><label class="lab" for="s-cat">Type of care</label><select class="field" id="s-cat" name="category"><option value="">All types</option><option value="child-care">Child care</option><option value="senior-care">Senior care</option><option value="adult-care">Adult care</option><option value="pet-care">Pet care</option><option value="housekeeping">Housekeeping</option><option value="tutoring">Tutoring</option><option value="dishwashing">Dishwasher / Dish cleaner</option></select></div>
 <button class="btn main">Search</button>
 </div>
+<p class="s-quota" id="s-quota" hidden></p>
 <details class="more"><summary>More filters</summary><div class="filters-grid">
 <div class="fieldwrap "><label class="lab" for="s-day">Day needed</label><select class="field" id="s-day" name="day"><option value="">Any day</option><option value="mon">Monday</option><option value="tue">Tuesday</option><option value="wed">Wednesday</option><option value="thu">Thursday</option><option value="fri">Friday</option><option value="sat">Saturday</option><option value="sun">Sunday</option></select></div>
 <div class="fieldwrap "><label class="lab" for="s-skills">Skills (comma-separated)</label><input class="field" id="s-skills" name="skills" placeholder="e.g. CPR, Meal prep"></div>
@@ -67,7 +66,7 @@
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="js/api.js?v=1799880044"></script>
 <script src="script.js?v=1799880045"></script>
-<script src="js/search.js?v=1799880046"></script>
+<script src="js/search.js?v=1799880047"></script>
 <script src="js/motion.js?v=5"></script>
 <script src="/js/helpbot.js?v=1" defer></script>
 </body>

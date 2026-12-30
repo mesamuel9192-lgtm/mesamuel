@@ -7,7 +7,8 @@ import {
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
 import { requireRole, membersOnly } from '../middleware/auth.js';
-import { createLocation, searchOrigin, searchRadius } from '../services/geo.js';
+import { createLocation } from '../services/geo.js';
+import { requireOwnOrigin, localQuery, localRadius } from '../services/searchRules.js';
 import { caregiverCard, CAREGIVER_CARD_SQL, attachRatings } from '../services/present.js';
 import { searchCaregivers } from '../services/jobs.js';
 import { upload, saveUpload, fileOut } from './files.js';
@@ -190,20 +191,23 @@ function sortCards(cards, sort) {
   return by ? cards.sort(by) : cards;
 }
 
+// Candidate searches start from the member's own profile location only (services/searchRules.js).
 r.get('/caregivers/nearby', membersOnly, async (req, res) => {
-  const origin = await searchOrigin(req.query);
-  const radius = await searchRadius(req.query);
-  const { page, pageSize, offset } = paging(req.query);
-  const rows = await searchCaregivers(req.query, { origin, radius, viewerId: req.user.role === 'employer' ? req.user.id : null });
-  const cards = sortCards(rows.map(caregiverCard), req.query.sort || 'distance');
+  const q = localQuery(req.query);
+  const origin = await requireOwnOrigin(req.user);
+  const radius = await localRadius(q);
+  const { page, pageSize, offset } = paging(q);
+  const rows = await searchCaregivers(q, { origin, radius, viewerId: req.user.role === 'employer' ? req.user.id : null });
+  const cards = sortCards(rows.map(caregiverCard), q.sort || 'distance');
   res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
 });
 
 /** Map points: approximate (ZIP-centre) positions only. */
 r.get('/caregivers/map', membersOnly, async (req, res) => {
-  const origin = await searchOrigin(req.query);
-  const radius = await searchRadius(req.query);
-  const rows = await searchCaregivers(req.query, { origin, radius, limit: 500, viewerId: req.user.role === 'employer' ? req.user.id : null });
+  const q = localQuery(req.query);
+  const origin = await requireOwnOrigin(req.user);
+  const radius = await localRadius(q);
+  const rows = await searchCaregivers(q, { origin, radius, limit: 500, viewerId: req.user.role === 'employer' ? req.user.id : null });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
     points: rows.map(x => { const c = caregiverCard(x); return { id: c.id, name: c.name, headline: c.headline, lat: c.mapPoint.lat, lng: c.mapPoint.lng, distanceMiles: c.distanceMiles, rate: c.rate }; }),

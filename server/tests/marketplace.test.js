@@ -87,10 +87,9 @@ describe('unified marketplace: direct and external jobs', { skip }, () => {
     } finally { await em().query('DELETE FROM jobs WHERE id=$1', [nopay]); }
   });
 
-  test('search radius goes up to 3,000 miles; map points carry what the popup shows; job images are served only when safe', async () => {
-    const wide = (await pub.get('/api/jobs/nearby?zip=60614&radius=1000&special=1')).body;
-    assert.equal(wide.radius, 1000, 'a 1,000-mile search is not cut to 100');
-    assert.equal((await pub.get('/api/jobs/nearby?zip=60614&radius=10000')).body.radius, 3000, 'capped at the maximum');
+  test('search distance stays local (up to 100 miles); map points carry what the popup shows; job images are served only when safe', async () => {
+    assert.equal((await pub.get('/api/jobs/nearby?zip=60614&radius=50&special=1')).body.radius, 50);
+    assert.equal((await pub.get('/api/jobs/nearby?zip=60614&radius=1000&special=1')).body.radius, 100, 'a 1,000-mile search is cut to 100');
     const pts = (await pub.get('/api/jobs/map?zip=60614&radius=25&special=1')).body.points;
     const p = pts.find(x => x.id === ext);
     assert.ok(p.location.city && p.category && 'postedAt' in p && 'imageUrl' in p && 'employmentType' in p && p.applyDomain);

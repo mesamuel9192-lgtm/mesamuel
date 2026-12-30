@@ -8,7 +8,8 @@ import {
   CARE_CATEGORIES, EMPLOYMENT_TYPES,
 } from '../lib/http.js';
 import { requireRole, requireVerified, membersOnly } from '../middleware/auth.js';
-import { createLocation, searchOrigin, searchRadius } from '../services/geo.js';
+import { createLocation, searchRadius } from '../services/geo.js';
+import { ownOrigin, requireOwnOrigin, localQuery, localRadius, useDailySearch, searchQuota } from '../services/searchRules.js';
 import { jobCard, ownJob, JOB_CARD_SQL } from '../services/present.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
 import {
@@ -57,13 +58,6 @@ function sortJobs(cards, sort) {
 const noPay = c => c.pay.min == null && c.pay.max == null;
 const payListedFirst = (cards, q) => (q.special === '1' || q.special === 'true' ? [...cards.filter(c => !noPay(c)), ...cards.filter(noPay)] : cards);
 
-/** Where a signed-in caregiver's searches start when they don't give a ZIP. */
-async function defaultOrigin(user) {
-  if (user?.role !== 'caregiver') return null;
-  const cg = await caregiverForMatching(user.id);
-  return cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null;
-}
-
 // ---------- Job search (members only: visitors see a Join / Log in card) ----------
 /** GET /api/job-categories: the enabled job categories (configurable in Admin → Job collection), for the search filter. */
 r.get('/job-categories', async (_req, res) => {
@@ -72,19 +66,29 @@ r.get('/job-categories', async (_req, res) => {
   res.json({ results: rows.map(c => ({ slug: c.slug, name: c.name, jobTypes: c.job_types })) });
 });
 
+// Searches start from the member's own profile location only (services/searchRules.js); job seekers have a daily limit.
+r.get('/jobs/search-quota', membersOnly, async (req, res) => {
+  const place = (await ownOrigin(req.user))?.label || null;   // shown on the search page: where searches start
+  res.json({ place, ...(req.user.role === 'caregiver' ? await searchQuota(req.user) : { limit: null, used: 0, remaining: null, paidUnlock: false }) });
+});
+
 r.get('/jobs/nearby', membersOnly, async (req, res) => {
-  const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
-  const radius = await searchRadius(req.query);
-  const { page, pageSize, offset } = paging(req.query);
-  const rows = await searchJobs(req.query, { origin, radius });
-  const cards = payListedFirst(sortJobs(await withMatches(rows, req.user, radius), req.query.sort || (req.user?.role === 'caregiver' ? 'match' : 'distance')), req.query);
+  const q = localQuery(req.query);
+  const origin = await requireOwnOrigin(req.user);
+  const radius = await localRadius(q);
+  await useDailySearch(req.user, { ...q, radius });
+  const { page, pageSize, offset } = paging(q);
+  const rows = await searchJobs(q, { origin, radius });
+  const cards = payListedFirst(sortJobs(await withMatches(rows, req.user, radius), q.sort || (req.user?.role === 'caregiver' ? 'match' : 'distance')), q);
   res.json({ origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length, page, pageSize, results: cards.slice(offset, offset + pageSize) });
 });
 
 r.get('/jobs/map', membersOnly, async (req, res) => {
-  const origin = await searchOrigin(req.query, await defaultOrigin(req.user));
-  const radius = await searchRadius(req.query);
-  const rows = await searchJobs(req.query, { origin, radius, limit: 500 });
+  const q = localQuery(req.query);
+  const origin = await requireOwnOrigin(req.user);
+  const radius = await localRadius(q);
+  await useDailySearch(req.user, { ...q, radius });
+  const rows = await searchJobs(q, { origin, radius, limit: 500 });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
     // Everything the map popup shows: who, where (area only), how far, pay, type, category, posting date, picture.
@@ -177,11 +181,11 @@ r.get('/jobs/:id/employer', membersOnly, async (req, res) => {
 // ---------- Caregiver: recommendations and saved jobs ----------
 r.get('/caregiver/recommended-jobs', caregiverOnly, async (req, res) => {
   const cg = await caregiverForMatching(req.user.id);
-  const origin = await searchOrigin(req.query, cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null)
-    .catch(() => null);
+  // Recommendations start from the member's own profile location only.
+  const origin = cg?.lat != null ? { lat: cg.lat, lng: cg.lng, label: `${cg.city}, ${cg.state} ${cg.zip}` } : null;
   if (!origin) return res.json({ needsLocation: true, results: [] });
-  const radius = await searchRadius({ radius: req.query.radius ?? cg.max_travel_miles });
-  const q = { ...req.query };
+  const radius = await localRadius({ radius: req.query.radius ?? cg.max_travel_miles });
+  const q = localQuery(req.query);
   if (q.allCategories !== 'true' && !q.category && cg.care_categories.length) q.category = cg.care_categories;
   const rows = await searchJobs(q, { origin, radius, excludeAppliedBy: req.user.id });
   const weights = await getWeights('jobs');

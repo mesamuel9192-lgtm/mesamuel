@@ -151,7 +151,7 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     assert.equal((await jobs()).find(x => x.ref === 'old-1').verification_status, 'expired');
   });
 
-  test('Care Jobs on the site: feed jobs with their type, stated pay and source; filters by care job type, state and city', async () => {
+  test('Care Jobs on the site: feed jobs with their type, stated pay and source; filters by care job type; searches stay near the member profile place', async () => {
     const c = await signUp('employer');
     const care = await c.get('/api/jobs/nearby?care=1&zip=60614&radius=25');
     assert.equal(care.status, 200);
@@ -173,12 +173,11 @@ describe('care jobs feed (CareJobs.Now)', { skip }, () => {
     const onlyCna = await c.get('/api/jobs/nearby?care=1&zip=60614&radius=25&careJobType=cna');
     assert.deepEqual(onlyCna.body.results.map(j => j.careJobType.slug), ['cna']);
 
-    const ca = await c.get('/api/jobs/nearby?care=1&state=CA');
+    // A state, city or other ZIP sent by the browser is ignored: the search starts from the member's profile ZIP.
+    const ca = await c.get('/api/jobs/nearby?care=1&state=CA&zip=90001&lat=34&lng=-118');
     assert.equal(ca.status, 200, JSON.stringify(ca.body));
-    assert.deepEqual(ca.body.results.map(j => j.title), ['Direct Support Professional (DSP)'], 'a state needs no ZIP and has no distance limit');
-    const evanston = await c.get('/api/jobs/nearby?care=1&state=IL&city=evanston');
-    assert.deepEqual(evanston.body.results.map(j => j.location.city), ['Evanston']);
-    assert.equal((await c.get('/api/jobs/nearby?care=1&state=IL&city=Atlantis')).status, 400);
+    assert.match(ca.body.origin.label, /60614/);
+    assert.ok(!ca.body.results.some(j => j.title === 'Direct Support Professional (DSP)'), 'the California job is not shown');
     const map = await c.get('/api/jobs/map?care=1&state=IL');
     assert.ok(map.body.points.length >= 3);
 
