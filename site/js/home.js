@@ -188,6 +188,18 @@
   const box = stage.closest('.promo-main') || stage.closest('.promo');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
+  // A picture that fails (a dropped connection, or during a site update) is tried once more after 3 s; if it fails
+  // again its box is left as a plain colour instead of a broken-picture icon.
+  const retry = img => {
+    if (img.dataset.retried) { img.closest('.promo-art')?.classList.add('noimg'); return; }
+    img.dataset.retried = '1';
+    setTimeout(() => { const u = new URL(img.getAttribute('src'), location.href); u.searchParams.set('r', Date.now()); img.src = u.pathname + u.search; }, 3000);
+  };
+  slides.forEach(s => s.querySelectorAll('.promo-art img').forEach(img => {
+    img.addEventListener('error', () => retry(img));
+    img.addEventListener('load', () => img.closest('.promo-art')?.classList.remove('noimg'));
+    if (img.complete && img.getAttribute('src') && !img.naturalWidth) retry(img);
+  }));
   const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
   const show = n => {
     at = (n + slides.length) % slides.length; last = Date.now();
