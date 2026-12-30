@@ -18,7 +18,7 @@ const P = 'html[data-mode=dark]';
 // Rules that must keep their colours in both looks (the light/dark preview squares in Account settings).
 const SKIP_SEL = /mode-sw/;
 // Buttons that sit on photos or blue page heads stay white in both looks.
-const KEEP_SEL = /co-visit|co-cta-btn|(hero|cta|pagehead|ab-actions)[^,{]*(\.btn|\.sun|ab-ghost)/;
+const KEEP_SEL = /co-visit|jc-nav|co-cta-btn|(hero|cta|pagehead|ab-actions)[^,{]*(\.btn|\.sun|ab-ghost)/;
 
 // ---------- colours ----------
 const NAMED = { white: [255, 255, 255, 1], black: [0, 0, 0, 1] };
