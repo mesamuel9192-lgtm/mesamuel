@@ -2957,21 +2957,21 @@ body.co-site::before,.co-net{display:none}
 .ab-chips a.ab-chip-care{background:#EEF4FD;border-color:#C9D8F5;color:var(--navy);font-weight:600}
 .ab-links{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:auto}
 /* Company home: photo backgrounds (road at sunrise in the hero, skyline view in the banner) */
-.co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center 60%/cover no-repeat,#0B2A6F}
+.co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center 60%/cover no-repeat,#0B2A6F}
 .co-site .co-home-hero::after{display:none}
 .co-site .co-home-hero .lede{text-shadow:0 1px 12px rgba(0,0,0,.35)}
 .co-site .co-cta{position:relative;min-height:260px;background:linear-gradient(90deg,rgba(8,26,70,.9) 0%,rgba(10,36,96,.72) 45%,rgba(10,36,96,.25) 100%),url(images/company-skyline-view.jpg) center 40%/cover no-repeat,#0B2A6F}
 @media (max-width:720px){
-  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% center/cover no-repeat,#0B2A6F}
+  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% center/cover no-repeat,#0B2A6F}
   .co-site .co-cta{background:linear-gradient(rgba(8,26,70,.82),rgba(8,26,70,.7)),url(images/company-skyline-view.jpg) 45% center/cover no-repeat,#0B2A6F}
 }
 /* Company home hero: like the job board, the photo is sized to the screen, so zooming the page
    does not change its size (only the text gets bigger). The hero fills the screen below the header. */
 .co-site .co-home-hero{--co-pic-w:max(100vw, calc((100svh - var(--top-h)) * 16 / 9));
   min-height:calc(100vh - var(--top-h));min-height:calc(100svh - var(--top-h));
-  background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 @media (max-width:720px){
-  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
 /* Company home: see-through header over the photo, and the photo fills the whole screen */
 .co-home .co-top{background:transparent;border-bottom:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -2983,9 +2983,9 @@ body.co-site::before,.co-net{display:none}
 .co-home .co-top .co-visit{background:#fff;color:var(--navy)}
 .co-home .co-top .co-visit:hover{background:#DCE7FB;color:var(--navy)}
 .co-site.co-home .co-home-hero{--co-pic-w:max(100vw, calc(100svh * 16 / 9));min-height:100vh;min-height:100svh;
-  background:linear-gradient(180deg,rgba(8,26,70,.55) 0%,rgba(8,26,70,0) 22%),linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  background:linear-gradient(180deg,rgba(8,26,70,.55) 0%,rgba(8,26,70,0) 22%),linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 @media (max-width:720px){
-  .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
 /* Careers job page: use the width of wide screens (same width as the rest of the company site) */
 .co-site .co-jv{max-width:1320px}
@@ -4351,15 +4351,15 @@ html[data-mode=dark] .co-site .co-pagehead .btn.sun,html[data-mode=dark] .co-sit
 html[data-mode=dark] .co-site .co-pagehead .btn.sun:hover,html[data-mode=dark] .co-site .co-pagehead .btn.main:hover{background:#DCE7FB}
 html[data-mode=dark] .co-site .co-pagehead .btn.ab-ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.7)}
 html[data-mode=dark] .ab-chips a.ab-chip-care{background:#141F2E;border-color:#303F5C;color:#BBC9EB}
-html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center 60%/cover no-repeat,#0B2A6F}
+html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center 60%/cover no-repeat,#0B2A6F}
 html[data-mode=dark] .co-site .co-cta{background:linear-gradient(90deg,rgba(8,26,70,.9) 0%,rgba(10,36,96,.72) 45%,rgba(10,36,96,.25) 100%),url(images/company-skyline-view.jpg) center 40%/cover no-repeat,#0B2A6F}
 @media (max-width:720px){
-  html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% center/cover no-repeat,#0B2A6F}
+  html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% center/cover no-repeat,#0B2A6F}
   html[data-mode=dark] .co-site .co-cta{background:linear-gradient(rgba(8,26,70,.82),rgba(8,26,70,.7)),url(images/company-skyline-view.jpg) 45% center/cover no-repeat,#0B2A6F}
 }
-html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 @media (max-width:720px){
-  html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  html[data-mode=dark] .co-site .co-home-hero{background:linear-gradient(rgba(8,26,70,.78),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
 html[data-mode=dark] .co-home .co-top{background:transparent}
 html[data-mode=dark] .co-home .co-top .co-wm,html[data-mode=dark] .co-home .co-top .co-wm span{color:#fff}
@@ -4369,9 +4369,9 @@ html[data-mode=dark] .co-home .co-top .co-nav a,html[data-mode=dark] .co-home .c
 html[data-mode=dark] .co-home .co-top .co-nav a:hover,html[data-mode=dark] .co-home .co-top .co-nav a:focus-visible{background:rgba(255,255,255,.16);color:#fff}
 html[data-mode=dark] .co-home .co-top .co-visit{background:#fff;color:var(--navy)}
 html[data-mode=dark] .co-home .co-top .co-visit:hover{background:#DCE7FB;color:var(--navy)}
-html[data-mode=dark] .co-site.co-home .co-home-hero{background:linear-gradient(180deg,rgba(8,26,70,.55) 0%,rgba(8,26,70,0) 22%),linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-sunrise.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+html[data-mode=dark] .co-site.co-home .co-home-hero{background:linear-gradient(180deg,rgba(8,26,70,.55) 0%,rgba(8,26,70,0) 22%),linear-gradient(90deg,rgba(8,26,70,.88) 0%,rgba(10,36,96,.66) 42%,rgba(10,36,96,.12) 75%,rgba(10,36,96,0) 100%),url(images/company-road-daylight.jpg) center top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 @media (max-width:720px){
-  html[data-mode=dark] .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-sunrise.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
+  html[data-mode=dark] .co-site.co-home .co-home-hero{background:linear-gradient(rgba(8,26,70,.8),rgba(8,26,70,.6)),url(images/company-road-daylight.jpg) 60% top/var(--co-pic-w) auto no-repeat,#0B2A6F}
 }
 html[data-mode=dark] #appearance .mode-opt{border:1px solid var(--line);background:#1C1C1C}
 html[data-mode=dark] #appearance .mode-opt:has(input:checked){border-color:var(--blue)}
