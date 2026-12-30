@@ -2359,18 +2359,20 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     },
 
     async subscriptions() {
-      const [{ results }, settings] = await Promise.all([api.get('/api/admin/subscriptions'), api.get('/api/admin/settings')]);
+      const [{ results }, settings, pay] = await Promise.all([api.get('/api/admin/subscriptions'), api.get('/api/admin/settings'),
+        admin?.role === 'super_admin' ? api.get('/api/admin/payments').catch(() => null) : null]);
       const io = settings.results.find(x => x.key === 'intro_offer')?.value || { enabled: true, free_until: '', notice_days: 30, future_employer_monthly_usd: null, future_plan_note: '' };
       main.innerHTML = h2('Subscriptions', '<button type="button" class="btn main sm" id="new-sub">Set an employer\'s plan</button>') +
+        (pay ? paymentsPanel(pay) : '') +
         html`<form class="card form-card" id="intro-f" novalidate><h3>Free introductory period</h3>
-          <p class="hint">Shown on the pricing page and in every account. It is a message only: no paid feature is switched on, nobody is charged automatically, and job seeker features stay free. Employers must agree before any paid plan starts.</p>
+          <p class="hint">Shown on the pricing page and in every account. It is a message only: it switches nothing on or off (card payments have their own switch above), nobody is charged automatically, and core job seeker features stay free. Employers must agree before any paid plan starts.</p>
           <label class="check"><input type="checkbox" name="enabled" ${io.enabled ? raw('checked') : ''}> Show the free period</label>
           <div class="grid3"><div class="fieldwrap"><label class="lab" for="io-until">Free until</label><input class="field" id="io-until" name="free_until" type="date" value="${io.free_until}" required></div>
             <div class="fieldwrap"><label class="lab" for="io-notice">Days of notice before any change</label><input class="field" id="io-notice" name="notice_days" type="number" min="14" max="180" value="${io.notice_days}"></div>
             <div class="fieldwrap"><label class="lab" for="io-price">Planned employer price per month (USD, empty = not decided)</label><input class="field" id="io-price" name="future_employer_monthly_usd" type="number" min="0" step="0.01" value="${io.future_employer_monthly_usd ?? ''}"></div></div>
           <div class="fieldwrap"><label class="lab" for="io-note">What happens after the free period (shown to members)</label><textarea class="field" id="io-note" name="future_plan_note" rows="2" maxlength="400">${io.future_plan_note}</textarea></div>
           <button class="btn main">Save</button></form>` +
-        html`<p class="muted">Online payments are not connected yet. Use this to activate or end paid plans by hand.</p>` +
+        html`<p class="muted">Employer plans: activate or end them by hand here (card payments above are only for job seekers' unlimited searches).</p>` +
         table(['Employer', 'Email', 'Plan', 'Starts', 'Ends', 'Note'], results.map(s => html`<tr><td>${s.employer_name}</td><td>${s.email}</td><td>${s.plan}</td><td>${date(s.starts_at)}</td><td>${s.ends_at ? date(s.ends_at) : 'No end date'}</td><td>${s.note || ''}</td></tr>`));
       $('#new-sub').addEventListener('click', () => openDlg(html`<form novalidate><h2>Set an employer's plan</h2>
         <div class="fieldwrap"><label class="lab" for="sb-q">Find the employer by email</label><input class="field" id="sb-q" name="q" type="email"></div>
@@ -2385,6 +2387,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           await api.post('/api/admin/subscriptions', { employerId: found.id, plan: f.elements.plan.value, months: f.elements.months.value ? Number(f.elements.months.value) : null, note: f.elements.note.value.trim() || undefined });
           toast('Plan saved. The employer has been told.'); route();
         }));
+      if (pay) wirePayments(pay);
       CJB.onSubmit($('#intro-f'), async f => {
         const price = f.elements.future_employer_monthly_usd.value;
         await api.put('/api/admin/settings/intro_offer', { enabled: f.elements.enabled.checked, free_until: f.elements.free_until.value, notice_days: Number(f.elements.notice_days.value) || 30,
@@ -2487,6 +2490,37 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       + contact + html`<h3>Resume and files</h3>${raw(files)}
       <h3>Work history</h3>${raw(table(['Employer', 'Role', 'From', 'To', 'What they did'], p.employment.map(x => html`<tr><td>${x.employer_name}</td><td>${x.role}</td><td>${x.start_date ? date(x.start_date) : ''}</td><td>${x.end_date ? date(x.end_date) : 'Now'}</td><td class="small">${x.description || ''}</td></tr>`)))}
       <h3>References</h3>${raw(table(['Name', 'How they know them', 'Phone', 'Email'], p.references.map(x => html`<tr><td>${x.name}</td><td>${x.relationship || ''}</td><td>${x.phone || ''}</td><td>${x.email || ''}</td></tr>`)))}`;
+  }
+
+  // ----- Card payments (Stripe), Super Admins only. Off until switched on. Keys are write-only: never shown again. -----
+  function paymentsPanel({ config: c, payments }) {
+    const status = c.live ? `On (${c.mode === 'test' ? 'Stripe test mode: no real money' : 'Stripe live mode: real card payments'})` : 'Off: SkiledJob is free, with no search limit';
+    return html`<form class="card form-card pay-card" id="pay-f" novalidate><h3>Card payments (Stripe)</h3>
+      <p class="pay-status ${c.live ? 'on' : 'off'}"><b>Status:</b> ${status}</p>
+      <p class="hint">When this is on, job seekers get 1 free job search a day and can pay once by card for unlimited searches for the number of days below. It does not renew automatically. People type their card on Stripe's own page: SkiledJob never sees or stores card numbers. While it is off, searching is free and unlimited.</p>
+      ${c.freePeriodActive ? raw(html`<p class="note"><b>Free period:</b> the site tells members everything is free until ${c.freeUntil}. If you switch payments on before then, change or end the free period below so the message stays true.</p>`) : ''}
+      <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? raw('checked') : ''}> Payment section on</label>
+      <div class="grid3"><div class="fieldwrap"><label class="lab" for="pay-price">Price (USD)</label><input class="field" id="pay-price" name="priceUsd" type="number" min="0.5" step="0.01" value="${c.priceCents == null ? '' : (c.priceCents / 100).toFixed(2)}"></div>
+        <div class="fieldwrap"><label class="lab" for="pay-days">Unlimited searches for (days)</label><input class="field" id="pay-days" name="days" type="number" min="1" max="365" value="${c.days}"></div></div>
+      <div class="grid2"><div class="fieldwrap"><label class="lab" for="pay-sk">Stripe secret key</label><input class="field" id="pay-sk" name="secretKey" type="password" autocomplete="off" placeholder="${c.secretKeySet ? `Saved (ends in ${c.secretKeyLast4}, ${c.mode} mode). Leave empty to keep it.` : 'sk_live_... or sk_test_...'}"><small class="hint">From Stripe: Developers, API keys. A restricted key (rk_...) with Checkout Sessions write access also works.</small></div>
+        <div class="fieldwrap"><label class="lab" for="pay-wh">Webhook signing secret</label><input class="field" id="pay-wh" name="webhookSecret" type="password" autocomplete="off" placeholder="${c.webhookSecretSet ? 'Saved. Leave empty to keep it.' : 'whsec_...'}"><small class="hint">In Stripe, add a webhook to <code>${c.webhookUrl}</code> for checkout.session.completed, checkout.session.async_payment_succeeded and charge.refunded, then paste its signing secret.</small></div></div>
+      <div class="dlg-actions"><button type="button" class="btn line" id="pay-test" ${c.secretKeySet ? '' : raw('disabled')}>Test the Stripe key</button><button class="btn main">Save payment settings</button></div>
+      <h4>Latest payments</h4>
+      ${payments.length ? raw(table(['Job seeker', 'Email', 'Status', 'Amount', 'Paid', 'Unlimited until'], payments.map(p => html`<tr><td>${p.first_name} ${p.last_name}</td><td>${p.email}</td><td>${p.status}</td><td>$${(p.amount_cents / 100).toFixed(2)}</td><td>${p.paid_at ? dateTime(p.paid_at) : '—'}</td><td>${p.unlocked_until ? dateTime(p.unlocked_until) : '—'}</td></tr>`))) : raw('<p class="muted">No payments yet.</p>')}
+    </form>`;
+  }
+  function wirePayments() {
+    CJB.onSubmit($('#pay-f'), async f => {
+      const price = f.elements.priceUsd.value, sk = f.elements.secretKey.value.trim(), wh = f.elements.webhookSecret.value.trim();
+      if (f.elements.enabled.checked && !confirm('Switch card payments on? Job seekers will get 1 free job search a day, and can pay for unlimited searches.')) return;
+      await api.put('/api/admin/payments', { enabled: f.elements.enabled.checked, priceUsd: price === '' ? null : Number(price), days: Number(f.elements.days.value) || 30,
+        ...(sk ? { secretKey: sk } : {}), ...(wh ? { webhookSecret: wh } : {}) });
+      toast('Payment settings saved.'); route();
+    });
+    $('#pay-test').addEventListener('click', e => act(e.currentTarget, async () => {
+      const r = await api.post('/api/admin/payments/test', {});
+      toast(`Stripe accepted the key (${r.mode} mode).`);
+    }));
   }
 
   async function accountDlg(id) {

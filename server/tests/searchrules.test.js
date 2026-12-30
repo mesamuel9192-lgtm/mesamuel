@@ -2,18 +2,26 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, closeAll, dbAvailable, resetDb, signUp } from './helpers.js';
+import { encrypt } from '../src/lib/crypto.js';
+import { forgetPaymentConfig } from '../src/services/payments.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
 after(() => closeAll());
 
 describe('local searches and the daily job search limit', { skip }, () => {
-  before(() => resetDb());
+  before(async () => {
+    await resetDb();
+    // The daily limit applies only while card payments are switched on (Admin). Switch them on for these tests.
+    await db.admin.query("INSERT INTO payment_config (id, enabled, secret_key_enc, secret_key_last4, unlock_price_cents) VALUES (1, true, $1, '7890', 499) ON CONFLICT (id) DO UPDATE SET enabled=true, secret_key_enc=$1, unlock_price_cents=499", [encrypt('sk_test_good1234567890')]);
+    forgetPaymentConfig();
+  });
+  after(() => db.admin.query('UPDATE payment_config SET enabled=false'));
 
   test('a job seeker gets 1 free search a day; paging, sorting and the map of that search are free', async () => {
     const c = await signUp('caregiver');
     let quota = (await c.get('/api/jobs/search-quota')).body;
-    assert.deepEqual([quota.limit, quota.used, quota.remaining, quota.paidUnlock], [1, 0, 1, false]);
+    assert.deepEqual([quota.limitActive, quota.limit, quota.used, quota.remaining, quota.paidUnlock.available], [true, 1, 0, 1, true]);
 
     const first = await c.get('/api/jobs/nearby?special=1&radius=25');
     assert.equal(first.status, 200, JSON.stringify(first.body));
@@ -25,7 +33,7 @@ describe('local searches and the daily job search limit', { skip }, () => {
     assert.equal(second.status, 429);
     assert.equal(second.body.code, 'search_limit');
     assert.equal(second.body.quota.remaining, 0);
-    assert.match(second.body.error, /not available yet/);
+    assert.match(second.body.error, /unlock unlimited searches/);
     quota = (await c.get('/api/jobs/search-quota')).body;
     assert.deepEqual([quota.used, quota.remaining], [1, 0]);
 

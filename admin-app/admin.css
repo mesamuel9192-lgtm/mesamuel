@@ -486,3 +486,8 @@ td.lastip code{white-space:nowrap}
 /* Feedback: shown on the home page / agreed to be shown */
 .fb-show{margin:8px 0 0;font-size:13px;color:var(--muted,#9aa4b8)}
 .fb-show.on{color:#5fd39a;font-weight:600}
+
+/* Card payments panel (Subscriptions) */
+.pay-status{padding:8px 12px;border-radius:8px;margin:6px 0 10px}
+.pay-status.off{background:rgba(255,255,255,.06);color:inherit}
+.pay-status.on{background:rgba(34,197,94,.16);color:#bbf7d0}

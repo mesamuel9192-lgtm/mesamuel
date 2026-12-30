@@ -31,6 +31,7 @@ import { ACCOUNT_ACTIONS, performAccountAction, deleteMemberAccount } from '../s
 import { background } from '../lib/background.js';
 import { analyzeAccount, getFraudRules, SIGNALS } from '../services/risk.js';
 import { listBlockedSignupEmails, releaseSignupEmail } from '../services/signup.js';
+import { paymentConfigForAdmin, savePaymentConfig, getPaymentConfig, recentUnlocks, stripe as stripeCall, keyMode } from '../services/payments.js';
 import { lookupIp } from '../services/ipintel.js';
 import { trafficReport, trafficForIp } from '../services/traffic.js';
 import { dashboard } from '../services/dashboard.js';
@@ -1347,6 +1348,46 @@ r.put('/settings/:key', async (req, res) => {
   await setSetting(req.params.key, value, req.admin.id);
   await audit(req, 'super.setting_update', 'setting', req.params.key, { before, after: value });
   res.json({ key: req.params.key, value });
+});
+
+// ----- Card payments (Stripe), Super Admins only. Off until switched on here. Secrets are write-only. -----
+r.get('/payments', async (_req, res) => {
+  res.json({ config: await paymentConfigForAdmin(), payments: await recentUnlocks(50) });
+});
+const paymentSchema = z.object({
+  enabled: z.boolean(),
+  priceUsd: z.number().min(0.5, 'The price must be at least $0.50.').max(1000).nullable(),
+  days: z.number().int().min(1).max(365),
+  // Omitted = keep the saved one; '' = remove it.
+  secretKey: z.string().trim().regex(/^$|^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/, 'A Stripe secret key starts with sk_test_, sk_live_, rk_test_ or rk_live_.').optional(),
+  webhookSecret: z.string().trim().regex(/^$|^whsec_[A-Za-z0-9+/=]{10,}$/, 'A Stripe webhook signing secret starts with whsec_.').optional(),
+});
+/** Check a key with Stripe: it must be able to read checkout sessions. */
+async function checkStripeKey(key) {
+  try { await stripeCall('GET', '/checkout/sessions?limit=1', null, key); }
+  catch (e) { throw badRequest(`Stripe did not accept this key: ${e.message.replace(/^The payment service refused the request: /, '')}`, { secretKey: 'Stripe did not accept this key.' }); }
+}
+r.put('/payments', async (req, res) => {
+  const b = parse(paymentSchema, req.body);
+  const cur = await getPaymentConfig();
+  const key = b.secretKey !== undefined ? b.secretKey : cur.secretKey;
+  if (b.enabled && !key) throw badRequest('Enter the Stripe secret key before switching payments on.', { secretKey: 'Required to switch payments on.' });
+  if (b.enabled && b.priceUsd == null) throw badRequest('Set the price before switching payments on.', { priceUsd: 'Required to switch payments on.' });
+  if (b.secretKey) await checkStripeKey(b.secretKey);
+  else if (b.enabled && !cur.enabled && key) await checkStripeKey(key);
+  await savePaymentConfig({ enabled: b.enabled, priceCents: b.priceUsd == null ? null : Math.round(b.priceUsd * 100), days: b.days, secretKey: b.secretKey, webhookSecret: b.webhookSecret }, req.admin.id);
+  // Never the secrets themselves in the audit log.
+  await audit(req, 'super.payments_update', 'setting', 'payment_config', {
+    enabled: b.enabled, priceUsd: b.priceUsd, days: b.days, secretKeyChanged: b.secretKey !== undefined, keyMode: keyMode(key), webhookSecretChanged: b.webhookSecret !== undefined,
+  });
+  res.json({ config: await paymentConfigForAdmin() });
+});
+r.post('/payments/test', async (req, res) => {
+  const cur = await getPaymentConfig();
+  if (!cur.secretKey) throw badRequest('No Stripe secret key is saved yet.');
+  await checkStripeKey(cur.secretKey);
+  await audit(req, 'super.payments_test', 'setting', 'payment_config', { keyMode: keyMode(cur.secretKey) });
+  res.json({ ok: true, mode: keyMode(cur.secretKey) });
 });
 
 // ----- Fraud rules (Admin project security_config) -----

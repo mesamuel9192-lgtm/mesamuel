@@ -11,6 +11,7 @@ import { HttpError } from './lib/http.js';
 import { loadUser, loadAdmin, csrf, requireApprovedNetwork } from './middleware/auth.js';
 import { apiLimiter } from './middleware/limits.js';
 import authRoutes from './routes/auth.js';
+import paymentRoutes, { stripeWebhook } from './routes/payments.js';
 import caregiverRoutes from './routes/caregivers.js';
 import referralRoutes from './routes/referrals.js';
 import employerRoutes from './routes/employers.js';
@@ -44,6 +45,8 @@ export function createApp() {
 
   // ---------- Upload API for an admin's browser extension (key only: no cookies, so before the session/CSRF checks) ----------
   app.use('/api/ingest', ingestRoutes, errorHandler);
+  // ---------- Stripe webhook (signed by Stripe over the raw body: before the JSON parser and session/CSRF checks) ----------
+  app.post('/api/payments/stripe/webhook', stripeWebhook, errorHandler);
 
   // ---------- API ----------
   const api = express.Router();
@@ -70,6 +73,7 @@ export function createApp() {
   api.use(analyticsRoutes);
   api.use(homeRoutes);
   api.use(feedbackRoutes);
+  api.use(paymentRoutes);
   api.use(companyRoutes);
   api.use(calendarFeedRoutes);
   api.get('/job-ad-templates', jobAdTemplatesForEmployers);

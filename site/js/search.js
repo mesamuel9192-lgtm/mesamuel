@@ -24,7 +24,10 @@ async function startSearch() {
   const placeSearch = false; // searches are always around the profile location
   const CARE = '__care';     // "Care" in the job category list: Care Jobs (not a real category slug)
   const me0 = await CJB.me();
-  const limited = type === 'jobs' && me0?.role === 'caregiver';   // job seekers: daily free searches
+  const seeker = type === 'jobs' && me0?.role === 'caregiver';
+  // Job seekers have a daily free search limit only while the Super Admin has card payments switched on, and not
+  // while a paid unlock runs. The server decides; the page only follows what /api/jobs/search-quota says.
+  let limited = false;
   const VIEW_KEY = 'sj_search_view';
   let view = (() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'; } catch { return 'map'; } })();
   $('.seg').insertAdjacentHTML('afterend', `<div class="s-tools"><div class="seg small" role="group" aria-label="Show results as"><button type="button" data-view="list">List</button><button type="button" data-view="map">Map</button></div>
@@ -120,11 +123,21 @@ async function startSearch() {
     const qt = await api.get('/api/jobs/search-quota').catch(() => null);
     if (!qt) return null;
     $('#s-place').textContent = qt.place || 'No location in your profile yet';
-    if (limited) {
-      quotaEl.hidden = false;
-      quotaEl.textContent = qt.remaining > 0
-        ? `You have ${qt.remaining} free job ${qt.remaining === 1 ? 'search' : 'searches'} left today. Choose your filters, then press Search.`
-        : 'You have used today\'s free job search. You can still open its results, change the sort or see other pages. A new free search is available after midnight (UTC). Unlimited searching will be a paid option later; it is not available yet.';
+    if (!seeker) return qt;
+    limited = !!qt.limitActive && !qt.unlockedUntil;
+    quotaEl.hidden = !qt.limitActive && !qt.unlockedUntil;
+    if (qt.unlockedUntil) { quotaEl.textContent = `You have unlimited job searches until ${CJB.dateTime ? CJB.dateTime(qt.unlockedUntil) : new Date(qt.unlockedUntil).toLocaleString()}.`; return qt; }
+    if (!limited) return qt;
+    const o = qt.paidUnlock || {};
+    quotaEl.textContent = qt.remaining > 0
+      ? `You have ${qt.remaining} free job ${qt.remaining === 1 ? 'search' : 'searches'} left today. Choose your filters, then press Search.`
+      : 'You have used today\'s free job search. You can still open its results, change the sort or see other pages. A new free search is available after midnight (UTC).';
+    if (o.available) {
+      quotaEl.insertAdjacentHTML('beforeend', html` <button type="button" class="btn main sm s-unlock" id="s-unlock">Unlock unlimited searches for ${o.days} days: $${(o.priceCents / 100).toFixed(2)}</button><small class="s-unlock-note">One card payment on Stripe's secure page. It does not renew automatically.</small>`);
+      $('#s-unlock').addEventListener('click', e => CJB.busy(e.currentTarget, async () => {
+        try { const r = await api.post('/api/payments/search-unlock/checkout', {}); location.href = r.url; }
+        catch (err) { msg.hidden = false; msg.textContent = err.message; }
+      }));
     }
     return qt;
   }
@@ -200,10 +213,20 @@ async function startSearch() {
   form.addEventListener('submit', e => { e.preventDefault(); page = 1; run(); });
 
   syncTools();
+  // Back from Stripe: the server checks the payment with Stripe before unlocking anything.
+  if (seeker && params.get('unlock')) {
+    const sid = params.get('session_id');
+    const clean = new URLSearchParams(location.search); clean.delete('unlock'); clean.delete('session_id');
+    history.replaceState(null, '', '?' + clean);
+    if (params.get('unlock') === 'done' && sid) {
+      try { const r = await api.post('/api/payments/search-unlock/confirm', { sessionId: sid }); CJB.toast(`Thank you! You have unlimited job searches until ${new Date(r.unlockedUntil).toLocaleString()}.`); }
+      catch (err) { msg.hidden = false; msg.textContent = err.message; }
+    } else if (params.get('unlock') === 'cancelled') { msg.hidden = false; msg.textContent = 'Payment cancelled. Nothing was charged.'; }
+  }
   const qt = await showQuota();
   if (gen !== searchGen) return;
   // Job seekers: opening the page does not use their free search, unless a link chose a search (e.g. a job category).
-  const fromLink = [...params.keys()].some(k => !['type', 'special'].includes(k));
+  const fromLink = [...params.keys()].some(k => !['type', 'special', 'unlock', 'session_id'].includes(k));
   if (!limited || fromLink) Promise.all([statesReady, catsReady]).finally(() => run({ push: false }));
   else if (qt && !qt.place) { msg.hidden = false; msg.textContent = 'Add your ZIP code to your profile to search for jobs near you.'; msg.insertAdjacentHTML('beforeend', ' <a href="/dashboard#profile">Add it in your profile</a>'); }
 }

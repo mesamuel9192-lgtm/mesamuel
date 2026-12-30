@@ -1,12 +1,14 @@
 // Search rules for members (enforced here, never trusted from the browser):
 //  - Local only: job and candidate searches start from the member's own profile location. A ZIP code, device
 //    coordinates, state or city sent by the browser are ignored, and the distance is capped at LOCAL_MAX_RADIUS.
-//  - Daily limit: a job seeker has FREE_SEARCHES_PER_DAY free job searches a day (UTC). Paging, sorting and loading
-//    the map for a search already made are not new searches. Paid unlock is not built yet: nobody is charged.
+//  - Daily limit: only while the Super Admin has the payment section switched on (services/payments.js). Then a job
+//    seeker has FREE_SEARCHES_PER_DAY free job searches a day (UTC), unless they paid to unlock unlimited searches.
+//    Paging, sorting and loading the map for a search already made are not new searches.
 import crypto from 'node:crypto';
 import { db } from '../db.js';
 import { HttpError } from '../lib/http.js';
 import { searchRadius } from './geo.js';
+import { searchLimitActive, unlockedUntil, unlockOffer } from './payments.js';
 
 export const LOCAL_MAX_RADIUS = 100;
 export const FREE_SEARCHES_PER_DAY = 1;
@@ -56,11 +58,12 @@ export function searchKey(q) {
 const today = () => new Date().toISOString().slice(0, 10);
 const resetsAt = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.toISOString(); };
 
-/** How many of today's free searches a job seeker has used. */
+/** A job seeker's searching today: whether a limit applies, how much is used, a paid unlock and what paying offers. */
 export async function searchQuota(user) {
+  const [limitActive, until, offer] = await Promise.all([searchLimitActive(), unlockedUntil(user.id), unlockOffer()]);
   const row = await js().one('SELECT count(*)::int AS n FROM search_usage WHERE user_id=$1 AND day=$2', [user.id, today()]);
   const used = row?.n || 0;
-  return { limit: FREE_SEARCHES_PER_DAY, used, remaining: Math.max(0, FREE_SEARCHES_PER_DAY - used), resetsAt: resetsAt(), paidUnlock: false };
+  return { limitActive, limit: FREE_SEARCHES_PER_DAY, used, remaining: Math.max(0, FREE_SEARCHES_PER_DAY - used), resetsAt: resetsAt(), unlockedUntil: until, paidUnlock: offer };
 }
 
 /**
@@ -69,6 +72,8 @@ export async function searchQuota(user) {
  */
 export async function useDailySearch(user, q) {
   if (user?.role !== 'caregiver') return;
+  if (!(await searchLimitActive())) return;           // payment section off: searching is unlimited and free
+  if (await unlockedUntil(user.id)) return;            // paid unlock still running
   const key = searchKey(q), day = today();
   await js().tx(async c => {
     // One at a time per member, so two searches sent together cannot both use the last free one.
@@ -77,8 +82,8 @@ export async function useDailySearch(user, q) {
     if (seen.rowCount) return;
     const n = (await c.query('SELECT count(*)::int AS n FROM search_usage WHERE user_id=$1 AND day=$2', [user.id, day])).rows[0].n;
     if (n >= FREE_SEARCHES_PER_DAY) {
-      throw new HttpError(429, `You have used today's free job search. You get ${FREE_SEARCHES_PER_DAY} free search a day; the next one is available after midnight (UTC). You can still open the results of today's search. Unlimited searching will be a paid option later; it is not available yet.`,
-        { code: 'search_limit', quota: { limit: FREE_SEARCHES_PER_DAY, used: n, remaining: 0, resetsAt: resetsAt(), paidUnlock: false } });
+      throw new HttpError(429, `You have used today's free job search. You get ${FREE_SEARCHES_PER_DAY} free search a day; the next one is available after midnight (UTC). You can still open the results of today's search, or unlock unlimited searches.`,
+        { code: 'search_limit', quota: { limitActive: true, limit: FREE_SEARCHES_PER_DAY, used: n, remaining: 0, resetsAt: resetsAt() } });
     }
     await c.query('INSERT INTO search_usage (user_id, day, query_hash) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [user.id, day, key]);
     // Old days are not needed.

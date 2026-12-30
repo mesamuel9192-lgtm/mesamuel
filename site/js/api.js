@@ -168,7 +168,7 @@
     const o = (await siteMeta().catch(() => null))?.introOffer;
     if (!o) return '';
     const until = new Date(`${o.freeUntil}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
-    const seeker = 'Job seekers: searching, applying, Easy Apply, alerts and messages stay free after that too.';
+    const seeker = 'Job seekers: applying, Easy Apply, alerts and messages stay free after that too, and so does a free job search every day. Unlimited searching may become an optional one-time card payment later; it never renews automatically.';
     const employer = `Employers: posting jobs and receiving applications stay free. ${o.futurePlanNote ? o.futurePlanNote + ' ' : ''}${o.futureEmployerMonthlyUsd != null ? `Planned price for optional paid tools: $${o.futureEmployerMonthlyUsd} a month. ` : ''}Nothing is ever charged without your agreement, and we tell you at least ${o.noticeDays} days before anything changes.`;
     return html`<section class="intro-offer" aria-label="Free introductory period"><span class="io-tag">Free introductory period</span>
       <h3>Everything on SkiledJob is free until ${until}</h3>
