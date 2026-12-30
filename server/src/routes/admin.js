@@ -611,7 +611,7 @@ r.get('/jobs/all', async (req, res) => {
   const [rows, totals, states] = await Promise.all([
     em.many(`SELECT j.id, j.title, j.status, j.source_type, j.category, c.name AS category_name, j.care_category, j.employment_type,
             j.pay_min, j.pay_max, j.pay_unit, j.posted_at, j.published_at, j.created_at, j.application_url, j.original_job_url,
-            j.verification_status, l.city, l.state, l.zip, s.name AS source_name, s.kind AS source_kind,
+            j.verification_status, l.city, l.state, l.zip, ${PLACE_LAT} AS lat, ${PLACE_LNG} AS lng, ${PLACE_KIND} AS map_kind, s.name AS source_name, s.kind AS source_kind,
             coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company, j.employer_id,
             count(*) OVER ()::int AS total_count
        ${from} ${w} ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset}`, params),
@@ -627,24 +627,38 @@ r.get('/jobs/all', async (req, res) => {
   });
 });
 
-/** GET /api/admin/jobs/map: every job of the same filter as a point (approximate area, as on the public map), in
- *  parts of MAP_PART points so no answer goes over the hosting size limit. Each point is [id, lat, lng, kind]
- *  (kind: +1 posted here, +2 published); `next` is the cursor for the next part (null on the last one). The details
- *  of one point come from /jobs/map/:id when it is clicked. */
-const MAP_PART = 40000;
+// A map place: a job's approximate area (as on the public map), rounded to 4 decimals (about 10 m), and its kind
+// (+1 posted here, +2 published). Many jobs share a place, so the map draws one point per place, not per job.
+const PLACE_LAT = 'round(l.public_lat::numeric, 4)::float8', PLACE_LNG = 'round(l.public_lng::numeric, 4)::float8';
+const PLACE_KIND = "(CASE WHEN j.source_type = 'employer' THEN 1 ELSE 0 END) + (CASE WHEN j.status = 'published' THEN 2 ELSE 0 END)";
+
+/** GET /api/admin/jobs/map: every place with jobs of the same filter as the All jobs list, as [lat, lng, kind, jobs].
+ *  One small answer (a few thousand places) instead of one point per job; the jobs of a place come from
+ *  /jobs/map/at when its point is clicked. */
 r.get('/jobs/map', async (req, res) => {
   await canSeeAllJobs(req);
   const { from, where: w, params } = allJobsFilter(req.query);
-  const after = String(req.query.after || '');
-  if (after && !UUID.test(after)) throw badRequest('Bad map cursor.');
-  if (after) params.push(after);
   const rows = await em.many(
-    `SELECT j.id, round(l.public_lat::numeric, 4)::float8 AS lat, round(l.public_lng::numeric, 4)::float8 AS lng,
-            (CASE WHEN j.source_type = 'employer' THEN 1 ELSE 0 END) + (CASE WHEN j.status = 'published' THEN 2 ELSE 0 END) AS k
-       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL ${after ? `AND j.id > $${params.length}` : ''}
-      ORDER BY j.id LIMIT ${MAP_PART + 1}`, params);
-  const part = rows.slice(0, MAP_PART);
-  res.json({ points: part.map(x => [x.id, x.lat, x.lng, x.k]), next: rows.length > MAP_PART ? part[part.length - 1].id : null });
+    `SELECT ${PLACE_LAT} AS lat, ${PLACE_LNG} AS lng, ${PLACE_KIND} AS k, count(*)::int AS n
+       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL GROUP BY 1, 2, 3`, params);
+  res.json({ places: rows.map(x => [x.lat, x.lng, x.k, x.n]), jobs: rows.reduce((t, x) => t + x.n, 0) });
+});
+
+/** GET /api/admin/jobs/map/at?lat=&lng=&kind=&page=: the jobs (same filter) at one map place, 10 at a time, newest first. */
+r.get('/jobs/map/at', async (req, res) => {
+  await canSeeAllJobs(req);
+  const lat = Number(req.query.lat), lng = Number(req.query.lng), kind = Number(req.query.kind);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || ![0, 1, 2, 3].includes(kind)) throw badRequest('Bad map place.');
+  const { page, pageSize, offset } = paging({ page: req.query.page, pageSize: 10 }, 10);
+  const { from, where: w, params } = allJobsFilter(req.query);
+  params.push(lat, lng, kind);
+  const n = params.length;
+  const rows = await em.many(
+    `SELECT j.id, j.title, j.status, j.source_type, coalesce(j.company_name, ep.org_name, u.first_name || ' ' || u.last_name) AS company,
+            count(*) OVER ()::int AS total_count
+       ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL AND ${PLACE_LAT} = $${n - 2} AND ${PLACE_LNG} = $${n - 1} AND ${PLACE_KIND} = $${n}
+      ORDER BY coalesce(j.posted_at, j.published_at, j.created_at) DESC, j.id LIMIT ${pageSize} OFFSET ${offset}`, params);
+  res.json({ page, pageSize, total: rows[0]?.total_count ?? 0, results: rows.map(({ total_count, ...x }) => x) });
 });
 
 /** GET /api/admin/jobs/map/:id: the details shown when a point on the map is clicked. */

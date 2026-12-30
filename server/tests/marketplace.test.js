@@ -482,24 +482,31 @@ describe('admin: all jobs', { skip }, () => {
     assert.equal((await mod.get('/api/admin/jobs/all?payBelow=abc')).status, 400);
     const cats = (await mod.get('/api/admin/job-categories')).body.results;
     assert.ok(cats.length > 0 && cats[0].slug && cats[0].name, 'Admin has its own category list (the public one is not served there)');
-    assert.equal((await mod.get('/api/admin/jobs/map?payBelow=12')).body.points.length, 1, 'the map uses the same filter');
+    assert.equal((await mod.get('/api/admin/jobs/map?payBelow=12')).body.jobs, 1, 'the map uses the same filter');
 
+    // The map: one point per place [lat, lng, kind, jobs]; the jobs of a place, then one job's details.
     const m = (await mod.get('/api/admin/jobs/map')).body;
-    assert.deepEqual(m.points.map(x => x[0]), [job.id], 'points are [id, lat, lng, kind]');
-    assert.ok(m.points[0][1] && m.points[0][2]); assert.equal(m.points[0][3] & 2, 2, 'published'); assert.equal(m.next, null, 'one part only');
+    assert.equal(m.places.length, 1); assert.equal(m.jobs, 1);
+    const [lat, lng, kind, n] = m.places[0];
+    assert.ok(lat && lng); assert.equal(kind & 2, 2, 'published'); assert.equal(n, 1);
+    const row = (await mod.get('/api/admin/jobs/all')).body.results.find(x => x.id === job.id);
+    assert.deepEqual([row.lat, row.lng, row.map_kind], [lat, lng, kind], 'a table row knows its map place');
+    const at = (await mod.get(`/api/admin/jobs/map/at?lat=${lat}&lng=${lng}&kind=${kind}`)).body;
+    assert.equal(at.total, 1); assert.equal(at.results[0].id, job.id);
+    assert.equal((await mod.get(`/api/admin/jobs/map/at?lat=${lat}&lng=${lng}&kind=${kind ^ 1}`)).body.total, 0, 'only jobs of that kind');
+    assert.equal((await mod.get('/api/admin/jobs/map/at?lat=x&lng=1&kind=2')).status, 400);
+    assert.equal((await mod.get(`/api/admin/jobs/map/at?lat=${lat}&lng=${lng}&kind=9`)).status, 400);
     const one = (await mod.get(`/api/admin/jobs/map/${job.id}`)).body;
     assert.equal(one.city, 'Chicago'); assert.equal(one.id, job.id);
     assert.equal((await mod.get('/api/admin/jobs/map/not-an-id')).status, 404);
-    assert.equal((await mod.get('/api/admin/jobs/map?after=x')).status, 400);
-    const all = (await mod.get('/api/admin/jobs/map?status=all')).body.points;
-    assert.equal(all.length, 2);
-    const ids = all.map(x => x[0]);
-    assert.deepEqual((await mod.get(`/api/admin/jobs/map?status=all&after=${ids[0]}`)).body.points.map(x => x[0]), ids.slice(1), 'the cursor continues after the last point');
+    const all = (await mod.get('/api/admin/jobs/map?status=all')).body;
+    assert.equal(all.jobs, 2, 'status=all puts every job on the map');
     const collector = await signInAdmin('col@example.com', { permissions: ['collector.manage'] });
     assert.equal((await collector.get('/api/admin/jobs/all')).status, 200);
     const viewer = await signInAdmin('view@example.com', { permissions: ['analytics.view'] });
     assert.equal((await viewer.get('/api/admin/jobs/all')).status, 403);
     assert.equal((await viewer.get('/api/admin/jobs/map')).status, 403);
+    assert.equal((await viewer.get('/api/admin/jobs/map/at?lat=1&lng=1&kind=2')).status, 403);
   });
 });
 

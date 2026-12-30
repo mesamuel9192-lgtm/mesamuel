@@ -516,3 +516,10 @@ p.loading::after{background-image:url(/logo-road-mark-light.webp?v=4)}
 .map-name.is-state .st-nm{display:none}
 .names-full .map-name.is-state .st-ab{display:none}
 .names-full .map-name.is-state .st-nm{display:inline}
+/* All jobs map: the jobs at one place, and the note while the map loads */
+.map-pop .linkish{min-height:0;color:#047857;text-align:left;font:inherit;font-weight:600}
+.map-list{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto}
+.map-list li{padding:5px 0;border-top:1px solid #E2E8F0}
+.map-pager{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:12px}
+.loc-map.loading-map{display:grid;place-items:center}
+.loc-map.loading-map::after{content:"Loading the map…";color:#64748B;font-weight:600}
