@@ -161,7 +161,7 @@ class JobRepository:
                     out.append((key[0], key[1], r["company_name"], f"application link on {r['source_name']}"))
         names = self.db.execute(
             """SELECT j.company_name, count(*) n FROM jobs j JOIN job_sources s ON s.id = j.source_id
-                WHERE j.source_type='aggregated' AND j.status='published' AND s.kind NOT IN ('greenhouse','lever','ashby','smartrecruiters')
+                WHERE j.source_type='aggregated' AND j.status='published' AND s.kind NOT IN ('greenhouse','lever','ashby','smartrecruiters','workable','teamtailor','pinpoint')
                   AND j.company_name NOT ILIKE '%%not named%%'
                 GROUP BY j.company_name ORDER BY n DESC LIMIT 1000""").fetchall()
         for r in names:

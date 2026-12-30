@@ -195,7 +195,9 @@ def parse_salary(text: str | None):
         vals.append(v)
     if not vals:
         return None, None, None
-    pm = re.search(r"(?:per|an|a|/)\s*(hour|hr|day|week|month|year|yr|annum)\b|\b(hourly|daily|weekly|monthly|annually|annual)\b", text, re.I)
+    # The period word after the amount wins ("daily living. Pay: $18 per hour" is hourly); else one anywhere ("Hourly rate: $18").
+    unit = re.compile(r"(?:per|an|a|/)\s*(hour|hr|day|week|month|year|yr|annum)\b|\b(hourly|daily|weekly|monthly|annually|annual)\b", re.I)
+    pm = unit.search(text, MONEY.search(text).start()) or unit.search(text)
     period = PERIODS.get((pm.group(1) or pm.group(2)).lower()) if pm else ("year" if max(vals) >= 1000 else "hour")
     lo, hi = min(vals[:2]), max(vals[:2])
     return lo, hi, period

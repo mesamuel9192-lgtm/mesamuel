@@ -16,6 +16,9 @@ export function sourceUrl(kind, identifier, config = {}) {
     case 'lever': return `https://jobs.lever.co/${encodeURIComponent(identifier)}`;
     case 'ashby': return `https://jobs.ashbyhq.com/${encodeURIComponent(identifier)}`;
     case 'smartrecruiters': return `https://careers.smartrecruiters.com/${encodeURIComponent(identifier)}`;
+    case 'workable': return `https://apply.workable.com/${encodeURIComponent(identifier)}/`;
+    case 'teamtailor': return `https://${encodeURIComponent(identifier)}.teamtailor.com/jobs`;
+    case 'pinpoint': return `https://${encodeURIComponent(identifier)}.pinpointhq.com/`;
     case 'rss': try { return new URL(identifier).origin; } catch { return null; }
     case 'remoteok': return 'https://remoteok.com';
     case 'arbeitnow': return 'https://www.arbeitnow.com';

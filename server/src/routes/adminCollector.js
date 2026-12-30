@@ -23,7 +23,7 @@ const r = Router();
 const em = db.employer;
 r.use(requirePermission('collector.manage'));
 
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'extension'];
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'ashby', 'smartrecruiters', 'workable', 'teamtailor', 'pinpoint', 'rss', 'authorized_api', 'remoteok', 'arbeitnow', 'extension'];
 /** Browser extensions that upload to /api/ingest (routes/ingest.js), and how their listings are credited. */
 const EXTENSION_INFO = {
   'bandana-extension': { name: 'Bandana (browser extension)', config: { url: 'https://www.bandana.com', credit: 'Job from Bandana' } },
@@ -141,6 +141,8 @@ const sourceSchema = z.object({
 }).superRefine((b, ctx) => {
   const id = b.identifier.trim();
   if (['greenhouse', 'lever', 'ashby'].includes(b.kind) && !/^[A-Za-z0-9._-]{2,100}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the board name only, for example "acme" from boards.greenhouse.io/acme.' });
+  if (b.kind === 'workable' && !/^[A-Za-z0-9_-]{2,100}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Enter the Workable account name only, for example "acme" from apply.workable.com/acme.' });
+  if (['teamtailor', 'pinpoint'].includes(b.kind) && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Enter the company's ${b.kind === 'teamtailor' ? 'teamtailor.com' : 'pinpointhq.com'} name only, for example "acme" from acme.${b.kind === 'teamtailor' ? 'teamtailor.com' : 'pinpointhq.com'}.` });
   if (b.kind === 'smartrecruiters') {
     const ids = srIds(id);
     const bad = ids.filter(x => !SR_ID.test(x));

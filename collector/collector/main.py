@@ -34,7 +34,7 @@ SPECIAL_ONLY_KINDS = ("smartrecruiters", "remoteok", "arbeitnow")
 
 
 QUIET_BOARD_HOURS = 168
-BOARD_KINDS = ("greenhouse", "lever", "ashby", "smartrecruiters")
+BOARD_KINDS = ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "teamtailor", "pinpoint")
 
 
 def is_quiet(ctx, source: dict, counts: dict) -> bool:

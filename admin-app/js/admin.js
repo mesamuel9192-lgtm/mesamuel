@@ -1591,8 +1591,8 @@
 // Location alerts are approximate (city level) and never shown to the member.
 const ALERT_KIND = { risk_score: 'Risk score', location_mismatch: 'Signs in away from own state', many_locations: 'Signs in from many places' };
 const alertKind = k => ALERT_KIND[k] || String(k).replaceAll('_', ' ');
-const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS, Apify)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
-  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', extension: 'Browser extension (uploads)' };
+const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', workable: 'Workable', teamtailor: 'Teamtailor', pinpoint: 'Pinpoint', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS, Apify)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
+  const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', workable: 'Workable company (account name)', teamtailor: 'Teamtailor company (name.teamtailor.com)', pinpoint: 'Pinpoint company (name.pinpointhq.com)', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', extension: 'Browser extension (uploads)' };
 
   /** Add or edit a collection source. */
   function sourceDlg(d, x) {
