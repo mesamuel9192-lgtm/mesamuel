@@ -149,17 +149,7 @@ async function startSearch() {
   form.elements.radius.addEventListener('change', syncCustom); syncCustom();
 
   const map = makeMap($('#map'));
-  $('#map').insertAdjacentHTML('afterend', '<button type="button" class="btn main sm map-here" id="map-here" hidden>Search this area</button>');
-  let here = null;
-  map.onMove(a => { here = a; $('#map-here').hidden = false; });
-  $('#map-here').addEventListener('click', () => {
-    if (!here) return;
-    device = { lat: here.lat, lng: here.lng };
-    form.elements.zip.value = '';
-    if (form.elements.state) { form.elements.state.value = ''; form.elements.state.dispatchEvent(new Event('change')); }
-    form.elements.radius.value = 'custom'; form.elements.custom.value = Math.min(maxRadius, here.radius); syncCustom();
-    $('#map-here').hidden = true; page = 1; run();
-  });
+  // No 'Search this area': searches stay around the person's own ZIP code or location.
 
   function query() {
     const q = new URLSearchParams();
