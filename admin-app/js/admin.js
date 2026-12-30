@@ -372,10 +372,37 @@
     menu.addEventListener('click', () => { const open = side.classList.toggle('open'); menu.setAttribute('aria-expanded', String(open)); });
     topBar();
     $('#a-logout').addEventListener('click', async () => { await api.post('/api/admin/auth/logout').catch(() => {}); location.href = '/login.html'; });
-    nav.innerHTML = SECTIONS.filter(allowed).map(([k, l, , grp]) => (grp ? html`<p class="grp">${grp}</p>` : '') + html`<a href="#${k}" data-s="${k}">${raw(icon(k))}<span>${l}</span></a>`).join('');
+    drawNav();
     addEventListener('hashchange', route);
     route();
   }
+  // ---------- Side menu: groups that open and close ----------
+  // Each group (Home, People, Jobs...) has a header button that folds its links away. What is folded is kept
+  // in this browser (localStorage), and the group holding the page being shown always opens.
+  const NAV_KEY = 'adm-nav-closed';
+  const closedGroups = () => { try { return new Set(JSON.parse(localStorage.getItem(NAV_KEY) || '[]')); } catch { return new Set(); } };
+  const saveClosed = set => { try { localStorage.setItem(NAV_KEY, JSON.stringify([...set])); } catch { /* private mode: not kept */ } };
+  function drawNav() {
+    const groups = [];
+    let name = '';
+    for (const s of SECTIONS) { if (s[3]) name = s[3]; if (!allowed(s)) continue; const g = groups[groups.length - 1]; if (g && g.name === name) g.items.push(s); else groups.push({ name, items: [s] }); }
+    const closed = closedGroups();
+    nav.innerHTML = groups.map((g, i) => {
+      const open = !closed.has(g.name), id = `nav-g${i}`;
+      return html`<div class="nav-grp${open ? '' : ' shut'}" data-g="${g.name}"><button type="button" class="grp" aria-expanded="${String(open)}" aria-controls="${id}"><span>${g.name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="grp-links" id="${id}">${raw(g.items.map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(icon(k))}<span>${l}</span></a>`).join(''))}</div></div>`;
+    }).join('');
+    nav.addEventListener('click', e => {
+      const b = e.target.closest('.grp'); if (!b) return;
+      setGroup(b.parentElement, b.getAttribute('aria-expanded') !== 'true');
+    });
+  }
+  function setGroup(box, open) {
+    box.classList.toggle('shut', !open);
+    box.querySelector('.grp').setAttribute('aria-expanded', String(open));
+    const set = closedGroups(); open ? set.delete(box.dataset.g) : set.add(box.dataset.g); saveClosed(set);
+  }
+
   // ---------- Top bar: search, tasks, Add New, user menu ----------
   let afterRender = null;
   const POPS = [['#a-bell', '#a-tasks'], ['#a-add', '#a-addmenu'], ['#a-user', '#a-usermenu']];
@@ -452,6 +479,7 @@
     const same = entry[0] === shownSec, y = scrollY;
     shownSec = entry[0];
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === entry[0] ? 'page' : 'false'));
+    const cur = nav.querySelector(`a[data-s="${entry[0]}"]`)?.closest('.nav-grp.shut'); if (cur) setGroup(cur, true);
     $('#a-side').classList.remove('open'); $('#a-menu').setAttribute('aria-expanded', 'false');
     closePops();
     document.title = `${entry[1]} | Admin | SkiledJob`;

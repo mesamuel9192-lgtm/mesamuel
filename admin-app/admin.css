@@ -13,8 +13,13 @@ body.adm{background:var(--ad-bg);color:var(--ad-ink);font-family:var(--ad-font);
 .adm-logo{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none;font:700 13.5px/1 var(--ad-font);letter-spacing:.05em;padding:0 8px 28px;white-space:nowrap}
 .adm-logo .mark{width:auto;height:30px;display:block}
 .adm-nav{display:flex;flex-direction:column;gap:1px}
-.adm-nav .grp{font:600 14px var(--ad-font);color:#fff;margin:18px 8px 8px}
-.adm-nav .grp:first-child{margin-top:0}
+.adm-nav .grp{display:flex;align-items:center;justify-content:space-between;gap:8px;width:calc(100% - 8px);margin:14px 4px 4px;padding:6px 6px 6px 8px;border:0;border-radius:8px;background:none;font:600 14px var(--ad-font);color:#fff;text-align:left;cursor:pointer}
+.adm-nav .nav-grp:first-child .grp{margin-top:0}
+.adm-nav .grp:hover{background:rgb(255 255 255/.06)}
+.adm-nav .grp:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.adm-nav .grp svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.7;transition:transform .15s}
+.adm-nav .nav-grp.shut .grp svg{transform:rotate(-90deg)}
+.adm-nav .nav-grp.shut .grp-links{display:none}
 .adm-nav a{display:flex;align-items:center;gap:11px;padding:7px 10px 7px 16px;border-radius:8px;color:#d9dae0;text-decoration:none;font-size:13px;font-weight:500}
 .adm-nav a svg{width:16px;height:16px;flex:none}
 .adm-nav a:hover{color:#fff;background:rgba(255,255,255,.06)}
