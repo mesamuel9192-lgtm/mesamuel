@@ -324,12 +324,59 @@
   }).catch(() => {});
 })();
 
-// Hero leaves and grass: one short entrance as the page opens (once their pictures are ready), then they stay still.
+// Hero leaves (drawn in SVG): one short entrance as the page opens, then they stay still.
 (() => {
   const deco = document.querySelector('.hp-deco');
   if (!deco) return;
   let done = false;
   const go = () => { if (!done) { done = true; deco.classList.add('go'); } };
-  Promise.all([...deco.querySelectorAll('img')].map(i => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()))).then(go);
+  requestAnimationFrame(() => requestAnimationFrame(go));
   setTimeout(go, 2500);
+  // The top bar is see-through over the white top; it turns white once the page scrolls.
+  const bar = document.querySelector('.hp-top');
+  const solid = () => bar && bar.classList.toggle('hp-solid', window.scrollY > 8);
+  solid(); window.addEventListener('scroll', solid, { passive: true });
+})();
+
+// SkiledJob ads slideshow: one card at a time; arrows, dots and a pause button. It moves by itself every 7 s, but waits
+// while the pointer or keyboard focus is on it, while it is off screen or the tab is hidden, and never moves by itself
+// for visitors who ask for less motion (they still have the arrows and dots).
+(() => {
+  const stage = document.getElementById('promo-stage'); if (!stage) return;
+  const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
+  // No pause button: the ads stop moving while the pointer or keyboard focus is on them, and never move for people
+  // whose device asks for less motion.
+  const box = stage.closest('.promo-main') || stage.closest('.promo');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let at = 0, stopped = reduce.matches, over = false, seen = false, last = Date.now();
+  // A picture that fails (a dropped connection, or during a site update) is tried once more after 3 s; if it fails
+  // again its box is left as a plain colour instead of a broken-picture icon.
+  const retry = img => {
+    if (img.dataset.retried) { img.closest('.promo-art')?.classList.add('noimg'); return; }
+    img.dataset.retried = '1';
+    setTimeout(() => { const u = new URL(img.getAttribute('src'), location.href); u.searchParams.set('r', Date.now()); img.src = u.pathname + u.search; }, 3000);
+  };
+  slides.forEach(s => s.querySelectorAll('.promo-art img').forEach(img => {
+    img.addEventListener('error', () => retry(img));
+    img.addEventListener('load', () => img.closest('.promo-art')?.classList.remove('noimg'));
+    if (img.complete && img.getAttribute('src') && !img.naturalWidth) retry(img);
+  }));
+  const load = i => { const img = slides[i % slides.length].querySelector('img[data-src]'); if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); } };
+  const show = n => {
+    at = (n + slides.length) % slides.length; last = Date.now();
+    load(at); load(at + 1);
+    slides.forEach((s, i) => { const off = i !== at; s.classList.toggle('off', off); s.inert = off; if (off) s.setAttribute('aria-hidden', 'true'); else s.removeAttribute('aria-hidden'); s.classList.toggle('in', !off); });
+    dots.forEach((d, i) => (i === at ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+  };
+  document.getElementById('promo-prev').addEventListener('click', () => show(at - 1));
+  document.getElementById('promo-next').addEventListener('click', () => show(at + 1));
+  dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { load(1); o.disconnect(); } }, { rootMargin: '300px' }).observe(stage);
+  box.addEventListener('pointerenter', () => { over = true; });
+  box.addEventListener('pointerleave', () => { over = false; });
+  box.addEventListener('focusin', () => { over = true; });
+  box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) over = false; });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }, { threshold: 0.4 }).observe(box);
+  // Each ad stays at least 7 s, counted again after every arrow or dot click.
+  setInterval(() => { if (!stopped && !over && seen && !document.hidden && Date.now() - last >= 7000) show(at + 1); }, 1000);
 })();

@@ -7,6 +7,7 @@
 
   /** Photo for each category; categories without one get an icon tile. */
   const PHOTO = {
+    'transportation-delivery': 'drive-taxi.webp',
     care: 'cat-care.webp',
     'restaurant-food-service': 'cat-restaurant.webp', 'cleaning-janitorial': 'cat-cleaning.webp',
     'warehouse-distribution': 'cat-warehouse.webp', 'retail-grocery': 'cat-retail.webp', 'hotel-hospitality': 'cat-hotel.webp',
@@ -16,7 +17,6 @@
     'automotive-car-services': 'cat-automotive.webp', 'waste-recycling': 'cat-waste.webp',
     'professional-business-services': 'cat-professional.webp', 'recruitment-talent-acquisition': 'cat-recruitment.webp',
   };
-  const DRIVE = ['drive-taxi.webp', 'drive-van.webp', 'drive-shuttle.webp'];
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
    *  pointer is on the card and is only downloaded then. */
   const VIDEO = {
@@ -52,7 +52,6 @@
   const clip = c => VIDEO[c.slug] ? `<video class="jc-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="media/cat/${VIDEO[c.slug]}"></video>` : '';
   // The photos are decorative here: the category name is the card's text. Width and height keep the page from jumping.
   const media = c => {
-    if (c.slug === 'transportation-delivery') return `<span class="jc-media jc-trio">${DRIVE.map(p => `<img src="images/${p}" alt="" width="133" height="250" decoding="async" loading="lazy">`).join('')}${clip(c)}</span>`;
     if (PHOTO[c.slug]) return `<span class="jc-media"><img src="images/${PHOTO[c.slug]}" alt="" width="400" height="250" decoding="async" loading="lazy">${clip(c)}</span>`;
     return `<span class="jc-media jc-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[c.slug] || ICON.other}</svg></span>`;
   };
@@ -223,7 +222,7 @@
     const open = slug => {
       const c = results.find(x => x.slug === slug), a = ABOUT[slug];
       if (!c || !a) return false;
-      const photo = c.slug === 'transportation-delivery' ? DRIVE[1] : PHOTO[c.slug];
+      const photo = PHOTO[c.slug];
       dlg.innerHTML = html`<div class="jc-about-in">
         ${photo ? raw(html`<img class="jc-about-img" src="images/${photo}" alt="" decoding="async">`) : ''}
         <div class="jc-about-body">
