@@ -126,45 +126,103 @@
     });
     placeNames(map);
   }
-  /** Dashboard: a colour map of open jobs by US state. Each state is coloured by its share of all open jobs that have a
-   *  state (one green, light = few, dark = many). Hover a state for its numbers; click it for those jobs in All jobs.
-   *  The same numbers are in a table under the map. Drawn after the rest of the dashboard, so it never holds it up. */
-  const SHARE_STEPS = [[8, '#064E3B'], [4, '#047857'], [2, '#10B981'], [1, '#34D399'], [0.5, '#6EE7B7'], [0.25, '#A7F3D0'], [0, '#D1FAE5']];
-  const shareColor = pct => (pct > 0 ? SHARE_STEPS.find(([min]) => pct >= min)[1] : '#EEF1F5');
-  async function jobStateMap() {
+  /** Dashboard: a heat map of job postings. Jobs are counted in small squares on the screen (they follow the zoom), and
+   *  each square is coloured by its share of all open job postings: pale yellow for a small share, through orange, to
+   *  deep red for the biggest. Hover an area for its numbers; click to zoom in. A table by state is under the map.
+   *  Drawn after the rest of the dashboard, so it never holds it up. */
+  const HEAT_STOPS = [[0, 'rgba(255,255,178,0)'], [0.12, 'rgba(255,255,178,.85)'], [0.35, '#FECC5C'], [0.6, '#FD8D3C'], [0.8, '#F03B20'], [1, '#BD0026']];
+  const HEAT_CELL = 22, HEAT_RADIUS = 26;
+  let heatPalette = null, heatStamp = null;
+  function heatTools() {
+    if (heatPalette) return;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 1;
+    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0);
+    for (const [at, col] of HEAT_STOPS) gr.addColorStop(at, col);
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 1);
+    heatPalette = g.getImageData(0, 0, 256, 1).data;
+    heatStamp = document.createElement('canvas'); heatStamp.width = heatStamp.height = HEAT_RADIUS * 2;
+    const st = heatStamp.getContext('2d'), rg = st.createRadialGradient(HEAT_RADIUS, HEAT_RADIUS, 0, HEAT_RADIUS, HEAT_RADIUS, HEAT_RADIUS);
+    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.45, 'rgba(0,0,0,.6)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    st.fillStyle = rg; st.fillRect(0, 0, HEAT_RADIUS * 2, HEAT_RADIUS * 2);
+  }
+  const pctText = p => (p > 0 && p < 0.01 ? 'under 0.01' : p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(2) : p.toFixed(2)) + '%';
+  async function jobHeatMap() {
     const anchor = main.querySelector('.kpis') || main.querySelector('.page-head');
     if (!anchor) return;
-    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-states">${panelHead('globe', 'Open jobs by state', 'Colour = the state\'s share of all open jobs with a US state. Hover a state for its numbers; click it to see those jobs.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-statemap" role="img" aria-label="Map of open jobs by US state. The table below lists the same numbers."></div><div class="state-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers as a table</summary><div id="ov-statetable"></div></details></section>`);
-    const box = $('#ov-statemap');
+    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-heat">${panelHead('globe', 'Job postings heat map', 'Colour = share of all open job postings in each area: pale yellow = small share, deep red = biggest. Hover an area for its numbers; click to zoom in.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-heatmap" role="img" aria-label="Heat map of open job postings. The table below lists the numbers by state."></div><div class="heat-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers by state as a table</summary><div id="ov-statetable"></div></details></section>`);
+    const box = $('#ov-heatmap');
     try {
-      const [d, geo, places] = await Promise.all([api.get('/api/admin/jobs/by-state'), loadShapes(), fetch('data/us-places.json?v=2').then(r => r.json()), loadLeaflet()]);
+      const [mp, bs, places] = await Promise.all([api.get('/api/admin/jobs/map'), api.get('/api/admin/jobs/by-state').catch(() => null), fetch('data/us-places.json?v=2').then(r => r.json()).catch(() => ({ states: [] })), loadLeaflet()]);
       if (!box.isConnected) return;
       box.classList.remove('loading-map');
-      const code = Object.fromEntries(places.states.map(([name, , , c]) => [name, c]));
-      const name = Object.fromEntries(places.states.map(([n, , , c]) => [c, n]));
-      const by = Object.fromEntries(d.states.map(s => [s.state, s]));
-      const pctText = p => (p > 0 && p < 0.01 ? '<0.01' : String(p)) + '%';
-      const map = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.25, attributionControl: true, minZoom: 2, maxZoom: 7 });
-      map.attributionControl.addAttribution('Map outlines: Natural Earth');
-      map.getContainer().classList.add('simple-map');
-      L.geoJSON({ type: 'FeatureCollection', features: geo.features.filter(f => f.properties.k === 'c') }, { interactive: false, style: { color: '#C5CCD8', weight: 0.8, fillColor: '#F8FAFC', fillOpacity: 1 } }).addTo(map);
-      L.geoJSON({ type: 'FeatureCollection', features: geo.features.filter(f => f.properties.k === 's') }, {
-        style: f => ({ color: '#ffffff', weight: 1, fillColor: shareColor(by[code[f.properties.n]]?.pct || 0), fillOpacity: 1 }),
-        onEachFeature: (f, layer) => {
-          const c = code[f.properties.n], s = by[c];
-          layer.bindTooltip(html`<b>${f.properties.n}</b><br>${num(s?.n || 0)} open jobs · ${pctText(s?.pct || 0)} of all`, { sticky: true, className: 'state-tip' });
-          layer.on({
-            mouseover: () => { layer.setStyle({ weight: 2.5, color: '#0F172A' }); layer.bringToFront(); },
-            mouseout: () => layer.setStyle({ weight: 1, color: '#ffffff' }),
-            click: () => { if (c) location.hash = 'alljobs?state=' + c; },
-          });
+      heatTools();
+      const total = mp.jobs || 1;
+      const map = L.map(box, { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.25 });
+      wheelZoom(map);
+      simpleBase(map);
+      let cells = [];
+      const tip = L.tooltip({ direction: 'top', offset: [0, -8], className: 'state-tip' });
+      const Heat = L.Layer.extend({
+        onAdd(m) {
+          this._c = L.DomUtil.create('canvas', 'heat-canvas leaflet-zoom-hide');
+          m.getPanes().overlayPane.appendChild(this._c);
+          m.on('moveend resize', this._draw, this);
+          this._draw();
         },
-      }).addTo(map);
+        onRemove(m) { this._c.remove(); m.off('moveend resize', this._draw, this); },
+        _draw() {
+          const m = this._map, size = m.getSize(), c = this._c;
+          L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+          c.width = size.x; c.height = size.y;
+          const g = c.getContext('2d');
+          // Count the postings in each square of HEAT_CELL pixels (centre = the postings' average position).
+          const bins = new Map();
+          for (const [lat, lng, , n] of mp.places) {
+            const p = m.latLngToContainerPoint([lat, lng]);
+            if (p.x < -HEAT_RADIUS || p.y < -HEAT_RADIUS || p.x > size.x + HEAT_RADIUS || p.y > size.y + HEAT_RADIUS) continue;
+            const k = Math.floor(p.x / HEAT_CELL) + ',' + Math.floor(p.y / HEAT_CELL);
+            const b = bins.get(k) || bins.set(k, { n: 0, x: 0, y: 0 }).get(k);
+            b.n += n; b.x += p.x * n; b.y += p.y * n;
+          }
+          cells = [...bins.values()].map(b => ({ n: b.n, x: b.x / b.n, y: b.y / b.n, pct: (b.n / total) * 100 }));
+          const maxPct = Math.max(0, ...cells.map(x => x.pct));
+          // Strength by share (square root, so small areas still show), drawn soft, then coloured by the palette.
+          for (const x of cells) {
+            g.globalAlpha = Math.max(0.08, Math.sqrt(x.pct / (maxPct || 1)));
+            g.drawImage(heatStamp, x.x - HEAT_RADIUS, x.y - HEAT_RADIUS);
+          }
+          const img = g.getImageData(0, 0, c.width, c.height), px = img.data;
+          for (let i = 3; i < px.length; i += 4) {
+            const a = px[i];
+            if (!a) continue;
+            const j = Math.min(255, a) * 4;
+            px[i - 3] = heatPalette[j]; px[i - 2] = heatPalette[j + 1]; px[i - 1] = heatPalette[j + 2]; px[i] = Math.min(235, heatPalette[j + 3] * 0.9 + 20);
+          }
+          g.putImageData(img, 0, 0);
+          // Legend: the colours from 0 to the biggest share of one area at this zoom, and how wide an area is.
+          const h = size.y / 2, km = m.distance(m.containerPointToLatLng([0, h]), m.containerPointToLatLng([HEAT_CELL, h])) / 1000;
+          const mi = km / 1.609, across = mi >= 10 ? Math.round(mi / 5) * 5 : Math.max(1, Math.round(mi));
+          $('#ov-legend').innerHTML = html`<span class="muted small">Share of all ${num(mp.jobs)} open job postings, per area (about ${num(across)} miles across at this zoom):</span>
+            <span class="heat-scale"><span>0%</span><i></i><span>${pctText(maxPct / 2)}</span><i class="b"></i><span>${pctText(maxPct)}</span></span>`;
+        },
+      });
+      new Heat().addTo(map);
+      // Hover: the numbers of the nearest area; click: zoom in there.
+      const near = pt => { let best = null, d = HEAT_CELL * 1.2; for (const x of cells) { const dd = Math.hypot(x.x - pt.x, x.y - pt.y); if (dd < d) { d = dd; best = x; } } return best; };
+      map.on('mousemove', e => {
+        const x = near(e.containerPoint);
+        if (!x) { map.closeTooltip(tip); return; }
+        tip.setLatLng(map.containerPointToLatLng([x.x, x.y])).setContent(html`<b>${num(x.n)} job postings</b><br>${pctText(x.pct)} of all open postings`);
+        if (!map.hasLayer(tip)) tip.addTo(map);
+      });
+      map.on('mouseout', () => map.closeTooltip(tip));
+      map.on('click', e => { const x = near(e.containerPoint); if (x) map.setView(map.containerPointToLatLng([x.x, x.y]), Math.min(map.getMaxZoom(), map.getZoom() + 2)); });
       map.fitBounds([[24.5, -125], [49.5, -66.5]]);
-      const ranges = [...SHARE_STEPS].reverse().map(([min, color], i, a) => [color, i === a.length - 1 ? `${min}% or more` : `${min === 0 ? 'under ' : min + '–'}${a[i + 1][0]}%`]);
-      $('#ov-legend').innerHTML = `<span class="muted small">Share of open jobs:</span>` + [['#EEF1F5', 'none'], ...ranges].map(([color, label]) => html`<span><i style="background:${color}"></i>${label}</span>`).join('');
-      $('#ov-statetable').innerHTML = table(['State', 'Open jobs', 'Share'], d.states.map(s => html`<tr><td><a href="#alljobs?state=${s.state}">${name[s.state] || s.state}</a></td><td class="num">${num(s.n)}</td><td class="num">${pctText(s.pct)}</td></tr>`))
-        + html`<p class="muted small">${num(d.total)} open jobs with a US state${d.noState ? `; ${num(d.noState)} more have no place (remote or not given) and are not on the map` : ''}.</p>`;
+      if (bs) {
+        const name = Object.fromEntries((places.states || []).map(([n, , , c]) => [c, n]));
+        $('#ov-statetable').innerHTML = table(['State', 'Open job postings', 'Share of all'], bs.states.map(st => html`<tr><td><a href="#alljobs?state=${st.state}">${name[st.state] || st.state}</a></td><td class="num">${num(st.n)}</td><td class="num">${pctText(st.pct)}</td></tr>`))
+          + html`<p class="muted small">${num(bs.total)} open job postings with a US state${bs.noState ? `; ${num(bs.noState)} more have no place (remote or not given) and are not on the map` : ''}.</p>`;
+      }
     } catch {
       if (box.isConnected) { box.classList.remove('loading-map'); box.textContent = 'The map could not load. Open All jobs to see every job.'; }
     }
@@ -844,7 +902,9 @@
     async account() {
       const { account: a, sessions, signIns } = await api.get('/api/admin/account');
       const others = sessions.filter(x => !x.current).length;
+      const look = window.AdmTheme ? AdmTheme.get() : 'dark';
       main.innerHTML = pageHead('Account settings', 'Your own admin account: name, email, password, authenticator app and signed-in devices.') +
+        html`<section class="panel" id="ac-look">${raw(panelHead('eye', 'Appearance', 'Dark is the default. Your choice is saved on this device.'))}<fieldset class="seg-ctl"><legend class="sr">Appearance</legend><label><input type="radio" name="look" value="dark" ${raw(look === 'dark' ? 'checked' : '')}> Dark (default)</label><label><input type="radio" name="look" value="light" ${raw(look === 'light' ? 'checked' : '')}> Light</label></fieldset></section>` +
         html`<div class="grid-2">
         <form class="panel" id="ac-profile" novalidate>${raw(panelHead('admins', 'Profile', `${a.role === 'super_admin' ? 'Super Admin' : 'Admin'} since ${date(a.created_at)}`))}
           <div class="grid2"><div class="fieldwrap"><label class="lab" for="ac-first">First name</label><input class="field" id="ac-first" name="firstName" maxlength="60" value="${a.first_name}" autocomplete="given-name"></div>
@@ -867,6 +927,7 @@
           ${raw(table(['Device', 'IP address', 'Last active'], sessions.map(x => html`<tr><td>${(x.user_agent || 'Unknown browser').slice(0, 70)}${x.current ? raw(' <span class="pill green">This device</span>') : ''}</td><td><span class="code-ip">${x.ip || ''}</span></td><td>${dateTime(x.last_seen_at)}</td></tr>`)))}</section></div>
         <section class="panel">${raw(panelHead('clock', 'Recent sign-ins', 'Your last 10 sign-ins'))}
           ${raw(table(['When', 'IP address', 'Browser'], signIns.map(x => html`<tr><td>${dateTime(x.created_at)}</td><td><span class="code-ip">${x.ip || ''}</span></td><td class="small">${(x.user_agent || '').slice(0, 90)}</td></tr>`)))}</section>`;
+      $$('#ac-look input[name=look]').forEach(r => r.addEventListener('change', () => { if (r.checked && window.AdmTheme) { AdmTheme.set(r.value); toast(r.value === 'light' ? 'Light look on.' : 'Dark look on.'); } }));
       const pf = $('#ac-profile');
       pf.elements.email.addEventListener('input', () => { $('#ac-pw-wrap').hidden = pf.elements.email.value.trim().toLowerCase() === String(a.email).toLowerCase(); });
       CJB.onSubmit(pf, async f => {
@@ -978,7 +1039,7 @@
             <div><b>${d.hiring.medianDaysToHire == null ? '–' : d.hiring.medianDaysToHire}</b><span>Median days to hire</span><small>From application to hire</small></div></div>`)}
           ${panel('Busiest job types', `Applications by job type, last ${days} days`, typesChart ? typesChart.html : empty('No applications in this period.'))}</div>` : '');
       for (const c of [pipeline, visitors, kinds, pairs, typesChart, dayChart]) c?.wire(main);
-      if (can('jobs.moderate') || can('collector.manage')) jobStateMap();
+      if (can('jobs.moderate') || can('collector.manage')) jobHeatMap();
       $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
       refreshTasks();
     },
