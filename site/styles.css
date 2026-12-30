@@ -3027,6 +3027,7 @@ body.co-site::before,.co-net{display:none}
 .fb-phone-list:focus-visible{outline:3px solid #2453D6;outline-offset:-3px}
 .fb-phone-wait{margin:auto;color:var(--muted);font-size:14px}
 .fb-phone-empty{margin:auto 6px;padding:18px;border-radius:16px;background:#fff;border:1px solid #E1E7F2;text-align:center;font-size:14px;line-height:1.5;color:#3B4659}
+.fb-phone-empty .fb-smile{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:12px;margin:0 0 12px}
 .fb-phone-empty p{margin:0}.fb-phone-empty p+p{margin-top:6px}
 .fb-msg{margin:0;padding:12px 14px;border-radius:18px 18px 18px 6px;background:#fff;border:1px solid #E1E7F2;box-shadow:0 2px 6px rgba(11,42,111,.06)}
 .fb-msg-top{display:flex;align-items:center;gap:8px}

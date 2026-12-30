@@ -250,7 +250,7 @@
   const list = document.getElementById('fb-phone-list'); if (!list) return;
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const month = m => { const [y, mo] = String(m).split('-').map(Number); return y ? new Date(Date.UTC(y, mo - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''; };
-  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
+  const empty = () => { list.innerHTML = '<div class="fb-phone-empty"><img class="fb-smile" src="images/fb-smile.webp?v=3" alt="A smiling woman outdoors" width="480" height="360" loading="lazy" decoding="async"><p><strong>No reviews to show yet.</strong></p><p>Tell us how SkiledJob is working for you. If you agree, your words may appear here.</p></div>'; };
   fetch('/api/feedback/showcase', { headers: { Accept: 'application/json' } }).then(r => (r.ok ? r.json() : { results: [] })).then(({ results = [] }) => {
     if (!results.length) return empty();
     list.innerHTML = results.map(f => `<figure class="fb-msg"><div class="fb-msg-top"><span class="fb-msg-av" aria-hidden="true">${esc((f.name || f.who).charAt(0).toUpperCase())}</span>

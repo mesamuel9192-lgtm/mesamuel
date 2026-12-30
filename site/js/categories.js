@@ -7,6 +7,7 @@
 
   /** Photo for each category; categories without one get an icon tile. */
   const PHOTO = {
+    care: 'cat-care.webp',
     'restaurant-food-service': 'cat-restaurant.webp', 'cleaning-janitorial': 'cat-cleaning.webp',
     'warehouse-distribution': 'cat-warehouse.webp', 'retail-grocery': 'cat-retail.webp', 'hotel-hospitality': 'cat-hotel.webp',
     'general-labor-construction': 'cat-construction.webp', 'healthcare-support': 'cat-healthcare.webp',
@@ -37,7 +38,16 @@
     other: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/>',
   };
   const ARROW = '<svg viewBox="0 0 9 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5L7.5 8L1.5 14.5"/></svg>';
-  const jobsUrl = (cat, q) => `/search?type=jobs&special=1&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+  const jobsUrl = (cat, q) => cat === 'care'
+    ? `/search?type=jobs&care=1${q ? `&careJobType=${encodeURIComponent(q)}` : ''}`   // Care Jobs: q is a care job type slug
+    : `/search?type=jobs&special=1&jobCategory=${encodeURIComponent(cat)}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+  /** What each care job type is (the types themselves come from /api/care-job-types). */
+  const CARE_WORK = {
+    caregiver: 'Help at home with daily living', 'home-health-aide': 'Health and personal care at home',
+    cna: 'Certified nursing assistant', 'personal-care-assistant': 'Bathing, dressing, meals and errands',
+    'direct-support-professional': 'Support for people with disabilities', 'nursing-assistant': 'Patient care with a nursing team',
+    housekeeper: 'Cleaning and home upkeep', 'companion-caregiver': 'Company, outings and light help',
+  };
 
   const clip = c => VIDEO[c.slug] ? `<video class="jc-video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" data-src="media/cat/${VIDEO[c.slug]}"></video>` : '';
   // The photos are decorative here: the category name is the card's text. Width and height keep the page from jumping.
@@ -398,7 +408,11 @@
     box.hidden = false;
   }
 
-  api.shared('/api/job-categories').then(({ results }) => {
+  // Care Jobs is one of the job categories: a card and a job types tab of its own, first in the list.
+  const careTypes = api.get('/api/care-job-types').then(r => r.results || []).catch(() => []);
+  Promise.all([api.shared('/api/job-categories'), careTypes]).then(([{ results: special }, ct]) => {
+    const care = { slug: 'care', name: 'Care Jobs', jobTypes: ct.map(t => ({ title: t.name, search: t.slug, work: CARE_WORK[t.slug] || 'Care work' })) };
+    const results = [care, ...special];
     const ABOUT = window.CJB_CATEGORY_ABOUT || {};
     // Hovering (or keyboard focus) shows the first sentence of the description over the photo.
     const blurb = c => { const t = ABOUT[c.slug]?.text; return t ? html`<span class="jc-blurb" aria-hidden="true"><span>${t.split(/(?<=\.)\s/)[0]}</span><em>Click to read more</em></span>` : ''; };
@@ -407,14 +421,15 @@
       slider(results.length);
       hoverVideos();
     }
-    const about = aboutDialog(results);
-    heroGear(results, about);
-    heroSpots(results, about);
+    const about = aboutDialog(special);
+    heroGear(special, about);
+    heroSpots(special, about);
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
     if (!drive || !grid || !typed.length) return;
     /** Job types' own photos (free Burst photos, see images/CREDITS.md), used nowhere else on the site. */
     const JT_PHOTO = {
+      care: ['jt-care.webp?v=2', "An adult holding a young child's hand"],
       'restaurant-food-service': ['jt-restaurant-food-service.webp?v=1', 'Barista talking with a customer at a cafe counter'],
       'cleaning-janitorial': ['jt-cleaning-janitorial.webp?v=1', 'Cleaner carrying a bucket of cleaning supplies'],
       'warehouse-distribution': ['jt-warehouse-distribution.webp?v=1', 'Worker packing an order into a shipping box'],
@@ -455,7 +470,7 @@
         + (c.jobTypes.length > SHOWN ? html`<li class="jt-more-li"><button type="button" class="jt-more" aria-expanded="false">Show all ${c.jobTypes.length}</button></li>` : '');
       inView();
       $('#drive-all').href = jobsUrl(c.slug);
-      $('#drive-all').textContent = `See all ${c.name} jobs`;
+      $('#drive-all').textContent = c.slug === 'care' ? 'See all Care Jobs' : `See all ${c.name} jobs`;
     };
     list.addEventListener('click', e => {
       const b = e.target.closest('.jt-more'); if (!b) return;

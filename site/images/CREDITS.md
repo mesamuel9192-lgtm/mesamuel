@@ -198,7 +198,11 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - cat-recruitment.webp / cat-recruitment.jpg: "Candidate having an Interview" by Tima Miroshnichenko, Pexels photo 5439148, https://www.pexels.com/photo/candidate-having-an-interview-5439148/
 - jt-recruitment-talent-acquisition.webp: "Woman Holding a Clipboard with Resume" by cottonbro studio, Pexels photo 5989941, https://www.pexels.com/photo/woman-holding-a-clipboard-with-resume-5989941/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
-- home-hero-street.webp / home-hero-street-1200.webp: workers from many jobs standing together on a city street, picture supplied by the site owner (home first screen). Resized only.
+- home-hero-street.webp / home-hero-street-1200.webp: workers from many jobs standing together on a city street, picture supplied by the site owner (home first screen; sharper 1815x866 copy). Resized only.
 - about-team-night.jpg: workers from many jobs walking together on a city highway at night, picture supplied by the site owner (About page top). Converted only.
 - about-mission-group.jpg: group of friends at a diner table, picture supplied by the site owner (About page, Our mission). Converted only.
 - company-road-daylight.jpg: empty highway under a blue sky, picture supplied by the site owner (company home background). Cropped to 16:9 and resized.
+- cat-care.webp: made from flow-jobs-adult-senior-care.jpg (see table; elderly hand holding, Burst license). Home Care Jobs card. Cropped and resized.
+- jt-care.webp: made from about-how.jpg (see table; holding toddlers hand, CC0). Home Job types, Care Jobs tab. Cropped and resized.
+- ad-team-help.webp: [business woman in office smiles](https://www.shopify.com/stock-photos/photos/businesswoman-in-office-smiles), Matthew Henry, Burst license. Home ad: free help for people out of work 2 months. Cropped and resized.
+- fb-smile.webp: [young woman with bright smile](https://www.shopify.com/stock-photos/photos/young-woman-with-bright-smile), Sarah Pflug, Burst license. Home "What people say" phone while no feedback is shown (illustration, not a reviewer). Cropped and resized.

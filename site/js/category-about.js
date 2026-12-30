@@ -1,6 +1,11 @@
 // What each Special Jobs category is about: shown when a category card on the home page is clicked.
 // General descriptions written for SkiledJob; pay and requirements always come from each job listing.
 window.CJB_CATEGORY_ABOUT = {
+  care: {
+    text: 'Care jobs look after people in their homes and in care settings: children, seniors, adults who need support, and pets, plus housekeeping and tutoring. The work is often one-on-one, with schedules from a few hours a week to full time and live-in.',
+    jobs: ['Caregiver', 'Home Health Aide', 'CNA', 'Personal Care Assistant', 'Housekeeper', 'Companion Caregiver'],
+    skills: ['Patience and kindness', 'Being reliable and on time', 'Clear communication with families', 'First aid and CPR (a plus)'],
+  },
   'restaurant-food-service': {
     text: 'Restaurants, cafes, cafeterias and catering kitchens need people to cook, serve guests, wash dishes and keep the place clean. Shifts often include evenings, weekends and holidays, and many places hire people with no experience and train them on the job.',
     jobs: ['Dishwasher', 'Line cook', 'Prep cook', 'Server', 'Barista', 'Host', 'Busser', 'Food runner'],
