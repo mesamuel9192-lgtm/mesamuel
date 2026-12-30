@@ -41,8 +41,15 @@ describe('Admin Lead Discovery overview', { skip }, () => {
     assert.equal((await admin.get('/api/admin/lead-discovery/stats')).status, 403, 'an Admin cannot see it');
 
     const sup = await signIn('ld-super@example.com', 'super_admin');
-    Object.assign(config.leadDiscovery, { url: '', apiKey: '' });
-    assert.deepEqual((await sup.get('/api/admin/lead-discovery/stats')).body, { configured: false });
+    Object.assign(config.leadDiscovery, { url: '', apiKey: '', appUrl: '' });
+    assert.deepEqual((await sup.get('/api/admin/lead-discovery/stats')).body, { appUrl: null, configured: false });
+    // The 'Open Market' address: plain http(s) only, shown even before the numbers are connected.
+    config.leadDiscovery.appUrl = 'https://market.skiledjob.com/';
+    assert.equal((await sup.get('/api/admin/lead-discovery/stats')).body.appUrl, 'https://market.skiledjob.com');
+    config.leadDiscovery.appUrl = 'javascript:alert(1)';
+    assert.equal((await sup.get('/api/admin/lead-discovery/stats')).body.appUrl, null, 'no script links');
+    config.leadDiscovery.appUrl = 'http://localhost:8080';
+    assert.equal((await admin.get('/api/admin/lead-discovery/stats')).status, 403, 'an Admin does not get the address either');
 
     Object.assign(config.leadDiscovery, { url: 'http://lead.test', apiKey: 'ld_test_key' });
     const calls = [];
@@ -66,6 +73,7 @@ describe('Admin Lead Discovery overview', { skip }, () => {
     const text = JSON.stringify(b);
     assert.ok(!text.includes('@'), 'no email address reaches SkiledJob');
     assert.ok(!text.includes('ld_test_key'), 'the key is never sent to the browser');
+    assert.equal(b.appUrl, 'http://localhost:8080');
     assert.equal(b.recentFailures, undefined);
 
     globalThis.fetch = async (url, opts) => (String(url).startsWith('http://lead.test') ? new Response('no', { status: 401 }) : realFetch(url, opts));

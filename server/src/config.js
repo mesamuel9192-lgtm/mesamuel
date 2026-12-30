@@ -81,7 +81,13 @@ export const config = {
   // Admin -> Job collection -> "Start collection now": asks GitHub to start the collector workflow (GitHub Actions).
   // A fine-grained token limited to this repository with "Actions: Read and write". Server-side only.
   // Lead Discovery (separate app): Super Admins see its overview numbers in the admin. Empty = not connected.
-  leadDiscovery: { url: (process.env.LEAD_DISCOVERY_URL || '').trim().replace(/\/+$/, ''), apiKey: (process.env.LEAD_DISCOVERY_API_KEY || '').trim() },
+  leadDiscovery: {
+    url: (process.env.LEAD_DISCOVERY_URL || '').trim().replace(/\/+$/, ''),
+    apiKey: (process.env.LEAD_DISCOVERY_API_KEY || '').trim(),
+    // The address an administrator's browser opens ("Market"), e.g. https://market.skiledjob.com or http://localhost:8080.
+    // Empty: the "Open Market" button is not shown.
+    appUrl: (process.env.LEAD_DISCOVERY_APP_URL || '').trim().replace(/\/+$/, ''),
+  },
   collectorDispatch: {
     token: process.env.GITHUB_DISPATCH_TOKEN || '',
     repo: process.env.GITHUB_REPO || 'mesamuel9192-lgtm/mesamuel',

@@ -42,7 +42,7 @@
     ['alljobs', 'All jobs', ['jobs.moderate', 'collector.manage'], 'Jobs'], ['jobs', 'Job moderation', 'jobs.moderate'], ['applications', 'Applications', 'applications.manage'], ['collector', 'Job collection', 'collector.manage'],
     ['templates', 'Email & alarm templates', 'templates.manage', 'Content'], ['jobads', 'Job ad templates', 'templates.manage'],
     ['audit', 'Audit log', 'audit.view', 'Records'],
-    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['ghosts', 'Ghost accounts', 'super'], ['leads', 'Lead Discovery', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
+    ['admins', 'Administrators', 'super', 'Super Admin'], ['company-messages', 'Company messages', 'super'], ['company-applications', 'Applications at SkiledJob', 'super'], ['ghosts', 'Ghost accounts', 'super'], ['leads', 'Market (Lead Discovery)', 'super'], ['settings', 'Platform settings', 'super'], ['rules', 'Fraud rules', 'super'],
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
@@ -742,8 +742,10 @@
     async leads(q) {
       const days = [7, 30, 90].includes(Number(q.get('days'))) ? Number(q.get('days')) : 30;
       const s = await api.get(`/api/admin/lead-discovery/stats?days=${days}`);
-      const head = sub => pageHead('Lead Discovery', sub, s.configured && !s.error ? `<div class="seg-ctl" role="group" aria-label="Period">${[7, 30, 90].map(d => `<a href="#leads?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>` : '');
-      const note = 'Overview numbers from the Lead Discovery app. Names, profiles and email addresses stay in Lead Discovery.';
+      // "Open Market": the Lead Discovery app itself, in a new tab, with its own sign-in (LEAD_DISCOVERY_APP_URL).
+      const open = s.appUrl ? html`<a class="btn main" href="${s.appUrl}" target="_blank" rel="noopener noreferrer">Open Market</a>` : '';
+      const head = sub => pageHead('Market (Lead Discovery)', sub, '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' + (s.configured && !s.error ? `<div class="seg-ctl" role="group" aria-label="Period">${[7, 30, 90].map(d => `<a href="#leads?days=${d}" aria-current="${d === days}">${d} days</a>`).join('')}</div>` : '') + open + '</div>');
+      const note = 'Overview numbers from the Lead Discovery app (Market). Names, profiles and email addresses stay in Lead Discovery: open it with "Open Market" and sign in there.';
       if (!s.configured) {
         main.innerHTML = head(note) + html`<section class="panel">${raw(panelHead('leads', 'Not connected yet'))}<p>Add <b>LEAD_DISCOVERY_URL</b> (the address of Lead Discovery, for example http://localhost:8080) and <b>LEAD_DISCOVERY_API_KEY</b> (an API key created in Lead Discovery) to the server settings, then restart the server.</p></section>`;
         return;
