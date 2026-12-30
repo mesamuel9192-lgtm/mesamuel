@@ -806,6 +806,8 @@
     const u = await me();
     if (!u) return;
     if (['caregiver', 'employer'].includes(u.role)) startAlarms(u);
+    // Signed-in members don't get the site footer (Find work, For employers, Resources, Company links).
+    document.documentElement.classList.add('signed-in');
     const login = nav && $('a.tab[href="/login"]', nav);
     const join = nav && $('a.btn[href="/register"], a.btn[data-post]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }
