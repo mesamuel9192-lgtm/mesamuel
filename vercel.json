@@ -30,6 +30,30 @@
       ]
     },
     {
+      "source": "/(js/.*|styles\\.css|script\\.js|clock\\.css)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/media/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
       "source": "/(js|fonts|images)/(.*)",
       "headers": [
         {
