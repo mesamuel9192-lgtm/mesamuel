@@ -466,8 +466,18 @@
           ${raw(field('currentPassword', 'Current password', '<input class="field" id="f-currentPassword" name="currentPassword" type="password" autocomplete="current-password">'))}
           ${raw(field('newPassword', 'New password', '<input class="field" id="f-newPassword" name="newPassword" type="password" autocomplete="new-password">', 'At least 10 characters, with letters and a number. You stay signed in here; other devices are signed out.'))}
           <button class="btn main">Change password</button></form>
+        <section class="card form-card" id="appearance"><h3>Appearance</h3>
+          <fieldset class="mode-pick"><legend class="hint">Light is the default. Your choice is saved on this device until you log out.</legend>
+          ${raw([['light', 'Light', 'White background with dark text'], ['dark', 'Dark', 'Dark background with light text'], ['system', 'Use my device setting', 'Light or dark, the same as Windows or your phone']]
+            .map(([k, l, d]) => html`<label class="mode-opt"><input type="radio" name="mode" value="${k}" ${(window.SJTheme ? SJTheme.get() : 'light') === k ? raw('checked') : ''}><span class="mode-sw mode-sw-${k}" aria-hidden="true"></span><span><b>${l}</b><small>${d}</small></span></label>`).join(''))}
+          </fieldset></section>
         <section class="card form-card"><h3>Where you're signed in</h3><ul class="sessions">${sessions.map(s => raw(html`<li><b>${s.current ? 'This device' : (s.device || 'Unknown device').slice(0, 60)}</b><small>Last active ${ago(s.lastSeenAt)}${s.ip ? ` · ${s.ip}` : ''}</small>${s.current ? '' : raw(html`<button type="button" class="linkish" data-rev="${s.id}">Sign out</button>`)}</li>`))}</ul>
           ${sessions.length > 1 ? raw('<button type="button" class="btn line sm" id="rev-all">Sign out of all other devices</button>') : ''}</section>`;
+      $$('input[name="mode"]', main).forEach(i => i.addEventListener('change', () => {
+        if (!window.SJTheme) return;
+        SJTheme.set(i.value);
+        toast(i.value === 'system' ? 'Now following your device setting.' : `${i.value === 'dark' ? 'Dark' : 'Light'} look saved.`);
+      }));
       CJB.onSubmit($('#acct'), async f => {
         const v = Object.fromEntries(new FormData(f));
         const r = await api.patch('/api/auth/account', { firstName: v.firstName, lastName: v.lastName, email: v.email, phone: v.phone, preferredContact: v.preferredContact, bestTimeToContact: v.bestTimeToContact || null, additionalContact: v.additionalContact || null, showEmail: !!v.showEmail, showPhone: !!v.showPhone });
@@ -878,7 +888,7 @@
 
   // ---------- Look of the job seeker's account: layout and colour theme, chosen by the job seeker ----------
   const LAYOUTS = [['map', 'Map and list'], ['cards', 'Cards'], ['list', 'Compact list']];
-  const THEMES = [['classic', 'Classic', '#1E5BD8', '#D98B3A'], ['lavender', 'Lavender', '#6C4BF4', '#F5A524'], ['midnight', 'Midnight', '#0F1B3D', '#FF6B1A'], ['forest', 'Forest', '#0C1B3D', '#F5A623']];
+  const THEMES = [['classic', 'Classic', '#138662', '#D98B3A'], ['lavender', 'Lavender', '#48F4BE', '#F5A524'], ['midnight', 'Midnight', '#0D372A', '#FF6B1A'], ['forest', 'Forest', '#0B3729', '#F5A623']];
   const lookKey = () => 'sj_look_' + (user?.id || '');
   const getLook = () => { try { return { layout: 'map', theme: 'classic', ...JSON.parse(localStorage.getItem(lookKey()) || '{}') }; } catch { return { layout: 'map', theme: 'classic' }; } };
   const setLook = v => { try { localStorage.setItem(lookKey(), JSON.stringify({ ...getLook(), ...v })); } catch { /* private mode */ } applyLook(); };

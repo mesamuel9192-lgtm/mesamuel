@@ -80,9 +80,12 @@
     if (role === 'caregiver' && jobSearch) {
       jobSearch.hidden = false;
       signup.addEventListener('change', e => {
+        const help = $('#free-help');
+        // Out of work for 2 months: show the free help offer and the Contact us button.
+        if (e.target.name === 'unemployed2Months') { if (help) help.hidden = e.target.value !== 'yes'; return; }
         if (e.target.name !== 'activelyLooking') return;
         unemployedQ.hidden = e.target.value !== 'yes';
-        if (unemployedQ.hidden) for (const x of signup.querySelectorAll('input[name=unemployed2Months]')) x.checked = false;
+        if (unemployedQ.hidden) { for (const x of signup.querySelectorAll('input[name=unemployed2Months]')) x.checked = false; if (help) help.hidden = true; }
       });
     }
     if (role === 'caregiver' && refBox) { refBox.hidden = false; addRef(); refAdd.addEventListener('click', () => { addRef(); $('input', refList.lastElementChild).focus(); }); }

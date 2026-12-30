@@ -82,7 +82,7 @@ function darkLine(c) {
 }
 
 // Palette colours that are not changed at the root (they stay blue/navy as backgrounds), so text in them is lightened here.
-const KEEP_VARS = { navy: '#0A2A78', blue: '#1660E0', brand: '#1660E0', 'brand-dark': '#0A2A78', acc: '#1660E0', 'acc-d': '#0A2A78', butter: '#FFFFFF', 'butter-dark': '#DCE7FB' };
+const KEEP_VARS = { navy: '#064E3B', blue: '#059669', brand: '#059669', 'brand-dark': '#047857', acc: '#059669', 'acc-d': '#047857', butter: '#FFFFFF', 'butter-dark': '#D1FAE5' };
 const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|\bwhite\b/g;
 
 function mapValue(value, fn, { vars = false } = {}) {
@@ -238,10 +238,10 @@ const nl = css.includes('\r\n') ? '\r\n' : '\n';
 const b = css.indexOf(BEGIN);
 if (b >= 0) { const e = css.indexOf(END, b); css = css.slice(0, b).replace(/\s+$/, '') + nl + css.slice(e + END.length).replace(/^\s+/, ''); }
 const { items } = parseBlock(stripComments(css));
-const base = `${P}{color-scheme:dark;--cream:#0D1322;--ink:#E6EBF5;--muted:#A6B1C4;--soft:var(--muted);--line:#2A3550;--link:#8DB4FF;--primary-soft:#16254A;--brand-soft:#16254A;--accent-soft:#33281A;--accent-ink:#F2BE84}\n`
-  + `${P} body{background:#0D1322;color:#E6EBF5}\n`;
+const base = `${P}{color-scheme:dark;--cream:#0F172A;--ink:#F1F5F9;--muted:#94A3B8;--soft:var(--muted);--line:#334155;--link:#34D399;--primary-soft:#064E3B;--brand-soft:#064E3B;--accent-soft:#064E3B;--accent-ink:#6EE7B7}\n`
+  + `${P} body{background:#0B1120;color:#F1F5F9}\n`;
 const generated = emit(items);
-const block = [BEGIN, base + generated + `${P} :is(input,select,textarea)::placeholder{color:#8792A8}`, END].join(nl).replace(/\n/g, nl);
+const block = [BEGIN, base + generated + `${P} :is(input,select,textarea)::placeholder{color:#94A3B8}`, END].join(nl).replace(/\n/g, nl);
 css = css.replace(/\s+$/, '') + nl + nl + block + nl;
 fs.writeFileSync(FILE, css);
 console.log(`dark rules: ${generated.split('\n').filter(Boolean).length}`);

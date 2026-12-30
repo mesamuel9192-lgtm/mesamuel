@@ -577,7 +577,7 @@
 
   // ---------- Line chart: one y-axis, up to three series, crosshair + tooltip, keyboard, table view ----------
   // Series colours are the first three validated categorical slots (blue, orange, aqua) on a white surface.
-  const SERIES = ['#257de0', '#f47230', '#00b894', '#a78bfa', '#f5c542'];
+  const SERIES = ['#257de0', '#089166', '#00b894', '#a78bfa', '#f5c542'];
   function lineChart(rows, series, { label, w = 760, h = 250, tableView: withTable = true }) {
     const W = w, H = h, L = 44, R = 12, T = 12, B = 28, iw = W - L - R, ih = H - T - B;
     const max = Math.max(1, ...rows.flatMap(r => series.map(s => r[s.key])));
@@ -637,7 +637,7 @@
     const id = 'pb' + Math.random().toString(36).slice(2, 8);
     const bar = (r, i) => {
       const hgt = Math.max(bw, (r.n / top) * ih), y0 = T + ih - hgt;
-      const fill = i === peak ? '#ff9a6e' : pale ? '#4a3346' : color;
+      const fill = i === peak ? '#45F7BF' : pale ? '#4a3346' : color;
       return `<rect class="bar" data-i="${i}" x="${(x(i) - bw / 2).toFixed(1)}" y="${y0.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="${(bw / 2).toFixed(1)}" fill="${fill}" ${!r.n ? 'opacity=".35"' : ''}/>`;
     };
     const svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" id="${id}" tabindex="0">
@@ -852,9 +852,9 @@
       const shortDayW = dd => new Date(dd + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
       const shortDay = dd => new Date(dd + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
       const visitors = d.traffic ? pillBars(d.traffic.visitors.points.map(p => ({ label: shortDay(p.day), full: shortDay(p.day), n: p.n })), { label: `Visitors per day, last ${days} days`, pale: true, valueLabel: 'Visitors', w: 560 }) : null;
-      const kinds = d.jobs ? donut([{ label: 'Direct', n: d.jobs.kinds.direct, color: '#2f4ff0' }, { label: 'External', n: d.jobs.kinds.external, color: '#16b4ec' }, { label: 'Held', n: d.jobs.kinds.held, color: '#f26b3a' }], { label: 'Jobs on the board' }) : null;
+      const kinds = d.jobs ? donut([{ label: 'Direct', n: d.jobs.kinds.direct, color: '#2f4ff0' }, { label: 'External', n: d.jobs.kinds.external, color: '#16b4ec' }, { label: 'Held', n: d.jobs.kinds.held, color: '#099065' }], { label: 'Jobs on the board' }) : null;
       const pairs = d.traffic ? pairBars(d.traffic.views.points.map((p, i) => ({ day: p.day, views: p.n, clicks: d.traffic.clicks.points[i].n })), [{ key: 'views', label: 'Page views', color: '#2f4ff0' }, { key: 'clicks', label: 'Clicks', color: '#16b4ec' }], { label: `Page views and clicks per day, last ${days} days` }) : null;
-      const AV = ['#2f4ff0', '#16b4ec', '#f26b3a', '#8b5cf6'];
+      const AV = ['#2f4ff0', '#16b4ec', '#099065', '#8b5cf6'];
       const initials = t => String(t || '?').replace(/[^A-Za-z ]/g, ' ').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
       const color = t => AV[[...String(t)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
       // Day by day: the four numbers above, per day, as one chart and a table (newest day first).
@@ -936,7 +936,7 @@
       const [d] = await Promise.all([api.get(`/api/admin/locations?days=${days}`), loadLeaflet()]);
       const KIND = {
         visitor: { label: 'Visitor (not signed in)', color: '#16b4ec' },
-        'member-visit': { label: 'Signed-in member viewing', color: '#f26b3a' },
+        'member-visit': { label: 'Signed-in member viewing', color: '#099065' },
         'sign-in': { label: 'Member sign-in', color: '#2f4ff0' },
         'admin-sign-in': { label: 'Admin sign-in', color: '#c9ccd6' },
       };
@@ -1746,7 +1746,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           <button class="btn main sm">Show</button>
           <a class="btn ${low ? 'main' : 'line'} sm" id="aj-low" href="${lowHref}" aria-pressed="${low ? 'true' : 'false'}">${low ? 'Show all pay' : `Find low pay jobs (under $${LOW_PAY}/hr)`}</a></form>
           <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? ` · ${mp.failed ? 'the map could not load' : `${num(mp.points.length)} on the map${mp.truncated ? ' (the newest 10,000)' : ''}`}` : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
-        (asMap ? `<div class="loc-legend"><span><i style="background:#f26b3a"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
+        (asMap ? `<div class="loc-legend"><span><i style="background:#099065"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
         (table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
           <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
           <td>${j.company || ''}</td><td>${sourceText(j)}</td><td>${j.category_name || raw('<span class="muted">None</span>')}</td>
@@ -1761,7 +1761,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         const payText = j => (j.pay_min == null && j.pay_max == null ? 'Pay not listed' : [j.pay_min, j.pay_max].filter(v => v != null).map(v => '$' + Number(v).toLocaleString('en-US')).join('–') + (j.pay_unit === 'year' ? '/yr' : '/hr'));
         const bounds = [], pins = new Map();
         for (const j of mp.points) {
-          const color = j.source_type === 'employer' ? '#f26b3a' : '#2f4ff0', live = j.status === 'published';
+          const color = j.source_type === 'employer' ? '#099065' : '#2f4ff0', live = j.status === 'published';
           bounds.push([j.lat, j.lng]);
           const m = L.circleMarker([j.lat, j.lng], { radius: 6, color: live ? '#fff' : color, weight: live ? 1.5 : 2, fillColor: live ? color : '#fff', fillOpacity: 0.9 })
             .bindPopup(html`<b>${j.title}</b><br>${j.company || ''}<br>${j.city}, ${j.state} ${j.zip}<br>${payText(j)} · ${j.category_name || 'No category'}<br>${j.source_type === 'employer' ? 'Posted here' : 'From ' + (j.source_name || 'a job site')} · ${STATUS[j.status] || j.status} · ${date(j.posted)}<br><a href="${site(`/job.html?id=${j.id}`)}" target="_blank" rel="noopener">Open the job</a>`)
