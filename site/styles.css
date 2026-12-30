@@ -3074,6 +3074,60 @@ body.home-video:not(.acct) .top:not(.solid):not(.menu){background:linear-gradien
 /* Cloudflare human check box (sign-up, log in, forgot password), shown only when switched on in Admin */
 .human-check{margin:14px 0;min-height:65px}
 
+/* Home first screen: light look with less blue (white veil over the street photo, dark text, white controls). */
+body.home-video .hero2-video{background:#F7F8FA}
+body.home-video .hero-shade{background:linear-gradient(90deg,rgb(255 255 255/.8) 0%,rgb(255 255 255/.52) 36%,rgb(255 255 255/0) 64%),linear-gradient(180deg,rgb(255 255 255/.55) 0%,rgb(255 255 255/0) 22%,rgb(255 255 255/0) 74%,#F7F8FA 100%)}
+body.home-video .hero2-video h1{color:#111827;text-shadow:0 1px 14px rgb(255 255 255/.75)}
+body.home-video .hero2-video .hero2-count{color:#374151;text-shadow:0 1px 10px rgb(255 255 255/.8)}
+body.home-video .hero2-video .hero2-count b{color:#111827}
+body.home-video .hero2-video .qp-msg{color:#111827}
+body.home-video .hero2-video .qp{background:rgb(255 255 255/.92);border:1px solid #E5E7EB;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);box-shadow:0 20px 44px -26px rgb(17 24 39/.35)}
+body.home-video .hero2-video .qp-f label{color:#111827}
+body.home-video .hero2-video .qp-box{background:#fff;border-color:#D1D5DB}
+body.home-video .hero2-video .qp-box:focus-within{border-color:#4B5563;box-shadow:0 0 0 3px rgb(75 85 99/.18)}
+body.home-video .hero2-video .qp-box input,body.home-video .hero2-video .qp-box select{color:#111827}
+body.home-video .hero2-video .qp-box input::placeholder{color:#6B7280;opacity:1}
+body.home-video .hero2-video .qp-box svg{stroke:#4B5563;color:#4B5563}
+body.home-video .hero2-video .qp-geo{background:#F3F4F6;color:#374151}
+body.home-video .hero2-video .qp-geo:hover{background:#E5E7EB}
+body.home-video .hero2-video .hero-chips a{background:rgb(255 255 255/.92);border:1px solid #E5E7EB;color:#111827;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.home-video .hero2-video .hero-chips a:hover{background:#fff;border-color:#9CA3AF}
+body.home-video .hero2-video .hero-chips svg{stroke:#4B5563;color:#4B5563}
+body.home-video .hero-spot{background:rgb(255 255 255/.9);border:1px solid #E5E7EB;color:#111827;box-shadow:0 4px 12px -6px rgb(17 24 39/.25)}
+body.home-video .hero-spot svg{stroke:#374151}
+body.home-video .hero-spot:hover,body.home-video .hero-spot:focus-visible{background:#fff;border-color:#9CA3AF;box-shadow:0 8px 18px -8px rgb(17 24 39/.35);outline:0}
+body.home-video .hero-spot:focus-visible{outline:2px solid #111827;outline-offset:1px}
+body.home-video .hero-spot:active{background:#F3F4F6}
+body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgb(255 255 255/.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid rgb(17 24 39/.06)}
+body.home-video .top:not(.solid):not(.menu) .wm{color:#111827}
+body.home-video .top:not(.solid):not(.menu) .wm span{color:var(--blue)}
+body.home-video .top:not(.solid):not(.menu) .logo-tag{color:#374151}
+body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road{display:block}
+body.home-video .top:not(.solid):not(.menu) .logo .mark.logo-road-light{display:none}
+@media(min-width:1061px){body.home-video .top:not(.solid) .nav .tab{color:#111827}
+body.home-video .top:not(.solid) .nav .tab:hover{background:rgb(17 24 39/.06);color:#111827}}
+body.home-video .top:not(.solid):not(.menu) .burger{background:rgb(17 24 39/.06);color:#111827}
+/* Home: less blue. Neutral light grey sections instead of light blue, and a light "Apply with confidence" block. */
+body.home-video{--cream:#F7F8FA}
+body.home-video .job{background:#F7F8FA}
+body.home-video .trust{background:#fff;color:#111827;border-block:1px solid #E5E7EB}
+body.home-video .trust h2{color:#111827}
+body.home-video .trust p{color:#4B5563}
+body.home-video .trust-list li{background:#F7F8FA;border:1px solid #E5E7EB;color:#111827}
+body.home-video .trust-list li :is(span,p,small){color:#4B5563}
+body.home-video .trust-list svg{background:#F3F4F6;color:#374151}
+body.home-video:not(.acct) .trust :is(.btn.main,.btn.sun){background:#111827;color:#fff}
+body.home-video:not(.acct) .trust :is(.btn.main,.btn.sun):hover{background:#374151}
+body.home-video .hero2-video .hero2-count{text-shadow:0 0 2px #fff,0 0 8px #fff,0 1px 16px rgb(255 255 255/.95)}
+@media(max-width:700px){body.home-video .hero-shade{background:linear-gradient(180deg,rgb(255 255 255/.5) 0%,rgb(255 255 255/.62) 40%,rgb(255 255 255/.75) 70%,#F7F8FA 100%)}}
+/* Home "Explore job categories": light instead of the dark blue cover. */
+body.home-video .jobcats.has-video{background:#F7F8FA;color:#111827}
+body.home-video .jobcats.has-video .jc-bg::after{background:linear-gradient(180deg,rgb(247 248 250/.93),rgb(247 248 250/.86) 45%,rgb(247 248 250/.94))}
+body.home-video .jobcats.has-video :is(h2,.reads-head a){color:#111827}
+body.home-video .jobcats.has-video .sec-lede{color:#4B5563}
+body.home-video .jobcats.has-video .eyebrow{color:#4B5563}
+body.home-video .jobcats.has-video .jc{box-shadow:0 8px 24px -10px rgb(17 24 39/.25);border:1px solid #E5E7EB}
+
 /* DARK-MODE:BEGIN generated by server/scripts/make-dark-css.js: do not edit by hand */
 html[data-mode=dark]{color-scheme:dark;--cream:#0D1322;--ink:#E6EBF5;--muted:#A6B1C4;--soft:var(--muted);--line:#2A3550;--link:#8DB4FF;--primary-soft:#16254A;--brand-soft:#16254A;--accent-soft:#33281A;--accent-ink:#F2BE84}
 html[data-mode=dark] body{background:#0D1322;color:#E6EBF5}
@@ -4423,5 +4477,56 @@ html[data-mode=dark] .promo-art.noimg{background:linear-gradient(135deg,rgba(255
 html[data-mode=dark] body.home-video:not(.acct) .top:not(.solid):not(.menu){background:linear-gradient(180deg,rgba(4,10,28,.55),rgba(4,10,28,0))}
 html[data-mode=dark] .s-place .s-place-text{color:var(--ink)}
 html[data-mode=dark] .s-quota{background:#121C2F;color:#AABCED}
+html[data-mode=dark] body.home-video .hero2-video{background:#1C1E23}
+html[data-mode=dark] body.home-video .hero-shade{background:linear-gradient(90deg,rgba(28,28,28,0.8) 0%,rgba(28,28,28,0.52) 36%,rgb(255 255 255/0) 64%),linear-gradient(180deg,rgba(28,28,28,0.55) 0%,rgb(255 255 255/0) 22%,rgb(255 255 255/0) 74%,#1C1E23 100%)}
+html[data-mode=dark] body.home-video .hero2-video h1{color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .hero2-count{color:#C2C7CD}
+html[data-mode=dark] body.home-video .hero2-video .hero2-count b{color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .qp-msg{color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .qp{background:rgba(28,28,28,0.92);border:1px solid #3D4045}
+html[data-mode=dark] body.home-video .hero2-video .qp-f label{color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .qp-box{background:#1C1C1C;border-color:#474B50}
+html[data-mode=dark] body.home-video .hero2-video .qp-box:focus-within{border-color:#4B5563}
+html[data-mode=dark] body.home-video .hero2-video .qp-box input,html[data-mode=dark] body.home-video .hero2-video .qp-box select{color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .qp-box input::placeholder{color:#A9ABB0}
+html[data-mode=dark] body.home-video .hero2-video .qp-box svg{stroke:#B9BDC2;color:#B9BDC2}
+html[data-mode=dark] body.home-video .hero2-video .qp-geo{background:#1F2124;color:#C2C7CD}
+html[data-mode=dark] body.home-video .hero2-video .qp-geo:hover{background:#26282B}
+html[data-mode=dark] body.home-video .hero2-video .hero-chips a{background:rgba(28,28,28,0.92);border:1px solid #3D4045;color:#D7DEED}
+html[data-mode=dark] body.home-video .hero2-video .hero-chips a:hover{background:#1C1C1C;border-color:#9CA3AF}
+html[data-mode=dark] body.home-video .hero2-video .hero-chips svg{stroke:#B9BDC2;color:#B9BDC2}
+html[data-mode=dark] body.home-video .hero-spot{background:rgb(255 255 255/.9);border:1px solid #E5E7EB;color:#111827}
+html[data-mode=dark] body.home-video .hero-spot svg{stroke:#374151}
+html[data-mode=dark] body.home-video .hero-spot:hover,html[data-mode=dark] body.home-video .hero-spot:focus-visible{background:#fff;border-color:#9CA3AF}
+html[data-mode=dark] body.home-video .hero-spot:focus-visible{outline:2px solid #111827}
+html[data-mode=dark] body.home-video .hero-spot:active{background:#F3F4F6}
+html[data-mode=dark] body.home-video:not(.acct) .top:not(.solid):not(.menu){background:rgba(28,28,28,0.72);border-bottom:1px solid rgb(17 24 39/.06)}
+html[data-mode=dark] body.home-video .top:not(.solid):not(.menu) .wm{color:#D7DEED}
+html[data-mode=dark] body.home-video .top:not(.solid):not(.menu) .wm span{color:#86AEF3}
+html[data-mode=dark] body.home-video .top:not(.solid):not(.menu) .logo-tag{color:#C2C7CD}
+@media(min-width:1061px){
+  html[data-mode=dark] body.home-video .top:not(.solid) .nav .tab{color:#D7DEED}
+  html[data-mode=dark] body.home-video .top:not(.solid) .nav .tab:hover{background:rgb(17 24 39/.06);color:#D7DEED}
+}
+html[data-mode=dark] body.home-video .top:not(.solid):not(.menu) .burger{background:rgb(17 24 39/.06);color:#D7DEED}
+html[data-mode=dark] body.home-video{--cream:#1C1E23}
+html[data-mode=dark] body.home-video .job{background:#1C1E23}
+html[data-mode=dark] body.home-video .trust{background:#1C1C1C;color:#D7DEED;border-block:1px solid #3D4045}
+html[data-mode=dark] body.home-video .trust h2{color:#D7DEED}
+html[data-mode=dark] body.home-video .trust p{color:#B9BDC2}
+html[data-mode=dark] body.home-video .trust-list li{background:#1C1E23;border:1px solid #3D4045;color:#D7DEED}
+html[data-mode=dark] body.home-video .trust-list li :is(span,p,small){color:#B9BDC2}
+html[data-mode=dark] body.home-video .trust-list svg{background:#1F2124;color:#C2C7CD}
+html[data-mode=dark] body.home-video:not(.acct) .trust :is(.btn.main,.btn.sun){background:#111827;color:#fff}
+html[data-mode=dark] body.home-video:not(.acct) .trust :is(.btn.main,.btn.sun):hover{background:#374151}
+@media(max-width:700px){
+  html[data-mode=dark] body.home-video .hero-shade{background:linear-gradient(180deg,rgba(28,28,28,0.5) 0%,rgba(28,28,28,0.62) 40%,rgba(28,28,28,0.75) 70%,#1C1E23 100%)}
+}
+html[data-mode=dark] body.home-video .jobcats.has-video{background:#1C1E23;color:#D7DEED}
+html[data-mode=dark] body.home-video .jobcats.has-video .jc-bg::after{background:linear-gradient(180deg,rgba(28,30,35,0.93),rgba(28,30,35,0.86) 45%,rgba(28,30,35,0.94))}
+html[data-mode=dark] body.home-video .jobcats.has-video :is(h2,.reads-head a){color:#D7DEED}
+html[data-mode=dark] body.home-video .jobcats.has-video .sec-lede{color:#B9BDC2}
+html[data-mode=dark] body.home-video .jobcats.has-video .eyebrow{color:#B9BDC2}
+html[data-mode=dark] body.home-video .jobcats.has-video .jc{border:1px solid #3D4045}
 html[data-mode=dark] :is(input,select,textarea)::placeholder{color:#8792A8}
 /* DARK-MODE:END */
