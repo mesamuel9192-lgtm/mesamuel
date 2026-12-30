@@ -166,6 +166,7 @@ Short silent clips that play over the category photos on the home page while the
 | `cat-waste.mp4` | https://www.pexels.com/video/workers-sorting-out-trash-in-a-conveyor-in-a-recycling-plant-3195440/ |
 | `cat-delivery.mp4` | https://www.pexels.com/video/delivery-man-looking-at-a-checklist-of-boxes-inside-a-van-5044419/ |
 | `cat-recruitment.mp4` | https://www.pexels.com/video/person-having-a-interview-5442623/ (Tima Miroshnichenko) |
+| `cat-care.mp4` | https://mixkit.co/free-stock-video/nurse-helps-elderly-woman-stand-up-and-walk-5559/ (Mixkit License) |
 
 ## Driving photos (Pexels, free to use under the Pexels License)
 
@@ -202,7 +203,7 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - about-team-night.jpg: workers from many jobs walking together on a city highway at night, picture supplied by the site owner (About page top). Converted only.
 - about-mission-group.jpg: group of friends at a diner table, picture supplied by the site owner (About page, Our mission). Converted only.
 - company-road-daylight.jpg: empty highway under a blue sky, picture supplied by the site owner (company home background). Cropped to 16:9 and resized.
-- cat-care.webp: made from flow-jobs-adult-senior-care.jpg (see table; elderly hand holding, Burst license). Home Care Jobs card. Cropped and resized.
+- jt-care.webp: a still frame from the Mixkit clip "Elder care nurse helps woman to bed" (see the end of this file). Home Job types, Care Jobs tab.
 - jt-care.webp: made from about-how.jpg (see table; holding toddlers hand, CC0). Home Job types, Care Jobs tab. Cropped and resized.
 - ad-team-help.webp: [business woman in office smiles](https://www.shopify.com/stock-photos/photos/businesswoman-in-office-smiles), Matthew Henry, Burst license. Home ad: free help for people out of work 2 months. Cropped and resized.
 
@@ -211,3 +212,5 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - "Happy man texting on his smartphone", Mixkit video 41174: https://mixkit.co/free-stock-video/happy-man-texting-on-his-smartphone-41174/
 - Mixkit Stock Video Free License (free for commercial use, no attribution required: https://mixkit.co/license/). Cropped,
   resized to 400 px wide, without sound. Home "What people say" phone while no feedback is shown: decoration only, not a reviewer.
+
+`jt-care.webp` (Care Jobs tab): a still frame from [Elder care nurse helps woman to bed](https://mixkit.co/free-stock-video/elder-care-nurse-helps-woman-to-bed-5768/), Mixkit License (free commercial use). Replaces the earlier hand-holding photo.

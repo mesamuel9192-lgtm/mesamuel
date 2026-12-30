@@ -20,7 +20,7 @@
   /** Short silent clip for each category (free Pexels videos, see images/CREDITS.md). It plays over the photo while the
    *  pointer is on the card and is only downloaded then. */
   const VIDEO = {
-    'restaurant-food-service': 'cat-restaurant.mp4', 'cleaning-janitorial': 'cat-cleaning.mp4', 'warehouse-distribution': 'cat-warehouse.mp4',
+    care: 'cat-care.mp4', 'restaurant-food-service': 'cat-restaurant.mp4', 'cleaning-janitorial': 'cat-cleaning.mp4', 'warehouse-distribution': 'cat-warehouse.mp4',
     'retail-grocery': 'cat-retail.mp4', 'hotel-hospitality': 'cat-hotel.mp4', 'general-labor-construction': 'cat-construction.mp4',
     'healthcare-support': 'cat-healthcare.mp4', 'childcare-education': 'cat-education.mp4', 'agriculture-outdoor': 'cat-outdoor.mp4?v=2',
     'personal-community-services': 'cat-personal.mp4', 'manufacturing-production': 'cat-manufacturing.mp4',
@@ -58,7 +58,8 @@
   };
 
   /** Desktop: one row that slides by itself (see below) and also moves when the visitor presses an arrow, swipes, scrolls or drags it.
-   *  The left arrow is hidden at the start and the right arrow at the end. Phones (under 768 px) get a 2-column grid of
+   *  It never ends: a copy of the cards follows the last one (Waste Management is followed by Care Jobs again), and when
+   *  the row reaches the copy it jumps back by one set without animation, so both arrows always work. Phones (under 768 px) get a 2-column grid of
    *  6 categories instead (styles.css) and a button that shows all of them. */
   function slider(total) {
     const box = grid.closest('.jc-slider'); if (!box) return;
@@ -66,15 +67,34 @@
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const how = () => (reduce.matches ? 'auto' : 'smooth');
     const step = () => grid.clientWidth * 0.9;
-    const update = () => {
-      const fits = grid.scrollWidth <= grid.clientWidth + 4;
-      box.classList.toggle('fits', fits);
-      prev.hidden = fits || grid.scrollLeft <= 4;
-      next.hidden = fits || grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+    // The copy: hidden from screen readers and the Tab key (the real cards are already there), hidden on phones (styles.css).
+    const real = [...grid.querySelectorAll(':scope > .jc')];
+    for (const c of real) {
+      const k = c.cloneNode(true);
+      k.classList.add('jc-clone'); k.setAttribute('aria-hidden', 'true'); k.tabIndex = -1;
+      k.querySelectorAll('a,button,video').forEach(x => x.setAttribute('tabindex', '-1'));
+      grid.append(k);
+    }
+    const first = grid.querySelector('.jc-clone');
+    const setW = () => (first ? first.offsetLeft - real[0].offsetLeft : 0);
+    const jump = left => { grid.style.scrollSnapType = 'none'; grid.scrollLeft = left; void grid.offsetWidth; grid.style.scrollSnapType = ''; };
+    const wrap = () => {
+      const w = setW(); if (!w || drag) return;
+      if (grid.scrollLeft >= w - 2) jump(grid.scrollLeft - w);
     };
-    prev.addEventListener('click', () => grid.scrollBy({ left: -step(), behavior: how() }));
-    next.addEventListener('click', () => grid.scrollBy({ left: step(), behavior: how() }));
-    grid.addEventListener('scroll', update, { passive: true });
+    const update = () => {
+      const fits = real.length < 5 || getComputedStyle(grid).overflowX === 'visible';
+      box.classList.toggle('fits', fits);
+      prev.hidden = next.hidden = fits;
+    };
+    prev.addEventListener('click', () => {
+      const w = setW();
+      if (w && grid.scrollLeft < step()) jump(grid.scrollLeft + w);
+      grid.scrollBy({ left: -step(), behavior: how() });
+    });
+    next.addEventListener('click', () => { wrap(); grid.scrollBy({ left: step(), behavior: how() }); });
+    let settle = 0;
+    grid.addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(wrap, 160); }, { passive: true });
     addEventListener('resize', update);
     update();
     // Mouse drag (touch screens swipe natively). A drag of more than a few pixels does not count as a click.
@@ -101,7 +121,7 @@
     });
     grid.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true);
     grid.addEventListener('dragstart', e => e.preventDefault());
-    // Moves by itself: one card every 3.5 s, back to the first card after the last. It waits while the mouse is over
+    // Moves by itself: one card every 3.5 s, on and on (see the copy above). It waits while the mouse is over
     // the row, while something in it has keyboard focus, for a few seconds after a touch, while the row is off screen
     // or the tab is hidden, and never runs for visitors who ask for less motion. The button stops it until pressed again.
     const play = $('#jc-play');
@@ -114,8 +134,7 @@
     };
     setInterval(() => {
       if (!can()) return;
-      if (grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4) grid.scrollTo({ left: 0, behavior: 'smooth' });
-      else grid.scrollBy({ left: card(), behavior: 'smooth' });
+      wrap(); grid.scrollBy({ left: card(), behavior: 'smooth' });
     }, 3500);
     box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') over = true; });
     box.addEventListener('pointerleave', () => { over = false; });
@@ -429,7 +448,7 @@
     if (!drive || !grid || !typed.length) return;
     /** Job types' own photos (free Burst photos, see images/CREDITS.md), used nowhere else on the site. */
     const JT_PHOTO = {
-      care: ['jt-care.webp?v=2', "An adult holding a young child's hand"],
+      care: ['jt-care.webp?v=3', 'A nurse tucking a blanket around an older woman in bed'],
       'restaurant-food-service': ['jt-restaurant-food-service.webp?v=1', 'Barista talking with a customer at a cafe counter'],
       'cleaning-janitorial': ['jt-cleaning-janitorial.webp?v=1', 'Cleaner carrying a bucket of cleaning supplies'],
       'warehouse-distribution': ['jt-warehouse-distribution.webp?v=1', 'Worker packing an order into a shipping box'],
@@ -456,8 +475,17 @@
       const tabs = $('#jt-tabs'), on = tabs.querySelector('[aria-selected="true"]');
       if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - 16;
     };
-    const pick = slug => {
+    /** Previous / next buttons under the job types (they go round: after the last kind of work comes the first), and a
+     *  short slide-in of the photo, text and job types each time the kind of work changes. Less motion: no slide. */
+    const pager = $('#jt-pager'), main = drive.querySelector('.jt-main');
+    const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+    let now = -1;
+    const pick = (slug, dir) => {
       const c = typed.find(x => x.slug === slug) || typed[0];
+      const at = typed.indexOf(c);
+      if (dir === undefined && now >= 0) dir = at > now ? 1 : at < now ? -1 : 0;
+      const animate = now >= 0 && at !== now;
+      now = at;
       $('#jt-tabs').querySelectorAll('button').forEach(b => { const on = b.dataset.cat === c.slug; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
       // One photo of its own, and the whole description with the skills that help.
       const ph = JT_PHOTO[c.slug];
@@ -468,6 +496,17 @@
       list.classList.remove('open');
       list.innerHTML = c.jobTypes.map((j, i) => html`<li${i >= SHOWN ? raw(' class="jt-extra"') : ''}><a href="${jobsUrl(c.slug, j.search)}"><b>${j.title}</b><span>${j.work}</span></a></li>`).join('')
         + (c.jobTypes.length > SHOWN ? html`<li class="jt-more-li"><button type="button" class="jt-more" aria-expanded="false">Show all ${c.jobTypes.length}</button></li>` : '');
+      list.querySelectorAll('li').forEach((li, i) => li.style.setProperty('--i', Math.min(i, SHOWN)));
+      if (pager) {
+        const p = typed[(at - 1 + typed.length) % typed.length], n = typed[(at + 1) % typed.length];
+        pager.innerHTML = html`<button type="button" class="jt-step prev" data-cat="${p.slug}" data-dir="-1">${raw(CHEV)}<span><small>Previous</small><b>${p.name}</b></span></button>`
+          + html`<span class="jt-count" aria-live="polite">${at + 1} of ${typed.length}</span>`
+          + html`<button type="button" class="jt-step next" data-cat="${n.slug}" data-dir="1"><span><small>Next</small><b>${n.name}</b></span>${raw(CHEV)}</button>`;
+      }
+      if (animate && main) {
+        main.style.setProperty('--jt-dx', dir < 0 ? '-28px' : '28px');
+        main.classList.remove('jt-anim'); void main.offsetWidth; main.classList.add('jt-anim');
+      }
       inView();
       $('#drive-all').href = jobsUrl(c.slug);
       $('#drive-all').textContent = c.slug === 'care' ? 'See all Care Jobs' : `See all ${c.name} jobs`;
@@ -478,6 +517,12 @@
       const first = list.querySelector('.jt-extra a');
       b.closest('li').remove();
       first?.focus({ preventScroll: true });
+    });
+    pager?.addEventListener('click', e => {
+      const b = e.target.closest('.jt-step'); if (!b) return;
+      pick(b.dataset.cat, +b.dataset.dir);
+      const top = drive.querySelector('.jt-body').getBoundingClientRect().top;
+      if (top < 0) drive.querySelector('.jt-body').scrollIntoView({ block: 'start' });
     });
     $('#jt-tabs').innerHTML = typed.map(c => html`<button type="button" role="tab" data-cat="${c.slug}">${c.name}</button>`).join('');
     $('#jt-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.cat); });
