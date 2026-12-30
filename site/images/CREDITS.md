@@ -11,7 +11,6 @@ All photos are from Burst, Shopify's free stock photo library.
 | `about-how.jpg` | [holding toddlers hand](https://www.shopify.com/stock-photos/photos/holding-toddlers-hand) | Matthew Henry | CC0 |
 | `about-m14.jpg` | [mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes) | Shopify Photos | Burst license |
 | `flow-jobs-dishwashing.jpg` | same photo as `about-m14.jpg` ([mother and son washing dishes](https://www.shopify.com/stock-photos/photos/mother-and-son-washing-dishes)) | Shopify Photos | Burst license |
-| `about-mission.jpg` | [family holding hands](https://www.shopify.com/stock-photos/photos/family-holding-hands) | Shopify Photos | Burst license |
 | `about-newsroom.jpg` | [business newspaper coffee time](https://www.shopify.com/stock-photos/photos/business-newspaper-coffee-time) | Sarah Pflug | Burst license |
 | `about-values.jpg` | [rainbow hands heart](https://www.shopify.com/stock-photos/photos/rainbow-hands-heart) | Shopify Partners | Burst license |
 | `auth-login.jpg` | [a woman sat with coffee at the foot of a sofa](https://www.shopify.com/stock-photos/photos/a-woman-sat-with-coffee-at-the-foot-of-a-sofa) | Sarah Pflug | Burst license |
@@ -201,3 +200,4 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
 - home-hero-night.webp / home-hero-night-1200.webp: workers and job categories at night on a highway, picture supplied by the site owner (home first screen). Resized only.
 - about-team-night.jpg: workers from many jobs walking together on a city highway at night, picture supplied by the site owner (About page top). Converted only.
+- about-mission-group.jpg: group of friends at a diner table, picture supplied by the site owner (About page, Our mission). Converted only.
