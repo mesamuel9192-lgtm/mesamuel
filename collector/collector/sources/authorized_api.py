@@ -9,6 +9,8 @@ usajobs: the USAJOBS Search API (https://developer.usajobs.gov), the US federal 
 Public data; the key (USAJOBS_API_KEY) is free. A keyword search returns every open announcement that matches, so
 when every page of every keyword was read the result is complete (announcements missing from it have closed), and
 each announcement carries its own closing date. Only announcements open to the public are collected.
+
+apify: company career-site jobs through the Apify "ATS Jobs Scraper" Actor (sources/apify.py), key APIFY_API_TOKEN.
 """
 from __future__ import annotations
 
@@ -152,7 +154,7 @@ def fetch_usajobs(source: dict, client, *, ctx) -> FetchResult:
     return FetchResult(jobs=list(jobs.values()), complete=complete, requests=requests, notes=notes)
 
 
-APIS = ("jooble", "usajobs", "onjob", "yubhub", "bandana")
+APIS = ("jooble", "usajobs", "onjob", "yubhub", "bandana", "apify")
 
 
 def fetch(source: dict, client, *, ctx) -> FetchResult:
@@ -160,6 +162,9 @@ def fetch(source: dict, client, *, ctx) -> FetchResult:
     name = source["identifier"].split(":")[0]
     if name == "usajobs":
         return fetch_usajobs(source, client, ctx=ctx)
+    if name == "apify":
+        from . import apify   # company career-site jobs through the Apify ATS Jobs Scraper Actor
+        return apify.fetch(source, client, ctx=ctx)
     if name == "bandana":
         from . import bandana   # Bandana jobs through agent-data, with Bandana's approval
         return bandana.fetch(source, client, ctx=ctx)

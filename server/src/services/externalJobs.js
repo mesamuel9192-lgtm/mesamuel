@@ -19,7 +19,7 @@ export function sourceUrl(kind, identifier, config = {}) {
     case 'rss': try { return new URL(identifier).origin; } catch { return null; }
     case 'remoteok': return 'https://remoteok.com';
     case 'arbeitnow': return 'https://www.arbeitnow.com';
-    case 'authorized_api': return { jooble: 'https://jooble.org', usajobs: 'https://www.usajobs.gov', bandana: 'https://www.bandana.com' }[identifier] || null;
+    case 'authorized_api': return { jooble: 'https://jooble.org', usajobs: 'https://www.usajobs.gov', bandana: 'https://www.bandana.com', apify: 'https://apify.com/storesignal/ats-jobs-scraper' }[String(identifier).split(':')[0]] || null;
     default: return null;
   }
 }

@@ -1591,7 +1591,7 @@
 // Location alerts are approximate (city level) and never shown to the member.
 const ALERT_KIND = { risk_score: 'Risk score', location_mismatch: 'Signs in away from own state', many_locations: 'Signs in from many places' };
 const alertKind = k => ALERT_KIND[k] || String(k).replaceAll('_', ' ');
-const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
+const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', rss: 'RSS / Atom feeds', authorized_api: 'Search APIs (Jooble, USAJOBS, Apify)', remoteok: 'Remote OK', arbeitnow: 'Arbeitnow', xml_feed: 'CareJobs.Now feed (care jobs)' };
   const KIND_OPTION = { greenhouse: 'Greenhouse job board', lever: 'Lever job board', ashby: 'Ashby job board', smartrecruiters: 'SmartRecruiters company', rss: 'RSS / Atom feed', authorized_api: 'Licensed search API', remoteok: 'Remote OK (public API)', arbeitnow: 'Arbeitnow (public API)', extension: 'Browser extension (uploads)' };
 
   /** Add or edit a collection source. */
@@ -1608,6 +1608,15 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <p class="note" id="sd-ext-note" ${x?.kind === 'extension' ? '' : raw('hidden')}><b>Browser extension:</b> jobs arrive when the extension sends them, so there is no schedule, search words or ZIP codes to set here. Switch the source on, say why collecting is permitted, save, then press Connect the extension.</p>
       <div class="grid2" data-not-ext><div class="fieldwrap"><label class="lab" for="sd-kw">Search keywords (search APIs)</label><input class="field" id="sd-kw" name="keywords" value="${(c.keywords || []).join(', ')}"></div>
       <div class="fieldwrap"><label class="lab" for="sd-zips">ZIP codes to search around (search APIs)</label><input class="field" id="sd-zips" name="zips" value="${(c.zips || []).join(', ')}"></div></div>
+      <div id="sd-apify" ${String(x?.identifier || '').startsWith('apify') ? '' : raw('hidden')}>
+        <p class="note"><b>Apify (ATS Jobs Scraper):</b> company career-site jobs from the official public feeds of 12 hiring systems, run on Apify with the APIFY_API_TOKEN secret. The search keywords above are job title keywords. Apify charges per job (about $1 per 1,000), so every run stops at the job and spending limits below. A long run is picked up by the next collection run.</p>
+        <div class="fieldwrap"><label class="lab" for="sd-ap-co">Companies (board URLs or ats:slug, one per line; optional)</label><textarea class="field" id="sd-ap-co" name="apCompanies" rows="2" placeholder="https://apply.workable.com/acme&#10;bamboohr:acme">${(c.companies || []).join('\n')}</textarea></div>
+        <label class="check"><input type="checkbox" name="apAll" ${c.searchAllBoards ? raw('checked') : ''}> Also search every company board in Apify's directory (31,000+ companies)</label>
+        <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-ap-sys">Hiring systems (empty: all 12)</label><input class="field" id="sd-ap-sys" name="apSystems" value="${(c.boardSystems || []).join(', ')}" placeholder="workable, personio, bamboohr"></div>
+        <div class="fieldwrap"><label class="lab" for="sd-ap-ex">Leave out job titles with</label><input class="field" id="sd-ap-ex" name="apExclude" value="${(c.excludeKeywords || []).join(', ')}" placeholder="engineer, manager"></div></div>
+        <div class="grid2"><div class="fieldwrap"><label class="lab" for="sd-ap-max">Most jobs per run</label><input class="field" id="sd-ap-max" name="apMaxJobs" type="number" min="1" max="20000" value="${c.maxJobs || 2000}"></div>
+        <div class="fieldwrap"><label class="lab" for="sd-ap-usd">Spending limit per run (US$)</label><input class="field" id="sd-ap-usd" name="apCharge" type="number" min="0.1" max="100" step="0.1" value="${c.maxChargeUsd || 2}"></div></div>
+      </div>
       <div class="fieldwrap"><label class="lab" for="sd-terms">Why collecting from this source is permitted</label><textarea class="field" id="sd-terms" name="termsNote" rows="2" maxlength="1000" placeholder="Public job board API; or licence / written permission">${x?.terms_note || ''}</textarea></div>
       <label class="check"><input type="checkbox" name="enabled" ${!x || x.enabled ? raw('checked') : ''}> Collect from this source</label>
       <label class="check"><input type="checkbox" name="requiresReview" ${x?.requires_review ? raw('checked') : ''}> Hold every new listing for review</label>
@@ -1621,6 +1630,18 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       if (!ext && list(f.elements.keywords.value).length) config.keywords = list(f.elements.keywords.value);
       if (!ext && list(f.elements.zips.value).length) config.zips = list(f.elements.zips.value);
       if (ext) f.elements.intervalHours.value = x?.interval_hours >= 1 && x.interval_hours <= 720 ? x.interval_hours : 24;
+      // Apify: companies, systems and the per-run job and spending limits (collector/sources/apify.py).
+      if (f.elements.kind.value === 'authorized_api' && f.elements.identifier.value.trim().startsWith('apify')) {
+        const lines = f.elements.apCompanies.value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+        const systems = list(f.elements.apSystems.value.toLowerCase()), exclude = list(f.elements.apExclude.value);
+        for (const k of ['companies', 'boardSystems', 'excludeKeywords']) delete config[k];
+        if (lines.length) config.companies = lines;
+        if (systems.length) config.boardSystems = systems;
+        if (exclude.length) config.excludeKeywords = exclude;
+        config.searchAllBoards = f.elements.apAll.checked;
+        config.maxJobs = Number(f.elements.apMaxJobs.value) || 2000;
+        config.maxChargeUsd = Number(f.elements.apCharge.value) || 2;
+      }
       const body = { name: f.elements.name.value.trim(), kind: f.elements.kind.value, identifier: f.elements.identifier.value.trim(), config, termsNote: f.elements.termsNote.value.trim() || null, enabled: f.elements.enabled.checked, requiresReview: f.elements.requiresReview.checked, intervalHours: Number(f.elements.intervalHours.value) || 24 };
       if (x) await api.put(`/api/admin/collector/sources/${x.id}`, body);
       else {
@@ -1635,8 +1656,10 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       note.hidden = kindSel.value !== 'smartrecruiters';
       $('#sd-ext-note').hidden = !ext;
       $$('[data-not-ext]', dlg).forEach(el => (el.hidden = ext));
+      $('#sd-apify').hidden = !(kindSel.value === 'authorized_api' && $('#sd-id').value.trim().startsWith('apify'));
     };
     kindSel?.addEventListener('change', showKind);
+    $('#sd-id')?.addEventListener('input', showKind);
     if (kindSel) showKind();
   }
 

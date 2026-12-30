@@ -90,9 +90,9 @@ class PoliteClient:
         except ValueError as e:
             raise FetchError(f"Not JSON from {urllib.parse.urlsplit(url).netloc}: {e}") from e
 
-    def post_json(self, url: str, payload: dict, *, robots: bool = False, redact: str | None = None):
+    def post_json(self, url: str, payload: dict, *, robots: bool = False, redact: str | None = None, headers: dict | None = None):
         body = json.dumps(payload).encode()
-        res = self._send("POST", url, body, {"Content-Type": "application/json", "Accept": "application/json"}, robots=robots, redact=redact)
+        res = self._send("POST", url, body, {"Content-Type": "application/json", "Accept": "application/json", **(headers or {})}, robots=robots, redact=redact)
         if res.status >= 400:
             raise FetchError(f"HTTP {res.status} from {urllib.parse.urlsplit(url).netloc}", res.status)
         try:

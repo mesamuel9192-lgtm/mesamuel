@@ -181,7 +181,7 @@ def collect(ctx: Context, source: dict, *, trigger: str) -> dict:
         ctx.repo.log_error(run_id, source["id"], "verify", "The source returned no jobs; open listings were kept until the next run.")
     status = "success" if not counts["errors"] and not stopped else "partial"
     # Stopped part-way: due again at once, so the next run starts with it instead of after the sources due before it.
-    next_in = 0 if stopped else source["interval_hours"]
+    next_in = 0 if stopped else (result.retry_in_hours if result.retry_in_hours is not None else source["interval_hours"])
     # A company board with nothing to show (no jobs, or none that fit Special Jobs) waits longer before its next check
     # ("quiet_board_hours", default 7 days), so the hourly run spends its time on boards that do have jobs.
     if not stopped and is_quiet(ctx, source, counts):

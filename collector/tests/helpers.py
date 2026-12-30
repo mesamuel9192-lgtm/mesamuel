@@ -39,7 +39,8 @@ class FakeClient:
             raise FetchError(f"HTTP {r.status}", r.status)
         return r.json()
 
-    def post_json(self, url, payload, *, robots=False, redact=None):
+    def post_json(self, url, payload, *, robots=False, redact=None, headers=None):
+        self.last_headers = headers or {}
         r = self._resp(url, payload, robots=robots)
         if r.status >= 400:
             raise FetchError(f"HTTP {r.status}", r.status)

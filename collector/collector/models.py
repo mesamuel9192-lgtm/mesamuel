@@ -37,6 +37,7 @@ class FetchResult:
     complete: bool          # True: the source's full list of open jobs (missing ones have closed)
     requests: int = 0
     notes: list[str] = field(default_factory=list)
+    retry_in_hours: float | None = None   # come back sooner than the source's interval (an Apify run still running)
 
 
 @dataclass

@@ -6,6 +6,7 @@
 #   USAJOBS_API_KEY            optional: the USAJOBS Search API (federal jobs)
 #   USAJOBS_EMAIL              optional: the email the USAJOBS key was issued to (sent as the User-Agent, as USAJOBS asks)
 #   AGENT_DATA_API_KEY         optional: agent-data.dev key for Bandana jobs (free plan; at most 30 calls a day)
+#   APIFY_API_TOKEN            optional: Apify token for the ATS Jobs Scraper source (paid per job, capped per run)
 name: Job collector
 
 on:
@@ -47,6 +48,7 @@ jobs:
           USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
           USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
           AGENT_DATA_API_KEY: ${{ secrets.AGENT_DATA_API_KEY }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
           APP_URL: https://skiledjob.com
           COLLECTOR_MAX_RUNTIME: '2100'   # start new sources for up to 35 minutes of the 45
         run: |

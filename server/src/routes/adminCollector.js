@@ -35,7 +35,10 @@ const isExtension = id => EXTENSIONS.includes(id) || (/^[a-z-]+:[a-z0-9]{8}$/.te
 /** SmartRecruiters company identifiers, as in api.smartrecruiters.com/v1/companies/{identifier}/postings. Several may be given at once. */
 const SR_ID = /^[A-Za-z0-9._-]{2,100}$/;
 const srIds = s => [...new Set(String(s).split(/[\s,]+/).map(x => x.trim()).filter(Boolean))];
-export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub', 'bandana'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+export const AUTHORIZED_APIS = ['jooble', 'usajobs', 'onjob', 'yubhub', 'bandana', 'apify'];   // APIs the collector has a licensed client for (collector/sources/authorized_api.py)
+
+/** Systems the Apify ATS Jobs Scraper reads (its boardSystems input). */
+const APIFY_SYSTEMS = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'recruitee', 'personio', 'teamtailor', 'bamboohr', 'breezy', 'pinpoint', 'rippling'];
 
 const getSettings = async () => (await em.one("SELECT value FROM collection_settings WHERE key='collection'"))?.value || {};
 
@@ -115,6 +118,21 @@ const sourceSchema = z.object({
     credit: z.string().trim().max(120).optional(),
     // Who uses this connection of a browser extension. Shown to admins only.
     person: z.string().trim().max(80).optional(),
+    // Apify "ATS Jobs Scraper" (collector/sources/apify.py). keywords = job title keywords, locations = location keywords.
+    companies: z.array(z.string().trim().min(2).max(200)).max(500).optional(),
+    searchAllBoards: z.boolean().optional(),
+    boardSystems: z.array(z.enum(APIFY_SYSTEMS)).max(APIFY_SYSTEMS.length).optional(),
+    maxBoards: z.number().int().min(1).max(50000).optional(),
+    excludeKeywords: z.array(z.string().trim().min(2).max(60)).max(20).optional(),
+    postedWithinDays: z.number().int().min(1).max(365).optional(),
+    maxJobsPerCompany: z.number().int().min(1).max(1000).optional(),
+    maxJobs: z.number().int().min(1).max(20000).optional(),
+    maxChargeUsd: z.number().min(0.1).max(100).optional(),
+    includeDescription: z.boolean().optional(),
+    waitMinutes: z.number().int().min(1).max(30).optional(),
+    checkAgainMinutes: z.number().int().min(10).max(1440).optional(),
+    runTimeoutMinutes: z.number().int().min(5).max(240).optional(),
+    actor: z.string().regex(/^[A-Za-z0-9_.-]{1,60}[~/][A-Za-z0-9_.-]{1,80}$/).optional(),
   }).default({}),
   termsNote: zText(1000).nullable().optional(),
   enabled: z.boolean().default(true),
@@ -138,6 +156,7 @@ const sourceSchema = z.object({
   if (b.kind === 'authorized_api' && !AUTHORIZED_APIS.includes(api)) ctx.addIssue({ code: 'custom', path: ['identifier'], message: `Supported APIs: ${AUTHORIZED_APIS.join(', ')}.` });
   if (b.kind === 'authorized_api' && api === 'usajobs' && !(b.config.keywords || []).length && !(b.config.locations || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'USAJOBS needs at least one search keyword.' });
   if (b.kind === 'authorized_api' && id === 'bandana' && !(b.config.areas || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Bandana needs at least one search area (north, south, east, west).' });
+  if (b.kind === 'authorized_api' && api === 'apify' && !(b.config.companies || []).length && !b.config.searchAllBoards) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'Apify needs companies (board URLs or ats:slug, for example lever:acme) or "searchAllBoards": true.' });
   if (b.kind === 'authorized_api' && api === 'jooble' && !(b.config.zips || []).length) ctx.addIssue({ code: 'custom', path: ['identifier'], message: 'A search API needs at least one ZIP code to search around.' });
   if (b.enabled && !b.termsNote) ctx.addIssue({ code: 'custom', path: ['termsNote'], message: 'Say why collecting from this source is permitted (public job board API, licence or written permission).' });
 });

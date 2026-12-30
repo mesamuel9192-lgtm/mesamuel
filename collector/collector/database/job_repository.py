@@ -246,6 +246,20 @@ class JobRepository:
                RETURNING requests""", (api, budget)).fetchone()
         return row is not None
 
+    # ---------- Apify runs (sources/apify.py) ----------
+    def apify_pending(self, source_id: int) -> dict | None:
+        """The Apify run this source started and has not imported yet."""
+        return self.db.execute("SELECT run_id, dataset_id, started_at FROM apify_runs WHERE source_id=%s", (source_id,)).fetchone()
+
+    def apify_save(self, source_id: int, run_id: str, dataset_id: str | None) -> None:
+        self.db.execute(
+            """INSERT INTO apify_runs (source_id, run_id, dataset_id) VALUES (%s,%s,%s)
+               ON CONFLICT (source_id) DO UPDATE SET run_id=EXCLUDED.run_id, dataset_id=EXCLUDED.dataset_id, started_at=now()""",
+            (source_id, run_id, dataset_id))
+
+    def apify_clear(self, source_id: int) -> None:
+        self.db.execute("DELETE FROM apify_runs WHERE source_id=%s", (source_id,))
+
     # ---------- places (Website project) ----------
     def zip_places(self, zips: list[str]) -> dict:
         rows = self.web.execute("SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip = ANY(%s)", (list(zips),)).fetchall()

@@ -16,6 +16,7 @@ Only sources that allow it:
 | `arbeitnow` | The public Arbeitnow Job Board API (`arbeitnow.com/api/job-board-api?page=N`, no key). Arbeitnow asks commercial users to agree a fee first, so the source is seeded **off**. Mostly German listings: a place counts as American only when the listing says so ("Darmstadt, DE" is Germany, not Delaware). Reads up to config `maxPages` pages (default 5). | `arbeitnow` |
 | `rss` | An RSS or Atom feed the employer publishes. robots.txt is respected. | Feed URL (https) |
 | `authorized_api` | A licensed job-search API: Jooble (needs `JOOBLE_API_KEY`, limited to 90 requests a day) or USAJOBS, the federal government's official job board (needs `USAJOBS_API_KEY`; collects only announcements open to the public, each with its closing date). | `jooble`, `usajobs` |
+| `authorized_api` | **Apify: ATS Jobs Scraper** (`sources/apify.py`, needs `APIFY_API_TOKEN`). Runs StoreSignal's Actor on Apify, which reads the official public job feeds of 12 hiring systems (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio, Teamtailor, BambooHR, Breezy HR, Pinpoint, Rippling) for the companies listed in config `companies` and/or every board in its directory (`searchAllBoards`), filtered by title `keywords`. Paid per job (about $1 per 1,000): every run starts with config `maxJobs` and `maxChargeUsd` limits. A full scan can take 30 to 40 minutes, so a run still going is remembered in `apify_runs` and imported by a later collection run (after `checkAgainMinutes`), never started twice. The seeded source searches the 8 systems the free sources don't cover and starts switched off. | `apify` |
 
 The collector does not scrape web pages, sign in, get around paywalls or CAPTCHAs, or ignore robots.txt. Every source needs a note saying why collecting from it is permitted. Admins can't enable a source without one.
 
@@ -60,11 +61,12 @@ Settings come from the environment or an env file:
 - `WEBSITE_MIGRATION_DB_URL` (ZIP-code lookups)
 - `JOOBLE_API_KEY` (optional)
 - `USAJOBS_API_KEY` and `USAJOBS_EMAIL` (optional; USAJOBS asks for the email the key was issued to as the User-Agent)
+- `APIFY_API_TOKEN` (optional; the Apify source)
 - `APP_URL` (used in the User-Agent)
 
 ## Schedule
 
-`.github/workflows/collector.yml` runs every hour. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`, `USAJOBS_API_KEY` and `USAJOBS_EMAIL`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
+`.github/workflows/collector.yml` runs every hour. It can also be started by hand from the Actions tab, with an option to force every source. To use it, add these repository secrets: `EMPLOYER_MIGRATION_DB_URL`, `WEBSITE_MIGRATION_DB_URL` and, optionally, `JOOBLE_API_KEY`, `USAJOBS_API_KEY`, `USAJOBS_EMAIL` and `APIFY_API_TOKEN`. Without them the workflow does nothing and only prints a warning. In the admin, "Run next" puts a source first in line for the next scheduled run.
 
 ## Tests
 
