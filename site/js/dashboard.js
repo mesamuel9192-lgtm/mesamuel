@@ -1608,16 +1608,14 @@
   }
 
   // A job is a Care job (a type of care, in Care Jobs) or a Special job (a job category, in Special Jobs).
+  const CARE_KIND = '__care';   // the "Care" choice in the job category list (not a real category slug)
   function jobForm(j = {}, { jobCats = [], kind = 'care' } = {}) {
     const cats = Object.entries(CATEGORY), emps = Object.entries(EMPLOYMENT);
     const special = kind === 'special';
     return html`<form class="card form-card" id="jf" novalidate>
-      <fieldset class="chips-set job-kind" data-field="jobKind"><legend>What kind of job is this?</legend>
-        <label class="pick-chip"><input type="radio" name="jobKind" value="care" ${special ? '' : raw('checked')}><span>Care job <small>Child, senior, adult or pet care, housekeeping, tutoring</small></span></label>
-        <label class="pick-chip"><input type="radio" name="jobKind" value="special" ${special ? raw('checked') : ''}><span>Special job <small>Restaurant, warehouse, cleaning, construction, driving and more</small></span></label></fieldset>
+      ${raw(field('jobCategory', 'Job category', select('jobCategory', [['', 'Choose a job category...'], [CARE_KIND, 'Care (child, senior, adult or pet care, housekeeping, tutoring)'], ...jobCats.map(c => [c.slug, c.name])], j.id ? (special ? (j.category?.slug || '') : CARE_KIND) : ''), 'Care jobs appear in Care Jobs. Every other category appears in Special Jobs.'))}
       ${raw(field('title', 'Job title', input('title', j.title, `maxlength="120" placeholder="${special ? 'e.g. Warehouse associate, day shift' : 'e.g. After-school nanny for two kids'}"`)))}
-      <div class="grid2"><div class="kind-care" ${special ? raw('hidden') : ''}>${raw(field('careCategory', 'Type of care', select('careCategory', [['', 'Choose...'], ...cats], j.careCategory === 'other' ? '' : j.careCategory)))}</div>
-        <div class="kind-special" ${special ? '' : raw('hidden')}>${raw(field('jobCategory', 'Job category', select('jobCategory', [['', 'Choose...'], ...jobCats.map(c => [c.slug, c.name])], j.category?.slug || '')))}</div>
+      <div class="grid2"><div class="kind-care" ${j.id && !special ? '' : raw('hidden')}>${raw(field('careCategory', 'Type of care', select('careCategory', [['', 'Choose...'], ...cats], j.careCategory === 'other' ? '' : j.careCategory)))}</div>
         ${raw(field('employmentType', 'Employment type', select('employmentType', [['', 'Choose...'], ...emps], j.employmentType)))}</div>
       ${raw(field('description', 'Job description', textarea('description', j.description, 5, 5000)))}
       ${raw(field('responsibilities', 'Responsibilities (optional)', textarea('responsibilities', j.responsibilities, 3, 3000)))}
@@ -1675,20 +1673,21 @@
     const syncEasy = () => { $('#jq-wrap').hidden = !form.elements.easyApply.checked; };
     form.elements.easyApply.addEventListener('change', syncEasy); syncEasy();
     const legendFor = k => (k === 'special' ? 'When is the work needed?' : 'When is care needed?');
-    const kindNow = () => form.elements.jobKind.value;
+    const kindNow = () => { const c = form.elements.jobCategory.value; return !c ? '' : c === CARE_KIND ? 'care' : 'special'; };
     const grid = availabilityEditor($('#jgrid'), existing?.schedule || {}, { name: 'schedule', legend: legendFor(kindNow()) });
     const syncKind = () => {
       const special = kindNow() === 'special';
-      $('.kind-care', form).hidden = special; $('.kind-special', form).hidden = !special;
+      $('.kind-care', form).hidden = kindNow() !== 'care';
       const lg = $('#jgrid legend'); if (lg) lg.textContent = legendFor(kindNow());
       const zl = form.elements.zip?.closest('.fieldwrap')?.querySelector('label'); if (zl) zl.textContent = special ? 'ZIP code where the work is' : 'ZIP code where care happens';
       form.elements.title.placeholder = special ? 'e.g. Warehouse associate, day shift' : 'e.g. After-school nanny for two kids';
     };
-    $$('input[name=jobKind]', form).forEach(r => r.addEventListener('change', syncKind));
+    form.elements.jobCategory.addEventListener('change', syncKind);
     let submitter = 'publish';
     $$('.sticky-save button', form).forEach(b => b.addEventListener('click', () => (submitter = b.name)));
     CJB.onSubmit(form, async f => {
       const v = n => f.elements[n].value.trim();
+      if (!kindNow()) throw new CJB.ApiError(400, 'Choose a job category.', { jobCategory: 'Choose a job category.' });
       const body = {
         title: v('title'), employmentType: v('employmentType') || undefined,
         ...(kindNow() === 'special' ? { careCategory: 'other', jobCategory: v('jobCategory') || null } : { careCategory: v('careCategory') || undefined, jobCategory: null }),
