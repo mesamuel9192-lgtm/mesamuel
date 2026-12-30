@@ -379,7 +379,7 @@ td.lastip code{white-space:nowrap}
 .login-card .g-slot{margin:0 0 6px}
 .login-card .g-btn{text-decoration:none}
 .login-card a.g-btn,.login-card a.g-btn:hover{color:#1F1F1F!important}
-.adm-logo .mark.logo-road{height:36px;width:auto;aspect-ratio:1286/1138;border-radius:0;mask-image:none}
+.adm-logo .mark.logo-road{height:36px;width:auto;aspect-ratio:474/192;border-radius:0;mask-image:none}
 .adm-logo .wm{color:#fff}.adm-logo .wm span{color:#10B981}
 /* Company messages: the sender's details */
 .cm-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 18px;margin:12px 0}
