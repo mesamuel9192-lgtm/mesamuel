@@ -91,6 +91,7 @@
   }
   let member;   // the signed-in member, or null
   async function renderJobs(near) {
+    if (!jobsBox) return;
     const area = near?.area;
     // Members: the same search as Find Jobs, near the place in their profile.
     if (member) {
