@@ -2646,14 +2646,17 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
     },
 
     async announcements() {
-      const { results } = await api.get('/api/admin/announcements');
+      const [{ results }, settings] = await Promise.all([api.get('/api/admin/announcements'), api.get('/api/admin/settings')]);
+      const io = settings.results.find(x => x.key === 'intro_offer')?.value || null;
+      const AUD = { all: 'Everyone', caregiver: 'Job seekers', employer: 'Employers' };
       const form = (a = {}) => html`<form novalidate><h2>${a.id ? 'Edit announcement' : 'New announcement'}</h2>
         <div class="fieldwrap"><label class="lab" for="an-title">Title</label><input class="field" id="an-title" name="title" maxlength="150" value="${a.title || ''}"></div>
         <div class="fieldwrap"><label class="lab" for="an-body">Text</label><textarea class="field" id="an-body" name="body" rows="3" maxlength="2000">${a.body || ''}</textarea></div>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="an-link">Link (optional)</label><input class="field" id="an-link" name="link" value="${a.link || ''}"></div>
-        <div class="fieldwrap"><label class="lab" for="an-aud">Shown to</label><select class="field" id="an-aud" name="audience">${[['all', 'Everyone'], ['caregiver', 'Caregivers'], ['employer', 'Employers']].map(([v, l]) => raw(html`<option value="${v}" ${a.audience === v ? raw('selected') : ''}>${l}</option>`))}</select></div></div>
+        <div class="fieldwrap"><label class="lab" for="an-aud">Shown to</label><select class="field" id="an-aud" name="audience">${Object.entries(AUD).map(([v, l]) => raw(html`<option value="${v}" ${a.audience === v ? raw('selected') : ''}>${l}</option>`))}</select></div></div>
         <div class="grid2"><div class="fieldwrap"><label class="lab" for="an-end">Ends (optional)</label><input class="field" id="an-end" name="endsAt" type="date" value="${a.ends_at ? a.ends_at.slice(0, 10) : ''}"></div>
-        <label class="check"><input type="checkbox" name="published" ${a.published ? raw('checked') : ''}> Published</label></div>
+        <label class="check"><input type="checkbox" name="published" ${a.published ? raw('checked') : ''}> Published (shown on the site now)</label></div>
+        <p class="hint">A link can be a full address (https://...) or a page on SkiledJob such as /pricing.</p>
         <div class="dlg-actions"><button type="button" class="btn line" data-close>Cancel</button><button class="btn main">Save</button></div></form>`;
       const save = id => async f => {
         const body = { title: f.elements.title.value.trim(), body: f.elements.body.value.trim() || null, link: f.elements.link.value.trim() || null, audience: f.elements.audience.value,
@@ -2661,10 +2664,17 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         if (id) await api.put(`/api/admin/announcements/${id}`, body); else await api.post('/api/admin/announcements', body);
         toast('Announcement saved.'); route();
       };
-      main.innerHTML = h2('Announcements', '<button type="button" class="btn main sm" id="new-ann">New announcement</button>') + html`<p class="muted">Public notices shown on the site (Website project).</p>` +
-        table(['Title', 'Shown to', 'Published', 'Ends', ''], results.map(a => html`<tr><td>${a.title}</td><td>${a.audience}</td><td>${a.published ? 'Yes' : 'No'}</td><td>${a.ends_at ? date(a.ends_at) : ''}</td>
+      main.innerHTML = h2('Announcements', '<button type="button" class="btn main sm" id="new-ann">New announcement</button>') + html`<p class="muted">A published announcement appears as a card in the bottom-left corner of every page of skiledjob.com, for the group you choose: everyone (visitors too), job seekers or employers. People can close it; after you edit it, it shows again.</p>` +
+        (io ? html`<div class="card form-card" id="ann-intro"><h3>Free introductory period banner</h3>
+          <p class="pay-status ${io.enabled ? 'on' : 'off'}"><b>Status:</b> ${io.enabled ? `Shown in every job seeker and employer dashboard and on the pricing page: "Everything on SkiledJob is free until ${io.free_until}"` : 'Hidden'}</p>
+          <div class="dlg-actions"><a class="btn line sm" href="#subscriptions">Change the date or text</a><button type="button" class="btn main sm" id="ann-intro-toggle">${io.enabled ? 'Hide this banner' : 'Show this banner'}</button></div></div>` : '') +
+        table(['Title', 'Shown to', 'Published', 'Ends', ''], results.map(a => html`<tr><td>${a.title}</td><td>${AUD[a.audience] || a.audience}</td><td>${a.published ? 'Yes' : 'No'}</td><td>${a.ends_at ? date(a.ends_at) : ''}</td>
           <td class="ractions"><button type="button" class="btn line sm" data-edit="${a.id}">Edit</button><button type="button" class="btn line sm" data-delann="${a.id}">Delete</button></td></tr>`));
       $('#new-ann').addEventListener('click', () => openDlg(form(), save()));
+      $('#ann-intro-toggle')?.addEventListener('click', e => act(e.currentTarget, async () => {
+        await api.put('/api/admin/settings/intro_offer', { enabled: !io.enabled, free_until: io.free_until, notice_days: io.notice_days ?? 30, future_employer_monthly_usd: io.future_employer_monthly_usd ?? null, future_plan_note: io.future_plan_note || '' });
+        toast(io.enabled ? 'The free period banner is hidden.' : 'The free period banner is shown again.'); route();
+      }));
       wire({
         '[data-edit]': b => { const a = results.find(x => String(x.id) === b.dataset.edit); openDlg(form(a), save(a.id)); },
         '[data-delann]': b => { if (confirm('Delete this announcement?')) act(b, async () => { await api.del(`/api/admin/announcements/${b.dataset.delann}`); route(); }); },

@@ -285,7 +285,7 @@ r.get('/meta', async (_req, res) => {
     getSetting('map'), getSetting('invitation_limits'),
     db.website.many('SELECT slug, name FROM care_categories WHERE active ORDER BY sort_order, name').catch(() => []),
     db.website.many('SELECT slug, name FROM job_categories WHERE active ORDER BY sort_order, name').catch(() => []),
-    db.website.many("SELECT id, title, body, link, audience FROM announcements WHERE published AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now()) ORDER BY starts_at DESC LIMIT 5").catch(() => []),
+    db.website.many("SELECT id, title, body, link, audience, updated_at FROM announcements WHERE published AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now()) ORDER BY starts_at DESC LIMIT 5").catch(() => []),
     getSetting('intro_offer').catch(() => null),
   ]);
   res.json({

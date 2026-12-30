@@ -801,6 +801,30 @@
     poll(); loop();
   }
 
+  // ---------- Announcements (Admin → Announcements): published notices on every page, for the group they are meant for ----------
+  // Visitors see the ones for everyone; job seekers and employers also see their own. Closing one keeps it closed in this
+  // browser until the admin edits it.
+  const ANN_CLOSED = 'sj_ann_closed';
+  async function announcements() {
+    if (document.body?.classList.contains('adm') || $('.sj-ann')) return;
+    const [m, u] = await Promise.all([siteMeta(), me()]);
+    const list = (m?.announcements || []).filter(a => a.audience === 'all' || a.audience === u?.role);
+    const key = a => `${a.id}:${a.updated_at || ''}`;
+    let closed = []; try { closed = JSON.parse(localStorage.getItem(ANN_CLOSED) || '[]'); } catch { /* private mode */ }
+    const a = list.find(x => !closed.includes(key(x)));
+    if (!a) return;
+    const link = /^(https?:\/\/|\/(?!\/))/i.test(a.link || '') ? a.link : null;
+    const box = document.createElement('aside');
+    box.className = 'sj-ann'; box.setAttribute('aria-label', 'Announcement');
+    box.innerHTML = html`<span class="sj-ann-tag">Announcement</span><p class="sj-ann-title">${a.title}</p>${a.body ? raw(html`<p class="sj-ann-body">${a.body}</p>`) : ''}${link ? raw(html`<a class="sj-ann-link" href="${link}">Learn more</a>`) : ''}<button type="button" class="sj-ann-x" aria-label="Close this announcement">&times;</button>`;
+    $('.sj-ann-x', box).addEventListener('click', () => {
+      closed = [...closed.filter(k => list.some(x => key(x) === k)), key(a)];
+      try { localStorage.setItem(ANN_CLOSED, JSON.stringify(closed)); } catch { /* private mode */ }
+      box.remove(); announcements();
+    });
+    document.body.append(box);
+  }
+
   // ---------- Header: show the account state on every page ----------
   async function header() {
     const nav = $('.top .nav'); const bar = $('.plain .bar .alt');
@@ -1035,4 +1059,5 @@
     catLabel, empLabel, payCredit, extCredit, kindBadge, waBadge, WORK_ARRANGEMENT, units, setUnits, introBanner, weekGrid, weekView, availabilityEditor, availabilityView, availabilityText, matchPill, matchWhy, makeMap, deviceLocation, employerInfoHtml, placesSection, watchRestaurants, placePoint, placePopup, webList, webPoint, webPopup, locationPicker, payGroups, jobPopup, initialBadge, logoBadge, bindLogos, areaMap,
   };
   document.addEventListener('DOMContentLoaded', header);
+  document.addEventListener('DOMContentLoaded', announcements);
 })();

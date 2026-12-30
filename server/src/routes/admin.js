@@ -1489,7 +1489,7 @@ r.put('/fraud-rules', async (req, res) => {
 
 // ----- Announcements (Website project) -----
 const announcementSchema = z.object({
-  title: zReqText(150, 'Enter a title.'), body: zText(2000).nullable().optional(), link: zText(300).nullable().optional(),
+  title: zReqText(150, 'Enter a title.'), body: zText(2000).nullable().optional(), link: zText(300).refine(v => !v || /^(https?:\/\/|\/(?!\/))/i.test(v), 'Start the link with https:// or with / for a page on SkiledJob.').nullable().optional(),
   audience: z.enum(['all', 'caregiver', 'employer']).default('all'),
   startsAt: z.iso.datetime({ offset: true }).optional(), endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
   published: z.boolean().default(false),
