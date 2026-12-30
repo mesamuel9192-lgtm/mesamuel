@@ -2504,6 +2504,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
       <div><dt>Registered</dt><dd>${dateTime(a.created_at)} from <code>${a.registration_ip || 'unknown'}</code></dd></div>
       <div><dt>Last sign-in</dt><dd>${a.last_login_at ? raw(html`${dateTime(a.last_login_at)} from <code>${a.last_login_ip || ''}</code>`) : 'Never'}</dd></div>
       ${m ? raw(html`<div><dt>Verified</dt><dd>Email: ${m.email_verified_at ? 'yes' : 'no'}, phone: ${m.phone_verified_at ? 'yes' : 'no'}</dd></div>
+      ${a.role === 'caregiver' ? raw(html`<div><dt>Actively looking</dt><dd>${m.actively_looking == null ? 'Not asked' : m.actively_looking ? 'Yes' : 'No'}</dd></div>${m.actively_looking ? raw(html`<div><dt>Out of work 2 months</dt><dd>${m.unemployed_2_months == null ? 'Not answered' : m.unemployed_2_months ? 'Yes' : 'No'}</dd></div>`) : ''}`) : ''}
       <div><dt>Heard about us</dt><dd>${HEARD_LABEL[m.heard_from] || 'Not asked'}${m.heard_from_other ? `: ${m.heard_from_other}` : ''}</dd></div>
       ${m.referred_by_code || m.referred_by_name ? raw(html`<div><dt>Referred by</dt><dd>${[m.referred_by_code && `Code ${m.referred_by_code}`, m.referred_by_name, m.referred_by_location].filter(Boolean).join(' · ')}</dd></div>`) : ''}
       <div><dt>Active sessions</dt><dd>${d.sessions.length}${m.locked_until && new Date(m.locked_until) > new Date() ? ' · sign-in locked' : ''}</dd></div>`) : ''}</dl>

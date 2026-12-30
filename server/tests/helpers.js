@@ -84,7 +84,8 @@ export function client(target = app) {
     return body === undefined ? r : r.send(body);
   };
   c.get = url => send('get', url);
-  c.post = (url, body = {}) => send('post', url, body);
+  // Job seekers must answer "Are you actively looking?" at sign-up; tests that don't set it answer No.
+  c.post = (url, body = {}) => send('post', url, url === '/api/auth/register' && body.role === 'caregiver' && !('activelyLooking' in body) ? { ...body, activelyLooking: false } : body);
   c.put = (url, body = {}) => send('put', url, body);
   c.patch = (url, body = {}) => send('patch', url, body);
   c.del = url => send('delete', url);

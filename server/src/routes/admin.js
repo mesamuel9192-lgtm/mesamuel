@@ -377,7 +377,7 @@ r.get('/accounts/:id', requirePermission('users.manage'), async (req, res) => {
   const u = userDb(acc.role);
   const [member, sessions, ipHistory, alerts, notes, risk, actions, reports, events] = await Promise.all([
     u.one(`SELECT first_name, last_name, email, phone, status, email_verified_at, phone_verified_at, preferred_contact, best_time_to_contact,
-                  additional_contact, created_at, last_login_at, failed_logins, locked_until, heard_from, heard_from_other, referred_by_code, referred_by_name, referred_by_location FROM users WHERE id=$1`, [acc.id]).catch(() => null),
+                  additional_contact, created_at, last_login_at, failed_logins, locked_until, heard_from, heard_from_other, referred_by_code, referred_by_name, referred_by_location, ${acc.role === 'caregiver' ? 'actively_looking, unemployed_2_months' : 'NULL AS actively_looking, NULL AS unemployed_2_months'} FROM users WHERE id=$1`, [acc.id]).catch(() => null),
     u.many('SELECT host(ip) AS ip, user_agent, created_at, last_seen_at FROM sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at > now() ORDER BY last_seen_at DESC', [acc.id]).catch(() => []),
     A.many(
       `SELECT h.event, host(h.ip) AS ip, h.user_agent, h.created_at, i.is_vpn, i.is_proxy, i.is_tor, i.is_datacenter, i.country, i.region, i.city, i.provider,

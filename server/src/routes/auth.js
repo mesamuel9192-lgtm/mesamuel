@@ -83,6 +83,9 @@ const registerSchema = z.object({
   // How the person heard about SkiledJob. Free text is kept only for "other".
   heardFrom: z.enum(HEARD_FROM, { message: 'Tell us how you heard about SkiledJob.' }),
   heardFromOther: zText(100).optional(),
+  // Job seekers only: actively looking for new opportunities? If yes: out of work for the last 2 months? Private (Admin only).
+  activelyLooking: z.boolean().optional(),
+  unemployed2Months: z.boolean().optional(),
   // A friend's referral code (Invite friends). Checked on the server when the account is created; a bad one is ignored.
   ref: z.string().max(20).optional().catch(undefined),
   // "Friend, family or coworker": their referral code, or their name and where they live (checked below).
@@ -103,6 +106,8 @@ const registerSchema = z.object({
   if (b.heardFrom === 'friend' && !b.ref?.trim() && !(b.referrerName?.trim() && b.referrerLocation?.trim())) {
     ctx.addIssue({ code: 'custom', path: ['ref'], message: "Enter your friend's referral code, or their name and where they live." });
   }
+  if (b.role === 'caregiver' && typeof b.activelyLooking !== 'boolean') ctx.addIssue({ code: 'custom', path: ['activelyLooking'], message: 'Tell us whether you are actively looking for new opportunities.' });
+  if (b.role === 'caregiver' && b.activelyLooking === true && typeof b.unemployed2Months !== 'boolean') ctx.addIssue({ code: 'custom', path: ['unemployed2Months'], message: 'Tell us whether you have been out of work for the last 2 months.' });
   const o = b.onboarding || {};
   if (!o.careType && !o.careTypes?.length && !o.jobCategories?.length) {
     ctx.addIssue({ code: 'custom', path: ['jobTypes'], message: b.role === 'employer' ? 'Choose the kinds of jobs you will post.' : 'Choose the kinds of jobs you are looking for.' });
@@ -133,7 +138,8 @@ r.post('/register', authLimiter, async (req, res) => {
   const taken = await takenFields(b.email, b.phone);
   if (taken) throw taken;
   const { password, ...data } = b;
-  if (b.role !== 'caregiver') delete data.references;   // employers have no references
+  if (b.role !== 'caregiver') { delete data.references; delete data.activelyLooking; delete data.unemployed2Months; }   // job seekers only
+  else if (!b.activelyLooking) delete data.unemployed2Months;   // asked only when actively looking
   // Google sign-up without a password: a random one nobody knows, so only Google (or a password reset) signs in.
   const passwordHash = await hashPassword(password || crypto.randomBytes(32).toString('base64url'));
   const { token, pending } = await startSignup(b.role, { email: b.email, phone: b.phone, passwordHash, data: { ...data, google: !!ticket }, ip, emailVerified: !!ticket });
@@ -198,6 +204,10 @@ async function completeSignup(req, res, p) {
     const zip = b.onboarding?.zip;
     const locationId = zip ? await createLocation(c, { zip }).catch(() => null) : null;
     if (b.role === 'caregiver') {
+      if (typeof b.activelyLooking === 'boolean') {
+        await c.query('UPDATE users SET actively_looking=$2, unemployed_2_months=$3 WHERE id=$1',
+          [id, b.activelyLooking, b.activelyLooking && typeof b.unemployed2Months === 'boolean' ? b.unemployed2Months : null]);
+      }
       await c.query('INSERT INTO caregiver_profiles (user_id, care_categories, job_categories, location_id) VALUES ($1,$2,$3,$4)',
         [id, careTypes, jobCategories, locationId]);
       for (const x of b.references || []) {

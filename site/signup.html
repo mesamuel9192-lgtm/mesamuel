@@ -18,6 +18,14 @@
 <label for="phone">Mobile phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="(555) 123-4567">
 <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" aria-describedby="pw-hint"><p class="hint" id="pw-hint">At least 10 characters, with letters and a number.</p>
 <fieldset class="chips-set job-types" data-field="jobTypes" id="job-types"><legend id="job-types-legend">Which jobs are you looking for?</legend><p class="hint">Choose one or more. You can change them later in your profile.</p><div id="job-types-body"><p class="muted">Loading job types...</p></div></fieldset>
+<div id="job-search" hidden><fieldset class="chips-set" data-field="activelyLooking"><legend>Are you actively looking for new opportunities?</legend>
+<label class="pick-chip"><input type="radio" name="activelyLooking" value="yes"><span>Yes</span></label>
+<label class="pick-chip"><input type="radio" name="activelyLooking" value="no"><span>No</span></label>
+</fieldset>
+<fieldset class="chips-set" data-field="unemployed2Months" id="unemployed-q" hidden><legend>Have you been out of work for the last 2 months?</legend>
+<label class="pick-chip"><input type="radio" name="unemployed2Months" value="yes"><span>Yes</span></label>
+<label class="pick-chip"><input type="radio" name="unemployed2Months" value="no"><span>No</span></label>
+<p class="hint">Your answers are private. Employers never see them.</p></fieldset></div>
 <fieldset class="chips-set" data-field="preferredContact"><legend>Best way to contact you</legend>
 <label class="pick-chip"><input type="radio" name="preferredContact" value="email"><span>Email</span></label>
 <label class="pick-chip"><input type="radio" name="preferredContact" value="phone"><span>Phone</span></label>
@@ -39,7 +47,7 @@
 <div class="toast" role="status" hidden></div>
 <script src="js/api.js?v=1799880044"></script>
 <script src="script.js?v=1799880045"></script>
-<script src="js/auth.js?v=1799880046"></script>
+<script src="js/auth.js?v=1799880047"></script>
 <script src="js/motion.js?v=5"></script>
 <script src="/js/helpbot.js?v=1" defer></script>
 </body>

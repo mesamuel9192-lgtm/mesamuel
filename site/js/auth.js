@@ -70,6 +70,16 @@
       });
       refAdd.hidden = refList.children.length >= 5;
     };
+    // Job seekers: actively looking? If yes, out of work for the last 2 months? (private; Admin only)
+    const jobSearch = $('#job-search'), unemployedQ = $('#unemployed-q');
+    if (role === 'caregiver' && jobSearch) {
+      jobSearch.hidden = false;
+      signup.addEventListener('change', e => {
+        if (e.target.name !== 'activelyLooking') return;
+        unemployedQ.hidden = e.target.value !== 'yes';
+        if (unemployedQ.hidden) for (const x of signup.querySelectorAll('input[name=unemployed2Months]')) x.checked = false;
+      });
+    }
     if (role === 'caregiver' && refBox) { refBox.hidden = false; addRef(); refAdd.addEventListener('click', () => { addRef(); $('input', refList.lastElementChild).focus(); }); }
     const references = () => role !== 'caregiver' ? undefined : [...refList.children].map(r => ({
       name: $('[name=r_name]', r).value.trim(), relationship: $('[name=r_rel]', r).value.trim() || null,
