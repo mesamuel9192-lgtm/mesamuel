@@ -200,7 +200,7 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - jt-recruitment-talent-acquisition.webp: "Woman Holding a Clipboard with Resume" by cottonbro studio, Pexels photo 5989941, https://www.pexels.com/photo/woman-holding-a-clipboard-with-resume-5989941/
 - Pexels License (free to use, no attribution required: https://www.pexels.com/license/). Cropped and resized.
 - home-hero-street.webp / home-hero-street-1200.webp: workers from many jobs standing together on a city street, picture supplied by the site owner (home first screen; sharper 1815x866 copy). Resized only.
-- about-team-night.jpg: workers from many jobs walking together on a city highway at night, picture supplied by the site owner (About page top). Converted only.
+- about-team-office.jpg: the SkiledJob team in front of the logo wall, picture supplied by the site owner (company About page top). Resized only.
 - about-mission-group.jpg: group of friends at a diner table, picture supplied by the site owner (About page, Our mission). Converted only.
 - company-road-daylight.jpg: empty highway under a blue sky, picture supplied by the site owner (company home background). Cropped to 16:9 and resized.
 - jt-care.webp: a still frame from the Mixkit clip "Elder care nurse helps woman to bed" (see the end of this file). Home Job types, Care Jobs tab.
