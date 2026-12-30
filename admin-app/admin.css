@@ -538,3 +538,11 @@ p.loading::after{background-image:url(/logo-road-mark-light.webp?v=5)}
 img.mark.logo-road,img.mark.logo-road.logo-road-light{content:normal}
 /* Panel titles stay the admin size inside <section> panels too (the site's big "main section h2" rule won there) */
 body.adm .panel .panel-head :is(h2,h3){font:700 14.5px/1.2 var(--ad-font);letter-spacing:0;margin:0}
+/* Job postings heat map: infrared look (dark map, hot colours) */
+.adm .leaflet-container.simple-map.thermal{background:#05070D}
+.thermal .map-name span{color:#CBD5E1;text-shadow:0 0 3px #05070D,0 0 3px #05070D,0 0 2px #05070D}
+.thermal .map-name.is-state span{color:#94A3B8}
+.adm .thermal .leaflet-control-attribution{background:rgb(5 7 13/.7);color:#94A3B8}
+.adm .thermal .leaflet-control-attribution a{color:#CBD5E1}
+.heat-scale i.ir{width:220px;background:linear-gradient(90deg,#3A0C78,#8E1BA8,#E0245E,#FF6A00,#FFC400,#FFFFFF)}
+#ov-heatmap{background:#05070D}

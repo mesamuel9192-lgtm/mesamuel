@@ -107,8 +107,9 @@
     if (!r.ok) throw new Error('map outlines ' + r.status);
     return r.json();
   }).catch(e => { mapShapes = null; throw e; }));
-  function simpleBase(map) {
+  function simpleBase(map, { dark = false } = {}) {
     map.getContainer().classList.add('simple-map');
+    if (dark) map.getContainer().classList.add('thermal');
     map.setMaxZoom(9);                                   // the outlines are country and state level
     map.attributionControl.addAttribution('Map outlines: Natural Earth');
     map.createPane('land').style.zIndex = 200;          // under the markers
@@ -116,8 +117,8 @@
       L.geoJSON(geo, {
         pane: 'land', interactive: false,
         style: f => f.properties.k === 's'
-          ? { color: '#C5CCD8', weight: 0.8, fill: false }
-          : { color: '#97A3B6', weight: 1, fillColor: '#FCFCFA', fillOpacity: 1 },
+          ? { color: dark ? '#26324A' : '#C5CCD8', weight: dark ? 0.6 : 0.8, fill: false }
+          : { color: dark ? '#334155' : '#97A3B6', weight: dark ? 0.8 : 1, fillColor: dark ? '#0E1526' : '#FCFCFA', fillOpacity: 1 },
       }).addTo(map);
     }).catch(() => {
       const note = document.createElement('div');
@@ -130,8 +131,8 @@
    *  each square is coloured by its share of all open job postings: pale yellow for a small share, through orange, to
    *  deep red for the biggest. Hover an area for its numbers; click to zoom in. A table by state is under the map.
    *  Drawn after the rest of the dashboard, so it never holds it up. */
-  const HEAT_STOPS = [[0, 'rgba(255,255,178,0)'], [0.12, 'rgba(255,255,178,.85)'], [0.35, '#FECC5C'], [0.6, '#FD8D3C'], [0.8, '#F03B20'], [1, '#BD0026']];
-  const HEAT_CELL = 22, HEAT_RADIUS = 26;
+  const HEAT_STOPS = [[0, 'rgba(40,10,90,0)'], [0.1, 'rgba(58,12,120,.75)'], [0.3, '#8E1BA8'], [0.5, '#E0245E'], [0.68, '#FF6A00'], [0.85, '#FFC400'], [1, '#FFFFFF']];
+  const HEAT_CELL = 8, HEAT_RADIUS = 13;   // small areas and tight glows: sharp hot spots, like an infrared photo
   let heatPalette = null, heatStamp = null;
   function heatTools() {
     if (heatPalette) return;
@@ -142,14 +143,14 @@
     heatPalette = g.getImageData(0, 0, 256, 1).data;
     heatStamp = document.createElement('canvas'); heatStamp.width = heatStamp.height = HEAT_RADIUS * 2;
     const st = heatStamp.getContext('2d'), rg = st.createRadialGradient(HEAT_RADIUS, HEAT_RADIUS, 0, HEAT_RADIUS, HEAT_RADIUS, HEAT_RADIUS);
-    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.45, 'rgba(0,0,0,.6)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.35, 'rgba(0,0,0,.75)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
     st.fillStyle = rg; st.fillRect(0, 0, HEAT_RADIUS * 2, HEAT_RADIUS * 2);
   }
   const pctText = p => (p > 0 && p < 0.01 ? 'under 0.01' : p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(2) : p.toFixed(2)) + '%';
   async function jobHeatMap() {
     const anchor = main.querySelector('.kpis') || main.querySelector('.page-head');
     if (!anchor) return;
-    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-heat">${panelHead('globe', 'Job postings heat map', 'Colour = share of all open job postings in each area: pale yellow = small share, deep red = biggest. Hover an area for its numbers; click to zoom in.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-heatmap" role="img" aria-label="Heat map of open job postings. The table below lists the numbers by state."></div><div class="heat-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers by state as a table</summary><div id="ov-statetable"></div></details></section>`);
+    anchor.insertAdjacentHTML('afterend', `<section class="panel" id="ov-heat">${panelHead('globe', 'Job postings heat map', 'Like an infrared photo: the hotter the colour, the bigger the area\'s share of all open job postings (dark purple = few, red and orange = many, yellow and white = the most). Hover an area for its numbers; click to zoom in.', '<a class="btn line sm" href="#alljobs">All jobs</a>')}<div class="state-map loading-map" id="ov-heatmap" role="img" aria-label="Heat map of open job postings. The table below lists the numbers by state."></div><div class="heat-legend" id="ov-legend"></div><details class="day-table"><summary>Show the numbers by state as a table</summary><div id="ov-statetable"></div></details></section>`);
     const box = $('#ov-heatmap');
     try {
       const [mp, bs, places] = await Promise.all([api.get('/api/admin/jobs/map'), api.get('/api/admin/jobs/by-state').catch(() => null), fetch('data/us-places.json?v=2').then(r => r.json()).catch(() => ({ states: [] })), loadLeaflet()]);
@@ -159,7 +160,7 @@
       const total = mp.jobs || 1;
       const map = L.map(box, { scrollWheelZoom: false, preferCanvas: true, zoomSnap: 0.25 });
       wheelZoom(map);
-      simpleBase(map);
+      simpleBase(map, { dark: true });
       let cells = [];
       const tip = L.tooltip({ direction: 'top', offset: [0, -8], className: 'state-tip' });
       const Heat = L.Layer.extend({
@@ -185,10 +186,11 @@
             b.n += n; b.x += p.x * n; b.y += p.y * n;
           }
           cells = [...bins.values()].map(b => ({ n: b.n, x: b.x / b.n, y: b.y / b.n, pct: (b.n / total) * 100 }));
-          const maxPct = Math.max(0, ...cells.map(x => x.pct));
+          const maxPct = Math.max(0, ...cells.map(x => x.pct)), maxN = Math.max(0, ...cells.map(x => x.n));
           // Strength by share (square root, so small areas still show), drawn soft, then coloured by the palette.
           for (const x of cells) {
-            g.globalAlpha = Math.max(0.08, Math.sqrt(x.pct / (maxPct || 1)));
+            // Strength: share of the busiest area on a log scale, curved so only the true hot spots burn white (glows add up).
+            g.globalAlpha = 0.05 + 0.6 * Math.pow(Math.log1p(x.n) / Math.log1p(maxN || 1), 2.2);
             g.drawImage(heatStamp, x.x - HEAT_RADIUS, x.y - HEAT_RADIUS);
           }
           const img = g.getImageData(0, 0, c.width, c.height), px = img.data;
@@ -196,14 +198,14 @@
             const a = px[i];
             if (!a) continue;
             const j = Math.min(255, a) * 4;
-            px[i - 3] = heatPalette[j]; px[i - 2] = heatPalette[j + 1]; px[i - 1] = heatPalette[j + 2]; px[i] = Math.min(235, heatPalette[j + 3] * 0.9 + 20);
+            px[i - 3] = heatPalette[j]; px[i - 2] = heatPalette[j + 1]; px[i - 1] = heatPalette[j + 2]; px[i] = heatPalette[j + 3];
           }
           g.putImageData(img, 0, 0);
           // Legend: the colours from 0 to the biggest share of one area at this zoom, and how wide an area is.
           const h = size.y / 2, km = m.distance(m.containerPointToLatLng([0, h]), m.containerPointToLatLng([HEAT_CELL, h])) / 1000;
           const mi = km / 1.609, across = mi >= 10 ? Math.round(mi / 5) * 5 : Math.max(1, Math.round(mi));
           $('#ov-legend').innerHTML = html`<span class="muted small">Share of all ${num(mp.jobs)} open job postings, per area (about ${num(across)} miles across at this zoom):</span>
-            <span class="heat-scale"><span>0%</span><i></i><span>${pctText(maxPct / 2)}</span><i class="b"></i><span>${pctText(maxPct)}</span></span>`;
+            <span class="heat-scale"><span>Fewest</span><i class="ir"></i><span>Most: ${pctText(maxPct)} in one area</span></span>`;
         },
       });
       new Heat().addTo(map);
