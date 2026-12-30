@@ -81,11 +81,12 @@
   /** Show an API error next to the matching fields (by name), plus a message at the top. */
   function showErrors(form, err) {
     clearErrors(form);
-    let first = null;
+    let first = null; const loose = [];   // messages for fields this form has no input for
     for (const [name, msg] of Object.entries(err.fields || {})) {
-      const el = form.elements[name.split('.')[0]] || $(`[data-field="${name.split('.')[0]}"]`, form);
+      const head = name.split('.')[0], tail = name.split('.').pop();   // "seeker.jobCategories" -> also try "jobCategories"
+      const el = form.elements[head] || $(`[data-field="${head}"]`, form) || form.elements[tail] || $(`[data-field="${tail}"]`, form);
       const target = el instanceof RadioNodeList ? el[0]?.closest('fieldset') || el[0] : el;
-      if (!target) continue;
+      if (!target) { if (name !== '_' || msg !== err.message) loose.push(msg); continue; }
       if (target.setAttribute) target.setAttribute('aria-invalid', 'true');
       const p = document.createElement('p'); p.className = 'err'; p.dataset.for = name; p.textContent = msg;
       (target.closest('.fieldwrap') || target).after(p);
@@ -97,7 +98,7 @@
     }
     let top = $('.form-error', form);
     if (!top) { top = document.createElement('p'); top.className = 'err form-error'; top.setAttribute('role', 'alert'); form.prepend(top); }
-    top.textContent = err.message;
+    top.textContent = loose.length ? `${err.message} ${loose.join(' ')}` : err.message;
     (first?.focus ? first : top).focus?.();
   }
   /** Disable a button while an async action runs. */

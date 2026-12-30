@@ -27,7 +27,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import { putFile } from '../services/storage.js';
 import { hideSeekerGhostFrom } from '../services/ghost.js';
 import { getJobRow } from '../services/jobs.js';
-import { checkJobCategories } from '../services/jobTypes.js';
+import { checkJobCategories, zJobCategories } from '../services/jobTypes.js';
 
 const r = Router();
 const em = db.employer, A = db.admin, JS = db.jobseeker;
@@ -300,7 +300,7 @@ const CONTACT = {
 const SEEKER = z.object({
   headline: zText(120).optional(),
   intro: zText(3000).optional(),
-  jobCategories: z.array(z.string().max(40)).max(10).default([]),
+  jobCategories: zJobCategories.default([]),   // as many as a real job seeker may choose
   experienceYears: z.coerce.number().min(0).max(60).default(0),
   skills: z.array(zText(60)).max(20).default([]),
 });

@@ -31,6 +31,18 @@ describe('ghost job seekers', { skip }, () => {
     other = await signUp('employer', { email: 'other@example.com', zip: '60614' });
   });
 
+  test('the job seeker side may have every job type, like a real job seeker', async () => {
+    const all = (await db.employer.many('SELECT slug FROM job_categories WHERE enabled')).map(r => r.slug);
+    assert.ok(all.length > 10, 'more job types than the old limit of 10');
+    const res = await sup.post('/api/admin/ghosts', { firstName: 'Sam', lastName: 'Green', zip: '60657', asSeeker: true, seeker: { jobCategories: all } });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    const p = await db.jobseeker.one('SELECT job_categories FROM caregiver_profiles WHERE user_id=$1', [res.body.seekerId]);
+    assert.equal(p.job_categories.length, all.length);
+    const tooMany = await sup.post('/api/admin/ghosts', { firstName: 'Sam', lastName: 'Green', zip: '60657', asSeeker: true, seeker: { jobCategories: Array.from({ length: 41 }, (_, i) => `t${i}`) } });
+    assert.equal(tooMany.status, 400);
+    assert.ok(tooMany.body.fields?.['seeker.jobCategories'], 'the error names the field');
+  });
+
   test('made with its employer side; nobody sees it until chosen', async () => {
     const res = await sup.post('/api/admin/ghosts', {
       firstName: 'Robin', lastName: 'Hale', zip: '60657', contactEmail: 'monitor@example.org', contactPhone: '312-555-0100', showContact: false,
