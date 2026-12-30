@@ -216,8 +216,8 @@
     return open;
   }
 
-  /** Home hero picture: one button over each category icon drawn in it. Places are in the picture's own pixels
-   *  (1815 x 866): [name in the picture, category, centre x, top, bottom]. Clicking opens the category's description. */
+  /** Home first screen: a row of job category buttons (icon and short name) over the top of the picture.
+   *  [name, category, and three numbers no longer used]. Clicking opens the category's description. */
   const SPOTS = [
     ['Construction & Skilled Trades', 'general-labor-construction', 73, 102, 200],
     ['Warehouse & Distribution', 'warehouse-distribution', 185, 96, 196],
@@ -238,10 +238,10 @@
   ];
   function heroSpots(results, open) {
     const box = $('#hero-spots'); if (!box) return;
-    const live = new Set(results.map(c => c.slug)), W = 1815, H = 866, w = 104, pct = (v, of) => `${(v / of * 100).toFixed(3)}%`;
-    box.innerHTML = SPOTS.filter(s => live.has(s[1])).map(([name, slug, cx, top, bottom]) =>
-      html`<button type="button" class="hero-spot" data-cat="${slug}" title="${name}: what the work is like" aria-label="${name}: what the work is like"
-        style="left:${pct(cx - w / 2, W)};top:${pct(top, H)};width:${pct(w, W)};height:${pct(bottom - top, H)}"></button>`).join('');
+    const live = new Set(results.map(c => c.slug));
+    box.innerHTML = SPOTS.filter(s => live.has(s[1])).map(([name, slug]) =>
+      html`<button type="button" class="hero-spot" data-cat="${slug}" title="${name}: what the work is like" aria-label="${name}: what the work is like">
+        <svg viewBox="0 0 24 24" aria-hidden="true">${raw(MARK[slug] || '')}</svg><span>${name.split(' & ')[0]}</span></button>`).join('');
     box.addEventListener('click', e => {
       const b = e.target.closest('.hero-spot'); if (!b) return;
       if (!open(b.dataset.cat)) location.href = jobsUrl(b.dataset.cat);
