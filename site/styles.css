@@ -4209,28 +4209,6 @@ body.hp-employer #hp-dock{display:none!important}
 @media(max-width:600px){.hp-hire{padding:16px}.hp-hire a{flex:1 1 100%}}
 
 
-/* Homepage landing background: the green forest picture (leaves in the corners, light at the top left), made to
-   look like a video. hero-green.webp is the picture with its sharp corner leaves softened; the sharp leaves are four
-   cut-out layers on top (hero-green-tl/tr/bl/br.webp, same size as the picture) that sway on their own uneven timings,
-   like a breeze, with light flickering on them. Everything zooms slowly together. Phones get the left side of the
-   picture (hero-green-m*.webp). */
-body.hp .hp-hero{background-color:#10291a}
-body.hp .hp-hero::before{display:none}
-body.hp .hp-hero .hp-trees{bottom:auto;height:max(100%,100vh);height:max(100%,100svh);max-height:calc(100svh + 120px);background:url(images/hero-green.webp) center/cover no-repeat,#10291a;transform-origin:50% 40%;animation:hp-kb 24s ease-in-out infinite alternate;will-change:transform;-webkit-mask-image:linear-gradient(180deg,#000 78%,transparent 100%);mask-image:linear-gradient(180deg,#000 78%,transparent 100%)}
-body.hp .hp-hero .hp-leaf{display:block;inset:0;width:auto;height:auto;aspect-ratio:auto;background:no-repeat center/cover;transform:none;will-change:rotate,filter}
-body.hp .hp-hero .hp-leaf-tl{background-image:url(images/hero-green-tl.webp);transform-origin:0 0;animation:hp-gust-a 9.3s ease-in-out infinite,hp-glint 7.1s ease-in-out infinite}
-body.hp .hp-hero .hp-leaf-tr{background-image:url(images/hero-green-tr.webp);transform-origin:100% 0;animation:hp-gust-b 8.1s ease-in-out -3.2s infinite,hp-glint 6.3s ease-in-out -2s infinite}
-body.hp .hp-hero .hp-leaf-bl{background-image:url(images/hero-green-bl.webp);transform-origin:0 100%;animation:hp-gust-b 10.7s ease-in-out -5.5s infinite,hp-glint 8.4s ease-in-out -4s infinite}
-body.hp .hp-hero .hp-leaf-br{background-image:url(images/hero-green-br.webp);transform-origin:100% 100%;animation:hp-gust-a 11.9s ease-in-out -7.4s infinite,hp-glint 7.7s ease-in-out -1s infinite}
-@keyframes hp-gust-a{0%,100%{rotate:0deg}14%{rotate:.25deg}22%{rotate:-.18deg}38%{rotate:.1deg}52%{rotate:.75deg}58%{rotate:.4deg}63%{rotate:.65deg}74%{rotate:-.15deg}86%{rotate:.2deg}}
-@keyframes hp-gust-b{0%,100%{rotate:0deg}11%{rotate:-.2deg}27%{rotate:.15deg}41%{rotate:-.7deg}47%{rotate:-.35deg}53%{rotate:-.6deg}66%{rotate:.18deg}81%{rotate:-.25deg}}
-@keyframes hp-glint{0%,100%{filter:brightness(1)}30%{filter:brightness(1.07)}45%{filter:brightness(.97)}70%{filter:brightness(1.12) saturate(1.05)}85%{filter:brightness(1)}}
-@media(max-width:760px){body.hp .hp-hero .hp-trees{background-image:url(images/hero-green-m.webp)}
-  body.hp .hp-hero .hp-leaf-tl{background-image:url(images/hero-green-m-tl.webp)}
-  body.hp .hp-hero .hp-leaf-bl{background-image:url(images/hero-green-m-bl.webp)}
-  body.hp .hp-hero :is(.hp-leaf-tr,.hp-leaf-br){display:none}}
-@media(prefers-reduced-motion:reduce){body.hp .hp-hero .hp-trees,body.hp .hp-hero .hp-leaf{animation:none}}
-
 /* Homepage category cards as see-through glass over the moving forest background (photo stays clear). */
 :is(html,html[data-mode=dark]) body.hp .hp-hero .hp-cats .jc{background:linear-gradient(160deg,rgb(255 255 255/.2),rgb(255 255 255/.07));border:1px solid rgb(255 255 255/.34);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 10px 30px rgb(0 25 6/.28),inset 0 1px 0 rgb(255 255 255/.35)}
 :is(html,html[data-mode=dark]) body.hp .hp-hero .hp-cats .jc:is(:hover,:focus-visible){background:linear-gradient(160deg,rgb(255 255 255/.28),rgb(255 255 255/.11));border-color:rgb(220 255 190/.6)}
