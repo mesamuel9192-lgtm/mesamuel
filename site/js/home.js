@@ -362,6 +362,18 @@
 // for visitors who ask for less motion (they still have the arrows and dots).
 (() => {
   const stage = document.getElementById('promo-stage'); if (!stage) return;
+  // Phones see a short card; "Show more" opens the description, list and small print of that card (styles.css hides the button on computers).
+  stage.querySelectorAll('.promo-body').forEach((body, n) => {
+    const h = body.querySelector('.promo-h'); if (!h) return;
+    const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'promo-more', textContent: 'Show more' });
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('click', () => {
+      const open = body.classList.toggle('open');
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = open ? 'Show less' : 'Show more';
+    });
+    h.after(btn);
+  });
   const slides = [...stage.querySelectorAll('.promo-slide')], dots = [...document.querySelectorAll('.promo-dot')];
   // No pause button: the ads stop moving while the pointer or keyboard focus is on them, and never move for people
   // whose device asks for less motion.
