@@ -256,14 +256,6 @@
     box.innerHTML = cs.map(c => html`<li><a href="/search?type=jobs&amp;special=1&amp;jobCategory=${c.slug}" data-near aria-label="${c.name}: ${n(c.openJobs)} open jobs"><span class="hp-ti">${raw(icon(c.slug))}</span><b>${SHORT[c.slug] || c.name}</b><span class="hp-tn">${n(c.openJobs)} jobs</span></a></li>`).join('');
   }
 
-  // Cities with the most open jobs (the same live jobs as every other count on the page); each opens that city's jobs.
-  function areas() {
-    const box = $('#hp-areas'); const cs = home?.topCities || [];
-    if (!box || !cs.length) return;
-    box.innerHTML = html`<span class="hp-areas-h">Most jobs in</span><ul>${cs.map(c => raw(html`<li><a href="/search?type=jobs&amp;special=1&amp;zip=${c.zip}" aria-label="${c.city}, ${c.state}: ${n(c.openJobs)} open jobs">${c.city}, ${c.state}</a></li>`))}</ul>`;
-    box.hidden = false;
-  }
-
   // Businesses hiring on SkiledJob (shown once there are 3 or more).
   function hiring() {
     const box = $('#biz-hiring'); if (!box || !home || home.employers.length < 3) return;
@@ -298,7 +290,7 @@
     const ipArea = () => api.get('/api/geo/ip').catch(() => null);
     const geoP = saved ? null : ipArea();
     [home, member] = await Promise.all([homeP, meP]);
-    types(); areas(); hiring();
+    types(); hiring();
     if (saved && await loadNear({ zip: saved })) return;
     const g = await (geoP || ipArea());
     if (g?.found) {
