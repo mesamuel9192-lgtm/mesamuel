@@ -3431,13 +3431,31 @@ body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);
 /* Top section: one picture of two trees framing the page; the centre stays white for the text. */
 .hp-trees{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
 .hp-tree{position:absolute;top:0;bottom:0;width:53%;background:no-repeat top/100% auto;will-change:transform}
-.hp-tree-l{left:-3%;background-image:url(images/trees-l.webp);background-position:left top;transform-origin:0 0;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent);animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway-l 7s ease-in-out 1.6s infinite alternate}
-.hp-tree-r{right:-3%;background-image:url(images/trees-r.webp);background-position:right top;transform-origin:100% 0;-webkit-mask-image:linear-gradient(270deg,#000 70%,transparent);mask-image:linear-gradient(270deg,#000 70%,transparent);--dir:-1;animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway-r 8s ease-in-out 1.6s infinite alternate}
+.hp-tree-l{left:-3%;background-image:url(images/trees-l.webp);background-position:left top;transform-origin:0 0;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
+.hp-tree-r{right:-3%;background-image:url(images/trees-r.webp);background-position:right top;transform-origin:100% 0;-webkit-mask-image:linear-gradient(270deg,#000 70%,transparent);mask-image:linear-gradient(270deg,#000 70%,transparent);--dir:-1}
+/* Living trees: an entrance, then sway, breathing, drift and light changes at different speeds so the motion never visibly repeats.
+   Each uses its own property (rotate, scale, translate, filter), so they add up. Tops always swing up, so no gap shows. */
+.hp-tree{animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway 6.8s ease-in-out 1.2s infinite alternate,hp-breathe 4.3s ease-in-out infinite alternate,hp-drift 9.7s ease-in-out infinite alternate,hp-light 5.9s ease-in-out infinite alternate}
+.hp-tree-r{animation-duration:1.6s,7.9s,5.1s,8.3s,6.7s;animation-delay:0s,1.4s,-2s,-3s,-1s}
 @keyframes hp-tree-in{from{opacity:0;transform:translateX(calc(var(--dir,1) * -70px)) rotate(calc(var(--dir,1) * -4deg))}to{opacity:1;transform:none}}
-@keyframes hp-sway-l{from{transform:rotate(0)}to{transform:rotate(-1.3deg)}}
-@keyframes hp-sway-r{from{transform:rotate(0)}to{transform:rotate(1.1deg)}}
-@media(max-width:760px){.hp-tree{width:66%}.hp-tree-l{left:-3%;background-image:url(images/trees-l-m.webp)}.hp-tree-r{right:-3%;background-image:url(images/trees-r-m.webp)}}
-@media(prefers-reduced-motion:reduce){.hp-tree{animation:none!important}}
+@keyframes hp-sway{0%{rotate:0deg}35%{rotate:calc(var(--dir,1) * -1.1deg)}60%{rotate:calc(var(--dir,1) * -.5deg)}100%{rotate:calc(var(--dir,1) * -1.8deg)}}
+@keyframes hp-breathe{from{scale:1}to{scale:1.025}}
+@keyframes hp-drift{0%{translate:0 0}50%{translate:calc(var(--dir,1) * -5px) -3px}100%{translate:calc(var(--dir,1) * -2px) -6px}}
+@keyframes hp-light{0%{filter:brightness(1) saturate(1)}40%{filter:brightness(1.06) saturate(1.05)}100%{filter:brightness(.96) saturate(1.02)}}
+.hp-sun{position:absolute;left:-8%;top:-22%;width:46%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,248,200,.75) 0,rgba(255,240,170,.35) 25%,rgba(255,255,255,0) 62%);mix-blend-mode:screen;animation:hp-sun 5.3s ease-in-out infinite alternate,hp-sun2 3.1s ease-in-out infinite alternate}
+@keyframes hp-sun{0%{opacity:.55;translate:0 0}100%{opacity:.95;translate:18px 10px}}
+@keyframes hp-sun2{0%{scale:1}100%{scale:1.08}}
+.hp-rays{position:absolute;left:-10%;top:-30%;width:70%;height:120%;background:repeating-linear-gradient(115deg,rgba(255,250,215,0) 0 70px,rgba(255,250,215,.22) 95px,rgba(255,250,215,0) 130px 230px);-webkit-mask-image:radial-gradient(ellipse at 10% 0,#000 0,transparent 65%);mask-image:radial-gradient(ellipse at 10% 0,#000 0,transparent 65%);mix-blend-mode:screen;transform-origin:0 0;animation:hp-rays 11s ease-in-out infinite alternate}
+@keyframes hp-rays{0%{opacity:.35;rotate:-3deg}50%{opacity:.8}100%{opacity:.45;rotate:4deg}}
+.hp-bk{position:absolute;bottom:-40px;width:var(--s,14px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,255,230,.9),rgba(220,245,190,.35) 55%,transparent 72%);filter:blur(1.5px);opacity:0;animation:hp-bk var(--t,18s) linear var(--d,0s) infinite}
+@keyframes hp-bk{0%{opacity:0;transform:translate(0,0)}12%{opacity:.85}50%{transform:translate(var(--x,20px),-45vh)}88%{opacity:.6}100%{opacity:0;transform:translate(calc(var(--x,20px) * -.5),-92vh)}}
+.hp-bk-1{left:3%;--s:16px;--t:17s;--d:-2s;--x:28px}.hp-bk-2{left:9%;--s:10px;--t:22s;--d:-9s;--x:-18px}
+.hp-bk-3{left:14%;--s:22px;--t:26s;--d:-15s;--x:22px}.hp-bk-4{left:6%;--s:8px;--t:19s;--d:-12s;--x:14px}
+.hp-bk-5{left:18%;--s:12px;--t:24s;--d:-4s;--x:-24px}.hp-bk-6{right:4%;--s:14px;--t:20s;--d:-6s;--x:-26px}
+.hp-bk-7{right:11%;--s:20px;--t:27s;--d:-18s;--x:20px}.hp-bk-8{right:7%;--s:9px;--t:18s;--d:-1s;--x:-12px}
+.hp-bk-9{right:16%;--s:12px;--t:23s;--d:-11s;--x:18px}.hp-bk-10{right:2%;--s:18px;--t:25s;--d:-20s;--x:-20px}
+@media(max-width:760px){.hp-bk:nth-of-type(n+5){display:none}.hp-tree{width:66%}.hp-tree-l{left:-3%;background-image:url(images/trees-l-m.webp)}.hp-tree-r{right:-3%;background-image:url(images/trees-r-m.webp)}}
+@media(prefers-reduced-motion:reduce){.hp-tree,.hp-sun,.hp-rays{animation:none!important}.hp-bk{display:none}}
 .hp-hero-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hp-hero h1{margin:0;color:#fff;font-size:60px;line-height:1.05;letter-spacing:-.02em;max-width:16ch}
 .hp-ul{text-decoration:underline;text-decoration-color:var(--green-500);text-decoration-thickness:.12em;text-underline-offset:.16em;text-decoration-skip-ink:none}
