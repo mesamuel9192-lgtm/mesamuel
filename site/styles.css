@@ -3415,7 +3415,7 @@ body.hp .hp-vine{position:absolute;bottom:0;height:min(calc(100% - 80px),800px);
 .hp-deco.go .hp-vine .lf{animation:hp-pop .6s cubic-bezier(.2,1.35,.4,1) calc(var(--d) + .25s) forwards}
 @keyframes hp-draw{to{stroke-dashoffset:0}}
 @keyframes hp-pop{to{transform:scale(1)}}
-@media(max-width:1279px){body.hp .hp-vine{top:0;bottom:auto;height:400px;transform:scaleY(-1)}.hp-vine-l{left:-6px}.hp-vine-r{right:-6px}}
+@media(max-width:1279px){body.hp .hp-vine{top:0;bottom:auto;height:250px;transform:scaleY(-1)}.hp-vine-l{left:-6px}.hp-vine-r{right:-6px}}
 body.hp .hp-cats{position:relative;padding:22px 0 0;background:none;text-align:left}
 body.hp .hp-cats .reads-head{margin-bottom:14px}
 body.hp .hp-cats h2{color:var(--green-900);font-size:28px}
