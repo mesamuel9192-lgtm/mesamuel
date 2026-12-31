@@ -332,6 +332,31 @@
   solid(); window.addEventListener('scroll', solid, { passive: true });
 })();
 
+// From the first screen, one scroll down (mouse wheel, trackpad or keys) glides to the Job types section and stops
+// with its heading under the top bar. Only from the very top, on computer-size screens; after that the page scrolls normally.
+(() => {
+  const target = document.getElementById('drive-types');
+  if (!target || !window.matchMedia('(min-width: 761px)').matches) return;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let busyUntil = 0;
+  const atTop = () => window.scrollY < 40;
+  const go = e => {
+    if (Date.now() < busyUntil) { e.preventDefault(); return; }   // swallow the rest of a trackpad flick while gliding
+    if (!atTop()) return;
+    const head = target.querySelector('.eyebrow, h2');
+    const top = target.getBoundingClientRect().top + window.scrollY + (head ? head.offsetTop - 100 : 0);
+    e.preventDefault();
+    busyUntil = Date.now() + (calm ? 100 : 900);
+    window.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
+  };
+  window.addEventListener('wheel', e => { if (e.deltaY > 0 && !e.ctrlKey) go(e); }, { passive: false });
+  window.addEventListener('keydown', e => {
+    if (!['PageDown', 'ArrowDown', ' '].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable], [role="listbox"], .jc-grid')) return;
+    go(e);
+  });
+})();
+
 // SkiledJob ads slideshow: one card at a time; arrows, dots and a pause button. It moves by itself every 7 s, but waits
 // while the pointer or keyboard focus is on it, while it is off screen or the tab is hidden, and never moves by itself
 // for visitors who ask for less motion (they still have the arrows and dots).
