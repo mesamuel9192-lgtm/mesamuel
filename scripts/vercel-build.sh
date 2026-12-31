@@ -5,10 +5,11 @@ set -e
 mkdir -p vercel-static
 cp -r site/media site/images site/fonts site/js vercel-static/
 cp site/styles.css site/clock.css site/script.js vercel-static/
-# Smaller CSS and API helper. If the minifier can't be fetched, the files are served as they are.
-if npx -y esbuild@0.25.0 site/styles.css site/js/api.js --minify --outdir=.min; then
-  cp .min/styles.css vercel-static/styles.css
-  cp .min/js/api.js vercel-static/js/api.js
+# Smaller CSS and scripts (every site script, not only the API helper). If the minifier can't be fetched, the files
+# are served as they are.
+if npx -y esbuild@0.25.0 site/styles.css site/clock.css site/script.js site/js/*.js --minify --outdir=.min; then
+  cp .min/styles.css .min/clock.css .min/script.js vercel-static/
+  cp .min/js/*.js vercel-static/js/
 else
   echo "minify skipped, files served as they are"
 fi
