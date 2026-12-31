@@ -124,15 +124,15 @@ function openFeedback(mode){
   if(!d.open)d.showModal();$('#fb-msg').focus();
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-feedback]');if(t){e.preventDefault();openFeedback()}});
-// Top menu "Help" and "More": one open at a time; closed by a click elsewhere or Escape. On phones their links are
-// listed inside the menu (the ☰ button), so they stay open there.
+// Top menu "Help" and "More": one open at a time; closed by a click elsewhere or Escape. On phones (inside the ☰ menu)
+// they start closed and open like an accordion, one at a time, so the menu stays short.
 {
   const menus=[...document.querySelectorAll('.top .nav-more')],narrow=matchMedia('(max-width:860px)');
-  const closeAll=except=>menus.forEach(m=>{if(m!==except&&!narrow.matches)m.open=false});
-  const fit=()=>menus.forEach(m=>{m.open=narrow.matches});
+  const closeAll=except=>menus.forEach(m=>{if(m!==except)m.open=false});
+  const fit=()=>menus.forEach(m=>{m.open=false});
   fit();narrow.addEventListener?.('change',fit);
   menus.forEach(m=>m.addEventListener('toggle',()=>{if(m.open)closeAll(m)}));
-  document.addEventListener('click',e=>{if(!e.target.closest('.top .nav-more'))closeAll()});
+  document.addEventListener('click',e=>{if(!narrow.matches&&!e.target.closest('.top .nav-more'))closeAll()});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menus.some(m=>m.open&&!narrow.matches)){const o=menus.find(m=>m.open);closeAll();o?.querySelector('summary')?.focus()}});
   document.addEventListener('click',e=>{
     const r=e.target.closest('[data-report]');

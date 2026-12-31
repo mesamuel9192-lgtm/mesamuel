@@ -178,7 +178,8 @@
     return html`<section class="intro-offer" aria-label="Free introductory period"><span class="io-tag">Free introductory period</span>
       <h3>Everything on SkiledJob is free until ${until}</h3>
       <p>No card needed and no automatic charges.</p>
-      <ul>${role !== 'employer' ? raw(html`<li>${seeker}</li>`) : ''}${role !== 'caregiver' ? raw(html`<li>${employer}</li>`) : ''}</ul></section>`;
+      <details class="io-more"><summary><span class="io-show">Show more</span><span class="io-hide">Show less</span></summary>
+      <ul>${role !== 'employer' ? raw(html`<li>${seeker}</li>`) : ''}${role !== 'caregiver' ? raw(html`<li>${employer}</li>`) : ''}</ul></details></section>`;
   }
   /** On site, Hybrid or Remote, when the employer said so (collected listings usually don't). */
   const WORK_ARRANGEMENT = { onsite: 'On site', hybrid: 'Hybrid', remote: 'Remote' };
