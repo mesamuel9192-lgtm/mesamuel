@@ -3418,11 +3418,11 @@ body.hp .hp-cats .jc-grid{padding:6px 4px 14px;scroll-padding-inline:4px}
 @media(min-width:1001px){body.hp .hp-cats .jc-grid{grid-auto-columns:calc((100% - 48px) / 4)}}
 @media(min-width:1280px){body.hp .hp-cats .jc-nav.prev{left:-62px}body.hp .hp-cats .jc-nav.next{right:-62px}}
 body.hp .promo .promo-h{color:#fff}
+body.hp .drive.has-video{padding-bottom:56px}body.hp .drive.has-video+.promo{padding-top:24px}
 body.hp .promo-layout{grid-template-columns:1fr;max-width:1080px;margin-inline:auto}
 @media(max-width:820px){body.hp .promo-art{min-height:0;width:100%;max-width:none}}
 @media(min-width:761px){body.hp .hp-hero{min-height:100vh;min-height:100svh;box-sizing:border-box}}
-.drive.has-video::after{content:"";position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(180deg,#fff 0,rgba(255,255,255,.55) 35%,rgba(255,255,255,0));z-index:-1;pointer-events:none}
-.drive.has-video .jc-bg::after{background:linear-gradient(0deg,#fff 0,rgba(255,255,255,.6) 56px,rgba(255,255,255,0) 170px),linear-gradient(180deg,rgb(7 50 37 /.86),rgb(7 50 37 /.74) 45%,rgb(7 50 37 /.88))}
+.drive.has-video .jc-bg::after{background:linear-gradient(0deg,#fff 0,rgba(255,255,255,.82) 10px,rgba(255,255,255,.5) 26px,rgba(255,255,255,.22) 46px,rgba(255,255,255,.06) 68px,rgba(255,255,255,0) 90px),linear-gradient(180deg,rgb(7 50 37 /.86),rgb(7 50 37 /.74) 45%,rgb(7 50 37 /.88))}
 body.hp header.top.hp-top{background:transparent;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom-color:transparent;transition:background-color .2s,border-color .2s}
 body.hp header.top.hp-top:is(.hp-solid,.menu){background:#fff;border-bottom-color:var(--line)}
 body.hp header.top.hp-top:not(.hp-solid):not(.menu) :is(nav a,a.tab):not(.btn,.hp-join-m){text-shadow:0 0 4px #fff,0 0 10px #fff,0 0 18px rgba(255,255,255,.9)}
@@ -5177,8 +5177,7 @@ html[data-mode=dark] .sj-ann-x:hover,html[data-mode=dark] .sj-ann-x:focus-visibl
 html[data-mode=dark] .drive.has-video{background:#0A3D2D url(media/jc-bg-poster.webp) center/cover no-repeat}
 html[data-mode=dark] .drive.has-video :is(.drive-head h2,#drive-sub,.eyebrow,.jt-skills-h){color:#fff}
 html[data-mode=dark] .drive.has-video .jt-about p:not(.jt-skills-h){color:#eaf7ee}
-html[data-mode=dark] .drive.has-video::after{background:linear-gradient(180deg,#151F2E 0,rgba(21,31,46,0.55) 35%,rgba(255,255,255,0))}
-html[data-mode=dark] .drive.has-video .jc-bg::after{background:linear-gradient(0deg,#151F2E 0,rgba(21,31,46,0.6) 56px,rgba(255,255,255,0) 170px),linear-gradient(180deg,rgb(7 50 37 /.86),rgb(7 50 37 /.74) 45%,rgb(7 50 37 /.88))}
+html[data-mode=dark] .drive.has-video .jc-bg::after{background:linear-gradient(0deg,#151F2E 0,rgba(21,31,46,0.82) 10px,rgba(21,31,46,0.5) 26px,rgba(255,255,255,.22) 46px,rgba(255,255,255,.06) 68px,rgba(255,255,255,0) 90px),linear-gradient(180deg,rgb(7 50 37 /.86),rgb(7 50 37 /.74) 45%,rgb(7 50 37 /.88))}
 html[data-mode=dark] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background-color:#101A29;border-color:#334155;color:#F8FAFC}
 html[data-mode=dark] :is(.qp-box,.zip){background-color:#101A29;border-color:#334155}
 html[data-mode=dark] :is(.qp-box,.zip) :is(input,select){background-color:transparent}

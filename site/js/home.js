@@ -332,28 +332,28 @@
   solid(); window.addEventListener('scroll', solid, { passive: true });
 })();
 
-// From the first screen, one scroll down (mouse wheel, trackpad or keys) glides to the Job types section and stops
-// with its heading under the top bar. Only from the very top, on computer-size screens; after that the page scrolls normally.
+// The first screen and Job types behave like two pages: scrolling down anywhere in the first screen glides to Job types
+// (its heading under the top bar), and scrolling up from the top of Job types glides back to the top, so the space between
+// them is never stopped on. Computer-size screens only; everywhere else the page scrolls normally.
 (() => {
   const target = document.getElementById('drive-types');
   if (!target || !window.matchMedia('(min-width: 761px)').matches) return;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let busyUntil = 0;
-  const atTop = () => window.scrollY < 40;
-  const go = e => {
+  const stop = () => { const head = target.querySelector('.eyebrow, h2'); return Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + (head ? head.offsetTop - 100 : 0))); };
+  const glide = (e, top) => { e.preventDefault(); busyUntil = Date.now() + (calm ? 100 : 900); window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' }); };
+  const go = (e, down) => {
     if (Date.now() < busyUntil) { e.preventDefault(); return; }   // swallow the rest of a trackpad flick while gliding
-    if (!atTop()) return;
-    const head = target.querySelector('.eyebrow, h2');
-    const top = target.getBoundingClientRect().top + window.scrollY + (head ? head.offsetTop - 100 : 0);
-    e.preventDefault();
-    busyUntil = Date.now() + (calm ? 100 : 900);
-    window.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
+    const y = window.scrollY, s = stop();
+    if (down && y < s - 4) glide(e, s);
+    else if (!down && y > 0 && y <= s + 4) glide(e, 0);
   };
-  window.addEventListener('wheel', e => { if (e.deltaY > 0 && !e.ctrlKey) go(e); }, { passive: false });
+  window.addEventListener('wheel', e => { if (e.deltaY && !e.ctrlKey) go(e, e.deltaY > 0); }, { passive: false });
   window.addEventListener('keydown', e => {
-    if (!['PageDown', 'ArrowDown', ' '].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const k = e.key, down = ['PageDown', 'ArrowDown'].includes(k) || (k === ' ' && !e.shiftKey), up = ['PageUp', 'ArrowUp'].includes(k) || (k === ' ' && e.shiftKey);
+    if ((!down && !up) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable], [role="listbox"], .jc-grid')) return;
-    go(e);
+    go(e, down);
   });
 })();
 
