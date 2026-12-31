@@ -137,9 +137,21 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-feedback]'
   document.addEventListener('click',e=>{
     const r=e.target.closest('[data-report]');
     if(r){e.preventDefault();closeAll();document.querySelector('.top')?.classList.remove('menu');openFeedback('report');return}
-    // "Step-by-step guide": on the dashboard it starts at once; elsewhere it opens the dashboard, which starts it.
+    // "Step-by-step guide": on the dashboard it starts at once; elsewhere a member goes to the dashboard, which starts it,
+    // and a visitor (not signed in) gets the visitors' guide here: what the site is and how to join (js/visit-guide.js).
     const g=e.target.closest('[data-guide]');
-    if(g&&window.SJStartGuide){e.preventDefault();closeAll();document.querySelector('.top')?.classList.remove('menu');window.SJStartGuide()}
+    if(!g)return;
+    e.preventDefault();closeAll();document.querySelector('.top')?.classList.remove('menu');
+    document.querySelectorAll('.hp-dd-menu').forEach(m=>{m.hidden=true});document.querySelectorAll('.hp-dd-btn').forEach(b=>b.setAttribute('aria-expanded','false'));
+    if(window.SJStartGuide){window.SJStartGuide();return}
+    startGuide(g.closest('.hp-dd')?.querySelector('.hp-dd-btn')||g);
+  });
+}
+function startGuide(back){
+  (window.CJB?.me?CJB.me():Promise.resolve(null)).then(u=>{
+    if(u){location.href='/dashboard?guide=1';return}
+    if(window.SJVisitGuide){SJVisitGuide.start(back);return}
+    const s=document.createElement('script');s.src='/js/visit-guide.js?v=1';s.onload=()=>window.SJVisitGuide?.start(back);document.head.append(s);
   });
 }
 {const help=$('.site-foot a[href="/help"]');if(help&&!$('.site-foot [data-feedback]'))help.insertAdjacentHTML('afterend','<a href="#feedback" data-feedback>Send feedback</a>')}
