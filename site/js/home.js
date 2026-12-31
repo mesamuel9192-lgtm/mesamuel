@@ -436,3 +436,13 @@
   // Each ad stays at least 7 s, counted again after every arrow or dot click.
   setInterval(() => { if (!stopped && !over && seen && !document.hidden && Date.now() - last >= 7000) show(at + 1); }, 1000);
 })();
+
+// "Explore job categories": the cards rise in one after another the first time the section comes on screen.
+// Visitors who ask for less motion, and browsers without IntersectionObserver, see the cards straight away.
+(() => {
+  const sec = document.getElementById('categories');
+  if (!sec || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (sec.getBoundingClientRect().top < innerHeight * 0.85) { sec.classList.add('jc-anim', 'jc-in'); return; }
+  sec.classList.add('jc-anim');
+  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { sec.classList.add('jc-in'); o.disconnect(); } }, { threshold: 0.15 }).observe(sec);
+})();
