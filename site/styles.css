@@ -3837,6 +3837,24 @@ body.hp #drive-types #drive-all{border-color:rgb(255 255 255/.35);background:#2E
 body.hp #drive-types #drive-all:hover{background:#238636}
 body.hp #drive-types .jt-pager :is(a,button){border-color:transparent}
 
+/* Homepage search: frosted see-through glass over the leaf photo; white labels, text and icons. The suggestion
+   list and the miles menu stay solid white so they are easy to read. */
+body.hp .hp-hero .hp-search{background:rgb(255 255 255/.12);border:1px solid rgb(255 255 255/.28);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 18px 44px rgb(0 20 5/.3),inset 0 1px 0 rgb(255 255 255/.25)}
+body.hp .hp-hero .hp-search .hp-lab{color:#fff;font-weight:500;text-shadow:0 1px 6px rgb(0 30 8/.4)}
+body.hp .hp-hero .hp-search .hp-f{background:rgb(255 255 255/.14);border-color:rgb(255 255 255/.32);color:#fff;transition:background-color .2s,border-color .2s}
+body.hp .hp-hero .hp-search .hp-f:hover{background:rgb(255 255 255/.2)}
+body.hp .hp-hero .hp-search .hp-f:focus-within{background:rgb(255 255 255/.22);border-color:#B8F5A0;box-shadow:0 0 0 3px rgb(184 245 160/.3)}
+body.hp .hp-hero .hp-search .hp-f :is(input,select){color:#fff}
+body.hp .hp-hero .hp-search .hp-f input::placeholder{color:rgb(255 255 255/.78)}
+body.hp .hp-hero .hp-search .hp-f :is(svg,.hp-geo,.hp-geo svg,.hp-chev){color:#fff;stroke:currentColor}
+body.hp .hp-hero .hp-search select option{color:#15201A;background:#fff}
+body.hp .hp-hero .hp-search .hp-list{color:var(--ink)}
+body.hp .hp-hero .hp-search{position:relative;z-index:20}
+/* Find Jobs: bright lime with dark green text, so it stands out on the green glass (contrast about 11:1). */
+body.hp .hp-hero .hp-search .hp-go{background:linear-gradient(135deg,#E2FB8C,#B6EB5E);color:#0F3D1A;font-weight:700;box-shadow:0 8px 22px rgb(0 20 5/.35),inset 0 1px 0 rgb(255 255 255/.6);transition:transform .15s,box-shadow .15s,filter .15s}
+body.hp .hp-hero .hp-search .hp-go:hover{background:linear-gradient(135deg,#EDFFA6,#C4F26E);color:#0F3D1A;transform:translateY(-1px);box-shadow:0 12px 28px rgb(0 20 5/.4)}
+body.hp .hp-hero .hp-search .hp-go:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
 /* Homepage Job types, modern look: Outfit (geometric, self-hosted) for the headings and job titles, a glass pill
    label, a frosted glass panel for the description and skills, and job cards that lift on hover. */
 @font-face{font-family:'Outfit';src:url(fonts/outfit-latin.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
