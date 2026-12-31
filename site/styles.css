@@ -3352,7 +3352,7 @@ body.hp svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round
 .hp-link{display:inline-flex;align-items:center;min-height:44px;color:var(--green-700);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 
 /* ---------- Header ---------- */
-body.hp header.top.hp-top{position:sticky;top:0;inset:auto;z-index:50;height:72px;padding:0 max(20px,calc((100% - 1200px)/2));background:#fff;color:var(--ink);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.hp header.top.hp-top{position:sticky;inset:0 0 auto;z-index:50;height:72px;padding:0 max(20px,calc((100% - 1200px)/2));background:#fff;color:var(--ink);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.hp .hp-logo{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:auto;color:var(--green-900)}
 body.hp .hp-mark{height:40px;width:auto;display:block}
 body.hp .hp-wm{font:800 24px/1 var(--hp-head);letter-spacing:-.02em;color:var(--green-900)}
@@ -3429,8 +3429,15 @@ body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);
 @media(max-width:860px){body.hp .hp-hero{margin-top:-64px;padding-top:calc(clamp(24px,4vh,56px) + 64px)}}
 @media(max-width:760px){body.hp .hp-hero{padding-top:92px}}
 /* Top section: one picture of two trees framing the page; the centre stays white for the text. */
-body.hp .hp-hero{background:#fff url(images/hero-trees.webp?v=2) center top/100% auto no-repeat}
-@media(max-width:760px){body.hp .hp-hero{background-image:url(images/hero-trees-900.webp);background-size:130% auto}}
+.hp-trees{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+.hp-tree{position:absolute;top:0;bottom:0;width:53%;background:no-repeat top/100% auto;will-change:transform}
+.hp-tree-l{left:-3%;background-image:url(images/trees-l.webp);background-position:left top;transform-origin:0 0;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent);animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway-l 7s ease-in-out 1.6s infinite alternate}
+.hp-tree-r{right:-3%;background-image:url(images/trees-r.webp);background-position:right top;transform-origin:100% 0;-webkit-mask-image:linear-gradient(270deg,#000 70%,transparent);mask-image:linear-gradient(270deg,#000 70%,transparent);--dir:-1;animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway-r 8s ease-in-out 1.6s infinite alternate}
+@keyframes hp-tree-in{from{opacity:0;transform:translateX(calc(var(--dir,1) * -70px)) rotate(calc(var(--dir,1) * -4deg))}to{opacity:1;transform:none}}
+@keyframes hp-sway-l{from{transform:rotate(0)}to{transform:rotate(-1.3deg)}}
+@keyframes hp-sway-r{from{transform:rotate(0)}to{transform:rotate(1.1deg)}}
+@media(max-width:760px){.hp-tree{width:66%}.hp-tree-l{left:-3%;background-image:url(images/trees-l-m.webp)}.hp-tree-r{right:-3%;background-image:url(images/trees-r-m.webp)}}
+@media(prefers-reduced-motion:reduce){.hp-tree{animation:none!important}}
 .hp-hero-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hp-hero h1{margin:0;color:#fff;font-size:60px;line-height:1.05;letter-spacing:-.02em;max-width:16ch}
 .hp-ul{text-decoration:underline;text-decoration-color:var(--green-500);text-decoration-thickness:.12em;text-underline-offset:.16em;text-decoration-skip-ink:none}
