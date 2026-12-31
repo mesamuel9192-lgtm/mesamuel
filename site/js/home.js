@@ -357,6 +357,17 @@
   });
 })();
 
+// Job types on phones: "Show more" opens the full description, the skills and the list of jobs (styles.css hides the button on computers).
+(() => {
+  const btn = document.getElementById('jt-more'), main = btn && btn.closest('.jt-main');
+  if (!main) return;
+  btn.addEventListener('click', () => {
+    const open = main.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Show less' : 'Show more';
+  });
+})();
+
 // SkiledJob ads slideshow: one card at a time; arrows, dots and a pause button. It moves by itself every 7 s, but waits
 // while the pointer or keyboard focus is on it, while it is off screen or the tab is hidden, and never moves by itself
 // for visitors who ask for less motion (they still have the arrows and dots).
