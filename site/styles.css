@@ -3760,11 +3760,9 @@ body.hp .hp-ti{display:block;height:24px}
 
 /* Homepage Job types: a light frosted green over the video (matches the hero above), dark text, heading centred. */
 body.hp .drive.has-video{background-color:#E8F6C8}
-body.hp .drive.has-video .jc-bg::after{-webkit-backdrop-filter:blur(10px) saturate(1.35);backdrop-filter:blur(10px) saturate(1.35);
+body.hp .drive.has-video .jc-bg::after{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
   background:linear-gradient(0deg,#fff 0,rgba(255,255,255,.82) 10px,rgba(255,255,255,.5) 26px,rgba(255,255,255,.22) 46px,rgba(255,255,255,.06) 68px,rgba(255,255,255,0) 90px),
-  radial-gradient(38% 70% at 0% 20%,rgb(178 212 114/.75),transparent 72%),radial-gradient(38% 70% at 100% 25%,rgb(196 212 98/.7),transparent 72%),
-  radial-gradient(40% 60% at 4% 95%,rgb(207 232 149/.7),transparent 72%),radial-gradient(40% 60% at 96% 92%,rgb(178 210 128/.7),transparent 72%),
-  linear-gradient(180deg,rgb(238 248 213/.8),rgb(241 248 216/.74) 50%,rgb(232 246 200/.8))}
+  linear-gradient(90deg,rgb(196 226 140/.78),rgb(222 240 186/.72) 50%,rgb(196 226 140/.78))}
 body.hp #drive-types :is(.drive-head h2,.jt-skills-h){color:var(--green-900,#0F3D1A)}
 body.hp #drive-types .eyebrow{color:var(--green-700,#1F7A33)}
 body.hp .drive.has-video :is(#drive-sub,.jt-about p:not(.jt-skills-h)){color:#2E4236}
