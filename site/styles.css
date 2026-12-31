@@ -3859,7 +3859,7 @@ body.hp .hp-hero .hp-search .hp-go:focus-visible{outline:3px solid #fff;outline-
    label, a frosted glass panel for the description and skills, and job cards that lift on hover. */
 @font-face{font-family:'Outfit';src:url(fonts/outfit-latin.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 body.hp #drive-types :is(.drive-head h2,.drive-list b,.jt-skills-h){font-family:'Outfit',var(--font)}
-body.hp #drive-types .drive-head h2{font-size:clamp(32px,3.4vw,46px);font-weight:700;letter-spacing:-.03em;line-height:1.05}
+body.hp #drive-types .drive-head h2{font-size:clamp(32px,3.4vw,46px);font-weight:700;letter-spacing:-.02em;line-height:1.05}
 body.hp #drive-types :is(.eyebrow,#drive-sub-x){display:inline-block;margin:0 0 12px;padding:6px 14px;border-radius:999px;background:rgb(255 255 255/.1);border:1px solid rgb(255 255 255/.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:11px;letter-spacing:.16em}
 body.hp #drive-types :is(#drive-sub,.jt-about p:not(.jt-skills-h)){font-weight:400;color:rgb(255 255 255/.88)}
 body.hp #drive-types .jt-about{padding:22px 24px;border-radius:20px;background:linear-gradient(135deg,rgb(255 255 255/.12),rgb(255 255 255/.04));border:1px solid rgb(255 255 255/.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgb(0 20 5/.25)}
@@ -3870,6 +3870,26 @@ body.hp #drive-types .drive-list a{border:1px solid rgb(255 255 255/.6);border-l
 body.hp #drive-types .drive-list a:hover{transform:translateY(-3px);border-color:#fff;border-left-color:#238636;box-shadow:0 18px 36px rgb(0 20 5/.35)}
 body.hp #drive-types .drive-list b{font-size:17px;font-weight:600;letter-spacing:-.01em;color:#10301A}
 @media(prefers-reduced-motion:reduce){body.hp #drive-types .drive-list a:hover{transform:none}}
+
+/* Homepage font theme: Outfit for the big headings (hero, Explore job categories, footer column titles) and the
+   Find Jobs button, matching Job types; body text stays Inter. */
+body.hp .hp-hero h1,body.hp .hp-hero .hp-cats .reads-head h2,body.hp .hp-hero .hp-search .hp-go{font-family:'Outfit',var(--font)}
+body.hp .hp-hero h1{font-weight:700;letter-spacing:-.02em;line-height:1.02;font-size:clamp(36px,5.2vw,64px)}
+body.hp .hp-hero .hp-lede{font-weight:400;letter-spacing:-.005em}
+body.hp .hp-hero .hp-cats .reads-head h2{font-weight:700;letter-spacing:-.015em;font-size:clamp(28px,2.8vw,38px)}
+body.hp .hp-hero .hp-search .hp-go{font-size:17px;letter-spacing:-.01em}
+body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-family:'Outfit',var(--font);letter-spacing:-.01em}
+
+/* Homepage footer: the same forest scene as the first screen - a darkened leaf photo, lime headings and accents. */
+body.hp .site-foot{background:linear-gradient(180deg,rgb(4 40 8/.93),rgb(3 30 6/.97)),url(images/hero-leaves-m.webp) center/cover no-repeat,#04280a}
+body.hp .site-foot h3{font:700 15px/1.2 'Outfit',var(--font);letter-spacing:.08em;text-transform:uppercase;color:#B8F5A0}
+body.hp .site-foot .foot-cols a,body.hp .site-foot .foot-bottom a{color:rgb(255 255 255/.82);opacity:1}
+body.hp .site-foot .foot-cols a:hover,body.hp .site-foot .foot-bottom a:hover{color:#D9FBC4;text-decoration-color:#B8F5A0}
+body.hp .site-foot .foot-tag{color:rgb(255 255 255/.8)}
+body.hp .site-foot .wm span{color:#B8F5A0}
+body.hp .site-foot .social a{background:rgb(255 255 255/.08);border:1px solid rgb(255 255 255/.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body.hp .site-foot .social a:hover{background:#B6EB5E;border-color:#B6EB5E;color:#0F3D1A}
+body.hp .site-foot .foot-bottom{border-top-color:rgb(184 245 160/.2)}
 
 /* Homepage top bar: always transparent with a soft blur, also after scrolling (only the open phone menu is solid). */
 body.hp header.top.hp-top,body.hp header.top.hp-top.hp-solid{background:transparent;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom-color:transparent}
