@@ -877,7 +877,29 @@
     $('.hp-signin', right)?.remove();
     $('.hp-join', right)?.replaceWith(bell(), acct);
     document.body.classList.add('hp-member');
+    if (u.role === 'employer') hpEmployer(nav);
     refreshBell();
+  }
+
+  /** The home page for a signed-in employer: "Post a job" in place of "Find Jobs" (menu and hero), a button to find
+   *  candidates near them, and what SkiledJob offers employers under it. The job search form stays in the page, hidden. */
+  function hpEmployer(nav) {
+    document.body.classList.add('hp-employer');
+    const fj = $('a[data-nav="special"]', nav);
+    if (fj) { fj.textContent = 'Post a job'; fj.href = '/dashboard#post'; fj.removeAttribute('data-nav'); }
+    const form = $('#qp');
+    if (!form || $('.hp-hire')) return;
+    form.hidden = true;
+    $('#hero-count')?.setAttribute('hidden', '');
+    $('#qp-geo-msg')?.setAttribute('hidden', '');
+    form.insertAdjacentHTML('afterend', '<div class="hp-hire" role="region" aria-label="Hiring">'
+      + '<div class="hp-hire-t"><b>Hiring near you?</b><span>Post a job for free and find job seekers close to your business.</span></div>'
+      + '<a class="hp-hire-main" href="/dashboard#post">Post a job</a><a class="hp-hire-alt" href="/dashboard#map">Find candidates near you</a></div>');
+    const trust = $('.hp-trust');
+    if (trust) {
+      const tick = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+      trust.innerHTML = ['Posting a job is free', 'Job seekers near you', 'Applications in your dashboard'].map(t => `<li>${tick}${t}</li>`).join('');
+    }
   }
 
   // ---------- Notification bell, next to Account settings ----------
