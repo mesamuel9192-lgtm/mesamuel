@@ -3406,36 +3406,16 @@ body.hp .hp-top.menu .hp-i-x{display:block}
 body.hp .hp-hero{background:#fff;color:var(--green-900)}
 body.hp .hp-hero::before{display:none}
 .hp-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.hp-dc{position:absolute;--r:0deg;--dx:0px;--dy:0px;transform:rotate(var(--r))}
-.hp-lf{height:auto;filter:drop-shadow(0 6px 8px rgba(15,61,26,.14))}
-.hp-deco:not(.go) .hp-dc{visibility:hidden}
-.hp-deco.go .hp-lf{animation:hp-in 1.3s cubic-bezier(.2,.8,.2,1) both}
-.hp-lf-1{left:3%;top:96px;width:90px;--r:-30deg;--dx:-220px;--dy:-80px}
-.hp-deco.go .hp-lf-1{animation-delay:0.00s}
-.hp-lf-2{left:12%;top:160px;width:62px;--r:24deg;--dx:-220px;--dy:-80px}
-.hp-deco.go .hp-lf-2{animation-delay:0.05s}
-.hp-lf-3{left:1.5%;top:270px;width:70px;--r:40deg;--dx:-220px;--dy:30px}
-.hp-deco.go .hp-lf-3{animation-delay:0.10s}
-.hp-lf-4{left:11%;top:340px;width:34px;--r:-20deg;--dx:-220px;--dy:30px}
-.hp-deco.go .hp-lf-4{animation-delay:0.15s}
-.hp-lf-5{left:1%;top:500px;width:104px;--r:-12deg;--dx:-220px;--dy:110px}
-.hp-lf-5{display:none}@media(min-width:1280px){.hp-lf-5{display:block}}
-.hp-deco.go .hp-lf-5{animation-delay:0.20s}
-.hp-lf-6{left:9%;top:700px;width:40px;--r:30deg;--dx:-220px;--dy:110px}
-.hp-lf-6{display:none}@media(min-width:1600px){.hp-lf-6{display:block}}
-.hp-deco.go .hp-lf-6{animation-delay:0.25s}
-.hp-lf-7{right:3.5%;top:100px;width:96px;--r:8deg;--dx:220px;--dy:-80px}
-.hp-deco.go .hp-lf-7{animation-delay:0.30s}
-.hp-lf-8{right:13%;top:170px;width:34px;--r:-25deg;--dx:220px;--dy:-80px}
-.hp-deco.go .hp-lf-8{animation-delay:0.35s}
-.hp-lf-9{right:1%;top:285px;width:96px;--r:-34deg;--dx:220px;--dy:30px}
-.hp-deco.go .hp-lf-9{animation-delay:0.40s}
-.hp-lf-10{right:11%;top:350px;width:30px;--r:28deg;--dx:220px;--dy:30px}
-.hp-deco.go .hp-lf-10{animation-delay:0.45s}
-.hp-lf-11{right:2%;top:520px;width:78px;--r:20deg;--dx:220px;--dy:110px}
-.hp-lf-11{display:none}@media(min-width:1280px){.hp-lf-11{display:block}}
-.hp-deco.go .hp-lf-11{animation-delay:0.50s}
-@keyframes hp-in{from{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) - 70deg))}to{opacity:1;transform:rotate(var(--r))}}
+body.hp .hp-vine{position:absolute;bottom:0;height:min(calc(100% - 80px),800px);width:auto;aspect-ratio:220/800;overflow:visible;stroke:none;fill:none}
+.hp-vine-l{left:0}.hp-vine-r{right:0}
+.hp-vine .tr,.hp-vine .tw{stroke-dasharray:100;stroke-dashoffset:100}
+.hp-vine .lf{transform-box:fill-box;transform-origin:3% 57%;transform:scale(0)}
+.hp-deco.go .hp-vine .tr{animation:hp-draw 1.4s cubic-bezier(.3,.7,.3,1) forwards}
+.hp-deco.go .hp-vine .tw{animation:hp-draw .35s ease-out var(--d) forwards}
+.hp-deco.go .hp-vine .lf{animation:hp-pop .6s cubic-bezier(.2,1.35,.4,1) calc(var(--d) + .25s) forwards}
+@keyframes hp-draw{to{stroke-dashoffset:0}}
+@keyframes hp-pop{to{transform:scale(1)}}
+@media(max-width:1279px){body.hp .hp-vine{top:0;bottom:auto;height:400px;transform:scaleY(-1)}.hp-vine-l{left:-6px}.hp-vine-r{right:-6px}}
 body.hp .hp-cats{position:relative;padding:22px 0 0;background:none;text-align:left}
 body.hp .hp-cats .reads-head{margin-bottom:14px}
 body.hp .hp-cats h2{color:var(--green-900);font-size:28px}
@@ -3456,9 +3436,8 @@ body.hp header.top.hp-top:is(.hp-solid,.menu){background:#fff;border-bottom-colo
 body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);padding-bottom:40px}
 @media(max-width:860px){body.hp .hp-hero{margin-top:-64px;padding-top:calc(clamp(24px,4vh,56px) + 64px)}}
 @media(max-width:760px){body.hp .hp-hero{padding-top:92px}
-  .hp-lf-1{width:48px;left:-8px;top:74px}.hp-lf-7{width:54px;right:-10px;top:80px}
-  .hp-lf:not(.hp-lf-1):not(.hp-lf-7){display:none}}
-@media(prefers-reduced-motion:reduce){.hp-deco .hp-dc{animation:none!important;visibility:visible!important}}
+  body.hp .hp-vine{height:230px}.hp-vine-l{left:-4px}.hp-vine-r{right:-4px}}
+@media(prefers-reduced-motion:reduce){.hp-vine .tr,.hp-vine .tw{animation:none!important;stroke-dashoffset:0}.hp-vine .lf{animation:none!important;transform:none}}
 .hp-hero-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hp-hero h1{margin:0;color:#fff;font-size:60px;line-height:1.05;letter-spacing:-.02em;max-width:16ch}
 .hp-ul{text-decoration:underline;text-decoration-color:var(--green-500);text-decoration-thickness:.12em;text-underline-offset:.16em;text-decoration-skip-ink:none}
