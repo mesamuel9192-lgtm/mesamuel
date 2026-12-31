@@ -64,7 +64,7 @@
   const check = (name, value, label, on) => html`<label class="check"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}> ${label}</label>`;
   const field = (name, label, input, hint = '') => html`<div class="fieldwrap"><label class="lab" for="f-${name}">${label}</label>${raw(input)}${hint ? raw(html`<p class="hint">${hint}</p>`) : ''}</div>`;
   const input = (name, value = '', attrs = '') => html`<input class="field" id="f-${name}" name="${name}" value="${value ?? ''}" ${raw(attrs)}>`;
-  const textarea = (name, value = '', rows = 4, max = 2000) => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}">${value ?? ''}</textarea>`;
+  const textarea = (name, value = '', rows = 4, max = 2000, placeholder = '') => html`<textarea class="field" id="f-${name}" name="${name}" rows="${rows}" maxlength="${max}"${placeholder ? raw(html` placeholder="${placeholder}"`) : ''}>${value ?? ''}</textarea>`;
   const select = (name, options, value) => html`<select class="field" id="f-${name}" name="${name}">${options.map(([v, l]) => raw(html`<option value="${v}" ${String(v) === String(value ?? '') ? raw('selected') : ''}>${l}</option>`))}</select>`;
   const checkedValues = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
   const needVerified = () => user.verified ? '' : html`<p class="note">Verify your email first. <a href="/verify">Verify now</a></p>`;
@@ -279,7 +279,7 @@
             ${raw(field('keywords', 'Keywords (optional)', input('keywords', '', 'maxlength="80" placeholder="e.g. cook, forklift, nanny"')))}</div>`)
           : raw(html`<div class="grid2">${raw(field('jobCategory', 'Job type', select('jobCategory', typeOpts, '')))}
             ${raw(field('careCategory', 'Or type of care', select('careCategory', [['', 'Any'], ...Object.entries(CATEGORY)], '')))}</div>`)}
-          <div class="grid3">${raw(field('zip', 'ZIP code', input('zip', zip, 'inputmode="numeric" maxlength="5" required')))}${raw(field('radius', 'Distance', radius))}${raw(field('frequency', 'How often', select('frequency', FREQ, 'instant')))}</div>
+          <div class="grid3">${raw(field('zip', 'ZIP code', input('zip', zip, 'inputmode="numeric" maxlength="5" placeholder="e.g. 10001" required')))}${raw(field('radius', 'Distance', radius))}${raw(field('frequency', 'How often', select('frequency', FREQ, 'instant')))}</div>
           <div class="al-email">${raw(check('email', 'true', 'Also email me (each email has a link to stop them)', true))}</div>
           <button class="btn main">Create alert</button> <span class="hint">You can keep up to ${max} alerts.</span></form>
         <h3 class="list-head">Your alerts</h3>` +
@@ -1040,8 +1040,8 @@
         <div class="photo-row">${p.photoUrl ? raw(html`<img class="avatar big" src="${p.photoUrl}" alt="Your profile photo">`) : raw('<span class="avatar ph big" aria-hidden="true">?</span>')}
           <div><label class="lab" for="photo">Profile photo</label><input type="file" id="photo" accept="image/jpeg,image/png,image/webp"><p class="hint">JPG, PNG or WebP, up to 8 MB. A friendly, clear photo helps families trust you.</p></div></div>
         ${raw(field('headline', 'Headline', input('headline', p.headline, 'maxlength="120" placeholder="e.g. Patient nanny with 8 years of experience"')))}
-        ${raw(field('intro', 'Short introduction', textarea('intro', p.intro, 4, 2000)))}
-        <fieldset class="group"><legend>Location</legend><div class="grid2">${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : 'Used to find jobs near you. Others only ever see your city.'))}
+        ${raw(field('intro', 'Short introduction', textarea('intro', p.intro, 4, 2000, 'e.g. I have looked after children aged 1 to 10 for 8 years. I am calm, reliable and love outdoor play, reading and helping with homework. I have CPR and first aid training.')))}
+        <fieldset class="group"><legend>Location</legend><div class="grid2">${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5" placeholder="e.g. 10001"'), p.location ? `${p.location.city}, ${p.location.state}` : 'Used to find jobs near you. Others only ever see your city.'))}
           ${raw(field('maxTravelMiles', 'How far will you travel? (miles)', input('maxTravelMiles', p.maxTravelMiles, 'type="number" min="1" max="200"')))}</div>
           <div class="locpick" id="cg-loc"></div></fieldset>
         <fieldset class="group" data-field="careCategories"><legend>Care jobs you are looking for</legend><div class="checks">${cats.map(([k, l]) => raw(check('careCategories', k, l, p.careCategories.includes(k))))}</div></fieldset>
@@ -1500,7 +1500,7 @@
       <form id="dsf" novalidate>
         ${raw(step('availability', 1, 'When can you work?'))}<div id="dish-avail"></div>
         ${raw(step('zip', 2, 'Your ZIP code'))}
-        <div class="grid2">${raw(field('dzip', 'ZIP code', input('dzip', p.zip || ip?.zip || '', 'inputmode="numeric" maxlength="5" autocomplete="postal-code" required')))}
+        <div class="grid2">${raw(field('dzip', 'ZIP code', input('dzip', p.zip || ip?.zip || '', 'inputmode="numeric" maxlength="5" placeholder="e.g. 10001" autocomplete="postal-code" required')))}
           <div class="ipbox">${ip ? raw(html`<p class="hint">${p.zip ? 'From your internet connection you seem to be near' : 'Filled in from your internet connection:'} <b>${ip.label}</b>. Change it if you want to work somewhere else.</p>${p.zip && p.zip !== ip.zip ? raw(html`<button type="button" class="btn line sm" id="use-ip" data-zip="${ip.zip}">Use ${ip.zip}</button>`) : ''}`) : raw('<p class="hint">We couldn\'t tell your area from your connection. Enter your ZIP code.</p>')}</div></div>
         ${raw(step('availableFrom', 3, 'When can you start?'))}
         <div class="grid2">${raw(field('dfrom', 'Earliest start date', input('dfrom', p.availableFrom || '', `type="date" min="${new Date().toISOString().slice(0, 10)}" required`)))}</div>
@@ -1728,7 +1728,7 @@
           <div><label class="lab" for="logo">Logo or photo</label><input type="file" id="logo" accept="image/jpeg,image/png,image/webp"></div></div>
         <div class="grid2">${raw(field('orgType', 'You are a', select('orgType', [['family', 'Family'], ['agency', 'Care agency'], ['facility', 'Care facility'], ['business', 'Business'], ['other', 'Other']], p.orgType)))}
         ${raw(field('orgName', 'Organization name (leave empty for families)', input('orgName', p.orgName, 'maxlength="120"')))}</div>
-        <div class="grid2">${raw(field('contactPerson', 'Contact person', input('contactPerson', p.contactPerson, 'maxlength="120"')))}${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5"'), p.location ? `${p.location.city}, ${p.location.state}` : ''))}</div>
+        <div class="grid2">${raw(field('contactPerson', 'Contact person', input('contactPerson', p.contactPerson, 'maxlength="120"')))}${raw(field('zip', 'ZIP code', input('zip', p.location?.zip, 'inputmode="numeric" maxlength="5" placeholder="e.g. 10001"'), p.location ? `${p.location.city}, ${p.location.state}` : ''))}</div>
         <fieldset class="group"><legend>Location</legend><div class="locpick" id="em-loc"></div></fieldset>
         <fieldset class="group" data-field="careCategories"><legend>Care jobs you post</legend><div class="checks">${Object.entries(CATEGORY).map(([k, l]) => raw(check('careCategories', k, l, (p.careCategories || []).includes(k))))}</div></fieldset>
         <fieldset class="group" data-field="jobCategories"><legend>Special jobs you post</legend><div class="checks">${(jc.results || []).map(c => raw(check('jobCategories', c.slug, c.name, (p.jobCategories || []).includes(c.slug))))}</div></fieldset>
@@ -1822,7 +1822,7 @@
           <div class="grid2">${raw(field('title', 'Job title', input('title', 'Dishwasher', 'maxlength="120" required')))}${raw(field('employmentType', 'Employment type', select('employmentType', Object.entries(EMPLOYMENT), 'part_time')))}</div>
           <div id="dgrid"></div>
           <div class="grid2">${raw(field('startDate', 'Start date', input('startDate', '', `type="date" min="${today}" required`)))}
-            ${raw(field('zip', "Restaurant ZIP code", input('zip', zip, 'inputmode="numeric" maxlength="5" required'), ip ? `From your internet connection you seem to be near ${ip.city}, ${ip.state} ${ip.zip}.` : ''))}</div>
+            ${raw(field('zip', "Restaurant ZIP code", input('zip', zip, 'inputmode="numeric" maxlength="5" placeholder="e.g. 10001" required'), ip ? `From your internet connection you seem to be near ${ip.city}, ${ip.state} ${ip.zip}.` : ''))}</div>
           <div class="grid2">${raw(field('payMin', 'Pay from ($/hr)', input('payMin', '', 'type="number" min="0" step="0.25"')))}${raw(field('payMax', 'Pay up to ($/hr)', input('payMax', '', 'type="number" min="0" step="0.25"')))}</div>
           <div class="grid2">${raw(field('positions', 'Openings', input('positions', 1, 'type="number" min="1" max="100"')))}${raw(field('skills', 'Skills', input('skills', 'Dishwashing, Kitchen cleaning')))}</div>
           ${raw(field('description', 'Description', textarea('description', 'Keep dishes, pots and kitchen tools clean and ready during service. Help keep the kitchen tidy and take out trash and recycling.', 4, 5000)))}
