@@ -1,3 +1,3 @@
-Inter (c) The Inter Project Authors, and Plus Jakarta Sans (c) The Plus Jakarta Sans Project Authors.
-Both are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
-Files: Latin subsets as served by Google Fonts (https://fonts.google.com/specimen/Inter, https://fonts.google.com/specimen/Plus+Jakarta+Sans, variable weight).
+Inter (c) The Inter Project Authors, Plus Jakarta Sans (c) The Plus Jakarta Sans Project Authors, and Caveat (c) The Caveat Project Authors.
+All are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Files: Latin subsets as served by Google Fonts (https://fonts.google.com/specimen/Inter, https://fonts.google.com/specimen/Plus+Jakarta+Sans, https://fonts.google.com/specimen/Caveat, variable weight).
