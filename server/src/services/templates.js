@@ -17,10 +17,8 @@ export const TEMPLATES = {
     kind: 'email', group: 'Account emails', label: 'Email verification code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
     subject: 'Your SkiledJob verification code', heading: 'Verify your email',
-    // qr: the code is never written in this email. It is in a QR code image (just the 6 digits): the new member scans
-    // it with their phone's camera and types the number on SkiledJob. {{code}} marks where the QR code goes.
-    qr: true,
-    text: "Hi {{firstName}},\n\nTo confirm your email address, scan this QR code with your phone's camera. It shows a 6-digit code: enter that code on SkiledJob.\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask for this, you can ignore this email.",
+    // The 6-digit code is written in the email; on a line of its own it shows as a large code box (emailHtml.js).
+    text: "Hi {{firstName}},\n\nTo confirm your email address, enter this 6-digit code on SkiledJob:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. Never share it with anyone: SkiledJob will never ask you for it. If you didn't ask for this, you can ignore this email.",
   },
   'email.password_reset': {
     kind: 'email', group: 'Account emails', label: 'Password reset code',
@@ -196,12 +194,17 @@ export async function loadTemplates() {
   const saved = (await getSetting(TEMPLATE_SETTING).catch(() => null)) || {};
   const over = saved.templates || {};
   const out = {};
-  for (const [k, d] of Object.entries(TEMPLATES)) out[k] = { ...d, ...(over[k] || {}), key: k, changed: !!over[k] };
+  for (const [k, d] of Object.entries(TEMPLATES)) {
+    const o = { ...(over[k] || {}) };
+    // Wording saved while this email still carried a QR code ("scan this QR code") would now point at nothing: use the current wording.
+    if (!d.qr && /\bQR\b|\bscan\b/i.test(String(o.text || ''))) delete o.text;
+    out[k] = { ...d, ...o, key: k, changed: Object.keys(o).length > 0 };
+  }
   return { templates: out, sound: saved.sound !== false };
 }
 
 /** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text, html }. */
-// Where the QR code goes in an email whose code is sent as a QR code only (see 'email.verify').
+// Where the QR code goes in an email whose code is sent as a QR code only (see 'email.password_reset').
 const QR_MARK = '\u2063QR\u2063';
 const QR_TEXT = "(The QR code is an image in this email. If you can't see it, turn on images or open the email in another mail app.)";
 

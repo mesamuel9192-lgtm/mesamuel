@@ -49,11 +49,8 @@ describe('templates, alerts and reminders', { skip }, () => {
     assert.match(bad.body.fields.text, /\{\{code\}\}/);
     assert.equal((await editor.put('/api/admin/templates/email.verify', { text: 'Hello {{nickname}} {{code}}' })).status, 400, 'unknown fields are refused');
 
-    // The code is sent as a QR code only, so {{code}} must stand on a line of its own (where the QR code goes).
-    const inline = await editor.put('/api/admin/templates/email.verify', { text: 'Hi {{firstName}}, welcome to SkiledJob. Your code is {{code}}.' });
-    assert.equal(inline.status, 400);
-    assert.match(inline.body.fields.text, /line of its own/);
-    const saved = await editor.put('/api/admin/templates/email.verify', { subject: 'Your SkiledJob code: {{code}}', text: 'Hi {{firstName}}, welcome to SkiledJob. Scan this with your phone:\n\n{{code}}' });
+    // The 6-digit code is written in the email (no QR code), so it may also sit inside a sentence.
+    const saved = await editor.put('/api/admin/templates/email.verify', { subject: 'Your SkiledJob code', text: 'Hi {{firstName}}, welcome to SkiledJob. Your code is:\n\n{{code}}' });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(saved.body.template.changed, true);
     clearSettingsCache();
@@ -63,13 +60,12 @@ describe('templates, alerts and reminders', { skip }, () => {
       const reg = c.remember(await c.post('/api/auth/register', { role, firstName: 'Nia', lastName: 'Test', email, phone: role === 'caregiver' ? '3125551201' : '3125551202', password: 'Password123', preferredContact: 'email', acceptedTerms: true, heardFrom: 'search', onboarding: { careTypes: ['child-care'] } }));
       assert.equal(reg.status, 202, JSON.stringify(reg.body));
       const mail = testOutbox.filter(m => m.to === email).at(-1);
-      assert.equal(mail.subject, 'Your SkiledJob code', 'the code is taken out of the subject');
-      assert.match(mail.text, /^Hi Nia, welcome to SkiledJob\. Scan this with your phone:\n\n\(The QR code is an image/);
-      assert.match(mail.qrCode, /^\d{6}$/);
-      for (const part of [mail.subject, mail.text, mail.html]) assert.ok(!part.includes(mail.qrCode), 'the code is never written in the email');
-      assert.match(mail.html, /<img src="cid:skiledjob-code-qr"/);
-      assert.equal(mail.attachments[0].cid, 'skiledjob-code-qr');
-      assert.equal(mail.attachments[0].contentType, 'image/png');
+      assert.equal(mail.subject, 'Your SkiledJob code');
+      assert.match(mail.text, /^Hi Nia, welcome to SkiledJob\. Your code is:\n\n\d{6}$/);
+      assert.equal(mail.qrCode, undefined, 'no QR code');
+      assert.equal(mail.attachments, undefined, 'no image attached');
+      assert.ok(mail.html.includes(lastCode(mail)) && mail.html.includes('letter-spacing:8px'), 'the code is in the large code box');
+      assert.doesNotMatch(mail.html, /<img /);
       assert.equal((await c.post('/api/auth/register/verify', { kind: 'email', code: lastCode(mail) })).status, 200, 'the code in the edited email works');
     }
     const audit = await db.admin.one("SELECT count(*)::int AS n FROM audit_logs WHERE action='template.update'");
