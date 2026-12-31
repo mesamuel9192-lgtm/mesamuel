@@ -119,6 +119,8 @@ export function createApp() {
   app.use((req, res, next) => (/^\/company(-[a-z]+)?\.html$|^\/company-[a-z]+$/i.test(req.path) ? res.status(404).sendFile(path.join(SITE_DIR, 'index.html')) : next()));
   app.get('/robots.txt', robots);
   app.get('/sitemap.xml', sitemap);
+  // The old "Find jobs" page (/jobs) was removed: its address now opens the job search.
+  app.get(['/jobs', '/jobs/'], (_req, res) => res.redirect(301, '/search?type=jobs'));
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
   // On Vercel, let its CDN keep public pages and photos for a day (each new deployment clears that cache).
   // Pages, styles and scripts: browsers always check for a newer version (a quick "not modified" when unchanged),
