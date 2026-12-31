@@ -151,7 +151,7 @@ function startGuide(back){
   (window.CJB?.me?CJB.me():Promise.resolve(null)).then(u=>{
     if(u){location.href='/dashboard?guide=1';return}
     if(window.SJVisitGuide){SJVisitGuide.start(back);return}
-    const s=document.createElement('script');s.src='/js/visit-guide.js?v=1';s.onload=()=>window.SJVisitGuide?.start(back);document.head.append(s);
+    const s=document.createElement('script');s.src='/js/visit-guide.js?v=2';s.onload=()=>window.SJVisitGuide?.start(back);document.head.append(s);
   });
 }
 {const help=$('.site-foot a[href="/help"]');if(help&&!$('.site-foot [data-feedback]'))help.insertAdjacentHTML('afterend','<a href="#feedback" data-feedback>Send feedback</a>')}

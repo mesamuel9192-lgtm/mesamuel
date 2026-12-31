@@ -6,7 +6,7 @@
 (() => {
   const STEPS = [
     { title: 'Welcome to SkiledJob', text: 'SkiledJob is a job board for local, hands-on work: restaurants, warehouses, driving, retail, hotels, cleaning and care. <b>Job seekers</b> find work near home, and <b>employers</b> find people nearby. This short guide shows you around.' },
-    { sel: '.hp-search', title: 'Search for jobs', text: 'Type a job title, add your <b>ZIP code</b> (or use your location), then press <b>Find Jobs</b>. You can look at jobs without an account.' },
+    { sel: '.hp-search', title: 'Search for jobs', text: 'Type a job title, add your <b>ZIP code</b> (or use your location), then press <b>Find Jobs</b>. Searching, seeing job details and applying are for members: joining is free and takes a minute.' },
     { sel: '#categories', title: 'Explore job categories', text: 'Not sure what to search for? Open a category to see the kinds of work in it and the jobs near you.' },
     { title: 'If you are looking for work', text: 'A free <b>job seeker</b> account lets you build a profile, apply to jobs, save jobs, get job alerts and message employers. Some jobs come from other job sites; for those, the apply button opens the employer\'s own page. Employers see your city, never your home address.' },
     { title: 'If you are hiring', text: 'A free <b>employer</b> account lets you post jobs, see everyone who applied, and find job seekers near your business on a map. Posting a job is free.' },
