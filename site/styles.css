@@ -3881,7 +3881,7 @@ body.hp .hp-hero .hp-search .hp-go{font-size:17px;letter-spacing:-.01em}
 body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-family:var(--font-head);letter-spacing:-.01em}
 
 /* Homepage footer: the same forest scene as the first screen - a darkened leaf photo, lime headings and accents. */
-body.hp .site-foot{background:linear-gradient(180deg,rgb(4 40 8/.93),rgb(3 30 6/.97)),url(images/hero-leaves-m.webp) center/cover no-repeat,#04280a}
+body.hp .site-foot{background:linear-gradient(180deg,rgb(5 43 8) 0,rgb(5 43 8/.6) 60px,rgb(5 43 8/0) 160px),linear-gradient(180deg,rgb(4 40 8/.93),rgb(3 30 6/.97)),url(images/hero-leaves-m.webp) center/cover no-repeat,#04280a}
 body.hp .site-foot h3{font:700 var(--fs-md)/1.2 var(--font-head);letter-spacing:.08em;text-transform:uppercase;color:#B8F5A0}
 body.hp .site-foot .foot-cols a,body.hp .site-foot .foot-bottom a{color:rgb(255 255 255/.82);opacity:1}
 body.hp .site-foot .foot-cols a:hover,body.hp .site-foot .foot-bottom a:hover{color:#D9FBC4;text-decoration-color:#B8F5A0}
