@@ -3405,37 +3405,6 @@ body.hp .hp-top.menu .hp-i-x{display:block}
 .hp-hero::before{content:"";position:absolute;inset:0;background:rgba(15,61,26,.7);z-index:-1}
 body.hp .hp-hero{background:#fff;color:var(--green-900)}
 body.hp .hp-hero::before{display:none}
-.hp-deco{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.hp-dc{position:absolute;--r:0deg;--dx:0px;--dy:0px;transform:rotate(var(--r))}
-.hp-lf{height:auto;filter:drop-shadow(0 6px 8px rgba(15,61,26,.14))}
-.hp-deco:not(.go) .hp-dc{visibility:hidden}
-.hp-deco.go .hp-lf{animation:hp-in 1.3s cubic-bezier(.2,.8,.2,1) both}
-.hp-lf-1{left:3%;top:96px;width:90px;--r:-30deg;--dx:-220px;--dy:-80px}
-.hp-deco.go .hp-lf-1{animation-delay:0.00s}
-.hp-lf-2{left:12%;top:160px;width:62px;--r:24deg;--dx:-220px;--dy:-80px}
-.hp-deco.go .hp-lf-2{animation-delay:0.05s}
-.hp-lf-3{left:1.5%;top:270px;width:70px;--r:40deg;--dx:-220px;--dy:30px}
-.hp-deco.go .hp-lf-3{animation-delay:0.10s}
-.hp-lf-4{left:11%;top:340px;width:34px;--r:-20deg;--dx:-220px;--dy:30px}
-.hp-deco.go .hp-lf-4{animation-delay:0.15s}
-.hp-lf-5{left:1%;top:500px;width:104px;--r:-12deg;--dx:-220px;--dy:110px}
-.hp-lf-5{display:none}@media(min-width:1280px){.hp-lf-5{display:block}}
-.hp-deco.go .hp-lf-5{animation-delay:0.20s}
-.hp-lf-6{left:9%;top:700px;width:40px;--r:30deg;--dx:-220px;--dy:110px}
-.hp-lf-6{display:none}@media(min-width:1600px){.hp-lf-6{display:block}}
-.hp-deco.go .hp-lf-6{animation-delay:0.25s}
-.hp-lf-7{right:3.5%;top:100px;width:96px;--r:8deg;--dx:220px;--dy:-80px}
-.hp-deco.go .hp-lf-7{animation-delay:0.30s}
-.hp-lf-8{right:13%;top:170px;width:34px;--r:-25deg;--dx:220px;--dy:-80px}
-.hp-deco.go .hp-lf-8{animation-delay:0.35s}
-.hp-lf-9{right:1%;top:285px;width:96px;--r:-34deg;--dx:220px;--dy:30px}
-.hp-deco.go .hp-lf-9{animation-delay:0.40s}
-.hp-lf-10{right:11%;top:350px;width:30px;--r:28deg;--dx:220px;--dy:30px}
-.hp-deco.go .hp-lf-10{animation-delay:0.45s}
-.hp-lf-11{right:2%;top:520px;width:78px;--r:20deg;--dx:220px;--dy:110px}
-.hp-lf-11{display:none}@media(min-width:1280px){.hp-lf-11{display:block}}
-.hp-deco.go .hp-lf-11{animation-delay:0.50s}
-@keyframes hp-in{from{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r) - 70deg))}to{opacity:1;transform:rotate(var(--r))}}
 body.hp .hp-cats{position:relative;padding:22px 0 0;background:none;text-align:left}
 body.hp .hp-cats .reads-head{margin-bottom:14px}
 body.hp .hp-cats h2{color:var(--green-900);font-size:28px}
@@ -3455,12 +3424,13 @@ body.hp .promo-layout{grid-template-columns:1fr;max-width:1080px;margin-inline:a
 .drive.has-video::after{content:"";position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(180deg,#fff 0,rgba(255,255,255,.55) 35%,rgba(255,255,255,0));z-index:-1;pointer-events:none}
 body.hp header.top.hp-top{background:transparent;border-bottom-color:transparent;transition:background-color .2s,border-color .2s}
 body.hp header.top.hp-top:is(.hp-solid,.menu){background:#fff;border-bottom-color:var(--line)}
+body.hp header.top.hp-top:not(.hp-solid):not(.menu) :is(nav a,a.tab):not(.btn,.hp-join-m){text-shadow:0 0 4px #fff,0 0 10px #fff,0 0 18px rgba(255,255,255,.9)}
 body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);padding-bottom:40px}
 @media(max-width:860px){body.hp .hp-hero{margin-top:-64px;padding-top:calc(clamp(24px,4vh,56px) + 64px)}}
-@media(max-width:760px){body.hp .hp-hero{padding-top:92px}
-  .hp-lf-1{width:48px;left:-8px;top:74px}.hp-lf-7{width:54px;right:-10px;top:80px}
-  .hp-lf:not(.hp-lf-1):not(.hp-lf-7){display:none}}
-@media(prefers-reduced-motion:reduce){.hp-deco .hp-dc{animation:none!important;visibility:visible!important}}
+@media(max-width:760px){body.hp .hp-hero{padding-top:92px}}
+/* Top section: one picture of two trees framing the page; the centre stays white for the text. */
+body.hp .hp-hero{background:#fff url(images/hero-trees.webp) center top/100% auto no-repeat}
+@media(max-width:760px){body.hp .hp-hero{background-image:url(images/hero-trees-900.webp);background-size:130% auto}}
 .hp-hero-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hp-hero h1{margin:0;color:#fff;font-size:60px;line-height:1.05;letter-spacing:-.02em;max-width:16ch}
 .hp-ul{text-decoration:underline;text-decoration-color:var(--green-500);text-decoration-thickness:.12em;text-underline-offset:.16em;text-decoration-skip-ink:none}

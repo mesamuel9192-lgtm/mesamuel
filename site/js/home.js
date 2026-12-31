@@ -324,17 +324,11 @@
   }).catch(() => {});
 })();
 
-// Hero leaves (drawn in SVG): one short entrance as the page opens, then they stay still.
+// The top bar is see-through over the white top; it turns white once the page scrolls.
 (() => {
-  const deco = document.querySelector('.hp-deco');
-  if (!deco) return;
-  let done = false;
-  const go = () => { if (!done) { done = true; deco.classList.add('go'); } };
-  requestAnimationFrame(() => requestAnimationFrame(go));
-  setTimeout(go, 2500);
-  // The top bar is see-through over the white top; it turns white once the page scrolls.
   const bar = document.querySelector('.hp-top');
-  const solid = () => bar && bar.classList.toggle('hp-solid', window.scrollY > 8);
+  if (!bar) return;
+  const solid = () => bar.classList.toggle('hp-solid', window.scrollY > 8);
   solid(); window.addEventListener('scroll', solid, { passive: true });
 })();
 
