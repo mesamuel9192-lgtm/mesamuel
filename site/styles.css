@@ -3759,10 +3759,10 @@ body.hp .hp-ti{display:block;height:24px}
 .logo-tag,.hp-slogan{text-wrap:balance}
 
 /* Homepage Job types: a light frosted green over the video (matches the hero above), dark text, heading centred. */
-body.hp .drive.has-video{background-color:#E8F6C8}
+body.hp .drive.has-video{background-color:#4CAF50}
 body.hp .drive.has-video .jc-bg::after{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
   background:linear-gradient(0deg,#fff 0,rgba(255,255,255,.82) 10px,rgba(255,255,255,.5) 26px,rgba(255,255,255,.22) 46px,rgba(255,255,255,.06) 68px,rgba(255,255,255,0) 90px),
-  linear-gradient(90deg,rgb(196 226 140/.78),rgb(222 240 186/.72) 50%,rgb(196 226 140/.78))}
+  linear-gradient(90deg,rgb(76 175 80/.84),rgb(76 175 80/.74) 50%,rgb(76 175 80/.84))}
 body.hp #drive-types :is(.drive-head h2,.jt-skills-h){color:var(--green-900,#0F3D1A)}
 body.hp #drive-types .eyebrow{color:var(--green-700,#1F7A33)}
 body.hp .drive.has-video :is(#drive-sub,.jt-about p:not(.jt-skills-h)){color:#2E4236}
@@ -3797,6 +3797,8 @@ body.hp #drive-types .jt-step:hover{border-color:var(--green-700,#1F7A33)}
 body.hp #drive-types .jt-count{background:var(--green-700,#1F7A33);color:#fff}
 body.hp #drive-types #drive-all{background:var(--green-700,#1F7A33);border-color:var(--green-700,#1F7A33);color:#fff;box-shadow:0 6px 16px rgb(31 122 51/.3)}
 body.hp #drive-types #drive-all:hover{background:#17622A}
+/* On the #4CAF50 wash: near-black green text keeps AA contrast (about 5:1). */
+body.hp #drive-types :is(.drive-head h2,.jt-skills-h,.eyebrow,#drive-sub,.jt-about p:not(.jt-skills-h)){color:#0A2410}
 @media(min-width:861px){
   body.hp #drive-types .jt-tabs{background:#fff;border:1.5px solid #B9DBA8;box-shadow:0 12px 32px rgb(15 61 26/.18)}
   body.hp #drive-types .jt-tabs button{font-weight:600;color:#12301A}
