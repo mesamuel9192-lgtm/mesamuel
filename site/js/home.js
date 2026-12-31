@@ -446,3 +446,17 @@
   sec.classList.add('jc-anim');
   new IntersectionObserver(([e], o) => { if (e.isIntersecting) { sec.classList.add('jc-in'); o.disconnect(); } }, { threshold: 0.15 }).observe(sec);
 })();
+
+// "See all Special Jobs" opens the Job types list on this page (all categories with their job types).
+// If that list could not load, it falls back to the Special Jobs search.
+(function () {
+  const a = document.getElementById('jc-all');
+  if (!a) return;
+  a.addEventListener('click', (e) => {
+    const sec = document.getElementById('drive-types');
+    e.preventDefault();
+    if (!sec || sec.hidden) { location.href = '/search?type=jobs&special=1'; return; }
+    sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    history.replaceState(null, '', '#drive-types');
+  });
+})();
