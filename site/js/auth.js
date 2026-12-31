@@ -38,13 +38,13 @@
       note.textContent = `${note.textContent ? `${note.textContent} ` : ''}You're joining with a friend's invitation.`.trim();
     }
     // Job types: what a job seeker is looking for, or what an employer will post. At least one is required.
-    $('#job-types-legend').textContent = role === 'employer' ? 'What jobs do you need to fill?' : 'Which jobs are you looking for?';
+    // (Job types are no longer asked at sign-up; people choose them later in their profile.)
     const heard = $('#heardFrom'), heardOther = $('#heard-other');
     const heardFriend = $('#heard-friend');
     if (CJB.refCode()) $('#ref').value = CJB.refCode();   // joined with a friend's invitation link
     heard.addEventListener('change', () => { heardOther.hidden = heard.value !== 'other'; heardFriend.hidden = heard.value !== 'friend'; });
     const chip = (name, value, label, on) => html`<label class="pick-chip"><input type="checkbox" name="${name}" value="${value}" ${on ? raw('checked') : ''}><span>${label}</span></label>`;
-    api.get('/api/job-categories').catch(() => ({ results: [] })).then(({ results = [] }) => {
+    if ($('#job-types-body')) api.get('/api/job-categories').catch(() => ({ results: [] })).then(({ results = [] }) => {
       const pre = onboarding.careType;
       // One list of job categories, with Care as one of them. Care opens an optional row of care types; with none
       // picked, every care type counts.
@@ -131,7 +131,7 @@
         // Job seekers: the two Yes/No questions (private; Admin only). The second is asked only after Yes.
         activelyLooking: role !== 'caregiver' || !v.activelyLooking ? undefined : v.activelyLooking === 'yes',
         unemployed2Months: role !== 'caregiver' || v.activelyLooking !== 'yes' || !v.unemployed2Months ? undefined : v.unemployed2Months === 'yes',
-        onboarding: { careType: onboarding.careType && (onboarding.careType === 'dishwashing' || f.querySelector('input[name=careAll]')?.checked) ? onboarding.careType : undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
+        onboarding: { careType: onboarding.careType && (onboarding.careType === 'dishwashing' || !f.querySelector('input[name=careAll]') || f.querySelector('input[name=careAll]').checked) ? onboarding.careType : undefined, zip: onboarding.zip || undefined, ...(dish && role === 'employer' ? { orgType: 'business' } : {}),
           // Care ticked: the care types picked, or all of them when none is picked.
           careTypes: !f.querySelector('input[name=careAll]')?.checked ? [] : (() => { const picked = [...f.querySelectorAll('input[name=careTypes]:checked')].map(x => x.value); return picked.length ? picked : Object.keys(CJB.CATEGORY).filter(k => k !== 'dishwashing'); })(),
           jobCategories: [...f.querySelectorAll('input[name=jobCategories]:checked')].map(x => x.value) },

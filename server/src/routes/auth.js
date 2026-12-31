@@ -96,7 +96,7 @@ const registerSchema = z.object({
   references: zReferences.optional(),
   onboarding: z.object({
     careType: z.enum(CARE_CATEGORIES).optional(),
-    // The kinds of jobs a job seeker is looking for, or an employer plans to post (at least one is required).
+    // The kinds of jobs a job seeker is looking for, or an employer plans to post (optional: chosen later in the profile).
     careTypes: zCareTypes.optional(),
     jobCategories: zJobCategories.optional(),
     zip: zZip.optional(),
@@ -109,10 +109,6 @@ const registerSchema = z.object({
   }
   if (b.role === 'caregiver' && typeof b.activelyLooking !== 'boolean') ctx.addIssue({ code: 'custom', path: ['activelyLooking'], message: 'Tell us whether you are actively looking for new opportunities.' });
   if (b.role === 'caregiver' && b.activelyLooking === true && typeof b.unemployed2Months !== 'boolean') ctx.addIssue({ code: 'custom', path: ['unemployed2Months'], message: 'Tell us whether you have been out of work for the last 2 months.' });
-  const o = b.onboarding || {};
-  if (!o.careType && !o.careTypes?.length && !o.jobCategories?.length) {
-    ctx.addIssue({ code: 'custom', path: ['jobTypes'], message: b.role === 'employer' ? 'Choose the kinds of jobs you will post.' : 'Choose the kinds of jobs you are looking for.' });
-  }
 });
 
 // Sign-up has two steps, and no account exists until both codes are confirmed:

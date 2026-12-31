@@ -609,11 +609,11 @@ describe('job types at sign-up, Special jobs posted here, admin posting for an e
   });
   const base = n => ({ firstName: 'Jo', lastName: 'Kim', email: `types${n}@example.com`, phone: String(3125557000 + n), password: 'Password123', preferredContact: 'both', acceptedTerms: true, heardFrom: 'search' });
 
-  test('sign-up needs at least one job type; the choices are saved and editable', async () => {
+  test('job types are optional at sign-up; any choices are checked, saved and editable', async () => {
     const none = await client().post('/api/auth/register', { role: 'caregiver', ...base(1) });
-    assert.equal(none.status, 400); assert.match(none.body.fields.jobTypes, /looking for/);
+    assert.equal(none.body.fields?.jobTypes, undefined);
     const empNone = await client().post('/api/auth/register', { role: 'employer', ...base(2), onboarding: { careTypes: [], jobCategories: [] } });
-    assert.equal(empNone.status, 400); assert.match(empNone.body.fields.jobTypes, /will post/);
+    assert.equal(empNone.status, 202, JSON.stringify(empNone.body)); assert.equal(empNone.body.fields?.jobTypes, undefined);
     assert.equal((await client().post('/api/auth/register', { role: 'caregiver', ...base(3), onboarding: { jobCategories: ['no-such-type'] } })).status, 400);
 
     const c = client();
