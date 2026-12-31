@@ -3432,12 +3432,14 @@ body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);
 /* Top section: one picture of two trees framing the page; the centre stays white for the text. */
 .hp-trees{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
 .hp-tree{position:absolute;top:0;bottom:0;width:53%;background:no-repeat top/100% auto;will-change:transform}
-.hp-tree-l{left:-3%;background-image:url(images/trees-l.webp);background-position:left top;transform-origin:0 0;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
-.hp-tree-r{right:-3%;background-image:url(images/trees-r.webp);background-position:right top;transform-origin:100% 0;-webkit-mask-image:linear-gradient(270deg,#000 70%,transparent);mask-image:linear-gradient(270deg,#000 70%,transparent);--dir:-1}
+.hp-tree-l{left:-3%;background-image:url(images/trees-l.webp);background-position:left top;transform-origin:0 0;}
+.hp-tree-r{right:-3%;background-image:url(images/trees-r.webp);background-position:right top;transform-origin:100% 0;--dir:-1}
 /* Living trees: an entrance, then sway, breathing, drift and light changes at different speeds so the motion never visibly repeats.
    Each uses its own property (rotate, scale, translate, filter), so they add up. Tops always swing up, so no gap shows. */
 .hp-tree{animation:hp-tree-in 1.6s cubic-bezier(.2,.8,.2,1) both,hp-sway 6.8s ease-in-out 1.2s infinite alternate,hp-breathe 4.3s ease-in-out infinite alternate,hp-drift 9.7s ease-in-out infinite alternate,hp-light 5.9s ease-in-out infinite alternate}
 .hp-tree-r{animation-duration:1.6s,7.9s,5.1s,8.3s,6.7s;animation-delay:0s,1.4s,-2s,-3s,-1s}
+.hp-tree{--ph:48.9vw;-webkit-mask:var(--mx),linear-gradient(180deg,#000 55%,transparent 97%) 0 0/100% var(--ph) no-repeat;-webkit-mask-composite:source-in;mask:var(--mx),linear-gradient(180deg,#000 55%,transparent 97%) 0 0/100% var(--ph) no-repeat;mask-composite:intersect}
+.hp-tree-l{--mx:linear-gradient(90deg,#000 70%,transparent)}.hp-tree-r{--mx:linear-gradient(270deg,#000 70%,transparent)}
 @keyframes hp-tree-in{from{opacity:0;transform:translateX(calc(var(--dir,1) * -70px)) rotate(calc(var(--dir,1) * -4deg))}to{opacity:1;transform:none}}
 @keyframes hp-sway{0%{rotate:0deg}35%{rotate:calc(var(--dir,1) * -1.1deg)}60%{rotate:calc(var(--dir,1) * -.5deg)}100%{rotate:calc(var(--dir,1) * -1.8deg)}}
 @keyframes hp-breathe{from{scale:1}to{scale:1.025}}
@@ -3455,7 +3457,7 @@ body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);
 .hp-bk-5{left:18%;--s:12px;--t:24s;--d:-4s;--x:-24px}.hp-bk-6{right:4%;--s:14px;--t:20s;--d:-6s;--x:-26px}
 .hp-bk-7{right:11%;--s:20px;--t:27s;--d:-18s;--x:20px}.hp-bk-8{right:7%;--s:9px;--t:18s;--d:-1s;--x:-12px}
 .hp-bk-9{right:16%;--s:12px;--t:23s;--d:-11s;--x:18px}.hp-bk-10{right:2%;--s:18px;--t:25s;--d:-20s;--x:-20px}
-@media(max-width:760px){.hp-bk:nth-of-type(n+5){display:none}.hp-tree{width:66%}.hp-tree-l{left:-3%;background-image:url(images/trees-l-m.webp)}.hp-tree-r{right:-3%;background-image:url(images/trees-r-m.webp)}}
+@media(max-width:760px){.hp-bk:nth-of-type(n+5){display:none}.hp-tree{width:66%;--ph:54.6vw}.hp-tree-l{left:-3%;background-image:url(images/trees-l-m.webp)}.hp-tree-r{right:-3%;background-image:url(images/trees-r-m.webp)}}
 @media(prefers-reduced-motion:reduce){.hp-tree,.hp-sun,.hp-rays{animation:none!important}.hp-bk{display:none}}
 .hp-hero-in{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hp-hero h1{margin:0;color:#fff;font-size:60px;line-height:1.05;letter-spacing:-.02em;max-width:16ch}
