@@ -2721,10 +2721,10 @@ body.co-site::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events
 
 /* ---------- Logo loader: the SJ mark inside a turning ring, "LOADING..." below (every p.loading, and the company
    pages while they open). Slower, without the dots, when the visitor asks for less motion. ---------- */
-p.loading{display:grid;justify-items:center;align-content:center;grid-template-rows:96px auto;row-gap:22px;padding:48px 0;margin:0;color:var(--navy,#0A392A);font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.42em;text-transform:uppercase;text-indent:.42em}
+p.loading{display:grid;justify-items:center;align-content:center;grid-template-rows:96px auto;row-gap:22px;padding:48px 0;margin:0;color:#64748B;font:600 13px/1 Inter,system-ui,sans-serif;letter-spacing:.42em;text-transform:uppercase;text-indent:.42em}
 p.loading::before{content:"";grid-area:1/1;width:96px;height:96px;border-radius:50%;
-  background:conic-gradient(from 0deg,#168360 0 70deg,transparent 70deg 92deg,#D4F7EC 92deg 160deg,transparent 160deg 182deg,#F06A1D 182deg 250deg,transparent 250deg 272deg,#F3CDB4 272deg 340deg,transparent 340deg);
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));
+  background:conic-gradient(from 0deg,rgba(16,185,129,0) 0deg,rgba(16,185,129,.35) 90deg,#10B981 220deg,#22D3EE 340deg,rgba(34,211,238,0) 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));
   animation:sj-spin 1.3s linear infinite}
 p.loading::after{content:"";grid-area:1/1;align-self:center;width:64px;height:28px;background:url(/images/logo-road-mark.webp?v=6) center/contain no-repeat;animation:sj-breathe 1.6s ease-in-out infinite}
 @keyframes sj-spin{to{transform:rotate(360deg)}}
@@ -4928,8 +4928,8 @@ html[data-mode=dark] .co-photo-pic{background:#111827;border:1px dashed #334155}
 html[data-mode=dark] .co-photo-pic svg{fill:none;stroke:#9CA3AF}
 html[data-mode=dark] .terms-agree input[aria-invalid=true]{outline:2px solid #c62828}
 html[data-mode=dark] .terms-agree a{color:#34D399}
-html[data-mode=dark] p.loading{color:var(--navy,#F8FAFC)}
-html[data-mode=dark] p.loading::before{background:conic-gradient(from 0deg,#168360 0 70deg,transparent 70deg 92deg,#12372B 92deg 160deg,transparent 160deg 182deg,#F06A1D 182deg 250deg,transparent 250deg 272deg,#382A14 272deg 340deg,transparent 340deg)}
+html[data-mode=dark] p.loading{color:#94A3B8}
+html[data-mode=dark] p.loading::before{background:conic-gradient(from 0deg,rgba(16,185,129,0) 0deg,rgba(16,185,129,.35) 90deg,#10B981 220deg,#22D3EE 340deg,rgba(34,211,238,0) 360deg)}
 html[data-mode=dark] .sj-boot{background:var(--cream,#1B2939)}
 html[data-mode=dark] .co-top .co-signin{color:#fff}
 html[data-mode=dark] .co-site .co-hero-art.is-anim{background:#06231A}
