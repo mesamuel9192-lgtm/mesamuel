@@ -45,10 +45,40 @@
     return true;
   }
 
+  // Easy to scan: each card shows a short summary and its first common jobs as tags (styles.css .gcats.tidy); the
+  // whole card opens the full description. Without this script the cards show their full text, as written in the page.
+  const cards = [...box.querySelectorAll('.gcat')];
+  for (const card of cards) {
+    const a = ABOUT[card.id.replace(/^cat-/, '')], link = card.querySelector('a.gcat-go');
+    if (!a || !link) continue;
+    const name = card.querySelector('h3')?.textContent.trim() || '';
+    const more = a.jobs.length - 3;
+    card.querySelector('h3').insertAdjacentHTML('afterend', html`<p class="gcat-count">${a.jobs.length} common jobs</p>`);
+    link.insertAdjacentHTML('beforebegin', html`<ul class="gcat-chips" aria-label="Common jobs">${a.jobs.slice(0, 3).map(j => raw(html`<li>${j}</li>`))}${more > 0 ? raw(html`<li class="more">+${more} more</li>`) : ''}</ul>`);
+    link.innerHTML = html`Read more<span class="sr-only"> about ${name}</span> <span aria-hidden="true">→</span>`;
+    card.dataset.find = [name, a.text, ...a.jobs, ...a.skills].join(' ').toLowerCase();
+  }
+  box.classList.add('tidy');
+
+  // "Find a kind of work": narrows the cards as you type (a job title, a skill or a word from the description).
+  box.insertAdjacentHTML('beforebegin', html`<div class="gcat-find"><label for="gcat-q">Find a kind of work</label>
+    <input id="gcat-q" type="search" placeholder="Try cook, driver, nurse or forklift" autocomplete="off" aria-describedby="gcat-n">
+    <span class="gcat-n" id="gcat-n" aria-live="polite">${cards.length} kinds of work</span></div>`);
+  box.insertAdjacentHTML('afterend', '<p class="gcat-none" hidden>No kind of work matches. Try another word, or <a href="/search?type=jobs&amp;special=1">search all jobs</a>.</p>');
+  const q = $('#gcat-q'), n = $('#gcat-n'), none = box.nextElementSibling;
+  q.addEventListener('input', () => {
+    const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const c of cards) { const ok = words.every(w => (c.dataset.find || c.textContent.toLowerCase()).includes(w)); c.hidden = !ok; shown += ok; }
+    n.textContent = words.length ? `${shown} of ${cards.length} kinds of work` : `${cards.length} kinds of work`;
+    none.hidden = shown > 0;
+  });
+
   box.addEventListener('click', e => {
-    const link = e.target.closest('a.gcat-go');
-    if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    const card = link.closest('.gcat');
-    if (card && open(card, link)) e.preventDefault();
+    const card = e.target.closest('.gcat'); if (!card) return;
+    const link = card.querySelector('a.gcat-go'); if (!link) return;
+    if (e.target.closest('a') && (e.ctrlKey || e.metaKey || e.shiftKey || e.button)) return;   // new tab: the search itself
+    if (!e.target.closest('a') && getSelection().toString()) return;                            // selecting text, not opening
+    if (open(card, link)) e.preventDefault();
   });
 })();
