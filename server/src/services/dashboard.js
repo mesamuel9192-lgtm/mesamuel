@@ -49,7 +49,16 @@ export async function dashboard(days, can) {
                                         AND (expires_at IS NULL OR expires_at > now()))::int AS external,
                        count(*) FILTER (WHERE status='pending_approval')::int AS held
                   FROM jobs WHERE NOT is_sample`),
-    ]).then(([rows, kinds]) => { out.jobs = { posted: stat(rows, d), kinds }; }));
+      // Per day, by how the job arrived: posted here by an employer (the day it was published), or fetched from a job
+      // source (the day the collector saved it, whatever its state is now).
+      em().many(`SELECT ${DAY('coalesce(posted_at, published_at, created_at)')} AS day, count(*)::int AS n FROM jobs
+                  WHERE source_type='employer' AND coalesce(posted_at, published_at, created_at) > ${since} AND NOT is_sample
+                    AND status IN ('published','filled','expired') GROUP BY 1`),
+      em().many(`SELECT ${DAY('created_at')} AS day, count(*)::int AS n FROM jobs
+                  WHERE source_type='aggregated' AND created_at > ${since} AND NOT is_sample GROUP BY 1`),
+    ]).then(([rows, kinds, employer, fetched]) => {
+      out.jobs = { posted: stat(rows, d), kinds, byDay: { employer: stat(employer, d), fetched: stat(fetched, d) } };
+    }));
   }
   if (can('jobs.moderate')) {
     jobs.push(Promise.all([

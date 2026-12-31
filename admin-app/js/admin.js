@@ -1056,7 +1056,8 @@
       const color = t => AV[[...String(t)].reduce((a, c) => a + c.charCodeAt(0), 0) % AV.length];
       // Day by day: the four numbers above, per day, as one chart and a table (newest day first).
       const daySeries = [
-        d.jobs && { key: 'jobs', label: 'Jobs posted', pts: d.jobs.posted.points },
+        d.jobs?.byDay && { key: 'fetched', label: 'Jobs fetched', pts: d.jobs.byDay.fetched.points },
+        d.jobs?.byDay && { key: 'employer', label: 'Jobs posted by employers', pts: d.jobs.byDay.employer.points },
         d.traffic && { key: 'visitors', label: 'Visitors', pts: d.traffic.visitors.points },
         d.traffic && { key: 'views', label: 'Page views', pts: d.traffic.views.points, tableOnly: true },
         d.applications && { key: 'apps', label: 'Applications', pts: d.applications.submitted.points },
@@ -1066,11 +1067,19 @@
       const dayRows = (daySeries[0]?.pts || []).map((p, i) => Object.fromEntries([['day', p.day], ...daySeries.map(sr => [sr.key, sr.pts[i]?.n || 0])]));
       // One small chart per number, each on its own scale (jobs posted run into the thousands, applications into single digits).
       const dayGroups = [
-        { title: 'Jobs posted', keys: ['jobs'] }, { title: 'Visitors and page views', keys: ['visitors', 'views'] },
+        { title: 'Visitors and page views', keys: ['visitors', 'views'] },
         { title: 'Applications', keys: ['apps'] }, { title: 'New members', keys: ['seekers', 'employers'] },
       ].map(gp => ({ ...gp, series: daySeries.filter(sr => gp.keys.includes(sr.key)).map(sr => ({ key: sr.key, label: sr.label })) })).filter(gp => gp.series.length);
       const dayCharts = dayRows.length ? dayGroups.map(gp => ({ title: gp.title, c: lineChart(dayRows, gp.series, { label: `${gp.title} per day, last ${days} days`, w: 600, h: 210, tableView: false }) })) : [];
       const dayChart = dayCharts.length ? { html: `<div class="day-grid">${dayCharts.map(x => `<div class="day-cell"><h3>${esc(x.title)}</h3>${x.c.html}</div>`).join('')}</div>`, wire: root => dayCharts.forEach(x => x.c.wire(root)) } : null;
+      const jobDay = d.jobs?.byDay && dayRows.length ? [
+        { key: 'fetched', title: 'Fetched from job sources', sub: 'Saved by the job collector that day', st: d.jobs.byDay.fetched },
+        { key: 'employer', title: 'Posted by employers', sub: 'Went live on SkiledJob that day', st: d.jobs.byDay.employer },
+      ].map(x => ({ ...x, c: lineChart(dayRows, [{ key: x.key, label: x.title }], { label: `${x.title} per day, last ${days} days`, w: 600, h: 210, tableView: false }) })) : null;
+      const jobDayTable = jobDay ? table(['Day', 'Fetched from job sources', 'Posted by employers', 'Total'], [...dayRows].reverse().map(r => html`<tr><td>${shortDayW(r.day)}</td><td class="num">${num(r.fetched)}</td><td class="num">${num(r.employer)}</td><td class="num">${num(r.fetched + r.employer)}</td></tr>`)
+        .concat(html`<tr class="row-total"><td><b>Total</b></td><td class="num"><b>${num(jobDay[0].st.total)}</b></td><td class="num"><b>${num(jobDay[1].st.total)}</b></td><td class="num"><b>${num(jobDay[0].st.total + jobDay[1].st.total)}</b></td></tr>`)) : '';
+      const chg = st => st.change == null ? 'No earlier figure' : `${st.change > 0 ? '+' : ''}${st.change}% vs the ${days} days before`;
+      const jobDayPanel = jobDay ? `<section class="panel">${panelHead('collector', 'Jobs per day', `New jobs each day, last ${days} days: fetched from job sources and posted by employers. Hover or use the arrow keys for each day.`, can('collector.manage') ? '<a class="btn line sm" href="#collector">Job collector</a>' : '')}<div class="day-grid">${jobDay.map(x => `<div class="day-cell"><h3>${esc(x.title)} · ${num(x.st.total)}</h3><p class="muted day-sub">${esc(x.sub)} · ${chg(x.st)}</p>${x.c.html}</div>`).join('')}</div><details class="day-table"><summary>Show the jobs for each day</summary>${jobDayTable}</details></section>` : '';
       const dayTotals = Object.fromEntries(daySeries.map(sr => [sr.key, dayRows.reduce((a, r) => a + r[sr.key], 0)]));
       const dayTable = dayRows.length ? table(['Day', ...daySeries.map(sr => sr.label)], [...dayRows].reverse().map(r => html`<tr><td>${shortDayW(r.day)}</td>${raw(daySeries.map(sr => html`<td class="num">${num(r[sr.key])}</td>`).join(''))}</tr>`)
         .concat(html`<tr class="row-total"><td><b>Total</b></td>${raw(daySeries.map(sr => html`<td class="num"><b>${num(dayTotals[sr.key])}</b></td>`).join(''))}</tr>`)) : '';
@@ -1080,7 +1089,8 @@
       const typesChart = d.hiring?.topTypes.length ? pillBars(d.hiring.topTypes.map(t => ({ label: t.label, full: t.label, n: t.n })), { label: 'Applications by job type', valueLabel: 'Applications' }) : null;
       main.innerHTML = pageHead('Dashboard', `Welcome back, ${first}. Figures for the last ${days} days, compared with the ${days} days before.`, period) +
         (cards.length ? `<div class="kpis">${cards.join('')}</div>` : '') +
-        (dayChart ? `<section class="panel">${panelHead('traffic', 'Day by day', 'Jobs posted, visitors, applications and new members per day. Hover or use the arrow keys for each day.')}${dayChart.html}<details class="day-table"><summary>Show the numbers for each day</summary>${dayTable}</details></section>` : '') +
+        jobDayPanel +
+        (dayChart ? `<section class="panel">${panelHead('traffic', 'Day by day', 'Jobs, visitors, applications and new members per day. Hover or use the arrow keys for each day.')}${dayChart.html}<details class="day-table"><summary>Show the numbers for each day</summary>${dayTable}</details></section>` : '') +
         ((pipeline || visitors) ? `<div class="grid-2">${pipeline ? panel('Applications by stage', 'All applications to direct employer jobs', pipeline.html, '<a class="btn line sm" href="#jobs">Jobs</a>') : ''}${visitors ? panel('Visitors per day', 'Distinct visitors on the public site', visitors.html, '<a class="btn line sm" href="#traffic">Details</a>') : ''}</div>` : '') +
         `<div class="grid-3">` +
           (kinds ? panel('Jobs on the board', 'Direct employer jobs, external listings, and listings held for review', kinds.html, can('collector.manage') ? '<a class="btn line sm" href="#collector">Manage</a>' : '') : '') +
@@ -1092,7 +1102,7 @@
             <div><b>${num(d.hiring.interviews.total)}</b><span>Interviews set up</span><small>${d.hiring.interviews.change == null ? 'No earlier figure' : `${d.hiring.interviews.change > 0 ? '+' : ''}${d.hiring.interviews.change}% vs before`}</small></div>
             <div><b>${d.hiring.medianDaysToHire == null ? '–' : d.hiring.medianDaysToHire}</b><span>Median days to hire</span><small>From application to hire</small></div></div>`)}
           ${panel('Busiest job types', `Applications by job type, last ${days} days`, typesChart ? typesChart.html : empty('No applications in this period.'))}</div>` : '');
-      for (const c of [pipeline, visitors, kinds, pairs, typesChart, dayChart]) c?.wire(main);
+      for (const c of [pipeline, visitors, kinds, pairs, typesChart, dayChart, ...(jobDay || []).map(x => x.c)]) c?.wire(main);
       if (can('jobs.moderate') || can('collector.manage')) jobHeatMap();
       $('#ov-days').addEventListener('change', e => go('overview', new URLSearchParams({ days: e.target.value })));
       refreshTasks();
