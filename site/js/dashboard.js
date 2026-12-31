@@ -225,7 +225,7 @@
     user = await CJB.requireUser();
     if (!['caregiver', 'employer'].includes(user.role)) { location.href = '/login'; return; }
     $('#d-kicker').textContent = user.role === 'caregiver' ? 'Job seeker dashboard' : 'Employer dashboard';
-    $('#d-title').textContent = `Welcome, ${user.firstName}`;
+    $('#d-title').textContent = 'Welcome to SkiledJob';
     // A header photo for the account type (stock photos, not of the member).
     const photo = user.role === 'caregiver'
       ? ['images/seeker-hired.jpg', 'Find jobs near you, apply and chat with employers.']
