@@ -55,6 +55,7 @@
     removeEventListener('hashchange', ui.onHash);
     document.removeEventListener('keydown', ui.keys);
     ui.hole.remove(); ui.card.remove();
+    window.SJCenterNav?.();   // the guide scrolled the phone menu row; bring the current page's item back to the middle
     ui = null;
   }
 

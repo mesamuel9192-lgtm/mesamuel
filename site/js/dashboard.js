@@ -6,6 +6,17 @@
     makeMap, deviceLocation, setMe, logout,
   } = CJB;
   const main = $('#dash-main'), nav = $('#dash-nav'), dlg = $('#dlg');
+  // The menu row sticks just under the top bar on phones and tablets; the bar's height changes with the width.
+  const topBar = document.querySelector('.top');
+  if (topBar && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', topBar.offsetHeight + 'px')).observe(topBar);
+  // On phones the menu is one side-scrolling row: slide the chosen item to the middle so it and its neighbours show.
+  function centerNav() {
+    const curLink = nav.querySelector('a[aria-current="page"]');
+    if (!curLink || nav.scrollWidth <= nav.clientWidth + 1) return;
+    const left = curLink.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - curLink.offsetWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  window.SJCenterNav = centerNav;
   let user, pollTimer;
 
   const ICON_PATHS = {
@@ -110,12 +121,7 @@
     const sec = name === 'messages' ? 'messages' : list.find(s => s[0] === name) ? name : list[0][0];
     const menuSec = sec === 'messages' ? 'applications' : sec;
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === menuSec ? 'page' : 'false'));
-    // On phones the menu is one side-scrolling row: slide the chosen item to the middle so it and its neighbours show.
-    const curLink = nav.querySelector('a[aria-current="page"]');
-    if (curLink && nav.scrollWidth > nav.clientWidth + 1) {
-      const left = curLink.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - curLink.offsetWidth) / 2;
-      nav.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    }
+    centerNav();
     const q =new URLSearchParams(query || '');
     // Moving within the same section (a calendar arrow, a filter, a saved change) redraws it in place: no
     // "Loading..." flash and the page stays where it was scrolled. Opening another section starts fresh.
