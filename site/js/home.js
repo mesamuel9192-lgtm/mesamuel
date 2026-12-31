@@ -447,3 +447,42 @@
   new IntersectionObserver(([e], o) => { if (e.isIntersecting) { sec.classList.add('jc-in'); o.disconnect(); } }, { threshold: 0.15 }).observe(sec);
 })();
 
+
+// Ads: the green button on an ad first opens a window with that ad's whole description (picture, text, points and
+// small print). The window keeps the ad's own buttons, so the next step (sign up, search, post a job) is one click
+// away. Ctrl/middle click still follows the link directly.
+(() => {
+  const stage = document.getElementById('promo-stage'); if (!stage) return;
+  const { html, raw } = CJB;
+  let dlg = null;
+  const make = () => {
+    dlg = document.createElement('dialog');
+    dlg.id = 'promo-about'; dlg.className = 'dlg jc-about promo-about'; dlg.setAttribute('aria-labelledby', 'promo-about-h');
+    document.body.append(dlg);
+    dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+  };
+  const text = el => (el ? el.textContent.trim() : '');
+  stage.addEventListener('click', e => {
+    const btn = e.target.closest('.promo-cta a.btn.main');
+    if (!btn || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    const card = btn.closest('.promo-slide'); if (!card) return;
+    e.preventDefault();
+    if (!dlg) make();
+    const img = card.querySelector('.promo-art img');
+    const src = img && (img.getAttribute('src') || img.dataset.src);
+    const logo = card.querySelector('.promo-art-logo');
+    const links = [...card.querySelectorAll('.promo-cta a')].map(a => html`<a class="btn ${a.classList.contains('main') ? 'main' : 'line'}" href="${a.getAttribute('href')}"${a.hasAttribute('data-post') ? raw(' data-post') : ''}>${text(a)}</a>`).join('');
+    const note = card.querySelector('.promo-note');
+    dlg.innerHTML = html`<div class="jc-about-in">
+      ${logo ? raw(`<div class="jc-about-img promo-about-logo">${logo.innerHTML}</div>`) : src ? raw(html`<img class="jc-about-img" src="${src}" alt="" decoding="async">`) : ''}
+      <div class="jc-about-body">
+        <p class="promo-about-k">${text(card.querySelector('.promo-kicker'))}</p>
+        <h2 id="promo-about-h">${text(card.querySelector('.promo-h'))}</h2>
+        <p>${text(card.querySelector('.promo-sub'))}</p>
+        <ul class="jc-about-list">${[...card.querySelectorAll('.promo-points li')].map(li => raw(html`<li>${text(li)}</li>`))}</ul>
+        ${note && note.innerHTML.trim() ? raw(`<p class="hint">${note.innerHTML}</p>`) : ''}
+        <div class="dlg-actions"><button type="button" class="btn line" data-close>Close</button>${raw(links)}</div>
+      </div></div>`;
+    dlg.showModal();
+  });
+})();
