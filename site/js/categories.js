@@ -163,7 +163,7 @@
       if (wantVideo() && near && !stopped && !document.hidden) {
         if (!vid.dataset.loaded) {
           vid.dataset.loaded = '1';
-          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) if (vid.dataset[k]) vid.append(Object.assign(document.createElement('source'), { src: vid.dataset[k], type }));
+          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) if (vid.dataset[k]) vid.append(Object.assign(document.createElement('source'), { src: (k === 'mp4' && vid.dataset.mp4Sm && innerWidth * devicePixelRatio <= 1400 ? vid.dataset.mp4Sm : vid.dataset[k]), type }));
           vid.addEventListener('playing', () => vid.classList.add('on'), { once: true });
           vid.load();
         }
@@ -552,7 +552,7 @@
       if (want() && near && !document.hidden) {
         if (!vid.dataset.loaded) {
           vid.dataset.loaded = '1';
-          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) if (vid.dataset[k]) vid.append(Object.assign(document.createElement('source'), { src: vid.dataset[k], type }));
+          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) if (vid.dataset[k]) vid.append(Object.assign(document.createElement('source'), { src: (k === 'mp4' && vid.dataset.mp4Sm && innerWidth * devicePixelRatio <= 1400 ? vid.dataset.mp4Sm : vid.dataset[k]), type }));
           vid.addEventListener('playing', () => vid.classList.add('on'), { once: true });
           vid.load();
         }
