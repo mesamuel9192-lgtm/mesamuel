@@ -133,7 +133,8 @@
     };
     setInterval(() => {
       if (!can()) return;
-      wrap(); grid.scrollBy({ left: card(), behavior: 'smooth' });
+      // Phones show two cards at a time, so both change together.
+      wrap(); grid.scrollBy({ left: card() * (matchMedia('(max-width: 767px)').matches ? 2 : 1), behavior: 'smooth' });
     }, 3500);
     box.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') over = true; });
     box.addEventListener('pointerleave', () => { over = false; });
