@@ -4261,7 +4261,6 @@ body.hp .promo .promo-art.promo-art-logo{display:flex;flex-direction:column;alig
 body.hp .promo .promo-art.promo-art-logo img{position:static;inset:auto;transform:none;object-fit:contain;width:min(58%,240px);height:auto;max-height:none;box-shadow:none;border-radius:0;filter:drop-shadow(0 8px 18px rgb(0 20 5/.45))}
 .promo-wm{font-family:"Nunito",var(--font-head);font-weight:900;font-size:clamp(28px,3.2vw,44px);letter-spacing:-.02em;color:#fff;text-shadow:0 2px 12px rgb(0 25 6/.45)}
 .promo-wm span{color:#C9F26A}
-body.hp .promo .promo-promise h3.promo-h{font-family:"Caveat",cursive!important;font-weight:700!important;font-size:clamp(34px,3.6vw,50px)!important;letter-spacing:0!important;line-height:1.05!important}
 
 /* Homepage ads window (the green button on an ad): same window as the category descriptions. */
 .promo-about .promo-about-k{margin:0 0 4px;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--green-700,#2E7D32)}
@@ -4271,27 +4270,15 @@ body.hp .promo .promo-promise h3.promo-h{font-family:"Caveat",cursive!important;
 .promo-about .dlg-actions{flex-wrap:wrap}
 @media(max-width:560px){.promo-about .dlg-actions{flex-direction:column-reverse;align-items:stretch}.promo-about .dlg-actions .btn{width:100%;justify-content:center;text-align:center}}
 
-/* Homepage ads background: the green leaf forest, moving like a video. ad-leaves.webp is the picture with its sharp
-   corner leaves softened; the sharp leaves are four cut-out layers (same size as the picture) that sway on uneven
-   timings like a breeze, while the whole picture slowly drifts and zooms. Phones get the left side of the picture.
-   Less motion: everything stays still. */
-body.hp .promo.has-video{background-image:url(images/ad-leaves.webp);overflow:clip}
-body.hp .promo .jc-bg.ad-leaves::after{display:none}
-body.hp .promo .jc-bg.ad-leaves{background:url(images/ad-leaves.webp) center/cover no-repeat;transform-origin:50% 45%;animation:ad-drift 26s ease-in-out infinite alternate;will-change:transform}
-body.hp .promo .ad-lv{position:absolute;inset:0;background:no-repeat center/cover;will-change:rotate,filter;pointer-events:none}
-body.hp .promo .ad-lv-tl{background-image:url(images/ad-leaves-tl.webp);transform-origin:0 0;animation:ad-gust-a 9.3s ease-in-out infinite,ad-glint 7.1s ease-in-out infinite}
-body.hp .promo .ad-lv-tr{background-image:url(images/ad-leaves-tr.webp);transform-origin:100% 0;animation:ad-gust-b 8.1s ease-in-out -3.2s infinite,ad-glint 6.3s ease-in-out -2s infinite}
-body.hp .promo .ad-lv-bl{background-image:url(images/ad-leaves-bl.webp);transform-origin:0 100%;animation:ad-gust-b 10.7s ease-in-out -5.5s infinite,ad-glint 8.4s ease-in-out -4s infinite}
-body.hp .promo .ad-lv-br{background-image:url(images/ad-leaves-br.webp);transform-origin:100% 100%;animation:ad-gust-a 11.9s ease-in-out -7.4s infinite,ad-glint 7.7s ease-in-out -1s infinite}
-@keyframes ad-drift{0%{transform:scale(1.04) translate(0,0)}100%{transform:scale(1.12) translate(-1.6%,1%)}}
-@keyframes ad-gust-a{0%,100%{rotate:0deg}14%{rotate:.25deg}22%{rotate:-.18deg}38%{rotate:.1deg}52%{rotate:.75deg}58%{rotate:.4deg}63%{rotate:.65deg}74%{rotate:-.15deg}86%{rotate:.2deg}}
-@keyframes ad-gust-b{0%,100%{rotate:0deg}11%{rotate:-.2deg}27%{rotate:.15deg}41%{rotate:-.7deg}47%{rotate:-.35deg}53%{rotate:-.6deg}66%{rotate:.18deg}81%{rotate:-.25deg}}
-@keyframes ad-glint{0%,100%{filter:brightness(1)}30%{filter:brightness(1.07)}45%{filter:brightness(.97)}70%{filter:brightness(1.12) saturate(1.05)}85%{filter:brightness(1)}}
-/* A lighter green veil than the old video had, so the leaves show; it still starts in the first screen's green and ends in the footer's. */
-:is(html,html[data-mode=dark]) body.hp .promo.has-video::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.55) 110px,rgb(6 50 10/.28) 40%,rgb(6 50 10/.3) 62%,rgb(5 43 8/.9) 90%,rgb(5 43 8) 100%)}
-html[data-mode=dark] body.hp .promo.has-video::after{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.55) 110px,rgb(6 50 10/.3) 40%,rgb(6 50 10/.34) 62%,rgb(15 23 42/.9) 90%,rgb(15 23 42) 100%)}
-@media(max-width:760px){body.hp .promo .jc-bg.ad-leaves{background-image:url(images/ad-leaves-m.webp)}body.hp .promo .ad-lv-tl{background-image:url(images/ad-leaves-m-tl.webp)}body.hp .promo .ad-lv-bl{background-image:url(images/ad-leaves-m-bl.webp)}body.hp .promo :is(.ad-lv-tr,.ad-lv-br){display:none}}
-@media(prefers-reduced-motion:reduce){body.hp .promo .jc-bg.ad-leaves,body.hp .promo .ad-lv{animation:none}}
+/* Homepage ads background: a free Mixkit video (Mixkit License) of a team working together at a desk with green plants.
+   Computers play it when the ads come on screen; phones, Data Saver and Less motion keep the still poster. A green veil
+   keeps the white ad text easy to read; it starts in the first screen's green and ends in the footer's. */
+body.hp .promo.has-video{background-image:url(media/ad-team-poster.webp);overflow:clip}
+body.hp .promo .jc-bg.ad-team{background:url(media/ad-team-poster.webp) center/cover no-repeat}
+body.hp .promo .jc-bg.ad-team::after{display:none}
+body.hp .promo .jc-bg.ad-team .jc-bg-v{filter:saturate(.85)}
+:is(html,html[data-mode=dark]) body.hp .promo.has-video::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.78) 110px,rgb(6 50 10/.6) 40%,rgb(6 50 10/.62) 62%,rgb(5 43 8/.92) 90%,rgb(5 43 8) 100%)}
+html[data-mode=dark] body.hp .promo.has-video::after{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.8) 110px,rgb(6 50 10/.64) 40%,rgb(6 50 10/.66) 62%,rgb(15 23 42/.92) 90%,rgb(15 23 42) 100%)}
 
 /* DARK-MODE:BEGIN generated by server/scripts/make-dark-css.js: do not edit by hand */
 html[data-mode=dark]{color-scheme:dark;--cream:#0B1120;--ink:#F8FAFC;--muted:#94A3B8;--soft:var(--muted);--line:#263445;--link:#34D399;--primary-soft:#12372B;--brand-soft:#12372B;--accent-soft:#12372B;--accent-ink:#6EE7B7}
