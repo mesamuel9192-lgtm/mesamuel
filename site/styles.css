@@ -3462,16 +3462,15 @@ body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);
 .hp-hero h1{margin:0;color:#fff;font-size:var(--fs-hero);line-height:1.05;letter-spacing:-.02em;max-width:16ch}
 /* Hero headline: words rise in one by one, "near you" shimmers, and a hand-drawn curved underline draws itself. */
 .hp-ul{position:relative;display:inline-block;white-space:nowrap;padding-bottom:.14em}
-.hp-w{display:inline-block;animation:hp-word .7s cubic-bezier(.2,.75,.25,1) both;animation-delay:calc(var(--i,0) * 90ms + 120ms)}
-@keyframes hp-word{from{opacity:0;transform:translateY(.45em);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
-.hp-shine{background:linear-gradient(100deg,#1B4332 0%,#1B4332 38%,#3DAA4A 50%,#1B4332 62%,#1B4332 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
-  animation:hp-word .7s cubic-bezier(.2,.75,.25,1) both,hp-shine 4.5s ease-in-out 1.4s infinite;animation-delay:calc(var(--i,0) * 90ms + 120ms),1.4s}
-@keyframes hp-shine{0%{background-position:100% 0}60%,100%{background-position:0 0}}
+.hp-w{display:inline-block;white-space:nowrap}
+.hp-l{display:inline-block;animation:hp-fly .85s cubic-bezier(.2,.9,.25,1.15) both;animation-delay:calc(var(--j,0) * 45ms + 100ms)}
+@keyframes hp-fly{0%{opacity:0;transform:translate(var(--fx),var(--fy)) rotate(var(--fr)) scale(.4);filter:blur(3px)}60%{opacity:1;filter:none}100%{opacity:1;transform:none;filter:none}}
+.hp-ul .hp-l{color:var(--green-700,#238636)}
 .hp-swoosh{position:absolute;left:-2%;bottom:-.12em;width:104%;height:.36em;overflow:visible;pointer-events:none}
-.hp-swoosh path{fill:none;stroke:url(#hp-sw-g);stroke-width:7;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:1;stroke-dashoffset:1;animation:hp-draw .9s cubic-bezier(.65,0,.35,1) .75s forwards}
+.hp-swoosh path{fill:none;stroke:url(#hp-sw-g);stroke-width:7;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-dasharray:1;stroke-dashoffset:1;animation:hp-draw .9s cubic-bezier(.65,0,.35,1) 1.05s forwards}
 @keyframes hp-draw{to{stroke-dashoffset:0}}
 @media(max-width:600px){.hp-swoosh path{stroke-width:5}}
-@media(prefers-reduced-motion:reduce){.hp-w,.hp-shine{animation:none}.hp-swoosh path{animation:none;stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.hp-l{animation:none}.hp-swoosh path{animation:none;stroke-dashoffset:0}}
 .hp-lede{margin:16px 0 28px;font-size:19px;color:#fff;opacity:.95}
 .hp-search{position:relative;display:grid;grid-template-columns:1.25fr 1fr auto;gap:8px;width:100%;max-width:880px;padding:16px;background:#fff;border-radius:var(--hp-r);box-shadow:0 8px 24px rgba(15,61,26,.08);text-align:left}
 .hp-f{position:relative;display:flex;align-items:center;min-height:56px;border:1px solid var(--line);border-radius:var(--hp-r);background:#fff;color:var(--ink)}
