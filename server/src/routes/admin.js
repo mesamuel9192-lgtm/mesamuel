@@ -13,6 +13,7 @@ import { clientIp, isPrivateIp } from '../lib/ip.js';
 import { upload } from './files.js';
 import { photoOrNull } from './company.js';
 import { requestGeo } from '../lib/geo.js';
+import { lookupZip } from '../services/geo.js';
 import { config } from '../config.js';
 import {
   createAdminSession, destroyAdminSession, revokeAdminSessions, requireAdmin, requireSuperAdmin, requirePermission, PERMISSION_INFO,
@@ -558,9 +559,17 @@ r.get('/fraud/ip/:ip', requirePermission('fraud.review'), async (req, res) => {
 
 // ================= Job moderation (Employer project) =================
 /** The All jobs filters (source, status, category, state, q, payBelow), shared by the table and the map. */
-function allJobsFilter(q) {
+function allJobsFilter(q, area = null) {
   const params = [], where = [];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
+  // Near a ZIP code (zipArea below): jobs whose map area is within the distance of the ZIP centre (a box first, so the
+  // index on the places is used, then the exact distance in miles).
+  if (area) {
+    params.push(area.lat, area.lng, area.radius);
+    const a = `$${params.length - 2}::float8`, b = `$${params.length - 1}::float8`, r = `$${params.length}::float8`;
+    where.push(`l.public_lat IS NOT NULL AND l.public_lat BETWEEN ${a} - ${r} / 69.0 AND ${a} + ${r} / 69.0
+      AND 7917.6 * asin(sqrt(power(sin(radians(l.public_lat::float8 - ${a}) / 2), 2) + cos(radians(${a})) * cos(radians(l.public_lat::float8)) * power(sin(radians(l.public_lng::float8 - ${b}) / 2), 2))) <= ${r}`);
+  }
   if (['employer', 'aggregated'].includes(q.source)) add('j.source_type = ?', q.source);
   const status = q.status || 'published';
   if (status !== 'all') {
@@ -587,6 +596,17 @@ function allJobsFilter(q) {
        LEFT JOIN job_categories c ON c.slug = j.category`;
   return { from, where: where.length ? 'WHERE ' + where.join(' AND ') : '', params };
 }
+/** All jobs near a ZIP code: ?zip= (5 digits) and ?radius= in miles (1 to 500, 25 if not given). The ZIP centre comes
+ *  from the Website project's ZIP list. Null when no ZIP was asked for. */
+async function zipArea(q) {
+  if (!q.zip) return null;
+  if (!/^\d{5}$/.test(String(q.zip))) throw badRequest('Enter a 5-digit ZIP code.', { zip: 'Enter a 5-digit ZIP code.' });
+  const z = await lookupZip(String(q.zip));
+  if (!z || z.lat == null) throw badRequest('That ZIP code was not found.', { zip: 'That ZIP code was not found.' });
+  const radius = q.radius === undefined || q.radius === '' ? 25 : Number(q.radius);
+  if (!(radius >= 1 && radius <= 500)) throw badRequest('The distance must be between 1 and 500 miles.');
+  return { zip: z.zip, city: z.city, state: z.state, lat: Number(z.lat), lng: Number(z.lng), radius };
+}
 async function canSeeAllJobs(req) {
   if (req.admin.role === 'super_admin') return;
   if (!(await A.one("SELECT 1 FROM admin_permissions WHERE admin_id=$1 AND permission IN ('jobs.moderate','collector.manage') LIMIT 1", [req.admin.id]))) {
@@ -606,7 +626,8 @@ r.get('/job-categories', async (_req, res) => {
 r.get('/jobs/all', async (req, res) => {
   await canSeeAllJobs(req);
   const { page, pageSize, offset } = paging(req.query, 50);
-  const { from, where: w, params } = allJobsFilter(req.query);
+  const area = await zipArea(req.query);
+  const { from, where: w, params } = allJobsFilter(req.query, area);
   const sorts = { newest: 'coalesce(j.posted_at, j.published_at, j.created_at) DESC', oldest: 'coalesce(j.posted_at, j.published_at, j.created_at)', title: 'j.title', pay: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) DESC NULLS LAST",
     payLow: "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_max, j.pay_min)/2080 ELSE coalesce(j.pay_max, j.pay_min) END) ASC NULLS LAST" };
   const order = sorts[req.query.sort] || sorts.newest;
@@ -622,7 +643,7 @@ r.get('/jobs/all', async (req, res) => {
   ]);
   const sum = f => totals.filter(f).reduce((a, r) => a + r.n, 0);
   res.json({
-    page, pageSize, total: rows[0]?.total_count ?? 0,
+    page, pageSize, total: rows[0]?.total_count ?? 0, area,
     counts: { all: sum(() => true), published: sum(r => r.status === 'published'), employer: sum(r => r.source_type === 'employer' && r.status === 'published'), aggregated: sum(r => r.source_type === 'aggregated' && r.status === 'published'), waiting: sum(r => r.status === 'pending_approval') },
     states: states.map(r => r.state),
     results: rows.map(({ total_count, ...x }) => x),
@@ -639,11 +660,12 @@ const PLACE_KIND = "(CASE WHEN j.source_type = 'employer' THEN 1 ELSE 0 END) + (
  *  /jobs/map/at when its point is clicked. */
 r.get('/jobs/map', async (req, res) => {
   await canSeeAllJobs(req);
-  const { from, where: w, params } = allJobsFilter(req.query);
+  const area = await zipArea(req.query);
+  const { from, where: w, params } = allJobsFilter(req.query, area);
   const rows = await em.many(
     `SELECT ${PLACE_LAT} AS lat, ${PLACE_LNG} AS lng, ${PLACE_KIND} AS k, count(*)::int AS n
        ${from} ${w ? w + ' AND' : 'WHERE'} l.public_lat IS NOT NULL GROUP BY 1, 2, 3`, params);
-  res.json({ places: rows.map(x => [x.lat, x.lng, x.k, x.n]), jobs: rows.reduce((t, x) => t + x.n, 0) });
+  res.json({ area, places: rows.map(x => [x.lat, x.lng, x.k, x.n]), jobs: rows.reduce((t, x) => t + x.n, 0) });
 });
 
 /** GET /api/admin/jobs/by-state: open jobs per US state (same filters as All jobs: source, category, status...), for
@@ -651,7 +673,7 @@ r.get('/jobs/map', async (req, res) => {
  *  place are counted apart, in `noState`). */
 r.get('/jobs/by-state', async (req, res) => {
   await canSeeAllJobs(req);
-  const { from, where: w, params } = allJobsFilter(req.query);
+  const { from, where: w, params } = allJobsFilter(req.query, await zipArea(req.query));
   const [rows, all] = await Promise.all([
     em.many(`SELECT l.state, count(*)::int AS n ${from} ${w ? w + ' AND' : 'WHERE'} l.state ~ '^[A-Z]{2}$' GROUP BY 1 ORDER BY 2 DESC`, params),
     em.one(`SELECT count(*)::int AS n ${from} ${w}`, params),
@@ -667,7 +689,7 @@ r.get('/jobs/map/at', async (req, res) => {
   const lat = Number(req.query.lat), lng = Number(req.query.lng), kind = Number(req.query.kind);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || ![0, 1, 2, 3].includes(kind)) throw badRequest('Bad map place.');
   const { page, pageSize, offset } = paging({ page: req.query.page, pageSize: 10 }, 10);
-  const { from, where: w, params } = allJobsFilter(req.query);
+  const { from, where: w, params } = allJobsFilter(req.query, await zipArea(req.query));
   params.push(lat, lng, kind);
   const n = params.length;
   const rows = await em.many(

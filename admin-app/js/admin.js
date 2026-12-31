@@ -1667,7 +1667,8 @@
     const open = d.jobs.filter(j => j.status === 'published' && (!j.deadline || j.deadline.slice(0, 10) >= new Date().toISOString().slice(0, 10)));
     const conv = q.get('c') && d.conversations.find(c => c.id === q.get('c'));
     const member = m => m ? raw(html`<button type="button" class="linkish" data-acct="${m.id}">${m.name}</button>`) : '—';
-    main.innerHTML = pageHead(gname, `Ghost account of ${g.first_name} ${g.last_name}${g.city ? ` · ${g.city}, ${g.state} ${g.zip}` : ''} · since ${date(g.created_at)}`, '<a class="btn line" href="#ghosts">All ghost accounts</a>') +
+    main.innerHTML = pageHead(gname, `Ghost account of ${g.first_name} ${g.last_name}${g.city ? ` · ${g.city}, ${g.state} ${g.zip}` : ''} · since ${date(g.created_at)}`,
+      (/^\d{5}$/.test(g.zip || '') ? html`<a class="btn line" href="#alljobs?zip=${g.zip}&radius=25">Jobs near ${g.zip} on the map</a> ` : '<a class="btn line" href="#alljobs">Jobs map by ZIP code</a> ') + '<a class="btn line" href="#ghosts">All ghost accounts</a>') +
       html`<section class="panel">${raw(panelHead('ghosts', 'Check a member', 'Every job seeker is listed below, with what you can do for each one on their row: open their account, post a job near them (a ZIP code a few miles from theirs is filled in), invite them to a ghost job, or hide this ghost account from them. Only invited members can see a ghost job.'))}
         <form class="filters-row" id="gm-f" novalidate role="search"><input class="field" name="q" type="search" style="min-width:min(100%,340px)" placeholder="Search by name, email, ZIP or city" aria-label="Search members" autocomplete="off"></form>
         <div id="gm-list" aria-live="polite"></div></section>` +
@@ -1960,8 +1961,10 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
 
     async alljobs(q) {
       const p = new URLSearchParams({ pageSize: 50, page: q.get('page') || 1 });
-      for (const k of ['q', 'source', 'status', 'category', 'state', 'sort', 'payBelow']) if (q.get(k)) p.set(k, q.get(k));
+      for (const k of ['q', 'zip', 'source', 'status', 'category', 'state', 'sort', 'payBelow']) if (q.get(k)) p.set(k, q.get(k));
+      if (q.get('zip') && q.get('radius')) p.set('radius', q.get('radius'));
       const asMap = q.get('view') !== 'table';
+      const RADII = ['10', '25', '50', '100', '250', '500'];
       // "Find low pay jobs": one button for every job whose highest listed pay is under LOW_PAY dollars an hour.
       const LOW_PAY = 12, FEDERAL_MIN = 7.25, low = q.get('payBelow');
       const lowHref = (() => { const n = new URLSearchParams(q); n.delete('page');
@@ -1986,6 +1989,8 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         `<div class="kpis">${kpi('Open jobs', num(r.counts.published), 'Published now', 'jobs', link('status', ''))}${kpi('Posted here', num(r.counts.employer), 'Open jobs from employers on SkiledJob', 'admins', '#alljobs?source=employer')}${kpi('From job sites', num(r.counts.aggregated), 'Open jobs collected from the web', 'globe', '#alljobs?source=aggregated')}${kpi('Waiting for approval', num(r.counts.waiting), `${num(r.counts.all)} jobs in total, any status`, 'shield', '#alljobs?status=pending_approval')}</div>` +
         html`<section class="panel"><form class="filters-row" id="aj-f">
           <label>Search <input class="field" name="q" value="${q.get('q') || ''}" placeholder="Title, company, city or ZIP"></label>
+          <label>Near ZIP code <input class="field" name="zip" value="${q.get('zip') || ''}" inputmode="numeric" pattern="\\d{5}" maxlength="5" placeholder="60601" style="width:7em" title="Jobs within the distance of this ZIP code"></label>
+          <label>Within <select class="field" name="radius">${raw(RADII.map(v => optHtml('radius', v, `${v} miles`, '25')).join(''))}</select></label>
           <label>Source <select class="field" name="source">${opt('source', '', 'All sources')}${opt('source', 'employer', 'Posted here')}${opt('source', 'aggregated', 'From job sites')}</select></label>
           <label>Status <select class="field" name="status">${opt('status', 'published', 'Published', 'published')}${opt('status', 'pending_approval', 'Waiting for approval', 'published')}${opt('status', 'paused', 'Paused', 'published')}${opt('status', 'filled', 'Filled', 'published')}${opt('status', 'expired', 'Expired / closed', 'published')}${opt('status', 'rejected', 'Rejected', 'published')}${opt('status', 'draft', 'Draft', 'published')}${opt('status', 'all', 'Any status', 'published')}</select></label>
           <label>Category <select class="field" name="category">${opt('category', '', 'All categories')}${raw(cats.results.map(c => optHtml('category', c.slug, c.name)).join(''))}${opt('category', 'none', 'No category')}</select></label>
@@ -1994,7 +1999,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
           ${low ? raw(html`<label>Pay under ($/hr) <input class="field" name="payBelow" type="number" min="1" max="200" step="0.25" value="${low}" style="width:8em"></label>`) : ''}
           <button class="btn main sm">Show</button>
           <a class="btn ${low ? 'main' : 'line'} sm" id="aj-low" href="${lowHref}" aria-pressed="${low ? 'true' : 'false'}">${low ? 'Show all pay' : `Find low pay jobs (under $${LOW_PAY}/hr)`}</a></form>
-          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? raw(' · <span id="aj-mapcount">loading the map…</span>') : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
+          <p class="count">${num(r.total)} ${r.total === 1 ? 'job' : 'jobs'}${r.area ? ` within ${r.area.radius} miles of ${r.area.zip} (${r.area.city}, ${r.area.state})` : ''}${low ? ` with pay under $${low}/hr (yearly pay counted as 2,080 hours; jobs with no listed pay are left out)` : ''}${asMap ? raw(' · <span id="aj-mapcount">loading the map…</span>') : ''}${pages > 1 ? ` · table page ${r.page} of ${pages}` : ''}</p>` +
         (asMap ? `<div class="loc-legend"><span><i style="background:#099065"></i>Posted here</span><span><i style="background:#2f4ff0"></i>From job sites</span><span><i class="ring" style="border-color:#9aa1ad"></i>Not published (waiting, closed…)</span></div><div id="aj-map" class="loc-map" role="region" aria-label="Map of jobs. The table below lists the same jobs."></div>` : '') +
         (table(['Job', 'Company', 'Source', 'Category', 'Location', 'Pay', 'Status', 'Posted', ''], r.results.map(j => html`<tr>
           <td><b>${j.title}</b>${j.employment_type ? raw(html`<br><span class="muted small">${j.employment_type.replace('_', ' ')}</span>`) : ''}</td>
@@ -2053,8 +2058,11 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
               .addTo(map);
             pins.set(key(lat, lng, k), m);
           }
-          // Fit the jobs that are in America or Europe (never zoomed out to Asia).
-          const fit = () => { openOnAmericaEurope(map, bounds, 11); lockToUsEurope(map); };
+          // Near a ZIP code: the searched area as a circle around the ZIP centre, and the map fitted to it.
+          const area = mp.area && L.circle([mp.area.lat, mp.area.lng], { radius: mp.area.radius * 1609.344, color: '#138662', weight: 1.5, fillColor: '#138662', fillOpacity: 0.05, interactive: false }).addTo(map);
+          if (area) L.marker([mp.area.lat, mp.area.lng], { title: `ZIP ${mp.area.zip}`, keyboard: false }).addTo(map).bindTooltip(`ZIP ${mp.area.zip} · ${mp.area.city}, ${mp.area.state}`);
+          // Fit the jobs that are in America or Europe (never zoomed out to Asia), or the ZIP code's circle.
+          const fit = () => { if (area) { map.fitBounds(area.getBounds(), { padding: [12, 12] }); return; } openOnAmericaEurope(map, bounds, 11); lockToUsEurope(map); };
           fit(); requestAnimationFrame(fit); setTimeout(fit, 300);
           // "Map" in the table: go to the job's place and show that job.
           main.querySelectorAll('[data-pin]').forEach(b => b.addEventListener('click', () => {
@@ -2071,6 +2079,9 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         const n = new URLSearchParams();
         if (!asMap) n.set('view', 'table');
         for (const [k, v] of new FormData(e.target)) if (String(v).trim() && !(k === 'status' && v === 'published')) n.set(k, String(v).trim());
+        // The distance only means something with a ZIP code.
+        if (!n.get('zip')) n.delete('radius');
+        else if (!/^\d{5}$/.test(n.get('zip'))) { toast('Enter a 5-digit ZIP code.'); e.target.elements.zip.focus(); return; }
         location.hash = 'alljobs' + (String(n) ? '?' + n : '');
       });
       wire(openAccount);

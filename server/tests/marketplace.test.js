@@ -458,7 +458,8 @@ describe('admin: all jobs', { skip }, () => {
     const draft = (await employer.post('/api/employer/jobs', { title: 'Draft job', description: 'Not posted yet.', careCategory: 'senior-care', skills: [], certifications: [], experienceYears: 0, employmentType: 'part_time', payUnit: 'hour', schedule: {}, zip: '60657' })).body.job;
 
     const mod = await signInAdmin('mod@example.com', { permissions: ['jobs.moderate'] });
-    const r = (await mod.get('/api/admin/jobs/all')).body;
+    const r0 = await mod.get('/api/admin/jobs/all');
+    const r = r0.body;
     assert.deepEqual(r.results.map(j => j.id), [job.id], 'published jobs by default');
     const j = r.results[0];
     assert.equal(j.source_type, 'employer'); assert.equal(j.city, 'Chicago'); assert.ok(j.company);
@@ -470,6 +471,17 @@ describe('admin: all jobs', { skip }, () => {
     assert.equal((await mod.get('/api/admin/jobs/all?source=aggregated')).body.total, 0);
     assert.equal((await mod.get('/api/admin/jobs/all?state=IL')).body.total, 1);
     assert.equal((await mod.get('/api/admin/jobs/all?status=bad;drop')).status, 400);
+    // Near a ZIP code: the job in 60657 is about 9 miles from Evanston (60201) and 1,700 from Beverly Hills (90210).
+    const near = (await mod.get('/api/admin/jobs/all?zip=60201&radius=25')).body;
+    assert.equal(near.total, 1); assert.equal(near.area.city, 'Evanston'); assert.equal(near.area.radius, 25);
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=60201&radius=5')).body.total, 0, 'outside the distance');
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=90210')).body.total, 0, '25 miles when no distance is given');
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=90210&radius=500')).body.total, 0);
+    const nm = (await mod.get('/api/admin/jobs/map?zip=60201&radius=25')).body;
+    assert.equal(nm.jobs, 1); assert.equal(nm.area.zip, '60201');
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=6020')).status, 400, 'a ZIP code has 5 digits');
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=99999')).status, 400, 'an unknown ZIP code is refused, not ignored');
+    assert.equal((await mod.get('/api/admin/jobs/all?zip=60201&radius=900')).status, 400);
 
     // "Find low pay jobs": the highest listed pay under the limit, yearly pay counted as 2,080 hours, 0 = not listed.
     const low = async limit => (await mod.get(`/api/admin/jobs/all?payBelow=${limit}&sort=payLow`)).body.total;
