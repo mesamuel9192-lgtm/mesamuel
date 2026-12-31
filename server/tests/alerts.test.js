@@ -62,7 +62,6 @@ describe('templates, alerts and reminders', { skip }, () => {
       const mail = testOutbox.filter(m => m.to === email).at(-1);
       assert.equal(mail.subject, 'Your SkiledJob code');
       assert.match(mail.text, /^Hi Nia, welcome to SkiledJob\. Your code is:\n\n\d{6}$/);
-      assert.equal(mail.qrCode, undefined, 'no QR code');
       assert.equal(mail.attachments, undefined, 'no image attached');
       assert.ok(mail.html.includes(lastCode(mail)) && mail.html.includes('letter-spacing:8px'), 'the code is in the large code box');
       assert.doesNotMatch(mail.html, /<img /);

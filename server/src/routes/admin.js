@@ -1016,10 +1016,6 @@ function checkTemplate(key, t) {
   for (const need of def.required || []) {
     if (!fields.some(f => placeholders(t[f] ?? def[f]).includes(need))) errors[fields[1]] = `Keep {{${need}}} in the text: without it this email is useless.`;
   }
-  // A QR-code email (the verification code): the QR code goes where {{code}} stands alone between blank lines.
-  if (def.qr && !/(^|\n\s*\n)[ \t]*\{\{\s*code\s*\}\}[ \t]*(\n\s*\n|\s*$)/.test(String(t.text ?? def.text))) {
-    errors.text = 'Put {{code}} on a line of its own, with a blank line before and after: the QR code is shown there. The code itself is never written in this email.';
-  }
   if (Object.keys(errors).length) throw badRequest('Check the template.', errors);
 }
 const tplOut = t => ({

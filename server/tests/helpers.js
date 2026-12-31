@@ -133,8 +133,8 @@ export function member(role = 'employer') {
   return { get: async url => (await ready()).get(url) };
 }
 
-// A code from an email: the QR code's number (verification emails never write it), else the 6 digits in the text.
-export const lastCode = m => (typeof m === "string" ? m : m.qrCode || m.text).match(/\b(\d{6})\b/)[1];
+// A code from an email: the 6 digits in its text.
+export const lastCode = m => (typeof m === "string" ? m : m.text).match(/\b(\d{6})\b/)[1];
 
 export async function caregiverWithProfile(profile = {}, opts = {}) {
   const c = await signUp('caregiver', opts);

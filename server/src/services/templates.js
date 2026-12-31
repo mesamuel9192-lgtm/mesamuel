@@ -5,8 +5,7 @@
 // Text uses {{name}} placeholders. Only the placeholders listed for a template can be used, and a few are
 // required (a verification email without {{code}} would be useless), which the admin route checks on save.
 import { getSetting } from './settings.js';
-import QRCode from 'qrcode';
-import { emailHtml, QR_CID } from './emailHtml.js';
+import { emailHtml } from './emailHtml.js';
 
 export const TEMPLATE_SETTING = 'message_templates';
 
@@ -24,9 +23,8 @@ export const TEMPLATES = {
     kind: 'email', group: 'Account emails', label: 'Password reset code',
     vars: { firstName: 'Maria', code: '482913', minutes: '30' }, required: ['code'],
     subject: 'Reset your SkiledJob password', heading: 'Reset your password',
-    // qr: like the verification email, the code is only in a QR code image (just the 6 digits), never written out.
-    qr: true,
-    text: "Hi {{firstName}},\n\nTo choose a new password, scan this QR code with your phone's camera. It shows a 6-digit code: enter that code on SkiledJob.\n\n{{code}}\n\nThe code works for {{minutes}} minutes. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
+    // Like the verification email: the 6-digit code is written in the email, in the large code box.
+    text: "Hi {{firstName}},\n\nTo choose a new password, enter this 6-digit code on SkiledJob:\n\n{{code}}\n\nThe code works for {{minutes}} minutes. Never share it with anyone: SkiledJob will never ask you for it. If you didn't ask to reset your password, you can ignore this email. Your password won't change.",
   },
   'email.notification': {
     kind: 'email', group: 'Account emails', label: 'Notification email (the layout of every alarm email)',
@@ -196,43 +194,18 @@ export async function loadTemplates() {
   const out = {};
   for (const [k, d] of Object.entries(TEMPLATES)) {
     const o = { ...(over[k] || {}) };
-    // Wording saved while this email still carried a QR code ("scan this QR code") would now point at nothing: use the current wording.
-    if (!d.qr && /\bQR\b|\bscan\b/i.test(String(o.text || ''))) delete o.text;
+    // Wording saved while the code emails still carried a QR code ("scan this QR code") would now point at nothing: use the current wording.
+    if ((k === 'email.verify' || k === 'email.password_reset') && /\bQR\b|\bscan\b/i.test(String(o.text || ''))) delete o.text;
     out[k] = { ...d, ...o, key: k, changed: Object.keys(o).length > 0 };
   }
   return { templates: out, sound: saved.sound !== false };
 }
 
 /** Render one template with values. Alarm: { title, body, email, alarm }. Email: { subject, text, html }. */
-// Where the QR code goes in an email whose code is sent as a QR code only (see 'email.password_reset').
-const QR_MARK = '\u2063QR\u2063';
-const QR_TEXT = "(The QR code is an image in this email. If you can't see it, turn on images or open the email in another mail app.)";
-
-/**
- * A QR-code email: the code is drawn in a QR image (the 6 digits only, nothing else) and is never written in the
- * subject or text, even when an admin's wording puts {{code}} there. The HTML shows the image (an inline attachment,
- * or a data: URL for a preview in the browser); the plain text says to scan it.
- */
-async function renderQr(t, key, vars, { preview = false } = {}) {
-  const code = String(vars.code);
-  const v = { ...vars, code: QR_MARK };
-  const subject = fill(t.subject, v).replaceAll(QR_MARK, '').replace(/[\s:,.-]+$/, '').trim() || TEMPLATES[key].subject;
-  const marked = fill(t.text, v).replace(/\n{3,}/g, '\n\n').trim();
-  // A paragraph that is only the code becomes the scan line (text) or the image (HTML); the code inside a sentence
-  // becomes "the code in the QR code".
-  const text = marked.split(/\n{2,}/).map(p => (p.trim() === QR_MARK ? QR_TEXT : p.replaceAll(QR_MARK, 'the code in the QR code'))).join('\n\n');
-  if (!marked.split(/\n{2,}/).some(p => p.trim() === QR_MARK)) throw new Error(`${key}: the QR code needs {{code}} on a line of its own`);
-  const png = await QRCode.toBuffer(code, { type: 'png', width: 240, margin: 2, errorCorrectionLevel: 'M' });
-  const src = preview ? `data:image/png;base64,${png.toString('base64')}` : `cid:${QR_CID}`;
-  const html = emailHtml({ heading: fill(TEMPLATES[key].heading || t.subject, vars).trim() || subject, text: marked, code: QR_MARK, qrSrc: src });
-  return { subject, text, html, attachments: [{ filename: 'verification-code.png', content: png, contentType: 'image/png', cid: QR_CID }], qrCode: code };
-}
-
 export async function render(key, vars, opts = {}) {
   const { templates } = await loadTemplates();
   const t = templates[key];
   if (!t) throw new Error(`Unknown template ${key}`);
-  if (t.kind === 'email' && TEMPLATES[key].qr && vars?.code) return renderQr(t, key, vars, opts);
   if (t.kind === 'email') {
     const text = fill(t.text, vars).replace(/\n{3,}/g, '\n\n').trim(), subject = fill(t.subject, vars).trim();
     // The HTML version goes out with the text (see emailHtml.js); its heading is fixed per email, the words are the admin's.
