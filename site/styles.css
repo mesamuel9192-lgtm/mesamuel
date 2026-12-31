@@ -1,5 +1,6 @@
 /* Fonts, hosted on SkiledJob (SIL Open Font License; see fonts/LICENSE.txt): one variable file each, Latin letters. */
 @font-face{font-family:"Inter";font-style:normal;font-weight:400 800;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Plus Jakarta Sans";font-style:normal;font-weight:200 800;font-display:swap;src:url(fonts/jakarta-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* Change the site's colours here. */
 /* Logo palette (the only place these values are set): navy for hover/active and strong accents, blue for buttons and
    links, gold for small highlights (text on gold is always --ink), ink for text, muted for secondary text. */
@@ -1524,10 +1525,10 @@ header.bar .alt,header.bar a:not(.btn){color:#fff}
 /* "The Road Ahead": the full poem, right after the first screen */
 .poem{background:radial-gradient(ellipse at 50% 0%,#114535 0%,#0B2A20 55%,#082119 100%);color:#f6efe3;padding:clamp(48px,8vh,88px) 0;text-align:center}
 .poem .eyebrow{color:#ffd38a;letter-spacing:.14em;text-transform:uppercase;font:700 13px/1.3 var(--body);margin:0 0 8px}
-.poem h2{font:italic 600 clamp(30px,3vw,46px)/1.1 Georgia,"Times New Roman",serif;color:#fff;margin:0 0 clamp(26px,4vh,40px)}
+.poem h2{font:italic 600 clamp(30px,3vw,46px)/1.1 var(--font);color:#fff;margin:0 0 clamp(26px,4vh,40px)}
 
 
-.hero-stanza{grid-area:1/1;margin:0;font:italic 400 clamp(14px,1.05vw,18px)/1.45 Georgia,"Times New Roman",serif;color:#f6efe3;text-shadow:0 2px 14px rgb(0 0 0/.6);opacity:0;transform:translateY(6px);transition:opacity .9s ease,transform .9s ease}
+.hero-stanza{grid-area:1/1;margin:0;font:italic 400 clamp(14px,1.05vw,18px)/1.45 var(--font);color:#f6efe3;text-shadow:0 2px 14px rgb(0 0 0/.6);opacity:0;transform:translateY(6px);transition:opacity .9s ease,transform .9s ease}
 .hero-stanza.on{opacity:1;transform:none}
 .hero-stanza:last-child{color:#ffe0a6}
 @media (prefers-reduced-motion:reduce){.hero-stanza{transition:none}}
@@ -2027,7 +2028,7 @@ body:not(.acct) main section h2{font-size:var(--fs-section);line-height:1.15;let
 /* Logo: the road mark, the name (navy "Skiled", blue "Job") and the line under it, as in the brand artwork. */
 .logo-txt{display:flex;flex-direction:column;gap:3px;line-height:1}
 .wm{color:#0F172A}.wm span{color:#0D8C64}
-.logo-tag{font:italic 400 12px/1.25 Georgia,"Times New Roman",serif;color:#4a4f57;white-space:normal;max-width:250px}
+.logo-tag{font:italic 400 12px/1.25 var(--font);color:#4a4f57;white-space:normal;max-width:250px}
 .site-foot .wm{color:#fff}.site-foot .wm span{color:#45F7BF}
 @media(max-width:480px){.logo-tag{display:none}}
 /* Home: the first screen shows at once (no fade-in), so the headline and search appear as soon as the page arrives. */
@@ -2132,7 +2133,7 @@ footer.site-foot{background:var(--navy)}
 .road{background:var(--cream);padding-block:clamp(48px,7vw,88px);text-align:center}
 .road-label{margin:0 0 18px;font:700 12px/1.4 var(--body);letter-spacing:.18em;text-transform:uppercase;color:var(--accent-ink)}
 .road-poem{margin:0 auto;max-width:34em}
-.road-poem p{margin:0;font:italic 400 22px/1.75 Georgia,"Times New Roman",serif;color:var(--ink)}
+.road-poem p{margin:0;font:italic 400 22px/1.75 var(--font);color:var(--ink)}
 .road-more{display:inline-flex;align-items:center;min-height:44px;margin-top:20px;font-weight:700;color:var(--blue);text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:3px;text-underline-offset:5px}
 .road-more:hover{color:var(--navy)}
 @media(max-width:767px){.road-poem p{font-size:19px;line-height:1.7}}
@@ -3424,7 +3425,6 @@ body.hp header.top.hp-top{background:transparent;-webkit-backdrop-filter:blur(12
 body.hp header.top.hp-top:is(.hp-solid,.menu){background:#fff;border-bottom-color:var(--line)}
 /* A blurred bar would trap the full-screen phone menu inside its own height: no blur while the menu is open. */
 body.hp header.top.hp-top.menu{-webkit-backdrop-filter:none;backdrop-filter:none}
-body.hp header.top.hp-top:not(.hp-solid):not(.menu) :is(nav a,a.tab):not(.btn,.hp-join-m){text-shadow:0 0 4px #fff,0 0 10px #fff,0 0 18px rgba(255,255,255,.9)}
 body.hp .hp-hero{margin-top:-72px;padding-top:calc(clamp(24px,4vh,56px) + 72px);padding-bottom:40px}
 @media(max-width:860px){body.hp .hp-hero{margin-top:-64px;padding-top:calc(clamp(24px,4vh,56px) + 64px)}}
 @media(max-width:760px){body.hp .hp-hero{padding-top:92px}}
@@ -3669,7 +3669,7 @@ body.hp .hp-ti{display:block;height:24px}
 
 /* Slogan under the SkiledJob name in the top bar (two short lines); hidden where the bar has no room. */
 .hp-brand{display:flex;flex-direction:column;justify-content:center;min-width:0}
-.hp-slogan{margin-top:3px;max-width:250px;white-space:normal;background:none;padding:0;font:italic 400 12px/1.25 Georgia,"Times New Roman",serif;color:#2f4a36}
+.hp-slogan{margin-top:3px;max-width:250px;white-space:normal;background:none;padding:0;font:italic 400 12px/1.25 var(--font);color:#2f4a36}
 @media(max-width:1100px){.hp-slogan,.logo-tag{display:none}}
 
 /* Homepage on phones: the categories are a slider of two cards at a time (swipe or arrows), moving on by itself. */
@@ -3855,12 +3855,11 @@ body.hp .hp-hero .hp-search .hp-go{background:linear-gradient(135deg,#E2FB8C,#B6
 body.hp .hp-hero .hp-search .hp-go:hover{background:linear-gradient(135deg,#EDFFA6,#C4F26E);color:#0F3D1A;transform:translateY(-1px);box-shadow:0 12px 28px rgb(0 20 5/.4)}
 body.hp .hp-hero .hp-search .hp-go:focus-visible{outline:3px solid #fff;outline-offset:2px}
 
-/* Homepage Job types, modern look: Outfit (geometric, self-hosted) for the headings and job titles, a glass pill
+/* Homepage Job types, modern look: Plus Jakarta Sans for the heading, a glass pill
    label, a frosted glass panel for the description and skills, and job cards that lift on hover. */
-@font-face{font-family:'Outfit';src:url(fonts/outfit-latin.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
-body.hp #drive-types :is(.drive-head h2,.drive-list b,.jt-skills-h){font-family:'Outfit',var(--font)}
+body.hp #drive-types .drive-head h2{font-family:var(--font-head)}
 body.hp #drive-types .drive-head h2{font-size:clamp(32px,3.4vw,46px);font-weight:700;letter-spacing:-.02em;line-height:1.05}
-body.hp #drive-types :is(.eyebrow,#drive-sub-x){display:inline-block;margin:0 0 12px;padding:6px 14px;border-radius:999px;background:rgb(255 255 255/.1);border:1px solid rgb(255 255 255/.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:11px;letter-spacing:.16em}
+body.hp #drive-types :is(.eyebrow,#drive-sub-x){display:inline-block;margin:0 0 12px;padding:6px 14px;border-radius:999px;background:rgb(255 255 255/.1);border:1px solid rgb(255 255 255/.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:var(--fs-xs);letter-spacing:.14em}
 body.hp #drive-types :is(#drive-sub,.jt-about p:not(.jt-skills-h)){font-weight:400;color:rgb(255 255 255/.88)}
 body.hp #drive-types .jt-about{padding:22px 24px;border-radius:20px;background:linear-gradient(135deg,rgb(255 255 255/.12),rgb(255 255 255/.04));border:1px solid rgb(255 255 255/.18);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgb(0 20 5/.25)}
 body.hp #drive-types .jt-skills-h{font-size:17px;font-weight:600;letter-spacing:-.01em}
@@ -3871,18 +3870,18 @@ body.hp #drive-types .drive-list a:hover{transform:translateY(-3px);border-color
 body.hp #drive-types .drive-list b{font-size:17px;font-weight:600;letter-spacing:-.01em;color:#10301A}
 @media(prefers-reduced-motion:reduce){body.hp #drive-types .drive-list a:hover{transform:none}}
 
-/* Homepage font theme: Outfit for the big headings (hero, Explore job categories, footer column titles) and the
+/* Homepage font theme: Plus Jakarta Sans for the big headings (hero, Explore job categories, footer column titles) and the
    Find Jobs button, matching Job types; body text stays Inter. */
-body.hp .hp-hero h1,body.hp .hp-hero .hp-cats .reads-head h2,body.hp .hp-hero .hp-search .hp-go{font-family:'Outfit',var(--font)}
+body.hp .hp-hero h1,body.hp .hp-hero .hp-cats .reads-head h2{font-family:var(--font-head)}
 body.hp .hp-hero h1{font-weight:700;letter-spacing:-.02em;line-height:1.02;font-size:clamp(36px,5.2vw,64px)}
 body.hp .hp-hero .hp-lede{font-weight:400;letter-spacing:-.005em}
 body.hp .hp-hero .hp-cats .reads-head h2{font-weight:700;letter-spacing:-.015em;font-size:clamp(28px,2.8vw,38px)}
 body.hp .hp-hero .hp-search .hp-go{font-size:17px;letter-spacing:-.01em}
-body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-family:'Outfit',var(--font);letter-spacing:-.01em}
+body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-family:var(--font-head);letter-spacing:-.01em}
 
 /* Homepage footer: the same forest scene as the first screen - a darkened leaf photo, lime headings and accents. */
 body.hp .site-foot{background:linear-gradient(180deg,rgb(4 40 8/.93),rgb(3 30 6/.97)),url(images/hero-leaves-m.webp) center/cover no-repeat,#04280a}
-body.hp .site-foot h3{font:700 15px/1.2 'Outfit',var(--font);letter-spacing:.08em;text-transform:uppercase;color:#B8F5A0}
+body.hp .site-foot h3{font:700 var(--fs-md)/1.2 var(--font-head);letter-spacing:.08em;text-transform:uppercase;color:#B8F5A0}
 body.hp .site-foot .foot-cols a,body.hp .site-foot .foot-bottom a{color:rgb(255 255 255/.82);opacity:1}
 body.hp .site-foot .foot-cols a:hover,body.hp .site-foot .foot-bottom a:hover{color:#D9FBC4;text-decoration-color:#B8F5A0}
 body.hp .site-foot .foot-tag{color:rgb(255 255 255/.8)}
@@ -3894,7 +3893,6 @@ body.hp .site-foot .foot-bottom{border-top-color:rgb(184 245 160/.2)}
 /* Homepage top bar: always transparent with a soft blur, also after scrolling (only the open phone menu is solid). */
 body.hp header.top.hp-top,body.hp header.top.hp-top.hp-solid{background:transparent;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom-color:transparent}
 body.hp header.top.hp-top.menu{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none}
-body.hp header.top.hp-top:not(.menu) :is(nav a,a.tab):not(.btn,.hp-join-m){text-shadow:0 0 4px #fff,0 0 10px #fff,0 0 18px rgba(255,255,255,.9)}
 
 /* Guides: grouped "On this page" list and the job categories guide. */
 .toc .toc-g{margin:12px 0 2px;font:700 12px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
@@ -3969,10 +3967,6 @@ body.hp .hp-hero .hp-shine{background-image:linear-gradient(100deg,#fff 0%,#fff 
 body.hp .hp-hero :is(.hp-lede,.hp-count,.hp-trust){color:rgba(255,255,255,.92);text-shadow:0 1px 10px rgba(0,30,8,.5)}
 body.hp .hp-hero .hp-msg{color:#C8F7B5}
 body.hp .hp-hero .hp-search{border-color:rgba(255,255,255,.6);box-shadow:0 14px 40px rgba(0,20,5,.35)}
-body.hp header.top.hp-top.hp-dark:not(.menu) :is(.hp-wm,.hp-wm span,.hp-slogan){color:#fff;text-shadow:0 1px 8px rgba(0,30,8,.5)}
-body.hp header.top.hp-top.hp-dark:not(.menu) :is(nav a,a.tab,summary.tab,.tab):not(.btn,.hp-join-m){color:#fff;text-shadow:0 1px 8px rgba(0,30,8,.55)}
-body.hp header.top.hp-top.hp-dark:not(.menu) .tab:hover{background:rgba(255,255,255,.14);color:#fff}
-body.hp header.top.hp-top.hp-dark:not(.menu) .nav-more .nav-menu :is(a,.tab){color:var(--ink);text-shadow:none}
 
 body.hp .hp-hero .hp-cats .reads-head h2{color:#fff;text-shadow:0 2px 14px rgba(0,30,8,.5)}
 body.hp .hp-hero .hp-cats .reads-head a{color:#C8F7B5}
@@ -4005,9 +3999,98 @@ html[data-mode=dark] .ab-role{color:#34D399}
 .ab-leads-h2{margin-top:28px!important;padding-top:24px;border-top:1px solid var(--line)}
 .ab-lead{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;width:180px}
 .ab-lead img{display:block;width:180px;height:180px;border-radius:50%;object-fit:cover;border:4px solid #fff;box-shadow:0 0 0 2px #B9DBA8,0 10px 24px rgb(15 61 26/.15)}
+.ab-lead-n{margin:2px 0 0;font-size:var(--fs-body,15px);font-weight:600;color:var(--ink);text-align:center;line-height:1.25}
 .ab-lead .ab-role{margin:0;text-align:center}
 @media(max-width:640px){.ab-leads{padding:20px 12px}.ab-leads-row{gap:16px 10px}.ab-lead{width:calc((100% - 20px)/3);flex:none;min-width:0}.ab-lead img{width:min(96px,26vw);height:min(96px,26vw);border-width:3px}.ab-lead .ab-role{font-size:10px;letter-spacing:.06em}}
 @media(prefers-reduced-motion:reduce){.ab-person:hover{transform:none}}
+
+/* ===== Homepage type scale and header (two fonts only: Plus Jakarta Sans for headings and the logo, Inter for the rest).
+   Sizes: xs 12 (labels, badges), sm 14 (secondary text, menu links), md 16 (body, buttons, inputs), lg 20 (lead text),
+   xl 28 (section titles), hero clamp(40px,6vw,68px) for the H1 only. ===== */
+:root{--font-head:"Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body.hp{--fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:20px;--fs-xl:28px;--fs-hero:clamp(40px,6vw,68px);--hp-head:var(--font-head);line-height:1.55}
+body.hp :is(h1,h2,h3){font-family:var(--font-head)}
+body.hp .hp-hero h1{font:800 var(--fs-hero)/1.05 var(--font-head);letter-spacing:-1.5px}
+body.hp .hp-hero .hp-lede{font-size:var(--fs-lg)}
+body.hp :is(.hp-count,#drive-sub,.promo-sub){font-size:var(--fs-md)}
+body.hp .hp-hero .hp-trust li{font-size:var(--fs-md)}
+body.hp .hp-hero .hp-search .hp-lab{font-size:var(--fs-xs)}
+body.hp .hp-hero .hp-search .hp-go{font-family:var(--font);font-size:var(--fs-md);font-weight:700}
+body.hp :is(#jc-h,#dr-h,#biz-h,.promo-h),body.hp #drive-types .drive-head h2,body.hp .hp-hero .hp-cats .reads-head h2{font-size:var(--fs-xl);font-family:var(--font-head);font-weight:800;letter-spacing:-.02em;line-height:1.15}
+body.hp .promo-kicker{font-size:var(--fs-xs)}
+body.hp #job-cats .jc :is(small,em),body.hp #job-cats .jc span:not(.jc-media){font-size:var(--fs-sm)}
+body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-size:var(--fs-lg);font-weight:700}
+body.hp #drive-types .jt-tabs button{font-size:var(--fs-sm)}
+body.hp #drive-types .jt-about{font-size:var(--fs-md)}
+body.hp #drive-types .jt-skills-h{font-size:var(--fs-md);font-family:var(--font)}
+body.hp #drive-types .drive-list b{font-size:var(--fs-md);font-family:var(--font)}
+body.hp #drive-types #jt-pager b{font-size:var(--fs-md)}
+body.hp .site-foot :is(.foot-tag,.foot-cols a){font-size:var(--fs-md)}
+body.hp .site-foot .wm{font-family:var(--font-head);font-size:var(--fs-xl);font-weight:800}
+@media(max-width:760px){body.hp .hp-hero .hp-cats :is(.jc-card,li,article,a) :is(h3,b,strong){font-size:var(--fs-md)}}
+body.hp #drive-types .jt-more{font-size:var(--fs-md)}
+body.hp .site-foot .foot-slogan{font-size:var(--fs-sm)}
+@media(max-width:760px){body.hp :is(#jc-h,#dr-h,#biz-h,#promo-h,.promo-h){font-size:var(--fs-xl)}}
+
+/* Logo: Plus Jakarta Sans; the slogan in white Inter so it reads on the photo; hidden under 768px. */
+body.hp .hp-top .hp-wm{font:800 var(--fs-xl)/1 var(--font-head);letter-spacing:-.02em}
+body.hp .hp-top .hp-slogan{display:block;max-width:220px;font:500 13px/1.3 var(--font);font-style:normal;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+@media(max-width:767px){body.hp .hp-top .hp-slogan{display:none}body.hp .hp-top .hp-wm{font-size:var(--fs-lg)}}
+
+/* Header layout: logo left, links centred, actions right. Transparent over the photo; solid green after 40px of scroll. */
+body.hp header.top.hp-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:16px}
+body.hp .hp-top .hp-logo{justify-self:start;min-width:0}
+body.hp .hp-top .hp-right{justify-self:end;display:flex;align-items:center;gap:8px}
+body.hp header.top.hp-top.scrolled:not(.menu){background:rgba(20,60,30,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body.hp header.top.hp-top:not(.menu) :is(.hp-wm,.hp-wm span){color:#fff;text-shadow:0 1px 6px rgb(0 30 8/.45)}
+body.hp header.top.hp-top:not(.menu) .hp-wm span{color:#C8F7B5}
+body.hp .hp-top :is(.hp-nav .tab,.hp-signin){display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 14px;border:0;border-radius:var(--hp-r);background:none;font:500 var(--fs-sm)/1 var(--font);color:#fff;text-decoration:none;text-shadow:0 1px 3px rgb(0 0 0/.35);cursor:pointer}
+body.hp .hp-top :is(.hp-nav .tab,.hp-signin):hover{background:rgb(255 255 255/.14);color:#fff}
+body.hp .hp-top :is(a,button):focus-visible{outline:2px solid #B8F5A0;outline-offset:2px}
+body.hp .hp-top .hp-dd-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .15s}
+body.hp .hp-top .hp-dd.open .hp-dd-btn svg{transform:rotate(180deg)}
+body.hp .hp-top .hp-nav .hp-nav-signin{display:none}
+body.hp .hp-top .hp-nav .hp-dd-btn::after{content:none;display:none}
+body.hp .hp-top .hp-join{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:var(--hp-r);background:linear-gradient(135deg,#E2FB8C,#B6EB5E);color:#0F3D1A;font:700 var(--fs-sm)/1 var(--font);text-decoration:none;box-shadow:0 6px 16px rgb(0 20 5/.3)}
+body.hp .hp-top .hp-join:hover{background:linear-gradient(135deg,#EDFFA6,#C4F26E);color:#0F3D1A}
+/* Dropdown menus (Help, account) */
+body.hp .hp-top .hp-dd{position:relative}
+body.hp .hp-top .hp-dd-menu{position:absolute;top:calc(100% + 8px);left:0;z-index:70;display:flex;flex-direction:column;min-width:230px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgb(0 20 5/.22)}
+body.hp .hp-top .hp-dd-menu[hidden]{display:none}
+body.hp .hp-top .hp-dd-end{left:auto;right:0}
+body.hp .hp-top .hp-dd-menu :is(a,button){display:flex;align-items:center;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:500 var(--fs-sm)/1.2 var(--font);text-align:left;text-decoration:none;text-shadow:none;cursor:pointer}
+body.hp .hp-top .hp-dd-menu :is(a,button):hover{background:var(--green-50,#EEF7EF);color:var(--green-900,#1B4332)}
+body.hp .hp-top .hp-dd-menu hr{width:auto;margin:6px 6px;border:0;border-top:1px solid var(--line)}
+/* Members: bell with an unread dot, and a round initials button */
+body.hp .hp-top .hp-right>*{flex:none}
+body.hp .hp-top .hp-right .bell-wrap{position:relative;width:44px;margin:0;padding:0}
+body.hp .hp-top .hp-right .acct-bell{position:relative;display:grid;place-items:center;width:44px;height:44px;min-height:0;padding:0;border:0;border-radius:50%;background:rgb(255 255 255/.14);color:#fff;box-shadow:none}
+body.hp .hp-top .hp-right .acct-bell svg{width:22px;height:22px}
+body.hp .hp-top .hp-right .acct-bell .bell-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+body.hp .hp-top .hp-right .acct-bell .bell-count{position:absolute;top:9px;right:10px;width:10px;height:10px;min-width:0;padding:0;border-radius:50%;background:#FF6B4A;border:2px solid #14421F;font-size:0;line-height:0}
+body.hp .hp-top .hp-right .acct-bell .bell-count[hidden]{display:none}
+body.hp .hp-top .hp-avatar{display:grid;place-items:center;width:44px;height:44px;padding:0;border:2px solid rgb(255 255 255/.7);border-radius:50%;background:linear-gradient(135deg,#E2FB8C,#B6EB5E);color:#0F3D1A;font:700 var(--fs-sm)/1 var(--font);letter-spacing:.02em;cursor:pointer}
+body.hp .hp-top .hp-avatar:hover{border-color:#fff}
+/* Desktop: links shown in the middle, no menu button */
+body.hp .hp-top .hp-burger{display:none}
+@media(min-width:901px){body.hp .hp-top .hp-nav{justify-self:center;display:flex;flex-direction:row;align-items:center;gap:4px;position:static;padding:0;background:none;border:0;box-shadow:none;max-height:none;overflow:visible}}
+/* Under 900px: the middle links move into a full-width panel behind a Menu button; bell and avatar stay visible. */
+@media(max-width:900px){
+  body.hp header.top.hp-top{grid-template-columns:minmax(0,1fr) auto}
+  body.hp .hp-top .hp-nav{position:fixed;left:0;right:0;top:72px;bottom:0;display:none;flex-direction:column;align-items:stretch;gap:2px;padding:16px;background:#fff;overflow:auto;z-index:60}
+  body.hp .hp-top.menu .hp-nav{display:flex}
+  body.hp .hp-top .hp-nav .tab{width:100%;justify-content:space-between;min-height:52px;padding:0 12px;border-radius:12px;color:var(--ink);text-shadow:none;font-size:var(--fs-md)}
+  body.hp .hp-top .hp-nav .tab:hover{background:var(--green-50,#EEF7EF);color:var(--green-900,#1B4332)}
+  body.hp .hp-top .hp-nav .hp-dd-menu{position:static;min-width:0;padding:0 0 6px 12px;border:0;box-shadow:none;background:none}
+  body.hp .hp-top .hp-burger{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:44px;height:44px;padding:0 12px;border:0;border-radius:var(--hp-r);background:rgb(255 255 255/.16);color:#fff;font:600 var(--fs-sm)/1 var(--font)}
+  body.hp .hp-top .hp-burger svg{width:22px;height:22px}
+  body.hp .hp-top.menu .hp-burger{background:var(--green-50,#EEF7EF);color:var(--green-900,#1B4332)}
+  body.hp .hp-top.menu .acct-bell{background:var(--green-50,#EEF7EF);color:var(--green-900,#1B4332)}
+  body.hp .hp-top.menu .hp-join{box-shadow:none}
+}
+@media(max-width:860px){body.hp .hp-top .hp-nav{top:64px}}
+@media(max-width:400px){body.hp .hp-member .hp-top .hp-mark,body.hp.hp-member .hp-top .hp-mark{width:84px;height:auto}body.hp.hp-member .hp-top .hp-wm{font-size:18px}}
+@media(max-width:600px){body.hp .hp-top .hp-right .hp-signin{display:none}body.hp:not(.hp-member) .hp-top .hp-nav .hp-nav-signin{display:inline-flex}body.hp .hp-top .hp-menu-t{display:none}body.hp .hp-top .hp-burger{padding:0;width:44px}body.hp .hp-top .hp-right{gap:6px}body.hp .hp-top .hp-join{padding:0 16px}}
 
 /* DARK-MODE:BEGIN generated by server/scripts/make-dark-css.js: do not edit by hand */
 html[data-mode=dark]{color-scheme:dark;--cream:#0B1120;--ink:#F8FAFC;--muted:#94A3B8;--soft:var(--muted);--line:#263445;--link:#34D399;--primary-soft:#12372B;--brand-soft:#12372B;--accent-soft:#12372B;--accent-ink:#6EE7B7}
@@ -5558,6 +5641,7 @@ html[data-mode=dark] .ab-leads{background:#151F2E;border:1px solid var(--line)}
 html[data-mode=dark][data-mode=dark] .ab-role{color:#34D399}
 html[data-mode=dark] .ab-leads-h2{border-top:1px solid var(--line)}
 html[data-mode=dark] .ab-lead img{border:4px solid #263445}
+html[data-mode=dark] .ab-lead-n{color:var(--ink)}
 html[data-mode=dark] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background-color:#101A29;border-color:#334155;color:#F8FAFC}
 html[data-mode=dark] :is(.qp-box,.zip){background-color:#101A29;border-color:#334155}
 html[data-mode=dark] :is(.qp-box,.zip) :is(input,select){background-color:transparent}

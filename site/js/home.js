@@ -316,14 +316,34 @@
   }).catch(() => {});
 })();
 
-// The top bar stays see-through; it marks when the page has scrolled and when it sits over the dark green sections or the footer.
+// The top bar is see-through over the photo at the top; after 40px of scrolling it gets a solid green background
+// (header.scrolled) so its white text stays readable over photos and white sections.
 (() => {
   const bar = document.querySelector('.hp-top');
   if (!bar) return;
-  // hp-dark: the bar is over the green photo or the green Job types section, so its text turns white there.
-  const dark = document.getElementById('drive-types') || document.querySelector('.hp-hero');
-  const solid = () => { bar.classList.toggle('hp-solid', window.scrollY > 8); const foot = document.querySelector('.site-foot'); bar.classList.toggle('hp-dark', (!!dark && dark.getBoundingClientRect().bottom - 90 > bar.offsetHeight) || (!!foot && foot.getBoundingClientRect().top < bar.offsetHeight)); };
-  solid(); window.addEventListener('scroll', solid, { passive: true }); window.addEventListener('resize', solid); if ('ResizeObserver' in window) new ResizeObserver(solid).observe(document.body);
+  const solid = () => bar.classList.toggle('scrolled', window.scrollY > 40);
+  solid(); window.addEventListener('scroll', solid, { passive: true });
+})();
+
+// Header dropdowns (Help, and the members' initials menu that api.js adds): a button with aria-haspopup opens its
+// menu on click, Enter or Space; Escape or a click elsewhere closes it, and only one is open at a time.
+(() => {
+  const top = document.querySelector('.hp-top');
+  if (!top) return;
+  const parts = dd => [dd.querySelector('.hp-dd-btn'), dd.querySelector('.hp-dd-menu')];
+  const set = (dd, on) => { const [b, m] = parts(dd); if (!b || !m) return; b.setAttribute('aria-expanded', on); m.hidden = !on; dd.classList.toggle('open', on); };
+  const closeAll = except => top.querySelectorAll('.hp-dd.open').forEach(d => d !== except && set(d, false));
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.hp-top .hp-dd-btn');
+    if (btn) { const dd = btn.closest('.hp-dd'); closeAll(dd); set(dd, !dd.classList.contains('open')); return; }
+    if (e.target.closest('.hp-top .hp-dd-menu a, .hp-top .hp-dd-menu button')) { closeAll(); return; }
+    if (!e.target.closest('.hp-top .hp-dd-menu')) closeAll();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = top.querySelector('.hp-dd.open');
+    if (open) { e.stopImmediatePropagation(); set(open, false); parts(open)[0].focus(); }
+  }, true);
 })();
 
 // The first screen and Job types behave like two pages: scrolling down anywhere in the first screen glides to Job types

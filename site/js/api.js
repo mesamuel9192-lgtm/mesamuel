@@ -838,6 +838,7 @@
     if (['caregiver', 'employer'].includes(u.role)) startAlarms(u);
     // Signed-in members don't get the site footer (Find work, For employers, Resources, Company links).
     document.documentElement.classList.add('signed-in');
+    if (document.body.classList.contains('hp')) return hpHeader(u);
     const login = nav && $('a.tab[href="/login"]', nav);
     const join = nav && $('a.btn[href="/register"], a.btn[data-post]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }
@@ -856,6 +857,26 @@
       else join.replaceWith(gear, bell(), b);
     }
     if (bar && !location.pathname.endsWith('/dashboard')) { bar.textContent = 'My dashboard'; bar.href = '/dashboard'; }
+    refreshBell();
+  }
+
+  // Homepage header for members: Find Jobs, Saved jobs (Saved candidates for employers) and Help in the middle; the
+  // bell and a round button with the member's initials on the right. The initials open My dashboard, Account settings
+  // and Log out (the homepage script opens and closes these menus).
+  function hpHeader(u) {
+    const nav = $('.hp-top .hp-nav'), right = $('.hp-top .hp-right');
+    if (!nav || !right) return;
+    const mid = $('.hp-nav-mid', nav);
+    if (mid) { mid.textContent = u.role === 'employer' ? 'Saved candidates' : 'Saved jobs'; mid.href = '/dashboard#saved'; }
+    $('.hp-nav-signin', nav)?.remove();
+    const name = [u.firstName, u.lastName].filter(Boolean).join(' ');
+    const ini = ((u.firstName || '')[0] || '') + ((u.lastName || '')[0] || '') || (u.email || '?')[0];
+    const acct = document.createElement('div'); acct.className = 'hp-dd hp-acct';
+    acct.innerHTML = html`<button type="button" class="hp-avatar hp-dd-btn" aria-haspopup="true" aria-expanded="false" aria-controls="hp-acct-menu" aria-label="${name ? 'Account menu for ' + name : 'Account menu'}"><span aria-hidden="true">${ini.toUpperCase()}</span></button><div class="hp-dd-menu hp-dd-end" id="hp-acct-menu" hidden><a href="/dashboard">My dashboard</a><a href="/dashboard#settings">Account settings</a><hr><button type="button" data-logout>Log out</button></div>`;
+    $('[data-logout]', acct).addEventListener('click', logout);
+    $('.hp-signin', right)?.remove();
+    $('.hp-join', right)?.replaceWith(bell(), acct);
+    document.body.classList.add('hp-member');
     refreshBell();
   }
 

@@ -1,6 +1,6 @@
 /* Admin console: black sidebar, white top bar, white cards with trend lines, orange accent. Loaded after styles.css. */
 :root{--ad-ink:#101114;--ad-muted:#7b7f8c;--ad-line:#eceef2;--ad-bg:#f6f7f9;--ad-black:#0b0b0f;--ad-orange:#10B981;--ad-orange-d:#059669;
-  --ad-c1:#2f4ff0;--ad-c2:#16b4ec;--ad-c3:#099065;--ad-pink:#fbd9ef;--ad-up:#0f8a5f;--ad-down:#d93a2b;--ad-font:'Outfit',var(--body)}
+  --ad-c1:#2f4ff0;--ad-c2:#16b4ec;--ad-c3:#099065;--ad-pink:#fbd9ef;--ad-up:#0f8a5f;--ad-down:#d93a2b;--ad-font:var(--body)}
 body.adm{background:var(--ad-bg);color:var(--ad-ink);font-family:var(--ad-font);margin:0;font-size:14px}
 .adm .skip{position:absolute;left:-999px}.adm .skip:focus{left:12px;top:12px;z-index:50;background:#fff;padding:8px 12px;border-radius:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
