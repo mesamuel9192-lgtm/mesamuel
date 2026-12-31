@@ -361,3 +361,12 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
     st[i].classList.add('on'); st[i].removeAttribute('aria-hidden');
   }, 7000);
 })();
+
+// Footer on phones: each link group (Find work, For employers, ...) is a row that opens with a tap (styles.css).
+// On computers the groups stay open and the button looks like the plain heading.
+document.querySelectorAll('.site-foot .foot-cols > div > h3').forEach(h => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'foot-tog'; b.textContent = h.textContent; b.setAttribute('aria-expanded', 'false');
+  h.textContent = ''; h.append(b);
+  b.addEventListener('click', () => b.setAttribute('aria-expanded', String(h.parentElement.classList.toggle('open'))));
+});
