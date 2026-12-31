@@ -110,7 +110,13 @@
     const sec = name === 'messages' ? 'messages' : list.find(s => s[0] === name) ? name : list[0][0];
     const menuSec = sec === 'messages' ? 'applications' : sec;
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === menuSec ? 'page' : 'false'));
-    const q = new URLSearchParams(query || '');
+    // On phones the menu is one side-scrolling row: slide the chosen item to the middle so it and its neighbours show.
+    const curLink = nav.querySelector('a[aria-current="page"]');
+    if (curLink && nav.scrollWidth > nav.clientWidth + 1) {
+      const left = curLink.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft - (nav.clientWidth - curLink.offsetWidth) / 2;
+      nav.scrollTo({ left: Math.max(0, left), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+    const q =new URLSearchParams(query || '');
     // Moving within the same section (a calendar arrow, a filter, a saved change) redraws it in place: no
     // "Loading..." flash and the page stays where it was scrolled. Opening another section starts fresh.
     const same = sec === shownSec, y = scrollY;
