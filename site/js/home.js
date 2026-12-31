@@ -316,12 +316,14 @@
   }).catch(() => {});
 })();
 
-// The top bar is see-through over the white top; it turns white once the page scrolls.
+// The top bar stays see-through; it marks when the page has scrolled and when it sits over the dark green sections.
 (() => {
   const bar = document.querySelector('.hp-top');
   if (!bar) return;
-  const solid = () => bar.classList.toggle('hp-solid', window.scrollY > 8);
-  solid(); window.addEventListener('scroll', solid, { passive: true });
+  // hp-dark: the bar is over the green photo or the green Job types section, so its text turns white there.
+  const dark = document.getElementById('drive-types') || document.querySelector('.hp-hero');
+  const solid = () => { bar.classList.toggle('hp-solid', window.scrollY > 8); bar.classList.toggle('hp-dark', !!dark && dark.getBoundingClientRect().bottom - 90 > bar.offsetHeight); };
+  solid(); window.addEventListener('scroll', solid, { passive: true }); window.addEventListener('resize', solid); if ('ResizeObserver' in window) new ResizeObserver(solid).observe(document.body);
 })();
 
 // The first screen and Job types behave like two pages: scrolling down anywhere in the first screen glides to Job types
