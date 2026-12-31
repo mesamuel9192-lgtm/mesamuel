@@ -353,6 +353,7 @@ td.pick{width:34px}td.pick input,.bulk-bar input{width:18px;height:18px;accent-c
 /* Last IP with its VPN / proxy check (Accounts) */
 td.lastip code{white-space:nowrap}
 .ipchks{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.ipplace{display:block;margin:2px 0 4px;font-size:12px;color:var(--ad-muted,#9aa4b8);white-space:nowrap}
 .ipchk{display:inline-block;border-radius:99px;padding:1px 8px;font:600 11px/18px var(--ad-font);white-space:nowrap;background:#262a34;color:#c9ccd6}
 .ipchk.yes{background:#3d1717;color:#ff9a8f}
 .ipchk.no{background:#12342a;color:#6be0b3}

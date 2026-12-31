@@ -361,8 +361,10 @@ async function lastIpChecks(rows) {
   const ips = [...new Set(rows.map(x => x.last_login_ip || x.registration_ip).filter(Boolean))];
   const out = new Map();
   if (!ips.length) return out;
-  const known = await A.many('SELECT host(ip) AS ip, is_vpn, is_proxy, is_tor, is_datacenter, provider, fetched_at FROM ip_intel WHERE ip = ANY($1::inet[])', [ips]).catch(() => []);
-  const put = r => out.set(r.ip, { vpn: r.is_vpn, proxy: r.is_proxy, tor: r.is_tor, datacenter: r.is_datacenter, provider: r.provider, checkedAt: r.fetched_at });
+  const known = await A.many('SELECT host(ip) AS ip, is_vpn, is_proxy, is_tor, is_datacenter, country, region, city, provider, fetched_at FROM ip_intel WHERE ip = ANY($1::inet[])', [ips]).catch(() => []);
+  // Approximate place of the IP (city level, from the lookup service): where the network is, not the member's address.
+  const put = r => out.set(r.ip, { vpn: r.is_vpn, proxy: r.is_proxy, tor: r.is_tor, datacenter: r.is_datacenter, provider: r.provider, checkedAt: r.fetched_at,
+    place: [r.city, r.region, r.country].filter(Boolean).join(', ') || null });
   known.forEach(put);
   const missing = ips.filter(ip => !out.has(ip)).slice(0, 25);
   await Promise.all(missing.map(async ip => { const r = await lookupIp(ip).catch(() => null); if (r) put({ ...r, ip }); }));

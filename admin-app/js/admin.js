@@ -397,11 +397,13 @@
       if (Object.keys(fields).length) throw new ApiError(400, 'Check the highlighted fields.', { fields });
       await fn(reason);
     });
-  /** The last IP's VPN and proxy check, as two small labels. Unknown when the IP couldn't be checked. */
+  /** The last IP's approximate place and its VPN, proxy and hosting check, as small labels. Unknown when the IP couldn't be checked.
+   *  Hosting: a data-centre address (many VPN services run on these), not a home or mobile connection. Signals, not proof. */
   const ipCheckChips = c => {
     if (!c) return raw('<span class="ipchk unk" title="This IP has not been checked by the IP lookup service">Not checked</span>');
     const chip = (label, v) => html`<span class="ipchk ${v === true ? 'yes' : v === false ? 'no' : 'unk'}">${label}: ${v === true ? 'Yes' : v === false ? 'No' : 'Unknown'}</span>`;
-    return raw(chip('VPN', c.vpn) + chip('Proxy', c.proxy) + (c.tor ? '<span class="ipchk yes">Tor</span>' : ''));
+    const place = c.place ? html`<span class="ipplace" title="Approximate place of this IP's network (city level), not the member's address">${c.place}</span>` : '';
+    return raw(place + chip('VPN', c.vpn) + chip('Proxy', c.proxy) + chip('Hosting', c.datacenter) + (c.tor ? '<span class="ipchk yes">Tor</span>' : ''));
   };
   // ----- The browser extensions: "Bandana to SkillJob" (0.4.2 and later) and "Adzuna Job Fetcher" (1.1.0 and later) -----
   // Each one's content script runs on this admin site only: it says hello, and passes "Connect the extension" (a new upload
@@ -1900,7 +1902,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <label>Sort by <select class="field" name="sort"><option value="">Joined</option>${opt('sort', 'risk', 'Risk')}${opt('sort', 'alerts', 'Alerts')}${opt('sort', 'reports', 'Reports')}${opt('sort', 'lastlogin', 'Last sign-in')}${opt('sort', 'lastip', 'Last IP')}${opt('sort', 'status', 'Status')}${opt('sort', 'type', 'Type')}</select></label>
         <label>Order <select class="field" name="dir"><option value="">Default</option>${opt('dir', 'desc', 'High to low / newest first')}${opt('dir', 'asc', 'Low to high / oldest first')}</select></label><button class="btn main sm">Search</button></form>
         <p class="count">${r.total} accounts</p>` +
-        html`<p class="hint">Last IP: the last sign-in, or the sign-up address if they never signed in again. VPN and proxy are signals to weigh, not proof of fraud.</p>` +
+        html`<p class="hint">Last IP: the last sign-in, or the sign-up address if they never signed in again. The place is where the IP's network is (city level), not the member's address. Hosting means a data-centre address, which many VPN services use. VPN, proxy and hosting are signals to weigh, not proof of fraud.</p>` +
         table(['Name', sortHead(q, 'Type', 'type'), 'Email', 'Verified', sortHead(q, 'Status', 'status'), sortHead(q, 'Risk', 'risk'), sortHead(q, 'Alerts', 'alerts'), sortHead(q, 'Reports', 'reports'), sortHead(q, 'Last IP', 'lastip'), sortHead(q, 'Last sign-in', 'lastlogin'), sortHead(q, 'Joined', 'joined'), ''], r.results.map(u => html`<tr>
           <td>${u.name || raw(u.state === 'deleting' ? '<span class="muted">Being deleted</span>' : '<span class="muted">Project unavailable</span>')}${u.is_sample ? raw(' <span class="badge s-draft">Sample</span>') : ''}${u.state === 'deleting' ? raw(' <span class="badge s-removed">Delete not finished</span>') : ''}</td><td>${u.role}</td><td class="brk">${u.email || ''}</td>
           <td>${verifiedWhen(u)}</td><td>${raw(statusBadge(u.status))}</td><td>${raw(riskBadge(u.risk_score))}</td>
