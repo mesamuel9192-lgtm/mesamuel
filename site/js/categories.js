@@ -3,7 +3,7 @@
 (() => {
   const { $, api, html, raw } = CJB;
   const grid = $('#job-cats'), drive = $('#drive-types');
-  if (!grid && !$('#hero-gear')) return;   // the home page, or the job clock on the Motivation page
+  if (!grid && !drive && !$('#hero-gear')) return;   // the home page, the Job categories page, or the job clock on the Motivation page
 
   /** Photo for each category; categories without one get an icon tile. */
   const PHOTO = {
@@ -445,7 +445,8 @@
     heroSpots(special, about);
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
     const typed = results.filter(c => c.jobTypes.length);
-    if (!drive || !grid || !typed.length) return;
+    if (!drive || !typed.length) return;
+    if (!grid) driveVideo(drive);   // the Job categories page: no category cards, so its background video starts here
     /** Job types' own photos (free Burst photos, see images/CREDITS.md), used nowhere else on the site. */
     const JT_PHOTO = {
       care: ['jt-care.webp?v=3', 'A nurse tucking a blanket around an older woman in bed'],
@@ -532,8 +533,34 @@
       const bs = [...$('#jt-tabs').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
       const n = bs[(i + (fwd ? 1 : -1) + bs.length) % bs.length]; n.focus(); pick(n.dataset.cat); e.preventDefault();
     });
-    pick('transportation-delivery');
+    // A link can open one kind of work: /job-categories?cat=retail-grocery
+    const asked = new URLSearchParams(location.search).get('cat');
+    pick(typed.some(c => c.slug === asked) ? asked : grid ? 'transportation-delivery' : typed[0].slug);
     drive.hidden = false;
     inView();
   }).catch(() => { if (grid) grid.closest('section').hidden = true; });
+
+  /** The Job types background video on the Job categories page (on the home page the category slider starts it):
+   *  computers only (not phones or Data Saver), loaded when the section is on screen, paused while it is off screen or the
+   *  tab is hidden. Less motion: the still picture stays. */
+  function driveVideo(sec) {
+    const vid = sec.querySelector('.jc-bg-v'); if (!vid) return;
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let near = false;
+    const want = () => !reduce.matches && !navigator.connection?.saveData && matchMedia('(min-width:768px)').matches;
+    const bg = () => {
+      if (want() && near && !document.hidden) {
+        if (!vid.dataset.loaded) {
+          vid.dataset.loaded = '1';
+          for (const [k, type] of [['webm', 'video/webm'], ['mp4', 'video/mp4']]) vid.append(Object.assign(document.createElement('source'), { src: vid.dataset[k], type }));
+          vid.addEventListener('playing', () => vid.classList.add('on'), { once: true });
+          vid.load();
+        }
+        vid.play().catch(() => {});
+      } else vid.pause();
+    };
+    new IntersectionObserver(([e]) => { near = e.isIntersecting; bg(); }, { rootMargin: '200px 0px' }).observe(vid.parentElement);
+    document.addEventListener('visibilitychange', bg);
+    reduce.addEventListener?.('change', bg);
+  }
 })();

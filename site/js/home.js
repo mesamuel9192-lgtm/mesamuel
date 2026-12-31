@@ -351,7 +351,7 @@
 // them is never stopped on. Computer-size screens only; everywhere else the page scrolls normally.
 (() => {
   const target = document.getElementById('drive-types');
-  if (!target || !window.matchMedia('(min-width: 761px)').matches) return;
+  if (!target || !document.getElementById('categories') || !window.matchMedia('(min-width: 761px)').matches) return;   // home page only
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let busyUntil = 0;
   const stop = () => { const head = target.querySelector('.eyebrow, h2'); return Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + (head ? head.offsetTop - 100 : 0))); };
@@ -447,16 +447,3 @@
   new IntersectionObserver(([e], o) => { if (e.isIntersecting) { sec.classList.add('jc-in'); o.disconnect(); } }, { threshold: 0.15 }).observe(sec);
 })();
 
-// "See all Special Jobs" opens the Job types list on this page (all categories with their job types).
-// If that list could not load, it falls back to the Special Jobs search.
-(function () {
-  const a = document.getElementById('jc-all');
-  if (!a) return;
-  a.addEventListener('click', (e) => {
-    const sec = document.getElementById('drive-types');
-    e.preventDefault();
-    if (!sec || sec.hidden) { location.href = '/search?type=jobs&special=1'; return; }
-    sec.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    history.replaceState(null, '', '#drive-types');
-  });
-})();
