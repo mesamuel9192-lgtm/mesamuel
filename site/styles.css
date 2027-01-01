@@ -4352,3 +4352,81 @@ body.hp .promo.has-video{background:radial-gradient(ellipse 55% 45% at 12% 30%,r
    top to bottom. The ads section above now stays dark all the way down. (Job categories keeps its green footer.) */
 body.hp:not(.hp-catpage) .promo.has-video{background:radial-gradient(ellipse 55% 45% at 12% 30%,rgb(46 125 50/.16),rgb(46 125 50/0) 70%),radial-gradient(ellipse 50% 40% at 90% 72%,rgb(46 125 50/.13),rgb(46 125 50/0) 70%),#071112}
 body.hp:not(.hp-catpage) .site-foot{background:radial-gradient(ellipse 45% 60% at 8% 100%,rgb(46 125 50/.14),rgb(46 125 50/0) 70%),radial-gradient(ellipse 40% 45% at 95% 65%,rgb(46 125 50/.1),rgb(46 125 50/0) 70%),#071112}
+/* ===== Light homepage (body.hp-light): white background with green leaves in two corners (images/hero-white-bg*.webp,
+   transparent, chosen by the site owner) and colours to match: dark green text, green buttons, white cards,
+   a pale green ads section and the regular dark green footer. Overrides the earlier dark homepage rules. ===== */
+html body.hp.hp-light{--hl-ink:#12301A;--hl-text:#3F5246;--hl-green:#238636;--hl-green-d:#1B6E2C;--hl-line:#D6E8DA;--hl-soft:#F3F9F2;background:#fff}
+/* Top bar: see-through over the white, dark text; solid white once the page scrolls or the menu opens. */
+html body.hp.hp-light header.top.hp-top,html body.hp.hp-light header.top.hp-top.hp-solid{background:rgb(255 255 255/.72);border-bottom-color:transparent}
+html body.hp.hp-light header.top.hp-top.scrolled:not(.menu){background:rgb(255 255 255/.94);border-bottom:1px solid var(--hl-line)}
+html body.hp.hp-light header.top.hp-top:not(.menu) :is(.hp-wm,.hp-wm span){color:var(--hl-ink);text-shadow:none}
+html body.hp.hp-light header.top.hp-top:not(.menu) .hp-wm span{background:none;-webkit-text-fill-color:var(--hl-green);color:var(--hl-green);filter:none}
+html body.hp.hp-light .hp-top .hp-slogan{color:#2F4A36;text-shadow:none}
+html body.hp.hp-light .hp-top :is(.hp-nav .tab,.hp-signin){color:var(--hl-ink);text-shadow:none}
+html body.hp.hp-light .hp-top :is(.hp-nav .tab,.hp-signin):hover{background:#EAF5EC;color:var(--hl-ink)}
+html[data-mode=dark] body.hp.hp-light header.top.hp-top .hp-nav :is(a,button){color:var(--hl-ink)}
+html body.hp.hp-light .hp-top .hp-join,html body.hp.hp-light .hp-top .hp-avatar{background:var(--hl-green);color:#fff;box-shadow:none}
+html body.hp.hp-light .hp-top .hp-join:hover{background:var(--hl-green-d);color:#fff}
+html body.hp.hp-light .hp-top .hp-avatar{border-color:#fff}
+html body.hp.hp-light .hp-top :is(.hp-burger,.hp-right .acct-bell){background:#EAF5EC;color:var(--hl-ink)}
+html body.hp.hp-light .hp-top .hp-right .acct-bell .bell-count{border-color:#fff}
+/* First screen: the leaf picture on white; the old sun glow, light dots and moving leaves are hidden. */
+html body.hp.hp-light .hp-hero{background-color:#fff;color:var(--hl-ink)}
+html body.hp.hp-light .hp-hero::before{background-image:url(images/hero-white-bg.webp)}
+@media(max-width:760px){html body.hp.hp-light .hp-hero::before{background-image:url(images/hero-white-bg-m.webp)}}
+html body.hp.hp-light .hp-hero::after{background:linear-gradient(180deg,rgb(255 255 255/0) 0%,rgb(243 249 242/.7) 60%,var(--hl-soft) 100%)}
+html body.hp.hp-light .hp-hero :is(.hp-sun,.hp-bk,.hp-leaf){display:none}
+html body.hp.hp-light .hp-hero h1{color:var(--hl-ink);text-shadow:none}
+html body.hp.hp-light .hp-hero .hp-shine{background-image:linear-gradient(100deg,var(--hl-ink) 0%,var(--hl-ink) 38%,#3DAA4A 50%,var(--hl-ink) 62%,var(--hl-ink) 100%)}
+html body.hp.hp-light .hp-hero h1 .hp-ul .hp-shine{background-image:linear-gradient(100deg,var(--hl-green) 0%,var(--hl-green) 38%,#6CC24A 50%,var(--hl-green) 62%,var(--hl-green) 100%)}
+html body.hp.hp-light .hp-hero h1 .hp-ul{filter:none}
+html body.hp.hp-light .hp-hero :is(.hp-lede,.hp-count,.hp-trust){color:var(--hl-text);text-shadow:none}
+html body.hp.hp-light .hp-hero .hp-trust svg{color:var(--hl-green)}
+html body.hp.hp-light .hp-hero .hp-msg{color:#166534}
+/* Search box: a white card with green details. */
+html body.hp.hp-light .hp-hero .hp-search{background:#fff;border:1px solid var(--hl-line);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 16px 40px rgb(20 83 45/.12)}
+html body.hp.hp-light .hp-hero .hp-search .hp-lab{color:var(--hl-ink);text-shadow:none;font-weight:600}
+html body.hp.hp-light .hp-hero .hp-search .hp-f{background:#fff;border-color:#C9DECD;color:var(--hl-ink)}
+html body.hp.hp-light .hp-hero .hp-search .hp-f:hover{background:#FAFDF9;border-color:#A9CDB0}
+html body.hp.hp-light .hp-hero .hp-search .hp-f:focus-within{background:#fff;border-color:var(--hl-green);box-shadow:0 0 0 3px rgb(35 134 54/.18)}
+html body.hp.hp-light .hp-hero .hp-search .hp-f :is(input,select){color:var(--hl-ink)}
+html body.hp.hp-light .hp-hero .hp-search .hp-f input::placeholder{color:#6B7C70}
+html body.hp.hp-light .hp-hero .hp-search .hp-f :is(svg,.hp-geo,.hp-geo svg,.hp-chev){color:var(--hl-green)}
+html body.hp.hp-light .hp-hero .hp-search .hp-go{background:var(--hl-green);color:#fff;box-shadow:0 8px 20px rgb(35 134 54/.28)}
+html body.hp.hp-light .hp-hero .hp-search .hp-go:hover{background:var(--hl-green-d);color:#fff;box-shadow:0 12px 26px rgb(35 134 54/.32)}
+html body.hp.hp-light .hp-hero .hp-search .hp-go:focus-visible{outline:3px solid var(--hl-green)}
+/* Job category cards: white cards with a soft green edge. */
+html body.hp.hp-light .hp-hero .hp-cats .reads-head h2{color:var(--hl-ink);text-shadow:none}
+html body.hp.hp-light .hp-hero .hp-cats .reads-head a{color:var(--hl-green)}
+html body.hp.hp-light .hp-hero .hp-cats .jc{background:#fff;border:1px solid var(--hl-line);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 6px 18px rgb(20 83 45/.08)}
+html body.hp.hp-light .hp-hero .hp-cats .jc:is(:hover,:focus-visible){background:#fff;border-color:#8CCB95;box-shadow:0 18px 34px rgb(20 83 45/.16),0 0 0 3px rgb(35 134 54/.12)}
+html body.hp.hp-light .hp-hero .hp-cats .jc .jc-media{background:#EEF6EF}
+html body.hp.hp-light .hp-hero .hp-cats .jc > :not(.jc-media){color:var(--hl-text)}
+html body.hp.hp-light .hp-hero .hp-cats .jc > b,html body.hp.hp-light .hp-hero .hp-cats .jc :is(h3,b,strong){color:var(--hl-ink);text-shadow:none}
+html body.hp.hp-light .hp-hero .hp-cats .jc b svg{color:var(--hl-green);stroke:currentColor}
+/* Ads section: pale green with a white card. */
+html body.hp.hp-light .promo.has-video{background:linear-gradient(180deg,var(--hl-soft) 0,#EEF6EC 100%)}
+html body.hp.hp-light .promo.has-video::after{background:none}
+html body.hp.hp-light .promo.has-video .promo-card{background:#fff;border:1px solid var(--hl-line);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 18px 44px rgb(20 83 45/.12);color:var(--hl-ink)}
+html body.hp.hp-light .promo h2{color:var(--hl-ink)}
+html body.hp.hp-light .promo :is(.promo-sub,.promo-note){color:var(--hl-text)}
+html body.hp.hp-light .promo .promo-points li{color:var(--hl-ink)}
+html body.hp.hp-light .promo.has-video .promo-kicker{color:var(--hl-green)}
+html body.hp.hp-light .promo .promo-note a,html body.hp.hp-light .promo .promo-more{color:var(--hl-green)}
+html body.hp.hp-light .promo .promo-cta :is(a,button).btn.main{background:var(--hl-green);border-color:var(--hl-green);color:#fff;background-image:none}
+html body.hp.hp-light .promo .promo-cta :is(a,button).btn.main:hover{background:var(--hl-green-d);border-color:var(--hl-green-d);color:#fff}
+html body.hp.hp-light .promo .promo-post{background:#fff;border:2px solid var(--hl-green);color:var(--hl-ink)}
+html body.hp.hp-light .promo .promo-post:hover{background:#EAF5EC;color:var(--hl-ink)}
+html body.hp.hp-light .promo :is(.btn,.promo-note a):focus-visible{outline-color:var(--hl-green)}
+html body.hp.hp-light .promo.has-video .promo-dot::before{background:#B5CDB9}
+html body.hp.hp-light .promo.has-video .promo-dot[aria-current="true"]::before{background:var(--hl-green)}
+/* Footer: the regular dark green. */
+html body.hp.hp-light .site-foot{background:#04280A}
+html body.hp.hp-light .promo .promo-h{color:var(--hl-ink)}
+html body.hp.hp-light :is(.hp-hero,.promo,#drive-types) .btn.main{background:var(--hl-green)!important;border-color:var(--hl-green)!important;color:#fff!important}
+html body.hp.hp-light :is(.hp-hero,.promo,#drive-types) .btn.main:hover{background:var(--hl-green-d)!important;border-color:var(--hl-green-d)!important}
+/* The top bar sits on the white without blurring the leaves behind it (no grey smudge); solid once scrolled. */
+html body.hp.hp-light header.top.hp-top:not(.scrolled):not(.menu){background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* The leaf picture starts just under the top bar, so the leaves never sit behind the logo or menu. */
+html body.hp.hp-light .hp-hero::before{top:72px;background-position:center top}
+@media(max-width:900px){html body.hp.hp-light .hp-hero::before{top:64px}}

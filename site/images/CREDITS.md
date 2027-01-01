@@ -221,3 +221,8 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 - Dark leaf photo supplied by the site owner. The computer version adds a little more of its dark middle so the
   leaves stay at the edges of the taller top section; the phone version places the same photo's four leafy corners in a
   tall frame. Made into WebP (about 53 KB and 38 KB).
+
+## Homepage light background (site/images/hero-white-bg.webp, hero-white-bg-m.webp)
+
+- Transparent leaf picture supplied by the site owner (leaves in the top-left and bottom-right corners). The two
+  leaf corners are placed in a wide frame for computers and a tall frame for phones; the page white shows through.
