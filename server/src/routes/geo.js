@@ -3,33 +3,29 @@ import { db } from '../db.js';
 import { config } from '../config.js';
 import { US_STATES } from '../services/geo.js';
 import { CARE_JOB_TYPES } from '../services/careFeed.js';
+import { edgeHeader, edgeLatLng } from '../lib/geo.js';
 
 /**
  * GET /api/geo/ip: the visitor's approximate area, from their IP address (home page, ZIP suggestions, dishwashing jobs).
  *
- * On Vercel the edge network adds the visitor's IP location to every request (x-vercel-ip-* headers), so no
+ * On Vercel the edge network adds the visitor's IP location to every request (x-vercel-ip-* headers, or Cloudflare's
+ * cf-ip* headers when its proxy is in front: see lib/geo.js), so no
  * outside provider or key is needed and the IP address itself is never sent anywhere. The result is only a
  * suggestion for where to search: it is rounded to the centre of the nearest ZIP code and never stored.
  * Elsewhere (local development, other hosts) there is no location and the page shows the plain map.
  */
 const r = Router();
 
-const header = (req, name) => {
-  const v = req.get(name);
-  if (!v) return '';
-  try { return decodeURIComponent(v); } catch { return v; }
-};
-
 /** The request's approximate US area (nearest ZIP centre) from its IP address, or null. Never stored. */
 export async function ipArea(req) {
-  // Only Vercel sets these headers (it replaces any a visitor sends). Elsewhere they are ignored in production.
+  // Only Vercel (or Cloudflare's proxy in front of it) sets these headers; a visitor's own copies are replaced or
+  // ignored (lib/geo.js). Elsewhere they are ignored in production.
   if (!config.onVercel && config.isProd) return null;
-  const country = header(req, 'x-vercel-ip-country');
-  const lat = Number(req.get('x-vercel-ip-latitude'));
-  const lng = Number(req.get('x-vercel-ip-longitude'));
-  if (country !== 'US' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const country = edgeHeader(req, 'country') || '';
+  const [lat, lng] = edgeLatLng(req);
+  if (country !== 'US' || lat == null || lng == null) return null;
   // Prefer the ZIP the network reports; otherwise the nearest ZIP centre (about 41,000 rows: a quick scan).
-  const postal = header(req, 'x-vercel-ip-postal-code').slice(0, 5);
+  const postal = (edgeHeader(req, 'postal') || '').slice(0, 5);
   let z = /^\d{5}$/.test(postal) ? await db.website.one('SELECT zip, city, state, lat, lng FROM zip_codes WHERE zip=$1', [postal]) : null;
   z ??= await nearestZip(lat, lng);
   return z || null;
@@ -56,7 +52,7 @@ r.get('/geo/ip', async (req, res) => {
 r.get('/geo/near', async (req, res) => {
   const lat = Number(req.query.lat), lng = Number(req.query.lng);
   // Rough box around the US, Alaska and Hawaii included.
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 17 || lat > 72 || lng < -180 || lng > -64) return res.json({ found: false });
+  if (lat == null || lng == null || lat < 17 || lat > 72 || lng < -180 || lng > -64) return res.json({ found: false });
   const z = await nearestZip(lat, lng);
   if (!z) return res.json({ found: false });
   res.json({ found: true, city: z.city, state: z.state, zip: z.zip });

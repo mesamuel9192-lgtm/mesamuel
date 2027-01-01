@@ -34,11 +34,15 @@ import calendarFeedRoutes from './routes/calendarFeed.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 import { compressedStatic } from './lib/compressStatic.js';
 import { siteGate, humanPass } from './services/siteGate.js';
+import { cloudflareClientIp } from './lib/cloudflare.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  // Behind Cloudflare's proxy: the visitor's real address (only for requests that really come from Cloudflare).
+  // The Admin app below does not use this: admin's hostname stays direct, not through Cloudflare.
+  app.use(cloudflareClientIp);
 
   app.use(securityHeaders());
   // Liveness for the hosting provider: the process is up. Database status is at /api/health.
