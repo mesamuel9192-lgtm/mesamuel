@@ -10,11 +10,12 @@
   const saved = () => { try { const v = localStorage.getItem(KEY); return v === 'dark' || v === 'system' ? v : 'light'; } catch { return 'light'; } };
   const darkCss = () => {
     if (document.getElementById('sj-dark-css')) return;
-    const base = document.querySelector('link[rel=stylesheet][href*="styles.css"]');
+    // On the live site the page carries its own first styles and styles.css comes later (scripts/critical-css.mjs).
+    const base = document.querySelector('style[data-full], link[rel=stylesheet][href*="styles.css"]');
     if (!base) { document.addEventListener('DOMContentLoaded', darkCss, { once: true }); return; }
     const l = document.createElement('link');
     l.rel = 'stylesheet'; l.id = 'sj-dark-css'; l.setAttribute('blocking', 'render');
-    l.href = base.getAttribute('href').replace('styles.css', 'styles-dark.css');
+    l.href = (base.dataset.full || base.getAttribute('href')).replace('styles.css', 'styles-dark.css');
     base.after(l);
   };
   const apply = () => {

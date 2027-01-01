@@ -12,6 +12,15 @@ mkdir -p vercel-static/vendor && cp -r server/node_modules/leaflet/dist vercel-s
 if npx -y esbuild@0.25.0 site/styles.css site/styles-dark.css site/clock.css site/script.js site/js/*.js --minify --outdir=.min; then
   cp .min/styles.css .min/styles-dark.css .min/clock.css .min/script.js vercel-static/
   cp .min/js/*.js vercel-static/js/
+  # Each page carries the styles of its first view, so it shows without waiting for styles.css. In place, only on
+  # Vercel's build machine. If this fails, the pages are served as they are written.
+  if [ -n "$VERCEL" ]; then
+    if node scripts/critical-css.mjs .min/styles.css site .min/pages; then
+      cp .min/pages/*.html site/
+    else
+      echo "first-view styles skipped, pages served as they are"
+    fi
+  fi
 else
   echo "minify skipped, files served as they are"
 fi
