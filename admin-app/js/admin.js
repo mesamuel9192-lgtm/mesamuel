@@ -2618,7 +2618,7 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
         <div class="grid3">${raw(Object.entries(s.value).map(([k, v]) => input(s.key, k, v)).join(''))}</div><p class="hint">Last changed ${dateTime(s.updated_at)}</p><button class="btn main">Save</button></form>`).join('');
       if (hc) CJB.onSubmit($('#hc-f'), async f => {
         const sk = f.elements.secretKey.value.trim();
-        await api.put('/api/admin/human-check', { enabled: f.elements.enabled.checked, siteKey: f.elements.siteKey.value.trim(), ...(sk ? { secretKey: sk } : {}) });
+        await api.put('/api/admin/human-check', { enabled: f.elements.enabled.checked, gateSite: f.elements.gateSite.checked, siteKey: f.elements.siteKey.value.trim(), ...(sk ? { secretKey: sk } : {}) });
         toast('Human check settings saved.'); route();
       });
       $$('form[data-key]', main).forEach(f => CJB.onSubmit(f, async () => {
@@ -2841,9 +2841,11 @@ const KIND_LABEL = { greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', s
   // ----- Human check (Cloudflare Turnstile), Super Admins only. Off until switched on. The secret key is write-only. -----
   function humanCheckPanel(c) {
     return html`<form class="card form-card" id="hc-f" novalidate><h3>Human check (Cloudflare Turnstile)</h3>
-      <p class="pay-status ${c.active ? 'on' : 'off'}"><b>Status:</b> ${c.active ? 'On: sign-up, log in (members and Admin) and forgot password ask people to pass the check' : 'Off'}</p>
+      <p class="pay-status ${c.active ? 'on' : 'off'}"><b>Status:</b> ${c.active ? (c.gateSite ? 'On: every visitor passes the check before the site opens, and again at sign-up, log in (members and Admin) and forgot password' : 'On: sign-up, log in (members and Admin) and forgot password ask people to pass the check') : 'Off'}</p>
       <p class="hint">Free from Cloudflare. In the Cloudflare dashboard open Turnstile, add a widget for skiledjob.com and admin.skiledjob.com (mode: Managed), then paste its two keys here. Most people only see a small box that ticks itself.</p>
       <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? raw('checked') : ''}> Human check on</label>
+      <label class="check"><input type="checkbox" name="gateSite" ${c.gateSite ? raw('checked') : ''}> Check every visitor before the site opens</label>
+      <p class="hint">Every visitor passes the check once before any page of skiledjob.com opens (again after 12 hours). Needs the human check on. Search engines can't pass it, so pages drop out of Google while this is on. The browser extension, job collector and Admin are not affected.</p>
       <div class="grid2"><div class="fieldwrap"><label class="lab" for="hc-site">Site key</label><input class="field" id="hc-site" name="siteKey" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore spellcheck="false" value="${c.siteKey || ''}" placeholder="0x..."></div>
         <div class="fieldwrap"><label class="lab" for="hc-secret">Secret key</label><input class="field" id="hc-secret" name="secretKey" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore placeholder="${c.secretKeySet ? `Saved (ends in ${c.secretKeyLast4}). Leave empty to keep it.` : '0x...'}"></div></div>
       <p class="hint">Before switching it on, open the Admin login in a private window to make sure the box appears, so you don't lock yourself out.</p>

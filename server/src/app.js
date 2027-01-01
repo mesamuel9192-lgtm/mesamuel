@@ -33,6 +33,7 @@ import ingestRoutes from './routes/ingest.js';
 import calendarFeedRoutes from './routes/calendarFeed.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
 import { compressedStatic } from './lib/compressStatic.js';
+import { siteGate, humanPass } from './services/siteGate.js';
 
 export function createApp() {
   const app = express();
@@ -47,6 +48,9 @@ export function createApp() {
   app.use('/api/ingest', ingestRoutes, errorHandler);
   // ---------- Stripe webhook (signed by Stripe over the raw body: before the JSON parser and session/CSRF checks) ----------
   app.post('/api/payments/stripe/webhook', stripeWebhook, errorHandler);
+  // ---------- Site-wide human check: the pass a visitor gets after Cloudflare confirms them (before the session/CSRF
+  // checks, because a signed-in visitor whose pass ran out has no CSRF token on the check page) ----------
+  app.post('/api/human-pass', humanPass, errorHandler);
 
   // ---------- API ----------
   const api = express.Router();
@@ -91,6 +95,8 @@ export function createApp() {
   }, swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'SkiledJob API' }));
 
   // ---------- Frontend ----------
+  // "Check every visitor" (Admin, human check): while on, no page opens without a pass (services/siteGate.js).
+  app.use(siteGate);
   // The company site (com.skiledjob.com) is its own site with four pages: /, /about, /careers, /contact. Photos, styles
   // and scripts load from the same address; any other page address there moves to the same page on the job board.
   // On a developer's computer the company site is at /company/ (same pages); on the live job board /company... moves
@@ -131,8 +137,12 @@ export function createApp() {
   const shared = config.onVercel ? ', s-maxage=86400, stale-while-revalidate=604800' : '';
   // A stylesheet or script asked for with a version (?v=...) never changes: every edit bumps the version in the pages.
   const VERSIONED = 'public, max-age=31536000, immutable';
+  // Pages: the CDN keeps them 5 minutes (and serves the kept copy while it fetches a new one), so switching on the
+  // site-wide human check applies within minutes. While that check is on, pages are per visitor: never kept by the CDN.
+  const pageShared = config.onVercel ? ', s-maxage=300, stale-while-revalidate=86400' : '';
   const staticHeaders = (res, file) => res.set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED
-    : /\.(html|css|js)$/.test(file) ? 'public, max-age=0, must-revalidate' + shared
+    : /\.html$/.test(file) ? (res.locals?.gated ? 'private, no-cache' : 'public, max-age=0, must-revalidate' + pageShared)
+    : /\.(css|js)$/.test(file) ? 'public, max-age=0, must-revalidate' + shared
     : 'public, max-age=' + (config.isProd ? 86400 : 0) + shared);
   // Clean addresses: /about, /search?..., and / for the home page. An address ending in .html moves there (301).
   app.use((req, res, next) => {

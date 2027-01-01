@@ -1430,6 +1430,7 @@ const humanSchema = z.object({
   enabled: z.boolean(),
   siteKey: z.string().trim().regex(/^$|^0x[A-Za-z0-9_-]{10,}$/, 'A Turnstile site key starts with 0x.').optional().default(''),
   secretKey: z.string().trim().regex(/^$|^0x[A-Za-z0-9_-]{10,}$/, 'A Turnstile secret key starts with 0x.').optional(),
+  gateSite: z.boolean().optional(),   // check every visitor before any page opens
 });
 r.put('/human-check', async (req, res) => {
   const b = parse(humanSchema, req.body);
@@ -1437,9 +1438,10 @@ r.put('/human-check', async (req, res) => {
   const secret = b.secretKey !== undefined ? b.secretKey : cur.secret;
   if (b.enabled && !b.siteKey) throw badRequest('Enter the site key before switching the human check on.', { siteKey: 'Required to switch it on.' });
   if (b.enabled && !secret) throw badRequest('Enter the secret key before switching the human check on.', { secretKey: 'Required to switch it on.' });
+  if (b.gateSite && !b.enabled) throw badRequest('Switch the human check on to check every visitor.', { gateSite: 'Needs the human check on.' });
   if (b.secretKey && !(await testHumanCheckSecret(b.secretKey))) throw badRequest('Cloudflare did not accept this secret key.', { secretKey: 'Cloudflare did not accept this key.' });
-  await saveHumanCheck({ enabled: b.enabled, siteKey: b.siteKey, secretKey: b.secretKey }, req.admin.id);
-  await audit(req, 'super.human_check_update', 'setting', 'human_check', { enabled: b.enabled, siteKey: b.siteKey || null, secretKeyChanged: b.secretKey !== undefined });
+  await saveHumanCheck({ enabled: b.enabled, siteKey: b.siteKey, secretKey: b.secretKey, gateSite: b.gateSite }, req.admin.id);
+  await audit(req, 'super.human_check_update', 'setting', 'human_check', { enabled: b.enabled, siteKey: b.siteKey || null, secretKeyChanged: b.secretKey !== undefined, ...(b.gateSite !== undefined ? { gateSite: b.gateSite } : {}) });
   res.json(await humanCheckForAdmin());
 });
 

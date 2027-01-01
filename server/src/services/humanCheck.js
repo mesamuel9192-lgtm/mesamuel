@@ -15,7 +15,7 @@ export async function getHumanCheck() {
   if (cache && cache.at > Date.now() - 30_000) return cache.value;
   const row = await A().one('SELECT * FROM human_check_config WHERE id=1').catch(() => null);
   let secret = null; try { secret = row?.secret_key_enc ? decrypt(row.secret_key_enc) : null; } catch { secret = null; }
-  const value = { enabled: !!(row?.enabled && row.site_key && secret), switchedOn: !!row?.enabled, siteKey: row?.site_key || null, secret, secretLast4: row?.secret_key_last4 || null, updatedAt: row?.updated_at || null };
+  const value = { enabled: !!(row?.enabled && row.site_key && secret), switchedOn: !!row?.enabled, siteKey: row?.site_key || null, secret, secretLast4: row?.secret_key_last4 || null, gateSite: !!row?.gate_site, updatedAt: row?.updated_at || null };
   cache = { at: Date.now(), value };
   return value;
 }
@@ -28,12 +28,18 @@ export async function humanCheckPublic() {
 
 export async function humanCheckForAdmin() {
   const c = await getHumanCheck();
-  return { enabled: c.switchedOn, active: c.enabled, siteKey: c.siteKey, secretKeySet: !!c.secret, secretKeyLast4: c.secretLast4, updatedAt: c.updatedAt };
+  return { enabled: c.switchedOn, active: c.enabled, siteKey: c.siteKey, secretKeySet: !!c.secret, secretKeyLast4: c.secretLast4, gateSite: c.gateSite, updatedAt: c.updatedAt };
 }
 
 export async function saveHumanCheck(b, adminId) {
   const sets = ['enabled=$1', 'site_key=$2', 'updated_at=now()', 'updated_by=$3'];
   const vals = [b.enabled, b.siteKey || null, adminId];
+  if (b.gateSite !== undefined) {
+    // The column comes with migration admin/015_site_gate.sql; until it is applied, only switching it on is refused.
+    const has = await A().one("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'human_check_config' AND column_name = 'gate_site'");
+    if (has.n) { vals.push(!!b.gateSite); sets.push(`gate_site=$${vals.length}`); }
+    else if (b.gateSite) throw badRequest('Checking every visitor needs a database update first (migration admin/015_site_gate.sql).', { gateSite: 'Needs a database update first.' });
+  }
   if (b.secretKey !== undefined) {
     vals.push(b.secretKey ? encrypt(b.secretKey) : null); sets.push(`secret_key_enc=$${vals.length}`);
     vals.push(b.secretKey ? b.secretKey.slice(-4) : null); sets.push(`secret_key_last4=$${vals.length}`);
@@ -69,6 +75,12 @@ export async function requireHuman(req) {
   if (!token) throw badRequest(ASK, { humanCheck: ASK });
   const r = await siteverify(c.secret, token, req.ip);
   if (!r.success) throw badRequest('The human check did not pass or has expired. Please try it again.', { humanCheck: 'Please try the check again.' });
+}
+/** True when Cloudflare confirms this token for the saved secret (the site-wide check uses it). */
+export async function humanTokenOk(token, ip) {
+  const c = await getHumanCheck();
+  if (!c.enabled || !token) return false;
+  return !!(await siteverify(c.secret, token, ip)).success;
 }
 /** As Express middleware. */
 export const humanCheck = (req, _res, next) => { requireHuman(req).then(() => next(), next); };
