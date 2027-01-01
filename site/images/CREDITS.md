@@ -215,9 +215,3 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 
 `jt-care.webp` (Care Jobs tab): a still frame from [Elder care nurse helps woman to bed](https://mixkit.co/free-stock-video/elder-care-nurse-helps-woman-to-bed-5768/), Mixkit License (free commercial use). Replaces the earlier hand-holding photo.
 
-## Homepage ads background video (site/media/ad-team-720.mp4, ad-team-360.mp4, ad-team-poster.webp)
-
-- "Team collaboration in a colorful workspace", Mixkit video 100319: https://mixkit.co/free-stock-video/team-collaboration-in-a-colorful-workspace-100319/
-- Mixkit Stock Video Free License (free for commercial use, no attribution required: https://mixkit.co/license/). The 720p and
-  360p files as Mixkit serves them, no sound; the poster is its preview frame. Shown under a green veil. It is decoration
-  only: it does not show any employer or job on SkiledJob.

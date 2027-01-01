@@ -4274,12 +4274,8 @@ body.hp .promo .promo-art.promo-art-logo img{position:static;inset:auto;transfor
 /* Homepage ads background: a free Mixkit video (Mixkit License) of a team working together at a desk with green plants.
    Computers play it when the ads come on screen; phones, Data Saver and Less motion keep the still poster. A green veil
    keeps the white ad text easy to read; it starts in the first screen's green and ends in the footer's. */
-/* The picture loads when the ads come near the screen (js/home.js adds .near); until then only the green shows. */
-body.hp .promo.has-video{background-image:none;overflow:clip}
-body.hp .promo.has-video.near{background-image:url(media/ad-team-poster.webp)}
-body.hp .promo.near .jc-bg.ad-team{background:url(media/ad-team-poster.webp) center/cover no-repeat}
-body.hp .promo .jc-bg.ad-team::after{display:none}
-body.hp .promo .jc-bg.ad-team .jc-bg-v{filter:saturate(.85)}
+/* The ads section has no video or photo behind it: the same green as the Job types section. */
+body.hp .promo.has-video{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(7 56 12) 90px,rgb(11 68 21) 45%,rgb(16 84 28) 100%);overflow:clip}
 :is(html,html[data-mode=dark]) body.hp .promo.has-video::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.78) 110px,rgb(6 50 10/.6) 40%,rgb(6 50 10/.62) 62%,rgb(5 43 8/.92) 90%,rgb(5 43 8) 100%)}
 html[data-mode=dark] body.hp .promo.has-video::after{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.8) 110px,rgb(6 50 10/.64) 40%,rgb(6 50 10/.66) 62%,rgb(15 23 42/.92) 90%,rgb(15 23 42) 100%)}
 /* Phones: no ZIP hint line and no "Free for job seekers / Real local employers / Apply in minutes" checks under the search box. */

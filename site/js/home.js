@@ -487,10 +487,3 @@
   });
 })();
 
-// The ads' background picture is below the first screen: it loads when the ads come within about a screen of view.
-(() => {
-  const p = document.querySelector('.promo.has-video'); if (!p) return;
-  if (!('IntersectionObserver' in window)) { p.classList.add('near'); return; }
-  const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { p.classList.add('near'); io.disconnect(); } }, { rootMargin: '900px 0px' });
-  io.observe(p);
-})();
