@@ -1582,6 +1582,14 @@ html[data-mode=dark] .promo-wm{color:#fff}
 html[data-mode=dark] .promo-wm span{color:#C9F26A}
 html[data-mode=dark] .promo-about .promo-about-k{color:var(--green-700,#34D399)}
 html[data-mode=dark] .promo-about .promo-about-logo{background:linear-gradient(160deg,#1f7a2c,#0b4a17)}
+@media(min-width:1001px){
+  html[data-mode=dark] body.acct .dash-nav .dash-gbox{border:1px solid rgb(148 163 184/.26);background:rgb(148 163 184/.08)}
+  html[data-mode=dark] body.acct .dash-nav button.dash-grp{background:none;color:#94A3B8}
+  html[data-mode=dark] body.acct .dash-nav button.dash-grp:hover{color:#34D399}
+  html[data-mode=dark] body.acct .dash-nav button.dash-grp:focus-visible{outline:2px solid #10B981}
+  html[data-mode=dark] body.acct .dash-nav .dash-chev{fill:none;stroke:currentColor}
+  html[data-mode=dark] body.acct .dash-nav .dash-gbox.closed{background:none}
+}
 html[data-mode=dark] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background-color:#101A29;border-color:#334155;color:#F8FAFC}
 html[data-mode=dark] :is(.qp-box,.zip){background-color:#101A29;border-color:#334155}
 html[data-mode=dark] :is(.qp-box,.zip) :is(input,select){background-color:transparent}

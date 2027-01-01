@@ -61,7 +61,7 @@
 
   /** The element a step points at, or null while it is not on the page (yet). */
   function find(step, nav) {
-    if (step.nav) return nav.querySelector(`[data-s="${step.nav}"]`);
+    if (step.nav) { const a = nav.querySelector(`[data-s="${step.nav}"]`); window.SJOpenNavGroup?.(a); return a; }
     if (step.legend) {
       const lg = [...document.querySelectorAll('#dash-main fieldset > legend')].find(l => l.textContent.trim().startsWith(step.legend));
       return lg?.parentElement || null;

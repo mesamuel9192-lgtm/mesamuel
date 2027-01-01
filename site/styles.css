@@ -4283,3 +4283,18 @@ body.hp .promo .jc-bg.ad-team .jc-bg-v{filter:saturate(.85)}
 html[data-mode=dark] body.hp .promo.has-video::after{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.8) 110px,rgb(6 50 10/.64) 40%,rgb(6 50 10/.66) 62%,rgb(15 23 42/.92) 90%,rgb(15 23 42) 100%)}
 /* Phones: no ZIP hint line and no "Free for job seekers / Real local employers / Apply in minutes" checks under the search box. */
 @media(max-width:760px){body.hp .hp-hero :is(#hero-count,.hp-trust){display:none!important}}
+/* Dashboard menu groups (computers): each group is a soft box; its heading opens and closes it (js/dashboard.js
+   navGroups). See-through colours so it suits the light dashboard and the dark themes. Phones keep one row of links. */
+.dash-gbox,.dash-glinks{display:contents}
+@media(min-width:1001px){
+  body.acct .dash-nav .dash-gbox{display:flex;flex-direction:column;flex:none;margin:10px 0 0;padding:4px;border:1px solid rgb(148 163 184/.26);border-radius:14px;background:rgb(148 163 184/.08)}
+  body.acct .dash-nav .dash-glinks{display:flex;flex-direction:column;gap:1px}
+  body.acct .dash-nav .dash-gbox.closed .dash-glinks{display:none}
+  body.acct .dash-nav button.dash-grp{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0;padding:8px 10px 7px;border:0;border-radius:10px;background:none;cursor:pointer;font:inherit;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;text-align:left;color:#94A3B8}
+  body.acct .dash-nav button.dash-grp:hover{color:#10B981}
+  body.acct .dash-nav button.dash-grp:focus-visible{outline:2px solid #10B981;outline-offset:1px}
+  body.acct .dash-nav .dash-chev{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+  body.acct .dash-nav .dash-gbox.closed .dash-chev{transform:rotate(-90deg)}
+  body.acct .dash-nav .dash-gbox.closed{background:none}
+}
+@media(prefers-reduced-motion:reduce){body.acct .dash-nav .dash-chev{transition:none}}

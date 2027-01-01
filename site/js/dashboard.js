@@ -112,6 +112,39 @@
   const conversations = () => api.get('/api/conversations').then(r => r.results).catch(() => []);
   const unreadOf = convs => convs.reduce((n, c) => n + (c.unread || 0), 0);
 
+  // ---------- Menu groups ----------
+  // On computers each group (Hiring, Candidates, Schedule...) is a box whose heading opens and closes it. Closed groups are
+  // remembered on this device; the group holding the open section always opens. Phones show the links in one row.
+  const GRP_KEY = 'sj_nav_closed';
+  const closedGroups = () => { try { return JSON.parse(localStorage.getItem(GRP_KEY) || '[]'); } catch { return []; } };
+  const navLink = (k, l) => html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`;
+  function navGroups(list) {
+    const closed = closedGroups();
+    let out = '', i = 0;
+    while (i < list.length) {
+      const group = list[i][2];
+      if (!group) { out += navLink(list[i][0], list[i][1]); i++; continue; }
+      const items = [list[i++]];
+      while (i < list.length && !list[i][2]) items.push(list[i++]);
+      const id = 'g-' + group.toLowerCase().replace(/[^a-z]+/g, '-'), shut = closed.includes(group);
+      out += html`<div class="dash-gbox${shut ? ' closed' : ''}" data-g="${group}"><button type="button" class="dash-grp" aria-expanded="${shut ? 'false' : 'true'}" aria-controls="${id}"><span>${group}</span><svg class="dash-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="dash-glinks" id="${id}">${raw(items.map(([k, l]) => navLink(k, l)).join(''))}</div></div>`;
+    }
+    return out;
+  }
+  function setGroup(box, open, save = true) {
+    box.classList.toggle('closed', !open);
+    $('.dash-grp', box).setAttribute('aria-expanded', String(open));
+    if (!save) return;
+    const g = box.dataset.g, closed = closedGroups().filter(x => x !== g);
+    if (!open) closed.push(g);
+    try { localStorage.setItem(GRP_KEY, JSON.stringify(closed)); } catch { /* not saved */ }
+  }
+  function wireNavGroups() {
+    $$('.dash-gbox', nav).forEach(box => $('.dash-grp', box).addEventListener('click', () => setGroup(box, box.classList.contains('closed'))));
+  }
+  /** Open the group that holds a menu link (the open section, or an item the welcome guide points at). */
+  window.SJOpenNavGroup = el => { const box = el?.closest?.('.dash-gbox.closed'); if (box) setGroup(box, true, false); };
+
   // ---------- Router ----------
   let shownSec = null;
   function route() {
@@ -121,6 +154,7 @@
     const sec = name === 'messages' ? 'messages' : list.find(s => s[0] === name) ? name : list[0][0];
     const menuSec = sec === 'messages' ? 'applications' : sec;
     $$('a', nav).forEach(a => a.setAttribute('aria-current', a.dataset.s === menuSec ? 'page' : 'false'));
+    window.SJOpenNavGroup(nav.querySelector('a[aria-current="page"]'));
     centerNav();
     const q =new URLSearchParams(query || '');
     // Moving within the same section (a calendar arrow, a filter, a saved change) redraws it in place: no
@@ -242,9 +276,10 @@
     $('#verify-banner').hidden = !!user.verified;
     applyLook();
     nav.innerHTML = html`<p class="dash-who"><b>${user.firstName}</b><span>${user.role === 'caregiver' ? 'Job seeker' : 'Employer'}</span></p>` +
-      SECTIONS[user.role].map(([k, l, group]) => (group ? html`<p class="dash-grp" aria-hidden="true">${group}</p>` : '') + html`<a href="#${k}" data-s="${k}">${raw(navIcon(k))}<span class="nl">${l}</span><span class="count" data-count="${k}" hidden></span></a>`).join('') +
+      navGroups(SECTIONS[user.role]) +
       '<button type="button" class="linkish" id="logout-btn">Log out</button>';
     $('#logout-btn').addEventListener('click', logout);
+    wireNavGroups();
     window.SJTour?.maybeStart(user, nav);   // welcome guide for new accounts (js/tour.js)
     // "Step-by-step guide" in the top Help menu: starts the guide here, or on arrival from another page (?guide=1).
     window.SJStartGuide = () => window.SJTour?.start(user, nav);
