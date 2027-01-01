@@ -226,3 +226,8 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 
 - Transparent leaf picture supplied by the site owner (leaves in the top-left and bottom-right corners). The two
   leaf corners are placed in a wide frame for computers and a tall frame for phones; the page white shows through.
+
+## Homepage green background (site/images/hero-green-bg.webp, hero-green-bg-m.webp)
+
+- Bright green leaf picture supplied by the site owner. Computers get the whole picture as supplied; the phone version
+  puts its left and right parts one above the other in a tall frame, so both leaf corners stay visible.
