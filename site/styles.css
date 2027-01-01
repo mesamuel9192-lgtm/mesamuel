@@ -4440,3 +4440,38 @@ html body.hp .promo .promo-title{max-width:1080px;margin:0 auto 20px;text-align:
   .promo-vs>div::before{left:11px;top:11px}
   .promo-vs dd{font-size:15px;line-height:1.4}
 }
+/* ===== Green homepage (body.hp-green): the site owner's bright green leaf picture behind the first screen, and every
+   box see-through on it: top bar, search box, category cards, ads card. Builds on the frosted-glass homepage rules
+   above (body.hp without hp-light). A soft dark-green shade over the picture keeps the white text easy to read. ===== */
+html body.hp.hp-green{background:#04280A}
+html body.hp.hp-green .hp-hero{background-color:#0B6B0A}
+/* Both leaf corners always show: the picture fills the section exactly and does not zoom. */
+html body.hp.hp-green .hp-hero::before{inset:0;animation:none;background-position:center;background-size:100% 100%;background-image:radial-gradient(ellipse 62% 62% at 50% 30%,rgb(0 46 6/.62),rgb(0 46 6/.54) 62%,rgb(0 46 6/.14) 100%),url(images/hero-green-bg.webp)}
+@media(max-width:760px){html body.hp.hp-green .hp-hero::before{background-image:linear-gradient(180deg,rgb(0 46 6/.64),rgb(0 46 6/.46) 45%,rgb(0 46 6/.2)),url(images/hero-green-bg-m.webp)}}
+html body.hp.hp-green .hp-hero :is(.hp-bk,.hp-leaf,.hp-sun){display:none}
+html body.hp.hp-green .hp-hero::after{height:90px;background:linear-gradient(180deg,rgb(4 92 8/0),rgb(4 92 8))}
+/* Top bar: see-through at the top of the page; a darker glass once scrolled, so the menu stays readable over the cards. */
+html body.hp.hp-green header.top.hp-top:not(.menu){background:rgb(0 46 6/.28);-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom-color:rgb(255 255 255/.16)}
+html body.hp.hp-green header.top.hp-top.scrolled:not(.menu){background:rgb(3 52 8/.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html body.hp.hp-green .hp-hero h1 .hp-ul .hp-shine{background-image:linear-gradient(100deg,#DDF98F 0%,#DDF98F 38%,#fff 50%,#DDF98F 62%,#DDF98F 100%)}
+html body.hp.hp-green .hp-hero .hp-swoosh path{stroke:#C4EE6C}
+html body.hp.hp-green .hp-hero :is(.hp-lede,.hp-count,.hp-trust,.hp-msg),html body.hp.hp-green .hp-hero .hp-cats .reads-head :is(h2,a){color:#fff}
+html body.hp.hp-green .hp-hero .hp-trust svg{color:#DDF98F}
+/* Glass boxes: a faint dark tint under the white sheen, so white text reads on the bright parts of the picture too. */
+html body.hp.hp-green .hp-hero .hp-search,html body.hp.hp-green .hp-hero .hp-cats .jc{background:linear-gradient(160deg,rgb(255 255 255/.14),rgb(255 255 255/.04)),rgb(0 46 6/.5);border-color:rgb(255 255 255/.34)}
+html body.hp.hp-green .hp-hero .hp-cats .jc:is(:hover,:focus-visible){background:linear-gradient(160deg,rgb(255 255 255/.22),rgb(255 255 255/.08)),rgb(0 46 6/.5)}
+/* Ads section: carries on in the picture's deep green and darkens into the footer; the card and its two boxes are glass. */
+html body.hp.hp-green .promo.has-video{background:linear-gradient(180deg,rgb(4 92 8) 0%,#064A0B 55%,#04280A 100%)}
+html body.hp.hp-green .site-foot{background:#04280A}
+html body.hp.hp-green .promo :is(.promo-title,.promo-h,.promo-sub,.promo-note){color:#fff}
+html body.hp.hp-green .promo .promo-vs>div{background:rgb(255 255 255/.07);border-color:rgb(255 255 255/.24)}
+html body.hp.hp-green .promo .promo-vs>.vs-us{background:rgb(182 235 94/.14);border-color:#B6EB5E}
+html body.hp.hp-green .promo .promo-vs dt{color:rgb(255 255 255/.8)}
+html body.hp.hp-green .promo .promo-vs .vs-us dt{color:#C9F26A}
+html body.hp.hp-green .promo .promo-vs dd{color:#fff}
+html body.hp.hp-green .promo .promo-controls button:focus-visible{outline-color:#DDF98F}
+html body.hp.hp-green :is(.promo.has-video,.site-foot){border-top:0}
+/* The road logo is white while the top bar is see-through, so it stands out over the leaves (the open phone menu is white
+   and keeps the green logo). The slogan stays on one line on tablets. */
+html body.hp.hp-green header.top.hp-top:not(.menu) .hp-mark{filter:brightness(0) invert(1) drop-shadow(0 1px 4px rgb(0 40 5/.5))}
+html body.hp.hp-green .hp-top .hp-slogan{white-space:nowrap}
