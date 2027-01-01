@@ -28,7 +28,8 @@ import analyticsRoutes from './routes/analytics.js';
 import homeRoutes from './routes/home.js';
 import feedbackRoutes from './routes/feedback.js';
 import companyRoutes from './routes/company.js';
-import { robots, sitemap } from './routes/seo.js';
+import { robots, sitemap, searchRules } from './routes/seo.js';
+import localJobRoutes from './routes/localJobs.js';
 import ingestRoutes from './routes/ingest.js';
 import calendarFeedRoutes from './routes/calendarFeed.js';
 import { jobAdTemplatesForEmployers } from './routes/admin.js';
@@ -45,6 +46,7 @@ export function createApp() {
   app.use(cloudflareClientIp);
 
   app.use(securityHeaders());
+  app.use(searchRules);
   // Liveness for the hosting provider: the process is up. Database status is at /api/health.
   app.get('/healthz', (_req, res) => res.set('Cache-Control', 'no-store').type('text/plain').send('ok'));
 
@@ -133,6 +135,9 @@ export function createApp() {
   app.use((req, res, next) => (/^\/company(-[a-z]+)?\.html$|^\/company-[a-z]+$/i.test(req.path) ? res.status(404).sendFile(path.join(SITE_DIR, 'index.html')) : next()));
   app.get('/robots.txt', robots);
   app.get('/sitemap.xml', sitemap);
+  // Public job pages by place, and jobs businesses posted here (their page frame is not a page itself).
+  app.get(['/jobs-template', '/jobs-template.html'], (_req, res) => res.status(404).sendFile(path.join(SITE_DIR, 'index.html')));
+  app.use(localJobRoutes);
   // The old "Find jobs" page (/jobs) was removed: its address now opens the job search.
   app.get(['/jobs', '/jobs/'], (_req, res) => res.redirect(301, '/search?type=jobs'));
   app.use('/vendor/leaflet', express.static(path.join(SERVER_DIR, 'node_modules', 'leaflet', 'dist'), { maxAge: '7d' }));
