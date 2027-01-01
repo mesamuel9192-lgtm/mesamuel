@@ -440,7 +440,7 @@
       slider(results.length);
       hoverVideos();
     }
-    const about = aboutDialog(special);
+    const about = aboutDialog(results);   // every card, Care Jobs included, opens its short description
     heroGear(special, about);
     heroSpots(special, about);
     // "Job types": one button per category; the chosen one shows its job types (driving first, as before).
