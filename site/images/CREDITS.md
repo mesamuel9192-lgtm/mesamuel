@@ -231,3 +231,7 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 
 - Bright green leaf picture supplied by the site owner. Computers get the whole picture as supplied; the phone version
   puts its left and right parts one above the other in a tall frame, so both leaf corners stay visible.
+
+## Homepage ads (site/images/ad-job-seekers.webp, ad-employers.webp)
+
+- Two photos supplied by the site owner (four workers outdoors; a job interview). Cropped to 16:9 and made into WebP.
