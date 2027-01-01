@@ -18,11 +18,12 @@
 <meta name="description" content="Explore local job opportunities across the United States: restaurants, warehouses, retail, cleaning, transportation, hospitality and more.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0F3D1A">
-<link rel="stylesheet" href="styles.css?v=1799880291">
+<link rel="stylesheet" href="styles.css?v=1799880310">
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/caveat-slogan.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/nunito-head.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" as="image" href="/images/hero-white-bg.webp" media="(min-width:761px)" fetchpriority="high">
 <link rel="preload" as="image" href="/images/hero-white-bg-m.webp" media="(max-width:760px)" fetchpriority="high">
-<script src="/js/theme.js?v=5"></script>
+<link rel="preload" href="/api/auth/me" as="fetch" crossorigin><link rel="preload" href="/api/job-categories" as="fetch" crossorigin><link rel="preload" href="/api/public/home" as="fetch" crossorigin><script src="/js/theme.js?v=6"></script>
+<link rel="prefetch" href="/js/search.js?v=1799880050" as="script"><link rel="prefetch" href="/vendor/leaflet/leaflet.js" as="script"><link rel="prefetch" href="/vendor/leaflet/leaflet.css" as="style">
 </head>
 <body class="hp hp-light">
 <a class="hp-skip" href="#qp-what">Skip to job search</a>
@@ -82,115 +83,75 @@
 </section>
 
 <section class="promo has-video" aria-labelledby="promo-h" aria-roledescription="carousel"><div class="wrap">
-<h2 id="promo-h" class="sr-only">About SkiledJob</h2>
+<h2 id="promo-h" class="promo-title">What makes SkiledJob different</h2>
 <div class="promo-layout"><div class="promo-main">
 <div class="promo-stage" id="promo-stage">
-<div class="promo-card promo-slide promo-promise" id="promo-1" role="group" aria-roledescription="slide" aria-label="1 of 13: Our promise">
-<div class="promo-art promo-art-logo"><img src="images/logo-road-mark.webp?v=6" alt="" width="118" height="48" decoding="async"><span class="promo-wm" aria-hidden="true">Skiled<span>Job</span></span></div>
-<div class="promo-body"><p class="promo-kicker">Our promise</p><h3 class="promo-h">Fresh, growing, and true to ourselves.</h3>
-<p class="promo-sub">We give every job seeker and every employer our very best service, and we stay transparent in everything we do.</p>
-<ul class="promo-points"><li>The best service for every job seeker</li><li>The best service for every employer</li><li>Transparent in every action</li></ul>
-<div class="promo-cta"><a class="btn main" href="/register">Join SkiledJob free</a><a class="btn promo-post" href="/about#principles">Our principles</a></div>
+<div class="promo-card promo-slide" id="promo-1" role="group" aria-roledescription="slide" aria-label="1 of 8: No paid spots">
+<div class="promo-art"><img src="images/ad-next-job.webp?v=3" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:10% 12%"></div>
+<div class="promo-body"><p class="promo-kicker">No paid spots</p><h3 class="promo-h">Nobody can pay to be first</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>Employers can pay to put their jobs at the top.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>There are no paid spots. Jobs are ordered by pay shown, distance and how well they fit you.</dd></div></dl>
+<p class="promo-sub">So the first job you see is there because it suits you, not because someone bought the place.</p>
+<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1">Find jobs near you</a><a class="btn promo-post" href="/register">Join free</a></div>
 <p class="promo-note"></p></div>
 </div>
-<div class="promo-card promo-slide off" id="promo-2" role="group" aria-roledescription="slide" aria-label="2 of 13: SkiledJob" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-next-job.webp?v=3" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">SkiledJob</p><h3 class="promo-h">Your next job is closer than you think</h3>
-<p class="promo-sub">Real jobs from real employers near you. Searching, applying and posting a job are all free, and we never ask for payment details.</p>
-<ul class="promo-points"><li>Free for job seekers and employers</li><li>Jobs near your ZIP code, with pay shown when the employer lists it</li><li>Apply to many jobs in a few taps</li></ul>
-<div class="promo-cta"><a class="btn main" href="/register">Create your free account</a><a class="btn promo-post" href="/signup?role=employer" data-post>Post a job free</a></div>
-<p class="promo-note"><a href="/pricing">What is free</a></p></div>
+<div class="promo-card promo-slide off" id="promo-2" role="group" aria-roledescription="slide" aria-label="2 of 8: Clear pay" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-kitchen.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:84% 30%"></div>
+<div class="promo-body"><p class="promo-kicker">Clear pay</p><h3 class="promo-h">Jobs that show their pay come first</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>Jobs with no pay are mixed in, sometimes with a guessed number.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Jobs that show pay come first. The rest sit under “Pay not listed”. We never guess.</dd></div></dl>
+<p class="promo-sub">Know what a job pays before you spend time applying.</p>
+<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1">See jobs with pay</a><a class="btn promo-post" href="/register">Join free</a></div>
+<p class="promo-note"></p></div>
 </div>
-<div class="promo-card promo-slide off" id="promo-3" role="group" aria-roledescription="slide" aria-label="3 of 13: Get hired" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-hired.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Get hired</p><h3 class="promo-h">Find a job and get hired through SkiledJob</h3>
-<p class="promo-sub">Look for work near you, apply in a few taps, and hear back from employers right here. Employers can message you or invite you to an interview.</p>
-<ul class="promo-points"><li>Search jobs by ZIP code, pay and schedule</li><li>Easy Apply on many jobs</li><li>Messages and interview invites in your account</li></ul>
-<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1">Find jobs near you</a><a class="btn promo-post" href="/signup?role=caregiver">Create your profile</a></div>
-<p class="promo-note">Some listings come from other job sites. They are marked, and you apply on their site.</p></div>
+<div class="promo-card promo-slide off" id="promo-3" role="group" aria-roledescription="slide" aria-label="3 of 8: Honest matching" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-references.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:92% 20%"></div>
+<div class="promo-body"><p class="promo-kicker">Honest matching</p><h3 class="promo-h">See why a job fits you</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>You get a list of jobs, with little or no reason why.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Each match has a score and a “Why this match?” list: distance, skills, experience and your free hours.</dd></div></dl>
+<p class="promo-sub">Add the days and times you can work, and we compare them with the shifts the employer needs.</p>
+<div class="promo-cta"><a class="btn main" href="/signup?role=caregiver">Create your profile</a><a class="btn promo-post" href="/search?type=jobs&amp;special=1">Find jobs</a></div>
+<p class="promo-note">We never use age, gender, race or religion to score a match.</p></div>
 </div>
-<div class="promo-card promo-slide off" id="promo-4" role="group" aria-roledescription="slide" aria-label="4 of 13: For employers" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-employer.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">For employers</p><h3 class="promo-h">Hiring nearby? Post a job in minutes</h3>
-<p class="promo-sub">Tell people what the job is, where it is and what it pays. Then see who applies and invite people near you who fit.</p>
-<ul class="promo-points"><li>Posting a job is free</li><li>Recommended candidates near your job</li><li>Messages and interviews in one place</li></ul>
-<div class="promo-cta"><a class="btn main" href="/signup?role=employer" data-post>Post a job free</a><a class="btn promo-post" href="/pricing">What is free for employers</a></div>
+<div class="promo-card promo-slide off" id="promo-4" role="group" aria-roledescription="slide" aria-label="4 of 8: Real people" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-team-help.webp?v=2" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:28% 32%"></div>
+<div class="promo-body"><p class="promo-kicker">Real people</p><h3 class="promo-h">Out of work for 2 months? Our team will help you look</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>You search alone, however long it takes.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Write to us. A person on our team looks for open jobs that fit your skills and where you live.</dd></div></dl>
+<p class="promo-sub">For anyone who has been without a job for 2 months or more.</p>
+<div class="promo-cta"><a class="btn main" href="/help#contact">Contact our team</a><a class="btn promo-post" href="/search?type=jobs">Find jobs near you</a></div>
+<p class="promo-note">This help is free.</p></div>
+</div>
+<div class="promo-card promo-slide off" id="promo-5" role="group" aria-roledescription="slide" aria-label="5 of 8: Fewer dead ends" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-driving.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:80% 8%"></div>
+<div class="promo-body"><p class="promo-kicker">Fewer dead ends</p><h3 class="promo-h">We check if jobs are still open</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>Old listings can stay up after the job is gone.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>We keep checking jobs collected from other sites, and take them down when we find they have closed.</dd></div></dl>
+<p class="promo-sub">Less time spent applying for jobs that are already filled.</p>
+<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1">Find open jobs</a><a class="btn promo-post" href="/about">How we list jobs</a></div>
+<p class="promo-note">A job can still close between two checks.</p></div>
+</div>
+<div class="promo-card promo-slide off" id="promo-6" role="group" aria-roledescription="slide" aria-label="6 of 8: No surprises" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-safety.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:50% 50%"></div>
+<div class="promo-body"><p class="promo-kicker">No surprises</p><h3 class="promo-h">Know where you are applying</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>It can be hard to tell where a listing came from.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Every job from another site is marked, and the button takes you to the original listing.</dd></div></dl>
+<p class="promo-sub">Jobs posted with us are marked too, and you apply right here.</p>
+<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1">Find jobs near you</a><a class="btn promo-post" href="/safety">Stay safe from scams</a></div>
+<p class="promo-note"></p></div>
+</div>
+<div class="promo-card promo-slide off" id="promo-7" role="group" aria-roledescription="slide" aria-label="7 of 8: Your privacy" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-care.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:88% 5%"></div>
+<div class="promo-body"><p class="promo-kicker">Your privacy</p><h3 class="promo-h">Your references are never public</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>Your details can be open to anyone who searches resumes.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Employers see how many references you have. Names and numbers go only to employers you apply to or who invite you.</dd></div></dl>
+<p class="promo-sub">Your home address is never shown. The map uses an approximate area.</p>
+<div class="promo-cta"><a class="btn main" href="/signup?role=caregiver">Create your profile</a><a class="btn promo-post" href="/privacy">How we protect you</a></div>
+<p class="promo-note"></p></div>
+</div>
+<div class="promo-card promo-slide off" id="promo-8" role="group" aria-roledescription="slide" aria-label="8 of 8: For employers" aria-hidden="true" inert>
+<div class="promo-art"><img data-src="images/ad-employer.webp" alt="" width="720" height="540" loading="lazy" decoding="async" style="object-position:45% 32%"></div>
+<div class="promo-body"><p class="promo-kicker">For employers</p><h3 class="promo-h">Hire nearby without paying for ads</h3>
+<dl class="promo-vs"><div class="vs-them"><dt>Many job boards</dt><dd>You may have to pay to post a job or to keep it visible.</dd></div><div class="vs-us"><dt>SkiledJob</dt><dd>Posting is free, and no other employer can pay to be placed above you.</dd></div></dl>
+<p class="promo-sub">See people near your job on a map, with a score for how well each one fits, and invite them to apply.</p>
+<div class="promo-cta"><a class="btn main" href="/signup?role=employer" data-post>Post a job free</a><a class="btn promo-post" href="/pricing">What is free</a></div>
 <p class="promo-note">You only see the details people choose to share.</p></div>
 </div>
-<div class="promo-card promo-slide off" id="promo-5" role="group" aria-roledescription="slide" aria-label="5 of 13: Restaurant jobs" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-kitchen.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Restaurant jobs</p><h3 class="promo-h">Kitchen and restaurant work near you</h3>
-<p class="promo-sub">Dishwashers, cooks, servers and more. See restaurant jobs around your ZIP code, with pay when the employer lists it.</p>
-<ul class="promo-points"><li>Jobs near you first</li><li>Filter for jobs that say no experience is needed</li><li>Part-time and full-time</li></ul>
-<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1&amp;jobCategory=restaurant-food-service">See restaurant jobs</a><a class="btn promo-post" href="/dishwashing">Dishwashing jobs</a></div>
-<p class="promo-note"></p></div>
 </div>
-<div class="promo-card promo-slide off" id="promo-6" role="group" aria-roledescription="slide" aria-label="6 of 13: For job seekers" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-references.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">For job seekers</p><h3 class="promo-h">Stand out with references</h3>
-<p class="promo-sub">Add people who can vouch for your work, like a past boss or coworker. Employers can search for job seekers who have references.</p>
-<ul class="promo-points"><li>Add references when you sign up, or later</li><li>Employers only see how many you have</li><li>Names and numbers go only to employers you apply to</li></ul>
-<div class="promo-cta"><a class="btn main" href="/signup?role=caregiver">Create your profile</a><a class="btn promo-post" href="/login?next=%2Fdashboard%23profile">Add references</a></div>
-<p class="promo-note"><a href="/privacy">How we protect your details</a></p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-7" role="group" aria-roledescription="slide" aria-label="7 of 13: For employers" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-map.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">For employers</p><h3 class="promo-h">See job seekers near your business</h3>
-<p class="promo-sub">Candidates show on a map around your job, so you can invite people who live close by. Exact home addresses are never shown.</p>
-<ul class="promo-points"><li>Candidates map for your job</li><li>Recommended people who fit</li><li>Invite them to apply or to an interview</li></ul>
-<div class="promo-cta"><a class="btn main" href="/signup?role=employer" data-post>Start hiring free</a><a class="btn promo-post" href="/search?type=caregivers">Find candidates</a></div>
-<p class="promo-note">People choose what they share. Only an approximate area is shown.</p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-8" role="group" aria-roledescription="slide" aria-label="8 of 13: Driving jobs" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-driving.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Driving jobs</p><h3 class="promo-h">Driving and delivery jobs</h3>
-<p class="promo-sub">Delivery drivers, van drivers, shuttle and more. Find driving work in your area.</p>
-<ul class="promo-points"><li>Jobs sorted by distance</li><li>Pay shown when the employer lists it</li><li>Save jobs and apply later</li></ul>
-<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;special=1&amp;jobCategory=transportation-delivery">See driving jobs</a><a class="btn promo-post" href="/register">Join SkiledJob</a></div>
-<p class="promo-note"></p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-9" role="group" aria-roledescription="slide" aria-label="9 of 13: Care jobs" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-care.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Care jobs</p><h3 class="promo-h">Caregiving work near you</h3>
-<p class="promo-sub">Senior care, child care, home help and more, posted by families and care businesses.</p>
-<ul class="promo-points"><li>Care jobs near your ZIP code</li><li>Show your experience and references</li><li>Chat with families and employers</li></ul>
-<div class="promo-cta"><a class="btn main" href="/search?type=jobs&amp;care=1">See care jobs</a><a class="btn promo-post" href="/signup?role=caregiver">Create your profile</a></div>
-<p class="promo-note"></p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-10" role="group" aria-roledescription="slide" aria-label="10 of 13: Invite friends" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-invite.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Invite friends</p><h3 class="promo-h">Know someone looking for work?</h3>
-<p class="promo-sub">Share your own invite link from your account, and see which friends joined with it.</p>
-<ul class="promo-points"><li>Your personal invite link</li><li>See who joined through your link</li><li>Free for you and your friends</li></ul>
-<div class="promo-cta"><a class="btn main" href="/login?next=%2Fdashboard%23refer">Get my invite link</a><a class="btn promo-post" href="/register">Join SkiledJob</a></div>
-<p class="promo-note">Find it under Invite friends in your account.</p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-11" role="group" aria-roledescription="slide" aria-label="11 of 13: Your feedback" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-feedback.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Your feedback</p><h3 class="promo-h">Tell us what you think</h3>
-<p class="promo-sub">Something missing, confusing or broken? Or something you like? Send us a note. We read every message.</p>
-<ul class="promo-points"><li>Takes less than a minute</li><li>No account needed</li><li>Add your email if you want an answer</li></ul>
-<div class="promo-cta"><button type="button" class="btn main" data-feedback>Send feedback</button><a class="btn promo-post" href="/help#contact">Contact us</a></div>
-<p class="promo-note"></p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-12" role="group" aria-roledescription="slide" aria-label="12 of 13: Safety" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-safety.webp" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">Safety</p><h3 class="promo-h">Look for work safely</h3>
-<p class="promo-sub">Learn how to spot fake job offers. Never pay to get a job, and report any job or profile that looks wrong with one tap.</p>
-<ul class="promo-points"><li>Tips for job seekers and employers</li><li>Report this job / Report this profile buttons</li><li>Our team reviews every report</li></ul>
-<div class="promo-cta"><a class="btn main" href="/safety">Read the safety tips</a><a class="btn promo-post" href="/help#contact">Contact us</a></div>
-<p class="promo-note">In an emergency, call 911 first.</p></div>
-</div>
-<div class="promo-card promo-slide off" id="promo-13" role="group" aria-roledescription="slide" aria-label="13 of 13: Free help finding work" aria-hidden="true" inert>
-<div class="promo-art"><img data-src="images/ad-team-help.webp?v=2" alt="" width="720" height="540" loading="lazy" decoding="async"></div>
-<div class="promo-body"><p class="promo-kicker">For job seekers</p><h3 class="promo-h">Out of work for 2 months? Our team can help</h3>
-<p class="promo-sub">If you have been without a job for 2 months or more, contact our team. We will look for open jobs that fit your skills and where you live.</p>
-<ul class="promo-points"><li>Free help from the SkiledJob team</li><li>Jobs that fit your skills and location</li><li>A real person reads your message</li></ul>
-<div class="promo-cta"><a class="btn main" href="/help#contact">Contact our team</a><a class="btn promo-post" href="/search?type=jobs">Find jobs near you</a></div>
-<p class="promo-note">This help is free. We never ask job seekers to pay for it.</p></div>
-</div>
-</div>
-<div class="promo-controls"><button type="button" class="promo-arrow" id="promo-prev" aria-label="Previous ad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="promo-dots"><button type="button" class="promo-dot" aria-controls="promo-1" aria-label="Show ad 1 of 13" aria-current="true"></button><button type="button" class="promo-dot" aria-controls="promo-2" aria-label="Show ad 2 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-3" aria-label="Show ad 3 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-4" aria-label="Show ad 4 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-5" aria-label="Show ad 5 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-6" aria-label="Show ad 6 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-7" aria-label="Show ad 7 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-8" aria-label="Show ad 8 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-9" aria-label="Show ad 9 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-10" aria-label="Show ad 10 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-11" aria-label="Show ad 11 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-12" aria-label="Show ad 12 of 13"></button><button type="button" class="promo-dot" aria-controls="promo-13" aria-label="Show ad 13 of 13"></button></div><button type="button" class="promo-arrow" id="promo-next" aria-label="Next ad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div class="promo-controls"><button type="button" class="promo-arrow" id="promo-prev" aria-label="Previous ad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="promo-dots"><button type="button" class="promo-dot" aria-controls="promo-1" aria-label="Show ad 1 of 8" aria-current="true"></button><button type="button" class="promo-dot" aria-controls="promo-2" aria-label="Show ad 2 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-3" aria-label="Show ad 3 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-4" aria-label="Show ad 4 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-5" aria-label="Show ad 5 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-6" aria-label="Show ad 6 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-7" aria-label="Show ad 7 of 8"></button><button type="button" class="promo-dot" aria-controls="promo-8" aria-label="Show ad 8 of 8"></button></div><button type="button" class="promo-arrow" id="promo-next" aria-label="Next ad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>
 </div>
 </div>
 </div></section>
@@ -219,7 +180,7 @@
 </div></footer>
 <div class="toast" role="status" hidden></div>
 <script src="js/api.js?v=1799880195" fetchpriority="low"></script>
-<script src="script.js?v=1799880192" fetchpriority="low"></script><script src="js/category-about.js?v=4" fetchpriority="low"></script>
+<script src="script.js?v=1799880300" fetchpriority="low"></script><script src="js/category-about.js?v=4" fetchpriority="low"></script>
 <script src="js/categories.js?v=71" fetchpriority="low"></script>
 <script src="js/home.js?v=1799880208" fetchpriority="low"></script>
 <script src="/js/helpbot.js?v=1" defer fetchpriority="low"></script>

@@ -382,3 +382,19 @@ document.querySelectorAll('.site-foot .foot-cols > div > h3').forEach(h => {
   h.textContent = ''; h.append(b);
   b.addEventListener('click', () => b.setAttribute('aria-expanded', String(h.parentElement.classList.toggle('open'))));
 });
+
+// The next page is fetched as soon as a visitor points at its link (or touches it), so it opens almost at once.
+// Only plain links to this site's own pages; nothing for visitors who ask their browser to save data.
+(()=>{
+  const link=document.createElement('link'),net=navigator.connection;
+  if(!link.relList?.supports?.('prefetch')||net?.saveData||/2g/.test(net?.effectiveType||''))return;
+  const done=new Set();let timer;
+  const page=e=>{
+    const a=e.target.closest?.('a[href]');
+    if(!a||a.origin!==location.origin||a.target==='_blank'||a.hasAttribute('download')||a.pathname===location.pathname)return null;
+    return /^\/(api|media|images)\/|\.[a-z0-9]+$/i.test(a.pathname)?null:a.pathname+a.search;
+  };
+  const get=url=>{if(done.has(url)||done.size>=20)return;done.add(url);document.head.append(Object.assign(document.createElement('link'),{rel:'prefetch',href:url}))};
+  addEventListener('pointerover',e=>{clearTimeout(timer);const url=e.pointerType==='mouse'&&page(e);if(url)timer=setTimeout(get,65,url)},{passive:true});
+  addEventListener('touchstart',e=>{const url=page(e);if(url)get(url)},{passive:true});
+})();
