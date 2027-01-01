@@ -4281,3 +4281,5 @@ body.hp .promo .jc-bg.ad-team::after{display:none}
 body.hp .promo .jc-bg.ad-team .jc-bg-v{filter:saturate(.85)}
 :is(html,html[data-mode=dark]) body.hp .promo.has-video::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.78) 110px,rgb(6 50 10/.6) 40%,rgb(6 50 10/.62) 62%,rgb(5 43 8/.92) 90%,rgb(5 43 8) 100%)}
 html[data-mode=dark] body.hp .promo.has-video::after{background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.8) 110px,rgb(6 50 10/.64) 40%,rgb(6 50 10/.66) 62%,rgb(15 23 42/.92) 90%,rgb(15 23 42) 100%)}
+/* Phones: no ZIP hint line and no "Free for job seekers / Real local employers / Apply in minutes" checks under the search box. */
+@media(max-width:760px){body.hp .hp-hero :is(#hero-count,.hp-trust){display:none!important}}
