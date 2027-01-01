@@ -96,7 +96,7 @@ export function createApp() {
   // On a developer's computer the company site is at /company/ (same pages); on the live job board /company... moves
   // to the company site's address. The page files (company*.html) are never served under their own names.
   const COMPANY_PAGES = { '': 'company.html', about: 'company-about.html', careers: 'company-careers.html', contact: 'company-contact.html' };
-  const sendCompany = (res, page) => res.set('Cache-Control', 'public, max-age=0, must-revalidate').sendFile(path.join(SITE_DIR, COMPANY_PAGES[page]));
+  const sendCompany = (res, page) => res.set('Cache-Control', 'public, max-age=0, must-revalidate' + (config.onVercel ? ', s-maxage=86400, stale-while-revalidate=604800' : '')).sendFile(path.join(SITE_DIR, COMPANY_PAGES[page]));
   const liveJobBoard = config.onVercel && config.isProd;
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -126,7 +126,9 @@ export function createApp() {
   // Pages, styles and scripts: browsers always check for a newer version (a quick "not modified" when unchanged),
   // so an update shows at once and a new page is never paired with an old stylesheet. Photos are kept for a day.
   // On Vercel its CDN also keeps them (s-maxage); every new deployment clears that cache.
-  const shared = config.onVercel && config.isProd ? ', s-maxage=86400' : '';
+  // Also while the site runs in test mode: pages are the same for everyone, and each deployment starts a fresh cache.
+  // Without it every page view started the server function (slow after a quiet spell). Browsers still check each time.
+  const shared = config.onVercel ? ', s-maxage=86400, stale-while-revalidate=604800' : '';
   // A stylesheet or script asked for with a version (?v=...) never changes: every edit bumps the version in the pages.
   const VERSIONED = 'public, max-age=31536000, immutable';
   const staticHeaders = (res, file) => res.set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED

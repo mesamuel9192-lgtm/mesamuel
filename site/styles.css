@@ -1,6 +1,6 @@
 /* Fonts, hosted on SkiledJob (SIL Open Font License; see fonts/LICENSE.txt): one variable file each, Latin letters. */
 @font-face{font-family:"Inter";font-style:normal;font-weight:400 800;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Caveat";font-style:normal;font-weight:600 700;font-display:swap;src:url(fonts/caveat-sub.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Caveat";font-style:normal;font-weight:600 700;font-display:swap;src:url(fonts/caveat-slogan.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 /* Change the site's colours here. */
 /* Logo palette (the only place these values are set): navy for hover/active and strong accents, blue for buttons and
    links, gold for small highlights (text on gold is always --ink), ink for text, muted for secondary text. */

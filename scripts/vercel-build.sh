@@ -5,6 +5,8 @@ set -e
 mkdir -p vercel-static
 cp -r site/media site/images site/fonts site/js vercel-static/
 cp site/styles.css site/styles-dark.css site/clock.css site/script.js vercel-static/
+# The map library (search, dashboard, dishwashing maps): served by the CDN like the other static files, not by the function.
+mkdir -p vercel-static/vendor && cp -r server/node_modules/leaflet/dist vercel-static/vendor/leaflet
 # Smaller CSS and scripts (every site script, not only the API helper). If the minifier can't be fetched, the files
 # are served as they are.
 if npx -y esbuild@0.25.0 site/styles.css site/styles-dark.css site/clock.css site/script.js site/js/*.js --minify --outdir=.min; then
