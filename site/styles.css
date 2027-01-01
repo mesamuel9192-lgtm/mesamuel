@@ -4348,3 +4348,7 @@ body.hp .hp-hero :is(.hp-leaf,.hp-sun){display:none}   /* the old sun glow would
 body.hp .hp-hero::after{background:linear-gradient(180deg,rgb(7 17 18/0) 0%,rgb(7 17 18/.6) 55%,rgb(7 17 18) 100%)}
 body.hp .promo.has-video{background:radial-gradient(ellipse 55% 45% at 12% 30%,rgb(46 125 50/.16),rgb(46 125 50/0) 70%),radial-gradient(ellipse 50% 40% at 90% 72%,rgb(46 125 50/.13),rgb(46 125 50/0) 70%),linear-gradient(180deg,#071112 0,#071112 62%,#052b08 100%)}
 :is(html,html[data-mode=dark]) body.hp .promo.has-video::after{background:none}
+/* Homepage footer: the same near-black as the leaf photo (with a faint green glow), so the page is one dark colour from
+   top to bottom. The ads section above now stays dark all the way down. (Job categories keeps its green footer.) */
+body.hp:not(.hp-catpage) .promo.has-video{background:radial-gradient(ellipse 55% 45% at 12% 30%,rgb(46 125 50/.16),rgb(46 125 50/0) 70%),radial-gradient(ellipse 50% 40% at 90% 72%,rgb(46 125 50/.13),rgb(46 125 50/0) 70%),#071112}
+body.hp:not(.hp-catpage) .site-foot{background:radial-gradient(ellipse 45% 60% at 8% 100%,rgb(46 125 50/.14),rgb(46 125 50/0) 70%),radial-gradient(ellipse 40% 45% at 95% 65%,rgb(46 125 50/.1),rgb(46 125 50/0) 70%),#071112}
