@@ -4337,3 +4337,9 @@ body.hp #categories .jc-slider{min-height:220px}
 @media(max-width:860px){:is(html,html[data-mode=dark]) body.hp #drive-types .jt-tabs{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   :is(html,html[data-mode=dark]) body.hp #drive-types .jt-tabs button{background:rgb(255 255 255/.1);border:1px solid rgb(255 255 255/.25)}
   :is(html,html[data-mode=dark]) body.hp #drive-types .jt-tabs button[aria-selected="true"]{background:linear-gradient(135deg,#1F7A33,#2E9A44);border-color:#8BD35A}}
+/* Homepage background: the dark leaf photo chosen by the site owner (computers: the whole photo; phones: a tall frame of
+   the same photo's leafy corners). Its own leaves frame the page, so the four separate moving leaves are hidden. */
+body.hp .hp-hero{background-color:#071112}
+body.hp .hp-hero::before{background-image:url(images/hero-leaves-bg.webp)}
+@media(max-width:760px){body.hp .hp-hero::before{background-image:url(images/hero-leaves-bg-m.webp)}}
+body.hp .hp-hero :is(.hp-leaf,.hp-sun){display:none}   /* the old sun glow would wash out the photo's leaves */

@@ -215,3 +215,9 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
 
 `jt-care.webp` (Care Jobs tab): a still frame from [Elder care nurse helps woman to bed](https://mixkit.co/free-stock-video/elder-care-nurse-helps-woman-to-bed-5768/), Mixkit License (free commercial use). Replaces the earlier hand-holding photo.
 
+
+## Homepage background (site/images/hero-leaves-bg.webp, hero-leaves-bg-m.webp)
+
+- Dark leaf photo supplied by the site owner. The computer version adds a little more of its dark middle so the
+  leaves stay at the edges of the taller top section; the phone version places the same photo's four leafy corners in a
+  tall frame. Made into WebP (about 53 KB and 38 KB).
