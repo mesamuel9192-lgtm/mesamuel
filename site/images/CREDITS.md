@@ -182,7 +182,7 @@ ad-next-job.webp is its own photo, used nowhere else: [smiling job interview](ht
 
 The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer-deal), ad-employer (employer-owner), ad-references (seeker-meeting), ad-invite (about-careers), ad-feedback (help-contact), ad-safety (safety-report), ad-kitchen (cat-restaurant), ad-driving (drive-van), ad-care (cat-healthcare), ad-map (employer-kitchen).
 
-## Job categories background video (site/media/jc-bg-720.mp4, jc-bg-720.webm, jc-bg-poster.webp)
+## Job categories background picture (site/media/jc-bg-poster.webp; the video itself was removed on Dec 31, 2026)
 
 - "Men Working in a Warehouse", Pexels video 4281405: https://www.pexels.com/video/men-working-in-a-warehouse-4281405/
 - Pexels License (free to use and modify, no attribution required: https://www.pexels.com/license/). Re-encoded to 1280x720
@@ -214,3 +214,10 @@ The other ad-*.webp are 720x540 crops of photos listed above: ad-hired (employer
   resized to 400 px wide, without sound. Home "What people say" phone while no feedback is shown: decoration only, not a reviewer.
 
 `jt-care.webp` (Care Jobs tab): a still frame from [Elder care nurse helps woman to bed](https://mixkit.co/free-stock-video/elder-care-nurse-helps-woman-to-bed-5768/), Mixkit License (free commercial use). Replaces the earlier hand-holding photo.
+
+## Homepage ads background video (site/media/ad-team-720.mp4, ad-team-360.mp4, ad-team-poster.webp)
+
+- "Team collaboration in a colorful workspace", Mixkit video 100319: https://mixkit.co/free-stock-video/team-collaboration-in-a-colorful-workspace-100319/
+- Mixkit Stock Video Free License (free for commercial use, no attribution required: https://mixkit.co/license/). The 720p and
+  360p files as Mixkit serves them, no sound; the poster is its preview frame. Shown under a green veil. It is decoration
+  only: it does not show any employer or job on SkiledJob.

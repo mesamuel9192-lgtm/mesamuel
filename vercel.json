@@ -30,7 +30,7 @@
       ]
     },
     {
-      "source": "/(js/.*|styles\\.css|script\\.js|clock\\.css)",
+      "source": "/(js/.*|styles\\.css|styles-dark\\.css|script\\.js|clock\\.css)",
       "has": [
         {
           "type": "query",
