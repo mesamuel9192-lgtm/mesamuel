@@ -9,6 +9,8 @@ import {
 } from '../lib/http.js';
 import { requireRole, requireVerified, membersOnly } from '../middleware/auth.js';
 import { createLocation, searchRadius } from '../services/geo.js';
+import { requestGeo } from '../lib/geo.js';
+import { config } from '../config.js';
 import { ownOrigin, requireOwnOrigin, localQuery, localRadius, useDailySearch, searchQuota } from '../services/searchRules.js';
 import { jobCard, ownJob, JOB_CARD_SQL } from '../services/present.js';
 import { scoreMatch, getWeights } from '../services/matching.js';
@@ -70,6 +72,45 @@ r.get('/job-categories', async (_req, res) => {
 r.get('/jobs/search-quota', membersOnly, async (req, res) => {
   const place = (await ownOrigin(req.user))?.label || null;   // shown on the search page: where searches start
   res.json({ place, ...(req.user.role === 'caregiver' ? await searchQuota(req.user) : { limit: null, used: 0, remaining: null, paidUnlock: false }) });
+});
+
+// ---------- Visitors: local jobs, as a summary ----------
+// A visitor (not signed in) sees the jobs near the place their internet connection shows: the city-level location the
+// hosting platform adds to each request (lib/geo.js, no outside lookup; approximate, a VPN shows another city). No place
+// can be chosen: a ZIP code, coordinates, state or city sent by the browser are ignored. Only a summary is sent (title,
+// company, town, distance, pay, hours, category): no job ids, links, descriptions, contacts or apply addresses, so seeing
+// a job's details and applying stay for members. Listings whose source asks that each one links back to its own page
+// (followOriginal in services/present.js) are left out here, since visitors get no links.
+const VISITOR_FILTERS = ['radius', 'employmentType', 'jobCategory', 'care', 'special'];
+function visitorOrigin(req) {
+  let g = requestGeo(req);
+  // Local development only (never on Vercel): VISITOR_GEO_DEV="lat,lng,City,ST" stands in for the platform's location.
+  if (!config.onVercel && process.env.VISITOR_GEO_DEV) {
+    const [lat, lng, city, region] = process.env.VISITOR_GEO_DEV.split(',');
+    g = { country: 'US', lat: Number(lat), lng: Number(lng), city, region };
+  }
+  if (g.country !== 'US' || g.lat == null || g.lng == null || !Number.isFinite(g.lat) || !Number.isFinite(g.lng)) return null;
+  return { lat: g.lat, lng: g.lng, label: [g.city, g.region].filter(Boolean).join(', ') || 'your area' };
+}
+r.get('/jobs/visitor', async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const q = Object.fromEntries(VISITOR_FILTERS.filter(k => req.query[k] != null && req.query[k] !== '').map(k => [k, String(req.query[k]).slice(0, 80)]));
+  const radius = await localRadius(q);
+  const origin = visitorOrigin(req);
+  if (!origin) return res.json({ origin: null, radius, total: 0, results: [], points: [] });
+  const rows = await searchJobs(q, { origin, radius, limit: 500 });
+  const cards = payListedFirst(sortJobs(rows.map(x => jobCard(x)), 'distance'), q).filter(c => !c.external?.followOriginal);
+  const summary = (c, i) => ({
+    key: `v${i}`, title: c.title, employer: c.employer.name, employerVerified: !!c.employer.verified,
+    location: c.location ? { city: c.location.city, state: c.location.state } : null, distanceMiles: c.distanceMiles,
+    pay: c.pay, employmentType: c.employmentType, category: c.category, careCategory: c.careCategory, careJobType: c.careJobType,
+    sourceType: c.sourceType, credit: c.external?.credit || null,
+  });
+  res.json({
+    origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius, total: cards.length,
+    results: cards.slice(0, 20).map(summary),
+    points: cards.flatMap((c, i) => (c.mapPoint ? [{ ...summary(c, i), lat: c.mapPoint.lat, lng: c.mapPoint.lng }] : [])),
+  });
 });
 
 r.get('/jobs/nearby', membersOnly, async (req, res) => {

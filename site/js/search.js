@@ -18,6 +18,8 @@ async function startSearch() {
   const { $, $$, api, html, raw, esc, pay, rate, miles, CATEGORY, EMPLOYMENT, matchPill, matchWhy, makeMap, scheduleText, availabilityText, date } = CJB;
   const params = new URLSearchParams(location.search);
   const type = params.get('type') === 'jobs' ? 'jobs' : 'caregivers';
+  // Visitors: the jobs near the area their connection shows, as a summary (no details, no applying, no other place).
+  if (type === 'jobs' && !(await CJB.me())) return visitorJobs(gen);
   if (!(await CJB.memberGate(type === 'caregivers' ? 'caregivers' : 'jobs'))) return;   // members only
   const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
   let page = 1;
@@ -243,4 +245,89 @@ async function startSearch() {
   const fromLink = [...params.keys()].some(k => !['type', 'special', 'unlock', 'session_id'].includes(k));
   if (!limited || fromLink) Promise.all([statesReady, catsReady]).finally(() => run({ push: false }));
   else if (qt && !qt.place) { msg.hidden = false; msg.textContent = 'Add your ZIP code to your profile to search for jobs near you.'; msg.insertAdjacentHTML('beforeend', ' <a href="/dashboard#profile">Add it in your profile</a>'); }
+}
+
+/** Visitors (not signed in): local jobs only, near the city their internet connection shows (the server decides the
+ *  place; there is no ZIP box). Each job is a summary: title, company, town, distance, pay, hours and category. Seeing a
+ *  job's details, saving it and applying are for members, so every card and map pin leads to Join free / Log in. */
+async function visitorJobs(gen) {
+  const { $, $$, api, html, raw, esc, pay, miles, makeMap } = CJB;
+  const form = $('#search-form'), results = $('#results'), msg = $('#s-msg');
+  const next = encodeURIComponent(location.pathname + location.search);
+  const JOIN = '/register', LOGIN = `/login?next=${next}`;
+  document.title = 'Jobs near you | SkiledJob';
+  $('#s-title').textContent = 'Jobs near you';
+  $('#s-lede').textContent = 'Local jobs near the area your internet connection shows (approximate). Join free to search by ZIP code, see job details and apply.';
+  // Only distance, job category and hours: no place, keywords or other filters.
+  $('.s-place-edit').textContent = 'Join to search another place';
+  $('.s-place-edit').href = JOIN;
+  const jobWrap = form.elements.jobCategory.closest('.fieldwrap');
+  form.elements.category.closest('.fieldwrap').replaceWith(jobWrap);
+  jobWrap.classList.remove('only-jobs');
+  form.insertAdjacentHTML('beforeend', '<input type="hidden" name="employmentType" value="">');
+  $('details.more', form)?.remove();
+  const emp = form.elements.employmentType;
+  api.get('/api/job-categories').then(r => {
+    form.elements.jobCategory.insertAdjacentHTML('beforeend', r.results.map(c => html`<option value="${c.slug}">${c.name}</option>`).join(''));
+  }).catch(() => {});
+  const VIEW_KEY = 'sj_search_view';
+  let view = (() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'; } catch { return 'map'; } })();
+  $('.seg').insertAdjacentHTML('afterend', '<div class="s-tools"><div class="seg small" role="group" aria-label="Show results as"><button type="button" data-view="list">List</button><button type="button" data-view="map">Map</button></div></div>');
+  const sync = () => {
+    $('main').classList.toggle('s-list', view === 'list');
+    $$('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    $$('[data-emp]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.emp === emp.value)));
+    dispatchEvent(new Event('resize'));
+  };
+  $$('[data-view]').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; try { localStorage.setItem(VIEW_KEY, view); } catch { /* private mode */ } sync(); }));
+  $$('[data-emp]').forEach(b => b.addEventListener('click', () => { emp.value = b.dataset.emp; sync(); run(); }));
+  const map = makeMap($('#map'));
+  const PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  const BAG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+  const payOf = j => (j.pay?.text ? j.pay.text : pay(j.pay));
+  const card = j => html`<article class="rcard jcard v-card" id="r-${j.key}" data-id="${j.key}">
+    <div class="jc-top"><span class="jc-logo" aria-hidden="true">${(j.employer || j.title || '?').trim()[0].toUpperCase()}</span>
+      <div class="jc-head"><div class="rhead"><h2>${j.title}</h2></div><p class="jc-co">${j.employer}${j.employerVerified ? raw(' <span class="tick" title="Verified organization">Verified</span>') : ''}</p></div></div>
+    <ul class="jc-chips">${payOf(j) ? raw(html`<li class="jc-pay">${payOf(j)}</li>`) : ''}
+      ${j.location ? raw(html`<li>${raw(PIN)}${j.location.city}, ${j.location.state}${j.distanceMiles != null ? ` · ${miles(j.distanceMiles)}` : ''}</li>`) : ''}
+      ${j.employmentType ? raw(html`<li>${raw(BAG)}${CJB.empLabel(j.employmentType)}</li>`) : ''}<li>${CJB.catLabel(j)}</li></ul>
+    <div class="jc-foot"><span class="jc-src">${raw(CJB.extCredit(j.credit))}</span>
+      <span class="ractions"><button type="button" class="linkish show-on-map">Show on map</button><a class="btn main sm" href="${JOIN}">Join free to see details</a></span></div></article>`;
+  const popup = p => `<div class="pop jp v-pop"><div class="jp-body"><b class="jp-title">${esc(p.title)}</b><span class="jp-co">${esc(p.employer)}</span>
+    <dl class="jp-facts">${payOf(p) ? `<div><dt>Pay</dt><dd><b>${esc(payOf(p))}</b></dd></div>` : ''}${p.location ? `<div><dt>Where</dt><dd>${esc(p.location.city)}, ${esc(p.location.state)} <span class="muted">(approximate area)</span></dd></div>` : ''}
+    ${p.distanceMiles != null ? `<div><dt>Distance</dt><dd>${esc(miles(p.distanceMiles))}</dd></div>` : ''}<div><dt>Type</dt><dd>${esc([CJB.empLabel(p.employmentType), CJB.catLabel(p)].filter(Boolean).join(' · '))}</dd></div></dl>
+    <p class="muted">Join free to see the details and apply.</p><a class="btn main sm" href="${JOIN}">Join free</a> <a href="${LOGIN}">Log in</a></div></div>`;
+
+  async function run() {
+    results.innerHTML = '<p class="loading">Finding jobs near you...</p>';
+    msg.hidden = true; $('#pager').innerHTML = '';
+    const q = new URLSearchParams();
+    for (const [k, v] of new FormData(form)) if (v !== '') q.set(k, v);
+    try {
+      const r = await api.get(`/api/jobs/visitor?${q}`);
+      if (gen !== searchGen) return;
+      if (!r.origin) {
+        $('#s-place').textContent = 'We could not tell your area';
+        $('#s-count').textContent = '';
+        results.innerHTML = html`<div class="empty"><p><b>We could not tell which area you are in.</b></p><p>Join free to search for jobs near your ZIP code.</p><p><a class="btn main sm" href="${JOIN}">Join free</a> <a class="btn line sm" href="${LOGIN}">Log in</a></p></div>`;
+        map?.show(null, r.radius, [], () => '');
+        return;
+      }
+      $('#s-place').textContent = `${r.origin.label} (approximate)`;
+      $('#s-count').textContent = `${r.total} ${r.total === 1 ? 'job' : 'jobs'} within ${r.radius} miles of ${r.origin.label}`;
+      const more = r.total - r.results.length;
+      results.innerHTML = r.results.length
+        ? r.results.map(card).join('') + (more > 0 ? html`<div class="empty v-more"><p><b>${more} more ${more === 1 ? 'job' : 'jobs'} near you.</b></p><p>Join free to see them all, search by ZIP code, see job details and apply.</p><p><a class="btn main sm" href="${JOIN}">Join free</a> <a class="btn line sm" href="${LOGIN}">Log in</a></p></div>` : '')
+        : html`<div class="empty"><p><b>No jobs found near you yet.</b></p><p>Try a larger distance or another category.</p></div>`;
+      const pts = r.points.map(p => ({ ...p, id: p.key }));
+      map?.show(r.origin, r.radius, pts, popup, p => { const c = $(`#r-${CSS.escape(p.id)}`); if (c) { $$('.rcard.hl').forEach(x => x.classList.remove('hl')); c.classList.add('hl'); c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+      $$('.show-on-map', results).forEach(b => b.addEventListener('click', () => { map.focus(b.closest('.rcard').dataset.id); $('#map').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }));
+    } catch (err) {
+      results.innerHTML = ''; $('#s-count').textContent = '';
+      msg.hidden = false; msg.textContent = err.message;
+    }
+  }
+  form.addEventListener('submit', e => { e.preventDefault(); run(); });
+  sync();
+  run();
 }
