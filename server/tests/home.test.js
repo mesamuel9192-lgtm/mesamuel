@@ -2,7 +2,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, closeAll, dbAvailable, resetDb, client, signUp, publishedJob } from './helpers.js';
-import { clearHomeCache } from '../src/routes/home.js';
+import { ageHomeCache, clearHomeCache, warmHome } from '../src/routes/home.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -27,6 +27,34 @@ describe('Home page figures', { skip }, () => {
     assert.equal(r.body.topCities.reduce((t, c) => t + c.openJobs, 0), 2, 'cities count the same open jobs');
     assert.ok(r.body.topCities.every(c => /^\d{5}$/.test(c.zip) && /^[A-Z]{2}$/.test(c.state)), 'each city links to a ZIP code');
     assert.equal(JSON.stringify(r.body).includes('Fam'), false);
+  });
+});
+
+describe('Home page figures are ready before anyone asks', { skip }, () => {
+  before(() => resetDb());
+  const open = async () => (await client().get('/api/public/home')).body.totals.openJobs;
+  test('older figures are sent at once and refreshed after; very old ones are not used', async () => {
+    const biz = await signUp('employer', { first: 'Bo', last: 'Owner' });
+    await publishedJob(biz, { title: 'Barista', careCategory: 'other', jobCategory: 'restaurant-food-service' });
+    clearHomeCache();
+    assert.equal(await open(), 1);
+    await publishedJob(biz, { title: 'Host', careCategory: 'other', jobCategory: 'restaurant-food-service' });
+    assert.equal(await open(), 1, 'kept for a minute');
+    ageHomeCache(2 * 60_000);
+    assert.equal(await open(), 1, 'sent as they are, without waiting');
+    await warmHome();
+    assert.equal(await open(), 2, 'refreshed in the background');
+    await publishedJob(biz, { title: 'Cook', careCategory: 'other', jobCategory: 'restaurant-food-service' });
+    ageHomeCache(25 * 3600_000);
+    assert.equal(await open(), 3, 'older than a day: asked again first');
+  });
+  test('/favicon.ico is a small icon and gets the figures ready', async () => {
+    clearHomeCache();
+    const r = await client().get('/favicon.ico');
+    assert.equal(r.status, 200);
+    await warmHome();
+    ageHomeCache(2 * 60_000);
+    assert.equal(await open(), 3);
   });
 });
 
