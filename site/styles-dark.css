@@ -1590,6 +1590,15 @@ html[data-mode=dark] .promo-about .promo-about-logo{background:linear-gradient(1
   html[data-mode=dark] body.acct .dash-nav .dash-chev{fill:none;stroke:currentColor}
   html[data-mode=dark] body.acct .dash-nav .dash-gbox.closed{background:none}
 }
+html[data-mode=dark] body:not(.adm):not(.hp) :is(.btn.main,.top .nav .btn.post){background:#238636!important;background-image:none!important;border-color:#238636!important;color:#fff!important}
+html[data-mode=dark] body:not(.adm):not(.hp) :is(.btn.main,.top .nav .btn.post):hover{background:#1C6E2C!important;border-color:#1C6E2C!important}
+html[data-mode=dark] body:not(.adm):not(.hp) header.top{background:#151F2E!important;border-bottom:1px solid #263445}
+html[data-mode=dark] body:not(.adm) header.bar{background:#151F2E!important;border-bottom:1px solid #263445}
+html[data-mode=dark] body:not(.adm) header.bar .wm{color:#6EE7B7!important}
+html[data-mode=dark] body:not(.adm) header.bar .wm span{color:#34D399!important}
+html[data-mode=dark] body:not(.adm) header.bar .alt{color:#34D399!important}
+html[data-mode=dark] body:not(.adm):not(.hp) .site-foot{background:#04280A!important;background-image:none!important}
+html[data-mode=dark] .top .nav-menu hr{border-top:1px solid #263445}
 html[data-mode=dark] :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea){background-color:#101A29;border-color:#334155;color:#F8FAFC}
 html[data-mode=dark] :is(.qp-box,.zip){background-color:#101A29;border-color:#334155}
 html[data-mode=dark] :is(.qp-box,.zip) :is(input,select){background-color:transparent}

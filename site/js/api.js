@@ -842,6 +842,9 @@
     const login = nav && $('a.tab[href="/login"]', nav);
     const join = nav && $('a.btn[href="/register"], a.btn[data-post]', nav);
     if (login) { login.textContent = 'My dashboard'; login.href = '/dashboard'; }
+    // The menu's "Post a job": the job form for employers; Saved jobs for job seekers (as on the home page).
+    const navPost = nav && $('a.nav-post', nav);
+    if (navPost) { if (u.role === 'employer') navPost.href = '/dashboard#post'; else { navPost.textContent = 'Saved jobs'; navPost.href = '/dashboard#saved'; } }
     // "Post a job": employers keep it (it opens the job form in their dashboard); other members get Log out in its place.
     const post = join?.matches('[data-post]') && u.role === 'employer' ? join : null;
     if (post) { post.href = '/dashboard#post'; post.removeAttribute('data-post'); }
