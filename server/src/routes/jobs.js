@@ -63,6 +63,8 @@ const payListedFirst = (cards, q) => (q.special === '1' || q.special === 'true' 
 // ---------- Job search (members only: visitors see a Join / Log in card) ----------
 /** GET /api/job-categories: the enabled job categories (configurable in Admin → Job collection), for the search filter. */
 r.get('/job-categories', async (_req, res) => {
+  // Same for everyone: Vercel's edge keeps it for 5 minutes, so page views don't each start the server function.
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600');
   // jobTypes: the job titles inside a category (e.g. the driving jobs), each with its typical work and search words.
   const rows = await em.many('SELECT slug, name, job_types FROM job_categories WHERE enabled ORDER BY sort, name');
   res.json({ results: rows.map(c => ({ slug: c.slug, name: c.name, jobTypes: c.job_types })) });

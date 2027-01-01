@@ -57,7 +57,7 @@ r.get('/feedback/showcase', async (req, res) => {
     if (rows) shown = { at: Date.now(), rows };
   }
   const cut = t => (t.length > SHOWCASE_CHARS ? t.slice(0, SHOWCASE_CHARS - 1).replace(/\s+\S*$/, '') + '…' : t);
-  res.set('Cache-Control', 'public, max-age=60');
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600');   // same for everyone: the edge keeps it for 5 minutes
   res.json({ results: shown.rows.map(x => ({
     message: cut(x.message), rating: x.rating, name: x.showcase_name || null,
     who: x.role === 'employer' ? 'Employer' : x.role === 'caregiver' ? 'Job seeker' : 'Visitor',

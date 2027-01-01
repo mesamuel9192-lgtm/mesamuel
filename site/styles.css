@@ -4274,8 +4274,10 @@ body.hp .promo .promo-art.promo-art-logo img{position:static;inset:auto;transfor
 /* Homepage ads background: a free Mixkit video (Mixkit License) of a team working together at a desk with green plants.
    Computers play it when the ads come on screen; phones, Data Saver and Less motion keep the still poster. A green veil
    keeps the white ad text easy to read; it starts in the first screen's green and ends in the footer's. */
-body.hp .promo.has-video{background-image:url(media/ad-team-poster.webp);overflow:clip}
-body.hp .promo .jc-bg.ad-team{background:url(media/ad-team-poster.webp) center/cover no-repeat}
+/* The picture loads when the ads come near the screen (js/home.js adds .near); until then only the green shows. */
+body.hp .promo.has-video{background-image:none;overflow:clip}
+body.hp .promo.has-video.near{background-image:url(media/ad-team-poster.webp)}
+body.hp .promo.near .jc-bg.ad-team{background:url(media/ad-team-poster.webp) center/cover no-repeat}
 body.hp .promo .jc-bg.ad-team::after{display:none}
 body.hp .promo .jc-bg.ad-team .jc-bg-v{filter:saturate(.85)}
 :is(html,html[data-mode=dark]) body.hp .promo.has-video::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgb(4 48 6) 0,rgb(4 48 6/.78) 110px,rgb(6 50 10/.6) 40%,rgb(6 50 10/.62) 62%,rgb(5 43 8/.92) 90%,rgb(5 43 8) 100%)}
@@ -4317,3 +4319,8 @@ body:not(.adm) header.bar .alt{color:#238636!important}
 body:not(.adm):not(.hp) .site-foot{background:#04280A!important;background-image:none!important}
 body:not(.adm) :is(h1,h2):not(:is(.rcard,.jcard,.card,article,.pop,.jp,.empty,.tour-card) *){font-family:"Nunito",Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif!important;font-weight:800}
 .top .nav-menu hr{border:0;border-top:1px solid #E2E8F0;margin:6px 4px;grid-column:1/-1;width:auto}
+/* The job category slider keeps its room while the categories load (no jump of the page below it). Each value is a
+   little under the finished height at that width, so the slider never ends up taller than before. */
+body.hp #categories .jc-slider{min-height:220px}
+@media(min-width:600px){body.hp #categories .jc-slider{min-height:250px}}
+@media(min-width:768px){body.hp #categories .jc-slider{min-height:310px}}

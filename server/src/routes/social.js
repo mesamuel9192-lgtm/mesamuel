@@ -281,6 +281,7 @@ r.get('/geo/zip/:zip', async (req, res) => {
 });
 
 r.get('/meta', async (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600');   // same for everyone: the edge keeps it 5 minutes
   const [map, limits, cats, types, ann, intro] = await Promise.all([
     getSetting('map'), getSetting('invitation_limits'),
     db.website.many('SELECT slug, name FROM care_categories WHERE active ORDER BY sort_order, name').catch(() => []),

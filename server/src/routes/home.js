@@ -57,7 +57,7 @@ r.get('/public/home', async (_req, res) => {
       },
     };
   }
-  res.set('Cache-Control', 'public, max-age=60').json(cache.body);
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600').json(cache.body);   // same for everyone: the edge keeps it 5 minutes
 });
 
 const MILE = 1609.344;

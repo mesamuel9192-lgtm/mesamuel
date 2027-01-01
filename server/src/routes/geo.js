@@ -89,7 +89,7 @@ r.get('/geo/cities', async (req, res) => {
 
 /** GET /api/care-job-types: the care job types for the Care Jobs filter. */
 r.get('/care-job-types', (_req, res) => {
-  res.set('Cache-Control', 'public, max-age=3600');
+  res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400');   // fixed list: the edge keeps it too
   res.json({ results: Object.entries(CARE_JOB_TYPES).map(([slug, name]) => ({ slug, name })) });
 });
 
