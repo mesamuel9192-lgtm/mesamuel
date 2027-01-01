@@ -4423,22 +4423,9 @@ html body.hp.hp-light .hp-hero::before{top:72px;background-position:center top}
 
 /* Ads: each one shows a single difference, "Many job boards" next to "SkiledJob". It stays visible on phones. */
 html body.hp .promo .promo-title{max-width:1080px;margin:0 auto 20px;text-align:center;font-size:clamp(24px,3vw,34px);line-height:1.15}
-.promo-vs{display:grid;gap:10px;margin:18px 0 0}
-.promo-vs>div{position:relative;padding:12px 16px 12px 46px;border:1px solid #DDE3DE;border-radius:14px;background:#F6F7F6}
-.promo-vs>.vs-us{border-color:#238636;background:#EAF5EC}
-.promo-vs dt{font-size:13px;font-weight:700;color:#55645A}
-.promo-vs .vs-us dt{color:#1B6E2C}
-.promo-vs dd{margin:2px 0 0;color:#3F5246;font-size:16px;line-height:1.45}
-.promo-vs .vs-us dd{color:#12301A;font-weight:600}
-.promo-vs>div::before{content:"";position:absolute;left:14px;top:14px;width:20px;height:20px;border-radius:50%;background:#7B877F url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M8 8l8 8M16 8l-8 8'/%3E%3C/svg%3E") center/18px no-repeat}
-.promo-vs>.vs-us::before{background:#238636 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.5l3.5 3.5L17 9'/%3E%3C/svg%3E") center/18px no-repeat}
 @media(max-width:760px){
   html body.hp .promo .promo-title{margin-bottom:14px}
   html body.hp .promo .promo-card{align-content:start}
-  .promo-vs{gap:8px;margin-top:10px}
-  .promo-vs>div{padding:10px 12px 10px 40px}
-  .promo-vs>div::before{left:11px;top:11px}
-  .promo-vs dd{font-size:15px;line-height:1.4}
 }
 /* ===== Green homepage (body.hp-green): the site owner's bright green leaf picture behind the first screen, and every
    box see-through on it: top bar, search box, category cards, ads card. Builds on the frosted-glass homepage rules
@@ -4464,14 +4451,16 @@ html body.hp.hp-green .hp-hero .hp-cats .jc:is(:hover,:focus-visible){background
 html body.hp.hp-green .promo.has-video{background:linear-gradient(180deg,rgb(4 92 8) 0%,#064A0B 55%,#04280A 100%)}
 html body.hp.hp-green .site-foot{background:#04280A}
 html body.hp.hp-green .promo :is(.promo-title,.promo-h,.promo-sub,.promo-note){color:#fff}
-html body.hp.hp-green .promo .promo-vs>div{background:rgb(255 255 255/.07);border-color:rgb(255 255 255/.24)}
-html body.hp.hp-green .promo .promo-vs>.vs-us{background:rgb(182 235 94/.14);border-color:#B6EB5E}
-html body.hp.hp-green .promo .promo-vs dt{color:rgb(255 255 255/.8)}
-html body.hp.hp-green .promo .promo-vs .vs-us dt{color:#C9F26A}
-html body.hp.hp-green .promo .promo-vs dd{color:#fff}
 html body.hp.hp-green .promo .promo-controls button:focus-visible{outline-color:#DDF98F}
 html body.hp.hp-green :is(.promo.has-video,.site-foot){border-top:0}
 /* The road logo is white while the top bar is see-through, so it stands out over the leaves (the open phone menu is white
    and keeps the green logo). The slogan stays on one line on tablets. */
 html body.hp.hp-green header.top.hp-top:not(.menu) .hp-mark{filter:brightness(0) invert(1) drop-shadow(0 1px 4px rgb(0 40 5/.5))}
 html body.hp.hp-green .hp-top .hp-slogan{white-space:nowrap}
+/* Ads: a wide picture box, so the owner's group photos keep everyone in view. */
+@media(min-width:821px){
+  html body.hp .promo .promo-card{grid-template-columns:minmax(0,11fr) minmax(0,10fr);gap:clamp(22px,3vw,40px);padding:clamp(22px,2.6vw,34px)}
+  html body.hp .promo .promo-art{align-self:center;min-height:0;aspect-ratio:16/10}
+}
+@media(max-width:820px){html body.hp .promo .promo-art{height:auto;aspect-ratio:16/9}}
+html body.hp.hp-green .promo .promo-points li{color:#fff}
