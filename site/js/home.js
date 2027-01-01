@@ -289,8 +289,9 @@
     const meP = CJB.me().catch(() => null);
     const ipArea = () => api.get('/api/geo/ip').catch(() => null);
     const geoP = saved ? null : ipArea();
-    [home, member] = await Promise.all([homeP, meP]);
-    types(); hiring();
+    // "Jobs near you" does not wait for the counts: each part shows as soon as its own answer is here.
+    homeP.then(h => { home = h; types(); hiring(); });
+    member = await meP;
     if (saved && await loadNear({ zip: saved })) return;
     const g = await (geoP || ipArea());
     if (g?.found) {

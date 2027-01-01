@@ -25,7 +25,8 @@ import dishwashingRoutes from './routes/dishwashing.js';
 import trackRoutes from './routes/track.js';
 import alertRoutes from './routes/alerts.js';
 import analyticsRoutes from './routes/analytics.js';
-import homeRoutes from './routes/home.js';
+import homeRoutes, { warmHome } from './routes/home.js';
+import { background } from './lib/background.js';
 import feedbackRoutes from './routes/feedback.js';
 import companyRoutes from './routes/company.js';
 import { robots, sitemap, searchRules } from './routes/seo.js';
@@ -54,6 +55,13 @@ export function createApp() {
   app.use('/api/ingest', ingestRoutes, errorHandler);
   // ---------- Stripe webhook (signed by Stripe over the raw body: before the JSON parser and session/CSRF checks) ----------
   app.post('/api/payments/stripe/webhook', stripeWebhook, errorHandler);
+  // ---------- /favicon.ico: browsers ask for it while Cloudflare's check page is open. It starts the server and gets
+  // the home page figures ready, so they are waiting when the visitor has passed the check. ----------
+  app.get('/favicon.ico', (_req, res) => {
+    background(warmHome(), 'warm home');
+    res.set('Cache-Control', 'public, max-age=0' + (config.onVercel ? ', s-maxage=60' : '')).sendFile(path.join(SITE_DIR, 'favicon-32.png'), { cacheControl: false });
+  });
+
   // ---------- Site-wide human check: the pass a visitor gets after Cloudflare confirms them (before the session/CSRF
   // checks, because a signed-in visitor whose pass ran out has no CSRF token on the check page) ----------
   app.post('/api/human-pass', humanPass, errorHandler);

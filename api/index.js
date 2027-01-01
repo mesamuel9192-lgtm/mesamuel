@@ -22,11 +22,14 @@ function load() {
       const { createApp, createAdminApp } = await import('../server/src/app.js');
       const { runMaintenance } = await import('../server/src/maintenance.js');
       const { runAlerts } = await import('../server/src/services/alerts.js');
+      const { warmHome } = await import('../server/src/routes/home.js');
       const { runCareFeed } = await import('../server/src/services/careFeed.js');
       const app = config.serve === 'admin' ? createAdminApp() : createApp();
       // Care jobs feed: once a day (CareJobs.Now rebuilds the file each morning, US time). Stops before the 300 s limit.
       const careFeed = () => runCareFeed({ trigger: 'schedule', deadlineMs: 270_000 });
-      const jobs = { '/api/cron/maintenance': runMaintenance, '/api/cron/alerts': runAlerts, '/api/cron/carejobs': careFeed };
+      // Every 10 minutes, with the alerts: the home page figures are refreshed too, so no visitor waits for them.
+      const alerts = async () => (await Promise.all([runAlerts(), warmHome().catch(e => console.error('[cron] home figures', e.message))]))[0];
+      const jobs = { '/api/cron/maintenance': runMaintenance, '/api/cron/alerts': alerts, '/api/cron/carejobs': careFeed };
       return (req, res) => { const job = jobs[req.url.split('?')[0]]; return job ? cron(req, res, config, job) : app(req, res); };
     } catch (e) {
       console.error(`[startup] ${e?.stack || e}`);
