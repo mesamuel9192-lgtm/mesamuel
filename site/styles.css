@@ -4343,3 +4343,8 @@ body.hp .hp-hero{background-color:#071112}
 body.hp .hp-hero::before{background-image:url(images/hero-leaves-bg.webp)}
 @media(max-width:760px){body.hp .hp-hero::before{background-image:url(images/hero-leaves-bg-m.webp)}}
 body.hp .hp-hero :is(.hp-leaf,.hp-sun){display:none}   /* the old sun glow would wash out the photo's leaves */
+/* The ads section matches the dark leaf photo above it: the photo's near-black with a faint green glow, handing over to
+   the dark green footer at the bottom. The top section now fades into that same dark colour. */
+body.hp .hp-hero::after{background:linear-gradient(180deg,rgb(7 17 18/0) 0%,rgb(7 17 18/.6) 55%,rgb(7 17 18) 100%)}
+body.hp .promo.has-video{background:radial-gradient(ellipse 55% 45% at 12% 30%,rgb(46 125 50/.16),rgb(46 125 50/0) 70%),radial-gradient(ellipse 50% 40% at 90% 72%,rgb(46 125 50/.13),rgb(46 125 50/0) 70%),linear-gradient(180deg,#071112 0,#071112 62%,#052b08 100%)}
+:is(html,html[data-mode=dark]) body.hp .promo.has-video::after{background:none}
