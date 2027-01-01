@@ -105,8 +105,12 @@ export function createApp() {
   // and scripts load from the same address; any other page address there moves to the same page on the job board.
   // On a developer's computer the company site is at /company/ (same pages); on the live job board /company... moves
   // to the company site's address. The page files (company*.html) are never served under their own names.
+  // Vercel gives every file the same old date (2018), so a browser asking "changed since then?" was always told no and
+  // kept showing the page from before an update. Pages carry the time this deployment started instead.
+  const started = new Date().toUTCString();
+  const pageDate = res => (config.onVercel ? res.set('Last-Modified', started) : res);
   const COMPANY_PAGES = { '': 'company.html', about: 'company-about.html', careers: 'company-careers.html', contact: 'company-contact.html' };
-  const sendCompany = (res, page) => res.set('Cache-Control', 'public, max-age=0, must-revalidate' + (config.onVercel ? ', s-maxage=86400, stale-while-revalidate=604800' : '')).sendFile(path.join(SITE_DIR, COMPANY_PAGES[page]));
+  const sendCompany = (res, page) => pageDate(res).set('Cache-Control', 'public, max-age=0, must-revalidate' + (config.onVercel ? ', s-maxage=86400, stale-while-revalidate=604800' : '')).sendFile(path.join(SITE_DIR, COMPANY_PAGES[page]));
   const liveJobBoard = config.onVercel && config.isProd;
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -144,7 +148,7 @@ export function createApp() {
   // Pages: the CDN keeps them 5 minutes (and serves the kept copy while it fetches a new one), so switching on the
   // site-wide human check applies within minutes. While that check is on, pages are per visitor: never kept by the CDN.
   const pageShared = config.onVercel ? ', s-maxage=300, stale-while-revalidate=86400' : '';
-  const staticHeaders = (res, file) => res.set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED
+  const staticHeaders = (res, file) => (/\.html$/.test(file) ? pageDate(res) : res).set('Cache-Control', /\.(css|js)$/.test(file) && res.req?.query?.v ? VERSIONED
     : /\.html$/.test(file) ? (res.locals?.gated ? 'private, no-cache' : 'public, max-age=0, must-revalidate' + pageShared)
     : /\.(css|js)$/.test(file) ? 'public, max-age=0, must-revalidate' + shared
     : 'public, max-age=' + (config.isProd ? 86400 : 0) + shared);
