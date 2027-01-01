@@ -46,6 +46,8 @@
     ['announcements', 'Announcements', 'super'], ['vpn', 'Sign-in networks', 'super'], ['subscriptions', 'Subscriptions', 'super'], ['security', 'Security events', 'super'],
     ['account', 'Account settings', null, 'My account'],
   ];
+  // Menu items that are apps of their own, with their own sign-in: they open in a new tab.
+  const NEW_TAB = { leads: 'https://market.skiledjob.com/' };
   const allowed = ([, , p]) => !p || admin.role === 'super_admin' || (p !== 'super' && [].concat(p).some(x => admin.permissions.includes(x)));
   const can = p => admin.role === 'super_admin' || admin.permissions.includes(p);
   // "View and change" for a permission (the server checks it again on every change). Older sessions without levels: change.
@@ -584,7 +586,7 @@
     nav.innerHTML = groups.map((g, i) => {
       const open = !closed.has(g.name), id = `nav-g${i}`;
       return html`<div class="nav-grp${open ? '' : ' shut'}" data-g="${g.name}"><button type="button" class="grp" aria-expanded="${String(open)}" aria-controls="${id}"><span>${g.name}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="grp-links" id="${id}">${raw(g.items.map(([k, l]) => html`<a href="#${k}" data-s="${k}">${raw(icon(k))}<span>${l}</span></a>`).join(''))}</div></div>`;
+        <div class="grp-links" id="${id}">${raw(g.items.map(([k, l]) => html`<a href="${NEW_TAB[k] || '#' + k}" data-s="${k}" ${raw(NEW_TAB[k] ? 'target="_blank" rel="noopener noreferrer" title="Opens in a new tab"' : '')}>${raw(icon(k))}<span>${l}</span></a>`).join(''))}</div></div>`;
     }).join('');
     nav.addEventListener('click', e => {
       const b = e.target.closest('.grp'); if (!b) return;
