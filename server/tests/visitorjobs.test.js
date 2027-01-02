@@ -2,6 +2,8 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeAll, dbAvailable, resetDb, signUp, publishedJob, client } from './helpers.js';
+import { searchJobs } from '../src/services/jobs.js';
+import { jobCard } from '../src/services/present.js';
 
 const ok = await dbAvailable();
 const skip = ok ? false : 'test databases not configured or not reachable';
@@ -29,6 +31,16 @@ describe('local jobs for visitors', { skip }, () => {
     assert.equal(p.id, undefined);
     assert.ok(Number.isFinite(p.lat) && Number.isFinite(p.lng));
     assert.match(res.headers['cache-control'], /no-store/);
+  });
+
+  test('the searches with many short cards leave the long texts in the database; other searches keep them', async () => {
+    const where = { origin: { lat: 41.94, lng: -87.65 }, radius: 25 };
+    const [short] = await searchJobs({}, { ...where, light: true });
+    const [full] = await searchJobs({}, where);
+    assert.equal(short.title, 'Evening companion');
+    assert.equal(short.description, null);
+    assert.ok(full.description, 'matching and job alerts still read the description');
+    assert.deepEqual(jobCard(short), jobCard(full), 'the card is the same');
   });
 
   test('a place sent by the browser is ignored: the server decides the area', async () => {

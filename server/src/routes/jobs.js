@@ -100,7 +100,7 @@ r.get('/jobs/visitor', async (req, res) => {
   const radius = await localRadius(q);
   const origin = visitorOrigin(req);
   if (!origin) return res.json({ origin: null, radius, total: 0, results: [], points: [] });
-  const rows = await searchJobs(q, { origin, radius, limit: 500 });
+  const rows = await searchJobs(q, { origin, radius, limit: 500, light: true });
   const cards = payListedFirst(sortJobs(rows.map(x => jobCard(x)), 'distance'), q).filter(c => !c.external?.followOriginal);
   const summary = (c, i) => ({
     key: `v${i}`, title: c.title, employer: c.employer.name, employerVerified: !!c.employer.verified,
@@ -131,7 +131,7 @@ r.get('/jobs/map', membersOnly, async (req, res) => {
   const origin = await requireOwnOrigin(req.user);
   const radius = await localRadius(q);
   await useDailySearch(req.user, { ...q, radius });
-  const rows = await searchJobs(q, { origin, radius, limit: 500 });
+  const rows = await searchJobs(q, { origin, radius, limit: 500, light: true });
   res.json({
     origin: { label: origin.label, lat: origin.lat, lng: origin.lng }, radius,
     // Everything the map popup shows: who, where (area only), how far, pay, type, category, posting date, picture.

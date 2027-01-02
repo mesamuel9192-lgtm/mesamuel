@@ -194,16 +194,28 @@
    *  shows again. Touch screens and reduced-motion settings keep the photo. */
   function hoverVideos() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches) return;
-    // Load a card's clip ahead of time once the card is on screen, so it plays at once when pointed at
-    // (loading it only on hover took a second or two). Not with Data Saver: then it still loads on hover.
+    // The clips are large (up to 1.5 MB each), so none loads with the page: that slowed the first visit for everyone.
+    // Once the mouse is over the categories, the clips of the cards on screen load ahead, one at a time, so the next card
+    // pointed at plays at once; the card pointed at never waits its turn. With Data Saver each loads only on hover.
     const warm = v => { if (!v.src) { v.preload = 'auto'; v.src = v.dataset.src; } };
     const saveData = navigator.connection?.saveData;
+    const queue = [];
+    let busy = false;
+    const loadNext = () => {
+      const v = busy ? null : queue.shift();
+      if (!v) return;
+      if (v.src) return loadNext();
+      busy = true;
+      const done = () => { if (!busy) return; busy = false; loadNext(); };
+      for (const ev of ['canplaythrough', 'suspend', 'error']) v.addEventListener(ev, done, { once: true });
+      warm(v);
+    };
     const io = !saveData && 'IntersectionObserver' in window
-      ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { warm(e.target); io.unobserve(e.target); } }), { rootMargin: '100px' })
+      ? new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) { queue.push(e.target); io.unobserve(e.target); } }); loadNext(); })
       : null;
+    if (io) grid.addEventListener('pointerenter', () => grid.querySelectorAll('.jc-video').forEach(v => io.observe(v)), { once: true });
     grid.querySelectorAll('.jc').forEach(card => {
       const v = card.querySelector('.jc-video'); if (!v) return;
-      io?.observe(v);
       card.addEventListener('pointerenter', () => {
         warm(v);
         try { v.currentTime = 0; } catch {}
