@@ -5,7 +5,7 @@
 // when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored on the server.
 // Nothing here is made up: a section with no real data says so or stays hidden.
 /** The logo loader on white, in the page from its first moment: it goes once the first screen is complete (the category
- *  cards, the background picture and the fonts), at most 4 s after the page began, so a slow answer never holds it. */
+ *  cards, the background picture and the fonts), at most 4 s after the loader showed, so a slow answer never holds it. */
 (() => {
   const boot = document.querySelector('.sj-boot');
   if (!boot) return;
@@ -15,7 +15,7 @@
   const ready = Promise.allSettled([CJB.api.shared('/api/job-categories'), CJB.api.shared('/api/care-job-types'), picture.decode(), document.fonts?.ready]);
   // At least half a second on screen, so it never just flashes.
   const shown = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? performance.now();
-  Promise.race([ready, wait(Math.max(0, 4000 - performance.now()))])
+  Promise.race([ready, wait(Math.max(0, shown + 4000 - performance.now()))])
     .then(() => wait(Math.max(0, shown + 500 - performance.now())))
     .then(() => { boot.classList.add('done'); setTimeout(() => boot.remove(), 400); });
 })();
