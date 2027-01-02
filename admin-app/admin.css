@@ -379,7 +379,11 @@ td.lastip code{white-space:nowrap}
 .adm-logo:has(.logo-full) .wm{display:none}
 .login-card .g-slot{margin:0 0 6px}
 .login-card .g-btn{text-decoration:none}
-.login-card a.g-btn,.login-card a.g-btn:hover{color:#1F1F1F!important}
+/* Google's own dark button colors, because the Admin sign-in page is dark */
+.login-card a.g-btn{background:#131314;border-color:#8E918F;color:#E3E3E3!important}
+.login-card a.g-btn:hover{background:#1F2023;color:#E3E3E3!important}
+.adm-light .login-card a.g-btn{background:#fff;border-color:#747775;color:#1F1F1F!important}
+.adm-light .login-card a.g-btn:hover{background:#F8F9FA;color:#1F1F1F!important}
 .adm-logo .mark.logo-road{height:28px;width:auto;aspect-ratio:474/192;border-radius:0;mask-image:none}
 .adm-logo .wm{color:#fff}.adm-logo .wm span{color:#10B981}
 /* Company messages: the sender's details */
