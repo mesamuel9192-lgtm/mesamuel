@@ -4453,9 +4453,9 @@ html body.hp.hp-green .site-foot{background:#04280A}
 html body.hp.hp-green .promo :is(.promo-title,.promo-h,.promo-sub,.promo-note){color:#fff}
 html body.hp.hp-green .promo .promo-controls button:focus-visible{outline-color:#DDF98F}
 html body.hp.hp-green :is(.promo.has-video,.site-foot){border-top:0}
-/* The road logo is white while the top bar is see-through, so it stands out over the leaves (the open phone menu is white
-   and keeps the green logo). The slogan stays on one line on tablets. */
-html body.hp.hp-green header.top.hp-top:not(.menu) .hp-mark{filter:brightness(0) invert(1) drop-shadow(0 1px 4px rgb(0 40 5/.5))}
+/* The road logo is a brighter green while the top bar is see-through, so it stands out over the leaves (the open phone
+   menu is white and keeps the normal green logo). The slogan stays on one line on tablets. */
+html body.hp.hp-green header.top.hp-top:not(.menu) .hp-mark{filter:brightness(2.1) drop-shadow(0 1px 2px rgb(0 40 5/.75)) drop-shadow(0 0 6px rgb(0 40 5/.35))}
 html body.hp.hp-green .hp-top .hp-slogan{white-space:nowrap}
 /* Ads: a wide picture box, so the owner's group photos keep everyone in view. */
 @media(min-width:821px){

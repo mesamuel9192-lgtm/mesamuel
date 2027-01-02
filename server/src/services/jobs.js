@@ -66,9 +66,11 @@ export const getJobRow = id => em().one(`SELECT ${JOB_CARD_SQL}, j.moderation_no
 /** Family caregiving work: the Care Jobs section, kept out of Special Jobs. */
 const CARE_JOB_TYPE_SLUGS = Object.keys(CARE_JOB_TYPES);
 const FAMILY_CARE = ['child-care', 'senior-care', 'adult-care', 'pet-care', 'tutoring'];
+/** A card without the long texts, for the searches that show many short cards (they can be megabytes for 500 jobs). */
+const JOB_CARD_LIGHT = JOB_CARD_SQL.replace(/\bj\.(description|responsibilities|benefits)\b/g, 'NULL::text AS $1');
 /** Lowest listed pay per hour (yearly pay over 2,080 hours), or NULL when the job gives no pay. */
 const HOURLY_LOW = "(CASE WHEN j.pay_unit='year' THEN coalesce(j.pay_min, j.pay_max)/2080 ELSE coalesce(j.pay_min, j.pay_max) END)";
-export async function searchJobs(q, { origin, radius, limit = 300, excludeAppliedBy = null }) {
+export async function searchJobs(q, { origin, radius, limit = 300, excludeAppliedBy = null, light = false }) {
   const params = [origin.lng, origin.lat, radius * METERS_PER_MILE];
   const where = [OPEN_JOB];
   const add = (sql, v) => { params.push(v); where.push(sql.replaceAll('?', `$${params.length}`)); };
@@ -131,7 +133,7 @@ export async function searchJobs(q, { origin, radius, limit = 300, excludeApplie
   if (excludeAppliedBy) add("NOT EXISTS (SELECT 1 FROM applications a WHERE a.job_id=j.id AND a.caregiver_id=? AND a.status <> 'withdrawn')", excludeAppliedBy);
   params.push(limit);
   // Each listing once, at its place nearest the searcher (its main place, or another ZIP the admin added).
-  const pick = from => `SELECT ${JOB_CARD_SQL}, coalesce(j.posted_at, j.published_at) AS sort_at,
+  const pick = from => `SELECT ${light ? JOB_CARD_LIGHT : JOB_CARD_SQL}, coalesce(j.posted_at, j.published_at) AS sort_at,
             ST_Distance(l.public_geog, ST_SetSRID(ST_MakePoint($1,$2),4326)::geography) / ${METERS_PER_MILE} AS distance_miles
      ${from} WHERE ${where.join(' AND ')}`;
   if (!(await hasJobPlaces())) {
