@@ -440,7 +440,7 @@
   }
 
   // Care Jobs is one of the job categories: a card and a job types tab of its own, first in the list.
-  const careTypes = api.get('/api/care-job-types').then(r => r.results || []).catch(() => []);
+  const careTypes = api.shared('/api/care-job-types').then(r => r.results || []).catch(() => []);
   Promise.all([api.shared('/api/job-categories'), careTypes]).then(([{ results: special }, ct]) => {
     const care = { slug: 'care', name: 'Care Jobs', jobTypes: ct.map(t => ({ title: t.name, search: t.slug, work: CARE_WORK[t.slug] || 'Care work' })) };
     const results = [care, ...special];

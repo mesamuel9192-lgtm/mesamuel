@@ -4,6 +4,22 @@
 // Where "near you" is: a ZIP code the visitor typed or chose before (kept in this browser only), their device location
 // when they press "Use my location", or the area the host estimates from their IP address. Nothing is stored on the server.
 // Nothing here is made up: a section with no real data says so or stays hidden.
+/** The logo loader on white, in the page from its first moment: it goes once the first screen is complete (the category
+ *  cards, the background picture and the fonts), at most 4 s after the page began, so a slow answer never holds it. */
+(() => {
+  const boot = document.querySelector('.sj-boot');
+  if (!boot) return;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const picture = new Image();
+  picture.src = matchMedia('(max-width:760px)').matches ? '/images/hero-green-bg-m.webp' : '/images/hero-green-bg.webp';
+  const ready = Promise.allSettled([CJB.api.shared('/api/job-categories'), CJB.api.shared('/api/care-job-types'), picture.decode(), document.fonts?.ready]);
+  // At least half a second on screen, so it never just flashes.
+  const shown = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? performance.now();
+  Promise.race([ready, wait(Math.max(0, 4000 - performance.now()))])
+    .then(() => wait(Math.max(0, shown + 500 - performance.now())))
+    .then(() => { boot.classList.add('done'); setTimeout(() => boot.remove(), 400); });
+})();
+
 (() => {
   const { $, $$, html, raw, api } = CJB;
   const form = $('#qp'); if (!form) return;
